@@ -187,7 +187,7 @@ const stub = Effect.fnUntraced(function* (
     template: () => Effect.succeed(template),
     scopesInUse: Effect.succeed({ private: Option.none(), public: Option.none() }),
     installedCompiler: Effect.succeedNone,
-    workspacePatterns: Effect.succeed(["apps/*", "packages/*"]),
+    manageablePatterns: Effect.succeed(["apps/*", "packages/*"]),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     check: unused,
@@ -544,7 +544,7 @@ describe("init", () => {
 
   it.effect("in a workspace with no wildcard pattern, fails saying there is none to manage", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { workspacePatterns: Effect.succeed([]) } });
+      const { repo } = yield* stub({ overrides: { manageablePatterns: Effect.succeed([]) } });
       const { draft } = yield* draftWith({});
       const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
       expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
@@ -556,6 +556,17 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "apps/*"]');
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
+      const keys = [ENTER, ENTER, ENTER, ENTER];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      expect(yield* settings).toBe(contents);
+    }),
+  );
+
+  it.effect("again at a terminal, Enter keeps a pattern the workspace no longer has", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "gone/*"]');
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
       const keys = [ENTER, ENTER, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
@@ -1285,6 +1296,9 @@ describe("pkg add", () => {
 
 describe("pkg add's folder", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+  /** A stub Repo whose workspace has `patterns`. */
+  const having = (...patterns: ReadonlyArray<string>) =>
+    stub({ overrides: { manageablePatterns: Effect.succeed(patterns) } });
   /** The Draft of a Repo that manages `workspaces`. */
   const managing = (...workspaces: ReadonlyArray<string>) =>
     Effect.map(
@@ -1308,7 +1322,7 @@ describe("pkg add's folder", () => {
     { workspaces: ["plugins/*/packages/*", "{a,b}/*", "rk-*", "lib/*"], folder: "lib" },
   ])("with $workspaces is $folder, asking nobody", ({ workspaces, folder }) =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* stub();
+      const { folders, repo } = yield* having(...workspaces);
       const draft = yield* managing(...workspaces);
       // A question would meet an ended input and exit 130.
       const machine = { draft, terminal: true, cancelled: true };
@@ -1319,7 +1333,7 @@ describe("pkg add's folder", () => {
 
   it.effect("with several, is picked at a terminal", () =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* stub();
+      const { folders, repo } = yield* having("apps/*", "lib/*");
       const draft = yield* managing("apps/*", "lib/*");
       expect(yield* run(repo, args, { draft, keys: [DOWN, ENTER] })).toBe(0);
       expect(yield* folders).toEqual(["lib"]);
@@ -1328,7 +1342,7 @@ describe("pkg add's folder", () => {
 
   it.effect("with several and no terminal, refuses listing them, and takes --folder", () =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* stub();
+      const { folders, repo } = yield* having("apps/*", "lib/*");
       const draft = yield* managing("apps/*", "lib/*");
       expect(yield* run(repo, args, { draft })).toBe(1);
       expect(yield* stderr).toContain(
@@ -1349,9 +1363,21 @@ describe("pkg add's folder", () => {
     }),
   );
 
+  it.effect("is never one only a pattern the workspace no longer has reaches", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: { manageablePatterns: Effect.succeed(["lib/*"]) },
+      });
+      const draft = yield* managing("gone/*", "lib/*");
+      expect(yield* run(repo, [...args, "--folder", "gone"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("Available: lib");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
   it.effect("with no managed pattern that gives one, fails saying so", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* having("plugins/*/packages/*");
       const draft = yield* managing("plugins/*/packages/*");
       expect(yield* run(repo, args, { draft })).toBe(1);
       expect(yield* stderr).toContain("No folder for a new package in plugins/*/packages/* found");

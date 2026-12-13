@@ -11,11 +11,18 @@ const WILDCARD = /[*?[]/;
 const GLOB = /[*?[{(]/;
 
 /**
+ * A folder or pattern without the `./` and the `/` a person may write around it.
+ *
+ * @internal
+ */
+export const trimmed = (input: string) => input.replace(/^\.\/(?=.)|\/$/g, "");
+
+/**
  * The folder every package `pattern` matches is under, from the root, and the
  * segments after it. The folder is empty for the root itself.
  */
 const split = (pattern: string) => {
-  const segments = pattern.replace(/^\.\/|\/$/g, "").split("/");
+  const segments = trimmed(pattern).split("/");
   const first = segments.findIndex((segment) => GLOB.test(segment));
   const end = first === -1 ? segments.length : first;
   return { folder: segments.slice(0, end).join("/"), rest: segments.slice(end) };

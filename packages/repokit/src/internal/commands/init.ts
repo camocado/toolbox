@@ -5,6 +5,7 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/Model.ts";
@@ -15,7 +16,7 @@ import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as SettingsOutput from "./settings-output.ts";
-import * as Workspaces from "./workspaces.ts";
+import * as ManagedPatterns from "./managed-patterns.ts";
 
 /**
  * The command's name.
@@ -32,6 +33,14 @@ const flags = {
   workspaces: Ask.ifMissing(settingFlags.workspaces),
   tsCompilerCommand: Ask.ifMissing(settingFlags.tsCompilerCommand),
 };
+
+/** When nobody can answer, the `current` setting stays; without one, the question's failure does. */
+const keeping =
+  <A>(current: A | undefined) =>
+  <E, R>(answer: Effect.Effect<A, E | CliKitError.MissingInput, R>) =>
+    Effect.catchIf(answer, Schema.is(CliKitError.MissingInput), (error) =>
+      current === undefined ? Effect.fail(error) : Effect.succeed(current),
+    );
 
 /**
  * One setting: the one given, or else the answer to a question starting at the
@@ -69,38 +78,45 @@ const ask = Effect.fnUntraced(function* <A, DE extends Error, E, R>(
         ? Effect.succeed(start)
         : decode(answer),
     ),
-    Effect.catchTag("MissingInput", (error) =>
-      current === undefined ? Effect.fail(error) : Effect.succeed(current),
-    ),
+    keeping(current),
   );
 });
 
 /**
  * The managed patterns: those given, or else those picked from what the
  * workspace has, starting at the current ones, or at all of them before there
- * are any. When nobody can answer, the current ones stay.
+ * are any. A current one the workspace no longer has is offered too, marked, so
+ * dropping it is the person's choice. When nobody can answer, the current ones
+ * stay.
  */
 const askWorkspaces = Effect.fnUntraced(function* (options: {
   readonly provided: ReadonlyArray<string>;
   readonly current: Settings.Workspaces | undefined;
 }) {
   const { provided, current } = options;
-  const given = yield* Workspaces.decodeGiven(provided);
+  const given = yield* ManagedPatterns.decodeGiven(provided);
   if (Option.isSome(given)) {
     return given.value;
   }
-  const { workspacePatterns } = yield* Repo.Repo;
+  const { manageablePatterns } = yield* Repo.Repo;
   return yield* Ask.MultiSelect({
     provided,
     param: flags.workspaces,
     message: "Which Workspace patterns hold the packages rk may change?",
-    choices: Effect.map(workspacePatterns, (patterns) =>
-      patterns.map((pattern) => ({
+    choices: Effect.map(manageablePatterns, (patterns) => [
+      ...patterns.map((pattern) => ({
         title: pattern,
         value: pattern,
         selected: current === undefined || current.includes(pattern),
       })),
-    ),
+      ...(current ?? [])
+        .filter((pattern) => !patterns.includes(pattern))
+        .map((pattern) => ({
+          title: `${pattern} (no longer in the workspace)`,
+          value: pattern,
+          selected: true,
+        })),
+    ]),
     what: "Workspace patterns with a wildcard",
     min: 1,
   }).pipe(
@@ -113,9 +129,7 @@ const askWorkspaces = Effect.fnUntraced(function* (options: {
         : // `min` holds the picks to one or more.
           Effect.orDie(Schema.decodeUnknownEffect(Settings.Workspaces)(picked)),
     ),
-    Effect.catchTag("MissingInput", (error) =>
-      current === undefined ? Effect.fail(error) : Effect.succeed(current),
-    ),
+    keeping(current),
   );
 });
 

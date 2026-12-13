@@ -42,8 +42,8 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
 export const managed = Effect.fnUntraced(function* (repo: Pick<Current, "members">) {
   const { workspaces } = yield* Settings.Current;
   return {
-    among: everywhere(repo).filter(({ pattern }) =>
-      Option.exists(pattern, (one) => workspaces.includes(one)),
+    among: everywhere(repo).filter(({ patterns }) =>
+      patterns.some((pattern) => workspaces.includes(pattern)),
     ),
     where: Settings.showWorkspaces(workspaces),
   };

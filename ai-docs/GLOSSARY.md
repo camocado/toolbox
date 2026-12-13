@@ -45,7 +45,7 @@ One package of a Repo depending on another package of the same Repo, declared wi
 _Avoid_: workspace dependency, local dependency, internal dependency
 
 **Workspace pattern**:
-One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one.
+One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one or more.
 _Avoid_: glob, workspace glob, package folder
 
 **Managed pattern**:

@@ -80,7 +80,7 @@ export interface Service {
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
   /** The Workspace patterns `rk` can manage, which `init` offers. */
-  readonly workspacePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
+  readonly manageablePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** A TypeScript compiler the Repo has installed, which `init` suggests; none when it finds none. */
   readonly installedCompiler: Effect.Effect<
     Option.Option<Settings.CompilerCommand>,
@@ -456,7 +456,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     templates,
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
-    workspacePatterns: inRepo(Workspaces.manageable),
+    manageablePatterns: inRepo(Workspaces.manageable),
     installedCompiler: installedCompiler(root).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),

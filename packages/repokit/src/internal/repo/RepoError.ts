@@ -104,7 +104,7 @@ export class UnmanageablePattern extends Schema.TaggedError<
   available: Schema.Array(Schema.String),
 }) {
   override get message() {
-    const problem = `${this.pattern} is not a Workspace pattern with a wildcard in this repo`;
+    const problem = `${this.pattern} is not a pattern rk can manage: it takes those in pnpm-workspace.yaml with a wildcard, but not repokit's own templates`;
     return this.available.length === 0
       ? `${problem}, and there are none to choose from`
       : `${problem}. Available: ${this.available.join(", ")}`;

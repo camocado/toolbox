@@ -4,6 +4,7 @@
 import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/Model.ts";
+import * as Repo from "../../repo/Repo.ts";
 import * as RepoError from "../../repo/RepoError.ts";
 import * as Settings from "../../repo/Settings.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
@@ -45,10 +46,14 @@ export const folderFlag = Flag.String("folder").pipe(
  */
 export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option<string>) {
   const { workspaces } = yield* Settings.Current;
-  const folders = Workspaces.foldersIn(workspaces);
+  const inWorkspace = yield* (yield* Repo.Repo).manageablePatterns;
+  // One the workspace no longer has would leave the package out of the Repo.
+  const folders = Workspaces.foldersIn(
+    workspaces.filter((pattern) => inWorkspace.includes(pattern)),
+  );
   const [only, ...others] = folders;
   if (Option.isSome(provided) && only !== undefined) {
-    const folder = provided.value.replace(/^\.\/(?=.)|\/$/g, "");
+    const folder = Workspaces.trimmed(provided.value);
     return folders.includes(folder)
       ? folder
       : yield* new RepoError.UnmanagedFolder({ folder: provided.value, available: folders });

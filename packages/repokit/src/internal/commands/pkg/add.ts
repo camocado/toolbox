@@ -88,7 +88,9 @@ export const add = Command.make(
     ),
 ).pipe(
   DryRun.provide,
-  Command.withDescription("Stub a new package from a template, in a folder rk manages"),
+  Command.withDescription(
+    "Stub a new package from a template, in a folder the managed patterns reach",
+  ),
   Options.examples([
     {
       args: "@repo/widget --template pkg-effect",
@@ -100,7 +102,7 @@ export const add = Command.make(
     },
     {
       args: "@repo/widget --template pkg-effect --folder libs",
-      description: "Choose the folder, when rk manages several",
+      description: "Choose the folder, when the managed patterns reach several",
     },
     {
       args: "@repo/widget --template pkg-effect --dry-run",

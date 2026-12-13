@@ -18,7 +18,7 @@ export const decodeGiven = Effect.fnUntraced(function* (given: ReadonlyArray<str
     return Option.none<Settings.Workspaces>();
   }
   const workspaces: Settings.Workspaces = [first, ...rest];
-  const available = yield* (yield* Repo.Repo).workspacePatterns;
+  const available = yield* (yield* Repo.Repo).manageablePatterns;
   const unknown = workspaces.find((pattern) => !available.includes(pattern));
   return unknown === undefined
     ? Option.some(workspaces)

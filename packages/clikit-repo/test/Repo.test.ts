@@ -16,7 +16,7 @@ import * as VitePlus from "@camocado/clikit-repo/VitePlus";
  */
 
 const PNPM = {
-  "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/**\n  - '!libs/old'\n",
+  "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",
   "package.json": '{ "name": "root", "private": true }',
   "apps/web/package.json": '{ "name": "web" }',
   "libs/core/package.json": '{ "name": "@acme/core" }',
@@ -57,20 +57,22 @@ const inRepo = <A, E>(
   );
 
 layer(NodeServices.layer)("Repo", (it) => {
-  it.effect("lists every package with the pattern that matched it, the root first", () =>
+  it.effect("lists every package with every pattern that matches it, the root first", () =>
     Effect.gen(function* () {
       const packages = yield* inRepo(
         yield* fixture(PNPM),
         Effect.flatMap(Repo.Repo, (repo) => repo.packages),
       );
-      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, pattern: Option.none() });
+      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, patterns: [] });
       expect(
         Object.fromEntries(
-          packages
-            .slice(1)
-            .map(({ manifest, pattern }) => [manifest.name, Option.getOrUndefined(pattern)]),
+          packages.slice(1).map(({ manifest, patterns }) => [manifest.name, patterns]),
         ),
-      ).toEqual({ web: "apps/*", "@acme/core": "./libs/**", "@acme/button": "./libs/**" });
+      ).toEqual({
+        web: ["apps/*"],
+        "@acme/core": ["./libs/*", "./libs/**"],
+        "@acme/button": ["./libs/**"],
+      });
     }),
   );
 

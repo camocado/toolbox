@@ -2,16 +2,7 @@
  * The Repo's packages as repokit sees them: the library's, each told apart as
  * the root, a template or a package, with its build config.
  */
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  type PlatformError,
-  type Schema,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
@@ -32,8 +23,8 @@ export interface Member {
   readonly dir: string;
   /** Whether it is the repo root, a template `pkg add` copies, or a package. */
   readonly kind: "root" | "template" | "package";
-  /** The Workspace pattern that matched it; none for the root, and for one this run created. */
-  readonly pattern: Option.Option<string>;
+  /** Every Workspace pattern that matches it; none for the root, and for one this run created. */
+  readonly patterns: ReadonlyArray<string>;
   /** The manifest's exact contents. */
   readonly json: Schema.JsonObject;
   /** The fields of `json` repokit reads. */
@@ -120,15 +111,15 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const memberOf = Effect.fnUntraced(function* (one: {
     readonly dir: string;
     readonly json: Schema.JsonObject;
-    readonly pattern: Option.Option<string>;
+    readonly patterns: ReadonlyArray<string>;
   }) {
-    const { dir, json, pattern } = one;
+    const { dir, json, patterns } = one;
     const draft = yield* Draft.Draft;
     const buildConfig = path.join(dir, BUILD_CONFIG);
     return {
       dir,
       kind: dir === root ? "root" : inTemplates(dir) ? "template" : "package",
-      pattern,
+      patterns,
       json,
       manifest: yield* Manifest.decode(json, path.join(dir, "package.json")),
       hasBuildConfig: yield* draft.exists(buildConfig).pipe(fileSystemFailed("stat", buildConfig)),
@@ -150,7 +141,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
     at: Effect.fn("Members.at")(function* (dir) {
       const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
-      return yield* memberOf({ dir, json, pattern: Option.none() });
+      return yield* memberOf({ dir, json, patterns: [] });
     }, RepoError.draftFailed),
     sources: Effect.gen(function* () {
       const draft = yield* Draft.Draft;

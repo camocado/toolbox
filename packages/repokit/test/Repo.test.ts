@@ -615,7 +615,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       "packages/repokit/templates/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
-    it.effect("targets are the packages in managed folders; never a template or the root", () =>
+    it.effect("targets are the managed packages; never a template or the root", () =>
       inRepo(files, (repo) =>
         Effect.gen(function* () {
           expect(names(yield* repo.dependencyTargets)).toEqual([
@@ -755,7 +755,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
-    it.effect("pkg add creates there, its tsconfig reaching the root", () =>
+    it.effect("pkg add creates there", () =>
       inRepo(
         files,
         (repo, root) =>
@@ -778,28 +778,87 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
-    it.effect("pkg rm, make-public, dep add and dep rm each work there", () =>
+    it.effect("a package several patterns match is managed when any of them is", () =>
+      inRepo(
+        { ...files, "lib/nested/d/package.json": { name: "@repo/d", private: true } },
+        (repo) =>
+          Effect.gen(function* () {
+            expect(names(yield* repo.removablePackages)).toEqual([
+              "@acme/c",
+              "@repo/a",
+              "@repo/b",
+              "@repo/d",
+            ]);
+          }),
+        {
+          patterns: ["lib/a", "lib/*", "lib/**", "tools/*"],
+          settings: { ...SETTINGS, workspaces: ["lib/**"] },
+        },
+      ),
+    );
+
+    const install = false;
+    const [a, b] = [ref("@repo/a"), ref("@repo/b")];
+    const manifest = (root: string, dir: string) =>
+      Effect.map(read(root, `${dir}/package.json`), (text) => JSON.parse(text));
+
+    it.effect("dep add adds there", () =>
       inRepo(
         files,
         (repo, root) =>
           Effect.gen(function* () {
-            const install = false;
-            const [a, b] = [ref("@repo/a"), ref("@repo/b")];
-            const manifest = (dir: string) =>
-              Effect.map(read(root, `${dir}/package.json`), (text) => JSON.parse(text));
-            const dependency = { target: a, dependency: b, install };
-            yield* repo.planAddDependency({ ...dependency, field: "dependencies" });
+            const field = "dependencies";
+            yield* repo.planAddDependency({ target: a, dependency: b, field, install });
             yield* commit();
-            expect((yield* manifest("lib/a")).dependencies).toEqual({ "@repo/b": "workspace:*" });
-            yield* repo.planRemoveDependency(dependency);
+            expect((yield* manifest(root, "lib/a")).dependencies).toEqual({
+              "@repo/b": "workspace:*",
+            });
+          }),
+        options,
+      ),
+    );
+
+    it.effect("dep rm removes there", () =>
+      inRepo(
+        {
+          ...files,
+          "lib/a/package.json": {
+            name: "@repo/a",
+            private: true,
+            dependencies: { "@repo/b": "workspace:*" },
+          },
+        },
+        (repo, root) =>
+          Effect.gen(function* () {
+            yield* repo.planRemoveDependency({ target: a, dependency: b, install });
             yield* commit();
-            expect(yield* manifest("lib/a")).not.toHaveProperty("dependencies");
+            expect(yield* manifest(root, "lib/a")).not.toHaveProperty("dependencies");
+          }),
+        options,
+      ),
+    );
+
+    it.effect("pkg make-public renames there, and in dependents that aren't managed", () =>
+      inRepo(
+        files,
+        (repo, root) =>
+          Effect.gen(function* () {
             yield* repo.planMakePublic({ name: b, install });
             yield* commit();
-            expect((yield* manifest("lib/b")).name).toBe("@acme/b");
-            expect((yield* manifest("tools/gen")).dependencies).toEqual({
+            expect((yield* manifest(root, "lib/b")).name).toBe("@acme/b");
+            expect((yield* manifest(root, "tools/gen")).dependencies).toEqual({
               "@acme/b": "workspace:*",
             });
+          }),
+        options,
+      ),
+    );
+
+    it.effect("pkg rm deletes there", () =>
+      inRepo(
+        files,
+        (repo, root) =>
+          Effect.gen(function* () {
             yield* repo.planRemove({ name: a, install });
             yield* commit();
             expect(yield* exists(root, "lib/a")).toBe(false);
@@ -809,12 +868,12 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("workspacePatterns", () => {
+  describe("manageablePatterns", () => {
     it.effect("are those with a wildcard, less what excludes and repokit's own templates", () =>
       Effect.gen(function* () {
         const patterns = yield* inRepo(
           { "packages/repokit/templates/t/package.json": { name: "@repo/t" } },
-          (repo) => repo.workspacePatterns,
+          (repo) => repo.manageablePatterns,
           {
             patterns: [
               ...["ai-docs", "lib/*", "./tools/**", "packages/repokit/templates/*"],
@@ -829,7 +888,7 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("removablePackages and privatePackages", () => {
-    it.effect("offer the packages in managed folders; rm offers every one", () =>
+    it.effect("offer the managed packages; rm offers every one", () =>
       Effect.gen(function* () {
         const [removable, publishable] = yield* inRepo(
           {

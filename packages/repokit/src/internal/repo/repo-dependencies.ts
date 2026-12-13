@@ -56,22 +56,18 @@ const namedOn = Effect.fnUntraced(function* (options: Packages.Current & { reado
 });
 
 /**
- * The packages that can be named on `side`, sorted by name: the named members
- * among its packages, never a template or the root.
+ * The packages that can be a dependency, sorted by name: every one with a
+ * name, in any folder, never a template or the root.
  *
  * @internal
  */
-export const candidates = Effect.fnUntraced(function* (
-  options: Packages.Current & { readonly side: Side },
-) {
-  const { among } = yield* namedOn(options);
-  return among
-    .flatMap((member): ReadonlyArray<Candidate> => {
+export const candidates = (repo: Packages.Current): ReadonlyArray<Candidate> =>
+  Packages.everywhere(repo)
+    .flatMap((member) => {
       const name = member.manifest.name;
       return name === undefined ? [] : [{ member, name }];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-});
 
 /**
  * The package on `side` whose `package.json` name is `name`. Fails as
@@ -152,7 +148,7 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
-  return (yield* candidates({ ...repo, side: "dependency" }))
+  return candidates(repo)
     .filter(({ member, name }) => isUsable(member) && name !== target.name && !(name in listed))
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
@@ -170,7 +166,7 @@ export const removeChoices = Effect.fnUntraced(function* (options: { readonly ta
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
-  const packages = yield* candidates({ ...repo, side: "dependency" });
+  const packages = candidates(repo);
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
     packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,

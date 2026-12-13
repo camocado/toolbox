@@ -13,7 +13,7 @@ import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
-import * as Workspaces from "./workspaces.ts";
+import * as ManagedPatterns from "./managed-patterns.ts";
 
 /** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
 const decodeGiven = <A, E>(
@@ -35,7 +35,7 @@ export const config = Command.make(
         publicScope: decodeGiven(options.publicScope, Model.decodeScope),
       });
       const patterns = yield* Effect.all({
-        workspaces: Workspaces.decodeGiven(options.workspaces),
+        workspaces: ManagedPatterns.decodeGiven(options.workspaces),
       });
       const compiler = yield* Effect.all({
         tsCompilerCommand: decodeGiven(options.tsCompilerCommand, Model.decodeCompilerCommand),
