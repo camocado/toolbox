@@ -620,15 +620,25 @@ describe("config", () => {
     }),
   );
 
-  it.effect.each([
-    { holds: "missing", contents: '{ "privateScope": "@repo" }' },
-    { holds: "malformed", contents: '{ "privateScope": "@repo", "publicScope": 3 }' },
-  ])("sets a setting that is $holds in the file", ({ contents }) =>
+  it.effect("sets a setting that is missing in the file", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
-      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
+      const { draft, settings } = yield* draftWith({
+        [SETTINGS_FILE]: '{ "privateScope": "@repo" }',
+      });
       expect(yield* run(repo, ["config", "--public-scope", "@acme"], { draft })).toBe(0);
       expect(JSON.parse(yield* settings)).toEqual({ privateScope: "@repo", publicScope: "@acme" });
+    }),
+  );
+
+  it.effect("fails naming a setting malformed in the file, even given its flag", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const contents = '{ "privateScope": "@repo", "publicScope": 3 }';
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
+      expect(yield* run(repo, ["config", "--public-scope", "@acme"], { draft })).toBe(1);
+      expect(yield* stderr).toContain('["publicScope"]');
+      expect(yield* settings).toBe(contents);
     }),
   );
 
