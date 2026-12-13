@@ -1,21 +1,21 @@
-/**
- * Finding a TypeScript compiler the Repo has installed.
- */
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Option, Path } from "effect";
 import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 
 /**
- * The compilers looked for, the first found winning: one patched by Effect
- * over the same one alone, since a Repo that installs the patch means to use it.
- * Each word names an executable the compiler needs installed.
+ * The compilers looked for, by the executables each needs, the first found
+ * winning: `effect-tsgo` over the compiler it patches, since a Repo that
+ * installs it means to use it. It runs a `tsc` of its own when none is installed.
  */
-const COMPILERS: ReadonlyArray<Settings.CompilerCommand> = [
-  ["effect-tsgo", "tsrs"],
-  ["effect-tsgo", "tsc"],
-  ["tsrs"],
-  ["tsgo"],
-  ["tsc"],
+const COMPILERS: ReadonlyArray<{
+  readonly needs: ReadonlyArray<string>;
+  readonly command: Settings.CompilerCommand;
+}> = [
+  { needs: ["effect-tsgo", "tsrs"], command: ["effect-tsgo", "tsrs"] },
+  { needs: ["effect-tsgo"], command: ["effect-tsgo", "tsc"] },
+  { needs: ["tsrs"], command: ["tsrs"] },
+  { needs: ["tsgo"], command: ["tsgo"] },
+  { needs: ["tsc"], command: ["tsc"] },
 ];
 
 /**
@@ -30,7 +30,8 @@ export const installedCompiler = Effect.fnUntraced(function* (root: string) {
     const bin = path.join(root, "node_modules", ".bin", name);
     return fs.exists(bin).pipe(fileSystemFailed("stat", bin));
   };
-  return yield* Effect.findFirst(COMPILERS, (command) =>
-    Effect.map(Effect.forEach(command, isInstalled), (found) => found.every(Boolean)),
+  const found = yield* Effect.findFirst(COMPILERS, ({ needs }) =>
+    Effect.map(Effect.forEach(needs, isInstalled), (installed) => installed.every(Boolean)),
   );
+  return Option.map(found, ({ command }) => command);
 });

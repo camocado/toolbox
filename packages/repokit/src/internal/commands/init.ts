@@ -2,10 +2,9 @@
  * `init`, which sets a Repo up: it asks for each setting and writes the
  * settings file every other command reads.
  */
-import { Effect, Option } from "effect";
-import { Command, Flag } from "effect/cli";
+import { Effect, Option, Record } from "effect";
+import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/Model.ts";
@@ -14,6 +13,7 @@ import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
+import * as SettingFlags from "./setting-flags.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
 /**
@@ -23,28 +23,7 @@ import * as SettingsOutput from "./settings-output.ts";
  */
 export const INIT = "init";
 
-const privateScopeFlag = Flag.String("private-scope").pipe(
-  Flag.withMetavar("scope"),
-  Flag.withDescription("Scope private packages are named under (prompts when omitted)"),
-  Flag.optional,
-  Ask.ifMissing,
-);
-
-const publicScopeFlag = Flag.String("public-scope").pipe(
-  Flag.withMetavar("scope"),
-  Flag.withDescription("Scope public packages publish under (prompts when omitted)"),
-  Flag.optional,
-  Ask.ifMissing,
-);
-
-const tsCompilerCommandFlag = Flag.String("ts-compiler-command").pipe(
-  Flag.withMetavar("command"),
-  Flag.withDescription(
-    "TypeScript compiler and its arguments, quoted as one and split on spaces (prompts when omitted)",
-  ),
-  Flag.optional,
-  Ask.ifMissing,
-);
+const flags = Record.map(SettingFlags.make("prompts when omitted"), (flag) => Ask.ifMissing(flag));
 
 /**
  * One setting: the one given, or else the answer to a question starting at the
@@ -92,21 +71,18 @@ const ask = Effect.fnUntraced(function* <A, DE extends Error, E, R>(
 export const init = Command.make(
   INIT,
   {
-    privateScope: privateScopeFlag,
-    publicScope: publicScopeFlag,
-    tsCompilerCommand: tsCompilerCommandFlag,
+    ...flags,
     dryRun: DryRun.flag,
   },
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const draft = yield* Draft.Draft;
       const current = yield* SettingsFile.readPartial(repo.root);
       const scope = { decode: Model.decodeScope, show: (value: Settings.Scope) => value };
       const privateScope = yield* ask({
         ...scope,
         provided: options.privateScope,
-        param: privateScopeFlag,
+        param: flags.privateScope,
         message: "Private scope, for packages used only in this repo?",
         current: current.privateScope,
         found: Effect.map(repo.scopesInUse, (scopes) => scopes.private),
@@ -114,7 +90,7 @@ export const init = Command.make(
       const publicScope = yield* ask({
         ...scope,
         provided: options.publicScope,
-        param: publicScopeFlag,
+        param: flags.publicScope,
         message: "Public scope, for packages published to npm?",
         current: current.publicScope,
         found: Effect.map(repo.scopesInUse, (scopes) => scopes.public),
@@ -123,14 +99,12 @@ export const init = Command.make(
         decode: Model.decodeCompilerCommand,
         show: Model.showCompilerCommand,
         provided: options.tsCompilerCommand,
-        param: tsCompilerCommandFlag,
+        param: flags.tsCompilerCommand,
         message: "TypeScript compiler, with its arguments, such as effect-tsgo tsrs?",
         current: current.tsCompilerCommand,
         found: repo.installedCompiler,
       });
-      const settings: Settings.Settings = { privateScope, publicScope, tsCompilerCommand };
-      const path = yield* repo.holdSettings(settings);
-      return { ...(yield* draft.commit), path, settings } satisfies SettingsOutput.Result;
+      return yield* SettingsOutput.commit({ privateScope, publicScope, tsCompilerCommand });
     }).pipe(
       RepoError.draftFailed,
       Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),

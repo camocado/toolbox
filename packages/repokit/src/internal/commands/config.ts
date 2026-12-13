@@ -3,15 +3,14 @@
  * never asks: `init` does.
  */
 import { Effect, Option, Record } from "effect";
-import { Command, Flag } from "effect/cli";
-import * as Draft from "@camocado/clikit/Draft";
+import { Command } from "effect/cli";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/Model.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as Options from "./options.ts";
+import * as SettingFlags from "./setting-flags.ts";
 import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
@@ -25,29 +24,11 @@ const decodeGiven = <A, E>(
 export const config = Command.make(
   "config",
   {
-    privateScope: Flag.String("private-scope").pipe(
-      Flag.withMetavar("scope"),
-      Flag.withDescription("Scope private packages are named under (kept when omitted)"),
-      Flag.optional,
-    ),
-    publicScope: Flag.String("public-scope").pipe(
-      Flag.withMetavar("scope"),
-      Flag.withDescription("Scope public packages publish under (kept when omitted)"),
-      Flag.optional,
-    ),
-    tsCompilerCommand: Flag.String("ts-compiler-command").pipe(
-      Flag.withMetavar("command"),
-      Flag.withDescription(
-        "TypeScript compiler and its arguments, quoted as one and split on spaces (kept when omitted)",
-      ),
-      Flag.optional,
-    ),
+    ...SettingFlags.make("kept when omitted"),
     dryRun: DryRun.flag,
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
-      const draft = yield* Draft.Draft;
       const scopes = yield* Effect.all({
         privateScope: decodeGiven(options.privateScope, Model.decodeScope),
         publicScope: decodeGiven(options.publicScope, Model.decodeScope),
@@ -59,12 +40,7 @@ export const config = Command.make(
         ...Record.getSomes(scopes),
         ...Record.getSomes(compiler),
       });
-      const path = yield* repo.holdSettings(settings);
-      return {
-        ...(yield* draft.commit),
-        path,
-        settings,
-      } satisfies SettingsOutput.Result;
+      return yield* SettingsOutput.commit(settings);
     }).pipe(
       RepoError.draftFailed,
       Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),

@@ -37,7 +37,6 @@ import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
 import { installedCompiler } from "./installed-compiler.ts";
-import * as SettingsFile from "./settings-file.ts";
 import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
@@ -84,13 +83,6 @@ export interface Service {
     Option.Option<Settings.CompilerCommand>,
     RepoError.FileSystemFailed
   >;
-  /**
-   * `SettingsFile.hold`, with `vp fmt` queued to run on the settings file once
-   * the Draft is committed, or not when it changes nothing. Returns its path.
-   */
-  readonly holdSettings: (
-    settings: Settings.Settings,
-  ) => Effect.Effect<string, Effect.Error<ReturnType<typeof SettingsFile.hold>>, Draft.Draft>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
@@ -462,8 +454,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
     installedCompiler: installedCompiler(root).pipe(Effect.provideContext(context)),
-    holdSettings: (settings) =>
-      withTools(SettingsFile.hold(root, settings), { install: true, relinks: () => false }),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.removablePackages),
     dependencyTargets: Effect.map(inRepo(Packages.current), (repo) =>

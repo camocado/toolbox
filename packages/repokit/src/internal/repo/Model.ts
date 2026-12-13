@@ -166,7 +166,8 @@ export const decodeCompilerCommand = (
   ).pipe(Effect.mapError(() => new RepoError.EmptyCompilerCommand()));
 
 /**
- * A compiler command on one line, as `decodeCompilerCommand` takes it.
+ * A compiler command on one line. An argument that contains a space doesn't
+ * decode back from it.
  *
  * @internal
  */

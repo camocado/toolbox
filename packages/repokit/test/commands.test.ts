@@ -26,14 +26,12 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import type * as Change from "@camocado/clikit/Change";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Json from "@camocado/clikit/Json";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import type * as Model from "#src/internal/repo/Model";
 import * as Plan from "#src/internal/repo/Plan";
 import * as RepoError from "#src/internal/repo/RepoError";
 import * as Settings from "#src/internal/repo/Settings";
-import * as SettingsFile from "#src/internal/repo/settings-file";
 import type * as Template from "@camocado/clikit-repo/Template";
 import * as Repo from "#src/internal/repo/Repo";
 
@@ -187,7 +185,6 @@ const stub = Effect.fnUntraced(function* (
     template: () => Effect.succeed(template),
     scopesInUse: Effect.succeed({ private: Option.none(), public: Option.none() }),
     installedCompiler: Effect.succeedNone,
-    holdSettings: (settings) => SettingsFile.hold(root, settings).pipe(Effect.provide(Path.layer)),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     check: unused,
@@ -422,10 +419,7 @@ describe("init", () => {
   "$schema": "../node_modules/@camocado/repokit/settings.schema.json",
   "privateScope": "@repo",
   "publicScope": "@acme",
-  "tsCompilerCommand": [
-    "effect-tsgo",
-    "tsrs"
-  ]
+  "tsCompilerCommand": ["effect-tsgo", "tsrs"]
 }
 `;
 
@@ -639,15 +633,11 @@ describe("config", () => {
         ...["--ts-compiler-command", " tsgo  --strict "],
       ];
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
-      expect(yield* settings).toContain("// ours");
-      expect(
-        yield* Json.read(SETTINGS_FILE).pipe(Effect.provideService(Draft.Draft, draft)),
-      ).toMatchObject({
-        privateScope: "@mine",
-        publicScope: "@other",
-        tsCompilerCommand: ["tsgo", "--strict"],
-        later: [1],
-      });
+      expect(yield* settings).toBe(
+        handWritten("@other")
+          .replace("@repo", "@mine")
+          .replace('["effect-tsgo", "tsrs"]', '["tsgo", "--strict"]'),
+      );
     }),
   );
 
