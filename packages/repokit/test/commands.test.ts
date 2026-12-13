@@ -503,6 +503,22 @@ describe("init", () => {
     }),
   );
 
+  it.effect("when the packages can't be listed, only goes without a suggestion", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          scopesInUse: Effect.fail(new ProcessExited({ command: "vp pm ls", exitCode: 1 })),
+        },
+      });
+      const { draft, settings } = yield* draftWith({});
+      expect(yield* run(repo, ["init"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("so pass --private-scope");
+      const keys = [...answer("@repo"), ...answer("@acme")];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      expect(yield* settings).toBe(created);
+    }),
+  );
+
   it.effect("in a file missing one setting, needs only that one given", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
@@ -587,6 +603,10 @@ describe("a Repo's settings file", () => {
       contents: '{ "privateScope": "@repo", "publicScope": "Acme" }',
       names: 'a lowercase npm scope such as @your-org\n  at ["publicScope"]',
     },
+    {
+      contents: '{ "$schema": 3, "privateScope": "@repo", "publicScope": "@acme" }',
+      names: 'Expected string\n  at ["$schema"]',
+    },
     { contents: "{", names: "isn't valid JSON" },
   ])("holding $contents, fails naming the file and the field", ({ contents, names }) =>
     Effect.gen(function* () {
@@ -596,6 +616,23 @@ describe("a Repo's settings file", () => {
       const error = (yield* stderr).replaceAll(/\n +/g, "\n  ");
       expect(error).toContain(".rk/settings.json");
       expect(error).toContain(names);
+    }),
+  );
+
+  it.effect("gives a command the settings in it", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          check: Effect.gen(function* () {
+            const { privateScope, publicScope } = yield* Settings.Current;
+            const { report } = yield* Findings.Findings;
+            yield* report({ location: "settings", problem: `${privateScope} ${publicScope}` });
+          }),
+        },
+      });
+      const draft = yield* draftOfFile('{ "privateScope": "@one", "publicScope": "@two" }');
+      expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("[settings]: @one @two");
     }),
   );
 

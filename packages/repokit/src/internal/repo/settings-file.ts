@@ -8,25 +8,28 @@ import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 import { isObject } from "./json.ts";
 
-/**
- * The settings there are so far: what `init` starts from.
- *
- * @internal
- */
-export const Partial = Settings.Settings.mapFields(Struct.map(Schema.optionalKey));
-/**
- * The settings there are so far: what `init` starts from.
- *
- * @internal
- */
-export interface Partial extends Schema.Schema.Type<typeof Partial> {}
+/** The file's contents while some settings may still be missing. */
+const PartialFile = Settings.File.mapFields(Struct.map(Schema.optionalKey));
 
-const fileIn = (root: string) => Effect.map(Path.Path, (path) => path.join(root, Settings.FILE));
+/**
+ * The settings there are so far: what `init` starts from.
+ *
+ * @internal
+ */
+export interface PartialSettings extends Omit<typeof PartialFile.Type, "$schema"> {}
+
+/**
+ * The settings file of the Repo at `root`.
+ *
+ * @internal
+ */
+export const pathIn = (root: string) =>
+  Effect.map(Path.Path, (path) => path.join(root, Settings.FILE));
 
 /** The file's contents decoded with `schema`; none when there is no file. */
 const decoded = Effect.fnUntraced(function* <A, I>(root: string, schema: Schema.Codec<A, I>) {
   const draft = yield* Draft.Draft;
-  const path = yield* fileIn(root);
+  const path = yield* pathIn(root);
   if (!(yield* draft.exists(path))) {
     return Option.none<A>();
   }
@@ -43,7 +46,8 @@ const decoded = Effect.fnUntraced(function* <A, I>(root: string, schema: Schema.
  *
  * @internal
  */
-export const read = (root: string) => decoded(root, Settings.Settings);
+export const read = (root: string) =>
+  Effect.map(decoded(root, Settings.File), Option.map(Struct.omit(["$schema"])));
 
 /**
  * The settings of the Repo at `root` that are set, which may be none. One that
@@ -53,8 +57,11 @@ export const read = (root: string) => decoded(root, Settings.Settings);
  */
 export const readPartial = (root: string) =>
   Effect.map(
-    decoded(root, Partial),
-    Option.getOrElse((): Partial => ({})),
+    decoded(root, PartialFile),
+    Option.match({
+      onNone: (): PartialSettings => ({}),
+      onSome: Struct.omit(["$schema"]),
+    }),
   );
 
 /**
@@ -69,7 +76,7 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
   settings: Settings.Settings,
 ) {
   const draft = yield* Draft.Draft;
-  const path = yield* fileIn(root);
+  const path = yield* pathIn(root);
   if (yield* draft.exists(path)) {
     yield* Json.edit(path, (json) => (isObject(json) ? { ...json, ...settings } : json));
   } else {

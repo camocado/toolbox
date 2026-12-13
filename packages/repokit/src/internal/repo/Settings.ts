@@ -79,6 +79,12 @@ export const File = Schema.Struct({
   $schema: Schema.optionalKey(Schema.String),
   ...Settings.fields,
 });
+/**
+ * The settings file's contents.
+ *
+ * @internal
+ */
+export interface File extends Schema.Schema.Type<typeof File> {}
 
 /**
  * The settings of the Repo a command is run in. Every command but `init` is

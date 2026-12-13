@@ -134,7 +134,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("pkg add creates a package in the Repo", () =>
+    it.effect("pkg add creates a package in the Repo, in the scope init set", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -142,7 +142,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const result = yield* rk([
           "pkg",
           "add",
-          "@acme/widget",
+          "widget",
           "--template",
           "pkg-effect",
           "--visibility",

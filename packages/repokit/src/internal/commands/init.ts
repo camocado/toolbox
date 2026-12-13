@@ -64,7 +64,7 @@ const publicScopeFlag = Flag.String("public-scope").pipe(
  * A scope setting: the one given, or else the answer to a question starting at
  * the current one, or at the one in use before there is any. When nobody can
  * answer, the current one stays; one only in use isn't taken, since nobody
- * confirmed it.
+ * confirmed it. A lookup that fails only costs the suggestion.
  */
 const scopeSetting = Effect.fnUntraced(function* <E, R>(
   options: Pick<Ask.StringOptions, "param" | "provided" | "message"> & {
@@ -74,7 +74,10 @@ const scopeSetting = Effect.fnUntraced(function* <E, R>(
 ) {
   const { current, inUse, ...question } = options;
   const start =
-    current ?? (Option.isSome(question.provided) ? undefined : Option.getOrUndefined(yield* inUse));
+    current ??
+    (Option.isSome(question.provided)
+      ? undefined
+      : Option.getOrUndefined(yield* Effect.orElseSucceed(inUse, () => Option.none())));
   return yield* Ask.String({
     ...question,
     ...(start === undefined ? {} : { default: start }),

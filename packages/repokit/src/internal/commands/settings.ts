@@ -1,7 +1,7 @@
 /**
  * Giving commands the Repo's settings, read before they run.
  */
-import { Effect, Option, Path } from "effect";
+import { Effect, Option } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../repo/Repo.ts";
@@ -18,7 +18,7 @@ const current = Effect.gen(function* () {
   }
   const cli = yield* Ask.CommandTree;
   return yield* new RepoError.NotSetUp({
-    path: (yield* Path.Path).join(root, Settings.FILE),
+    path: yield* SettingsFile.pathIn(root),
     initCommand: `${cli.name} ${INIT}`,
   });
 }).pipe(RepoError.draftFailed);
