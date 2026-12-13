@@ -564,8 +564,126 @@ describe("init", () => {
   );
 });
 
+describe("config", () => {
+  /** A settings file laid out by hand, with a comment and a key `rk` doesn't know. */
+  const file = (publicScope: string) =>
+    `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"later": [1]\n}\n`;
+  /** A Draft holding `contents` as the settings file, and what is in it. */
+  const draftWith = Effect.fnUntraced(function* (contents: string) {
+    const draft = yield* Effect.provide(
+      Draft.Draft,
+      TestDraft.layer({ files: { [SETTINGS_FILE]: contents } }),
+    );
+    return { draft, settings: draft.readFileString(SETTINGS_FILE) };
+  });
+
+  it.effect("with a flag, changes only its setting, and keeps the rest of the file", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(file("@acme"));
+      expect(yield* run(repo, ["config", "--public-scope", "@other"], { draft })).toBe(0);
+      expect(yield* settings).toBe(file("@other"));
+      expect(yield* stdoutLines).toEqual([
+        "[Updated] .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @other",
+      ]);
+    }),
+  );
+
+  it.effect("with every flag, changes every setting", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(file("@acme"));
+      const flags = ["--private-scope", "mine", "--public-scope", "@other"];
+      expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
+      expect(yield* settings).toBe(file("@other").replace("@repo", "@mine"));
+    }),
+  );
+
+  it.effect("with no flag, prints every setting and changes nothing, asking nobody", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(file("@acme"));
+      // A question would meet an ended input and interrupt the run (130).
+      const machine = { draft, terminal: true, cancelled: true };
+      expect(yield* run(repo, ["config"], machine)).toBe(0);
+      expect(yield* settings).toBe(file("@acme"));
+      expect(yield* stdoutLines).toEqual([
+        "[Unchanged] .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+      ]);
+    }),
+  );
+
+  it.effect("a malformed scope fails as in init, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(file("@acme"));
+      const flags = ["--private-scope", "@mine", "--public-scope", "Bad Scope"];
+      expect(yield* run(repo, ["config", ...flags], { draft })).toBe(1);
+      expect(yield* stderr).toContain("Bad Scope is not a valid scope");
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* settings).toBe(file("@acme"));
+    }),
+  );
+
+  it.effect("in a Repo that isn't set up, writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: {} }));
+      const flags = ["--private-scope", "@repo", "--public-scope", "@acme"];
+      const machine = { draft, terminal: true, cancelled: true };
+      expect(yield* run(repo, ["config", ...flags], machine)).toBe(1);
+      expect(yield* stderr).toContain("Run rk init first");
+      expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+    }),
+  );
+
+  it.effect("--dry-run shows what it would write, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(file("@acme"));
+      const args = ["config", "--public-scope", "@other", "--dry-run"];
+      expect(yield* run(repo, args, { draft })).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  update .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @other",
+      ]);
+      expect(yield* settings).toBe(file("@acme"));
+    }),
+  );
+
+  it.effect.each([
+    { args: [], changes: [], publicScope: "@acme" },
+    {
+      args: ["--public-scope", "@other"],
+      changes: [{ _tag: "Update", path: SETTINGS_FILE }],
+      publicScope: "@other",
+    },
+  ])("--json with $args gives the settings as a Result", ({ args, changes, publicScope }) =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft } = yield* draftWith(file("@acme"));
+      expect(yield* run(repo, ["config", ...args, "--json"], { draft })).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: false,
+        changes,
+        runs: [],
+        userRuns: [],
+        path: SETTINGS_FILE,
+        settings: { privateScope: "@repo", publicScope },
+      });
+    }),
+  );
+});
+
 describe("a Repo's settings file", () => {
   const commands = [
+    ["config"],
     ["pkg"],
     ["pkg", "check"],
     ["pkg", "add", "@repo/widget", "--template", "pkg-effect"],
@@ -2047,6 +2165,7 @@ describe("--help", () => {
     { args: ["dep", "rm"], example: "rk dep rm @repo/app @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "rk pkg make-public @repo/widget" },
     { args: ["init"], example: "rk init --private-scope @repo --public-scope @acme" },
+    { args: ["config"], example: "rk config --public-scope @acme" },
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
     { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>

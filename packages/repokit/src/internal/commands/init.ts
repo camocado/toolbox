@@ -2,7 +2,7 @@
  * `init`, which sets a Repo up: it asks for each setting and writes the
  * settings file every other command reads.
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
@@ -14,7 +14,7 @@ import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
-import * as PlanOutput from "./plan-output.ts";
+import * as SettingsOutput from "./settings-output.ts";
 
 /**
  * The command's name.
@@ -22,29 +22,6 @@ import * as PlanOutput from "./plan-output.ts";
  * @internal
  */
 export const INIT = "init";
-
-/** @internal */
-export const InitResult = Schema.Struct({
-  ...Draft.Committed.fields,
-  /** The settings file, absolute. */
-  path: Schema.String,
-  /** Every setting, changed or not. */
-  settings: Settings.Settings,
-});
-/** @internal */
-export interface InitResult extends Schema.Schema.Type<typeof InitResult> {}
-
-const text = Effect.fnUntraced(function* (result: InitResult) {
-  const show = yield* PlanOutput.show;
-  const { privateScope, publicScope } = result.settings;
-  return [
-    ...(result.changes.length === 0
-      ? [`${show.tag("Unchanged", "info")} ${show.path(result.path)}`]
-      : yield* Draft.outputText(result)),
-    `    privateScope ${show.style.code(privateScope)}`,
-    `    publicScope  ${show.style.code(publicScope)}`,
-  ];
-});
 
 const privateScopeFlag = Flag.String("private-scope").pipe(
   Flag.withMetavar("scope"),
@@ -115,8 +92,11 @@ export const init = Command.make(
       });
       const settings: Settings.Settings = { privateScope, publicScope };
       const path = yield* SettingsFile.hold(repo.root, settings);
-      return { ...(yield* draft.commit), path, settings } satisfies InitResult;
-    }).pipe(RepoError.draftFailed, Output.command({ result: InitResult, text })),
+      return { ...(yield* draft.commit), path, settings } satisfies SettingsOutput.SettingsResult;
+    }).pipe(
+      RepoError.draftFailed,
+      Output.command({ result: SettingsOutput.SettingsResult, text: SettingsOutput.text }),
+    ),
 ).pipe(
   DryRun.provide,
   Command.withDescription(
