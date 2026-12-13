@@ -12,6 +12,7 @@
         "allowedUnstableApis": [
           "@effect/vitest",
           "effect/cli",
+          "effect/encoding",
           "effect/FileSystem",
           "effect/Path",
           "effect/PathFilter",

@@ -110,7 +110,7 @@ What every layer does, because `HeldChanges` does it:
 
 ## Editing JSON
 
-`Json.edit(path, f)` edits a JSON file through the Draft: it parses the file as the run has left it, and holds `f`'s result written in the file's own layout: its indent, learnt from its first indented line, its line endings and whether it ends in a newline. A file on one line stays on one; an empty `{}` gets two spaces. Keys keep their order because `JSON.parse` and object spread keep it: an untouched key stays where it was and a new one goes last. Formatting inside a value, such as a short array on one line, becomes the indent's once the file changes, and an edit that leaves the value as it was holds nothing. A file that isn't JSON fails with `Json.InvalidJson`, naming it.
+`Json.edit(path, f)` edits a JSON file through the Draft, with or without comments: it parses the file as the run has left it with Effect's `Jsonc`, and replaces only the text of what `f` changed (`internal/json-text.ts`). Comments, layout and the place of every other key stay, number-like keys included (#104). A changed value takes the file's indent and line endings. An array that changes, or an object whose keys change order, is written whole, so comments inside it go; a removed key takes the comment beside it. An edit that leaves the value as it was holds nothing. `Json.read(path)` gives the value alone. A file that isn't JSON fails with `Json.InvalidJson`, naming it.
 
 ## Checks
 

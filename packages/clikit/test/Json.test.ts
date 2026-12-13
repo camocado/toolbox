@@ -122,6 +122,125 @@ describe("a JSON edit", () => {
     }),
   );
 
+  it.effect("keeps comments, and the formatting of every value it doesn't change", () =>
+    Effect.gen(function* () {
+      const config = [
+        "// Emits the package.",
+        "{",
+        '  "extends": "./base.json", // shared rules',
+        '  "include": ["src", "test"],',
+        "  /* what the build adds */",
+        '  "compilerOptions": {',
+        "    // No ambient types.",
+        '    "types": [],',
+        '    "noEmit": true // nothing is written',
+        "  }",
+        "}",
+        "",
+      ].join("\n");
+      const text = yield* edited(config, (json) =>
+        isObject(json) && isObject(json["compilerOptions"] ?? null)
+          ? {
+              ...json,
+              extends: "./other.json",
+              compilerOptions: { types: [], noEmit: false, strict: true },
+            }
+          : json,
+      );
+      expect(text).toBe(
+        [
+          "// Emits the package.",
+          "{",
+          '  "extends": "./other.json", // shared rules',
+          '  "include": ["src", "test"],',
+          "  /* what the build adds */",
+          '  "compilerOptions": {',
+          "    // No ambient types.",
+          '    "types": [],',
+          '    "noEmit": false, // nothing is written',
+          '    "strict": true',
+          "  }",
+          "}",
+          "",
+        ].join("\n"),
+      );
+    }),
+  );
+
+  it.effect("keeps a comment marker inside a string as text", () =>
+    Effect.gen(function* () {
+      const text = '{\n  "url": "https://a.b/*c*/\\"//",\n  "a": 1\n}\n';
+      expect(yield* edited(text, set("a", 2))).toBe(text.replace('"a": 1', '"a": 2'));
+    }),
+  );
+
+  it.effect("keeps number-like keys where they were (#104)", () =>
+    Effect.gen(function* () {
+      const text = '{\n  "b": 1,\n  "10": 2,\n  "a": 3\n}\n';
+      expect(yield* edited(text, set("b", 5))).toBe(text.replace('"b": 1', '"b": 5'));
+      expect(yield* edited(text, set("c", 4))).toBe(text.replace('"a": 3', '"a": 3,\n  "c": 4'));
+    }),
+  );
+
+  const abc = '{\n  "a": 1, // one\n  "b": 2,\n  // three\n  "c": 3 // last\n}\n';
+
+  it.effect.each([
+    { key: "a", left: '{\n  "b": 2,\n  // three\n  "c": 3 // last\n}\n' },
+    { key: "b", left: '{\n  "a": 1, // one\n  // three\n  "c": 3 // last\n}\n' },
+    { key: "c", left: '{\n  "a": 1, // one\n  "b": 2\n  // three\n}\n' },
+  ])("removes $key with the comment beside it, and no other", ({ key, left }) =>
+    Effect.gen(function* () {
+      const text = yield* edited(abc, (json) =>
+        isObject(json)
+          ? Object.fromEntries(Object.entries(json).filter(([name]) => name !== key))
+          : json,
+      );
+      expect(text).toBe(left);
+    }),
+  );
+
+  it.effect("adds a key where the function puts it, first, between or last", () =>
+    Effect.gen(function* () {
+      const text = yield* edited(abc, (json) =>
+        isObject(json)
+          ? { z: 0, a: json["a"] ?? 0, m: [1], b: json["b"] ?? 0, c: json["c"] ?? 0, n: {} }
+          : json,
+      );
+      expect(text).toBe(
+        [
+          "{",
+          '  "z": 0,',
+          '  "a": 1, // one',
+          '  "m": [',
+          "    1",
+          "  ],",
+          '  "b": 2,',
+          "  // three",
+          '  "c": 3, // last',
+          '  "n": {}',
+          "}",
+          "",
+        ].join("\n"),
+      );
+    }),
+  );
+
+  it.effect("replaces the last key with another", () =>
+    Effect.gen(function* () {
+      const text = yield* edited('{\n  "a": 1,\n  "b": 2\n}\n', () => ({ a: 1, c: 3 }));
+      expect(text).toBe('{\n  "a": 1,\n  "c": 3\n}\n');
+    }),
+  );
+
+  it.effect("writes an object whose keys change order in the order asked for", () =>
+    Effect.gen(function* () {
+      const text = yield* edited('{\n  "deps": {\n    "b": 1,\n    "a": 2\n  }\n}\n', () => ({
+        deps: { a: 2, b: 1 },
+      }));
+      expect(text).toBe('{\n  "deps": {\n    "a": 2,\n    "b": 1\n  }\n}\n');
+    }),
+  );
+
   it.effect("of a file that isn't JSON fails naming the file", () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(edited("{ name: widget }", (json) => json));
