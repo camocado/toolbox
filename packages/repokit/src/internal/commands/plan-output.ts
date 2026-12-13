@@ -1,5 +1,5 @@
 /**
- * How the commands that commit a plan show what they did: the Result's text,
+ * How the commands that plan and commit show what they did: the Result's text,
  * and the advice `Output.command` prints after it.
  */
 import { Effect, Path, Schema } from "effect";
@@ -39,11 +39,11 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
   },
 );
 
-/** Steps in the order they run, as one phrase: `a, then b`. */
-const inOrder = (steps: ReadonlyArray<string>) => steps.join(", then ");
+/** Instructions in the order to follow them, as one phrase: `a, then b`. */
+const inOrder = (instructions: ReadonlyArray<string>) => instructions.join(", then ");
 
 /**
- * A Result that applied a plan: its dry run, or under a real run what `done` says.
+ * The text of a planning command's Result: its dry run, or under a real run what `done` says.
  *
  * @internal
  */
@@ -63,7 +63,7 @@ const purpose: Record<Plan.Tool, string> = {
 const isTool = Schema.is(Plan.Tool);
 
 /**
- * The advice after a plan's Result: the instruction to run what is the
+ * The advice after a planning command's Result: the instruction to run what is the
  * operator's to run, when `--no-install` skipped the install. A dry run gives
  * the same instruction the real run would.
  *

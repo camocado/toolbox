@@ -21,7 +21,7 @@ import {
   Schema,
 } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
-import * as CliKitError from "@camocado/clikit/CliKitError";
+import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Findings from "@camocado/clikit/Findings";
 import { decodeText } from "./Manifest.ts";
@@ -31,7 +31,7 @@ import { BUILD_CONFIG } from "./internal/build-config.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
-import type * as Snapshot from "./Snapshot.ts";
+import type * as Template from "./Template.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
@@ -81,7 +81,7 @@ export interface Service {
   /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
     name: string,
-  ) => Effect.Effect<Snapshot.Template, RepoError.UnknownTemplate | RepoError.FileSystemFailed>;
+  ) => Effect.Effect<Template.Template, RepoError.UnknownTemplate | RepoError.FileSystemFailed>;
   /** The Repo's public scope, when one is set. */
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError, Draft.Draft>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
@@ -118,7 +118,7 @@ export interface Service {
   readonly planAddDependency: (
     input: Plan.AddDependencyInput & InstallOption,
   ) => Effect.Effect<
-    Plan.AddDependencyPlan,
+    Plan.AddDependency,
     Effect.Error<ReturnType<typeof Plan.addDependency>>,
     Draft.Draft
   >;
@@ -129,7 +129,7 @@ export interface Service {
   readonly planRemoveDependency: (
     input: Plan.RemoveDependencyInput & InstallOption,
   ) => Effect.Effect<
-    Plan.RemoveDependencyPlan,
+    Plan.RemoveDependency,
     Effect.Error<ReturnType<typeof Plan.removeDependency>>,
     Draft.Draft
   >;
@@ -148,7 +148,7 @@ export interface Service {
    */
   readonly planCreate: (
     input: Plan.CreateInput & InstallOption,
-  ) => Effect.Effect<Plan.CreatePlan, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
+  ) => Effect.Effect<Plan.Create, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
   /**
    * `Plan.makePublic`, with `vp install` and `vp fmt` queued to run once the
    * Draft is committed.
@@ -156,7 +156,7 @@ export interface Service {
   readonly planMakePublic: (
     input: Plan.MakePublicInput & InstallOption,
   ) => Effect.Effect<
-    Plan.MakePublicPlan,
+    Plan.MakePublic,
     Effect.Error<ReturnType<typeof Plan.makePublic>>,
     Draft.Draft
   >;
@@ -166,7 +166,7 @@ export interface Service {
    */
   readonly planRemove: (
     input: Plan.RemoveInput & InstallOption,
-  ) => Effect.Effect<Plan.RemovePlan, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
+  ) => Effect.Effect<Plan.Remove, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
@@ -177,21 +177,6 @@ export interface Service {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Toolchain.Compiler;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
-  /**
-   * Carry out a plan's steps in order, then run the tools `Plan.toolRuns`
-   * names for it, in its order.
-   *
-   * A directory a copy created is removed again if a later step fails, so a
-   * failed `pkg add` leaves nothing behind. Once the steps are done nothing is
-   * undone: a failed install or format fails the commit and keeps what it wrote.
-   */
-  readonly commit: (
-    plan: Plan.Plan,
-    options: {
-      /** Whether a plan that `relinks` may install; `false` under `--no-install`. */
-      readonly install: boolean;
-    },
-  ) => Effect.Effect<Committed, RepoError.FileSystemFailed | CliKitError.ProcessFailed>;
 }
 
 /**
@@ -228,18 +213,6 @@ export interface ExamplesChecked {
 
 /** The directory `checkExamples` writes a package's examples into, inside it. */
 const EXAMPLES_DIR_PREFIX = ".rk-docs-";
-
-/**
- * What a commit wrote, the tools it ran after, and the ones that are the
- * operator's to run, as `Plan.toolRuns` decided them.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Committed extends Plan.ToolRuns {
-  /** The absolute paths the plan wrote. */
-  readonly written: ReadonlyArray<string>;
-}
 
 /**
  * The Repo the CLI is working in.
@@ -390,7 +363,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
         { root: dir },
       )
       .pipe(fileSystemFailed("read", dir));
-    return { name, dir, files, pruned } satisfies Snapshot.Template;
+    return { name, dir, files, pruned } satisfies Template.Template;
   });
 
   /**
@@ -533,46 +506,6 @@ export const make = Effect.fnUntraced(function* (given: string) {
     } satisfies ExamplesChecked;
   });
 
-  const commit = Effect.fn("Repo.commit")(function* (
-    plan: Plan.Plan,
-    options: { readonly install: boolean },
-  ) {
-    const copied: Array<string> = [];
-    const writeFile = (path: string, contents: string) =>
-      fs.writeFileString(path, contents).pipe(fileSystemFailed("write", path));
-    const run = Effect.forEach(
-      plan.steps,
-      Plan.Step.$match({
-        Copy: ({ from, to }) => {
-          copied.push(to);
-          return fs.copy(from, to).pipe(fileSystemFailed("copy", from));
-        },
-        Remove: (step) =>
-          fs
-            .remove(step.path, { recursive: true, force: true })
-            .pipe(fileSystemFailed("remove", step.path)),
-        Create: (step) => writeFile(step.path, step.contents),
-        Update: (step) => writeFile(step.path, step.contents),
-      }),
-      { discard: true },
-    );
-    const rollback = Effect.forEach(
-      copied,
-      (dir) => fs.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore),
-      { discard: true },
-    );
-
-    const written = Plan.written(plan.steps);
-    yield* run.pipe(Effect.onError(() => rollback));
-    const tools = Plan.toolRuns(plan, options);
-    const runTool: Record<Plan.Tool, Effect.Effect<void, CliKitError.ProcessFailed>> = {
-      "vp install": toolchain.install(root),
-      "vp fmt": toolchain.format(root, written),
-    };
-    yield* Effect.forEach(tools.runs, (tool) => runTool[tool], { discard: true });
-    return { written, ...tools } satisfies Committed;
-  });
-
   return Repo.of({
     root,
     templates,
@@ -601,7 +534,6 @@ export const make = Effect.fnUntraced(function* (given: string) {
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
-    commit,
   });
 });
 

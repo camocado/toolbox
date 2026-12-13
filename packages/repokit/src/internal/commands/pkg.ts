@@ -1,8 +1,8 @@
 /**
- * `pkg add`, `make-public`, `check` and `rm`. `check` holds what it fixes in the
- * Draft. Each of the others builds a plan through the Repo, applies it or under
- * `--dry-run` only reports it. All return a Result the output module prints as
- * text or JSON.
+ * `pkg add`, `make-public`, `check` and `rm`. Each plans through the Repo,
+ * which holds its changes in the Draft, then commits them. Under `--dry-run`, or
+ * for `check` without `--fix`, it only reports them. All return a Result printed
+ * as text or JSON.
  */
 import { Command } from "effect/cli";
 import { add } from "./pkg/add.ts";
