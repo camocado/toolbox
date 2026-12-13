@@ -99,6 +99,43 @@ const layoutOf = (text: string): Layout => {
   };
 };
 
+const isScalar = (json: Schema.Json | undefined) => typeof json !== "object" || json === null;
+
+/**
+ * `JSON.stringify`, but with an object of one plain value in a list on one line,
+ * as tools write a list such as a tsconfig's `references`.
+ */
+const stringify = (value: Schema.Json, indent: string, at = ""): string => {
+  if (indent === "" || isScalar(value)) {
+    return JSON.stringify(value);
+  }
+  const inner = `${at}${indent}`;
+  const block = (open: string, entries: ReadonlyArray<string>, close: string) =>
+    entries.length === 0
+      ? `${open}${close}`
+      : `${open}\n${entries.map((entry) => `${inner}${entry}`).join(",\n")}\n${at}${close}`;
+  const member = (key: string, held: Schema.Json) =>
+    `${JSON.stringify(key)}: ${stringify(held, indent, inner)}`;
+  if (isObject(value)) {
+    return block(
+      "{",
+      Object.entries(value).map(([key, held]) => member(key, held)),
+      "}",
+    );
+  }
+  const items: ReadonlyArray<Schema.Json> = Array.isArray(value) ? value : [];
+  return block(
+    "[",
+    items.map((item) => {
+      const [only, ...others] = isObject(item) ? Object.entries(item) : [];
+      return only !== undefined && others.length === 0 && isScalar(only[1])
+        ? `{ ${member(...only)} }`
+        : stringify(item, indent, inner);
+    }),
+    "]",
+  );
+};
+
 /** The whitespace that starts the line `at` is on. */
 const indentAt = (text: string, at: number) =>
   /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))?.[0] ?? "";
@@ -115,10 +152,7 @@ const splicesFor = (options: {
     return [];
   }
   const render = (value: Schema.Json, at: number) =>
-    JSON.stringify(value, null, layout.indent).replaceAll(
-      "\n",
-      `${layout.newline}${indentAt(text, at)}`,
-    );
+    stringify(value, layout.indent).replaceAll("\n", `${layout.newline}${indentAt(text, at)}`);
   const whole = [{ start: node.start, end: node.end, text: render(after, node.start) }];
   const { members } = node;
   if (members === undefined || !isObject(before) || !isObject(after)) {

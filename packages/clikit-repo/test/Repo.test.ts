@@ -1,0 +1,171 @@
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, layer } from "@effect/vitest";
+import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
+import * as PackageManager from "@camocado/clikit-repo/PackageManager";
+import * as Pnpm from "@camocado/clikit-repo/Pnpm";
+import * as Repo from "@camocado/clikit-repo/Repo";
+import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import * as VitePlus from "@camocado/clikit-repo/VitePlus";
+
+/**
+ * The Repo and its tools over a real folder and the real `vp ls`: nothing here
+ * is faked, so a listing that stops being what pnpm gives is caught.
+ */
+
+const PNPM = {
+  "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/**\n  - '!libs/old'\n",
+  "package.json": '{ "name": "root", "private": true }',
+  "apps/web/package.json": '{ "name": "web" }',
+  "libs/core/package.json": '{ "name": "@acme/core" }',
+  "libs/ui/button/package.json": '{ "name": "@acme/button" }',
+  "libs/old/package.json": '{ "name": "@acme/old" }',
+  "elsewhere/package.json": '{ "name": "elsewhere" }',
+};
+
+const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-" });
+  for (const [file, text] of Object.entries(files)) {
+    yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+    yield* fs.writeFileString(path.join(root, file), text);
+  }
+  return root;
+});
+
+const toolsAt = (root: string) =>
+  Toolchain.layer({
+    packageManagers: [Pnpm.packageManager],
+    formatters: [VitePlus.formatter],
+  }).pipe(Layer.provide(Layer.succeed(CliKit.Root, root)));
+
+const inRepo = <A, E>(
+  root: string,
+  effect: Effect.Effect<A, E, Repo.Repo | Toolchain.Toolchain | Draft.Draft>,
+) =>
+  effect.pipe(
+    Effect.provide(
+      Repo.layer.pipe(
+        Layer.provide(Layer.succeed(CliKit.Root, root)),
+        Layer.provideMerge(toolsAt(root)),
+        Layer.merge(Draft.layerFileSystem),
+      ),
+    ),
+  );
+
+layer(NodeServices.layer)("Repo", (it) => {
+  it.effect("lists every package with the pattern that matched it, the root first", () =>
+    Effect.gen(function* () {
+      const packages = yield* inRepo(
+        yield* fixture(PNPM),
+        Effect.flatMap(Repo.Repo, (repo) => repo.packages),
+      );
+      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, pattern: Option.none() });
+      expect(
+        Object.fromEntries(
+          packages
+            .slice(1)
+            .map(({ manifest, pattern }) => [manifest.name, Option.getOrUndefined(pattern)]),
+        ),
+      ).toEqual({ web: "apps/*", "@acme/core": "./libs/**", "@acme/button": "./libs/**" });
+    }),
+  );
+
+  it.effect("finds a package by its name, and by a path inside it", () =>
+    Effect.gen(function* () {
+      const root = yield* fixture(PNPM);
+      const path = yield* Path.Path;
+      yield* inRepo(
+        root,
+        Effect.gen(function* () {
+          const repo = yield* Repo.Repo;
+          const core = yield* repo.find("@acme/core");
+          expect(core.dir).toBe(path.join(repo.root, "libs/core"));
+          expect(yield* repo.containing(path.join(core.dir, "src/a.ts"))).toEqual(
+            Option.some(core),
+          );
+          const error = yield* Effect.flip(repo.find("@acme/gone"));
+          expect(error).toMatchObject({ _tag: "UnknownPackage", packageName: "@acme/gone" });
+        }),
+      );
+    }),
+  );
+
+  it.effect("reads each manifest as the run has left it", () =>
+    Effect.gen(function* () {
+      yield* inRepo(
+        yield* fixture(PNPM),
+        Effect.gen(function* () {
+          const repo = yield* Repo.Repo;
+          const draft = yield* Draft.Draft;
+          const web = yield* repo.find("web");
+          yield* draft.writeFileString(`${web.dir}/package.json`, '{ "name": "site" }');
+          yield* draft.remove((yield* repo.find("@acme/core")).dir);
+          const names = (yield* repo.packages).map(({ manifest }) => manifest.name);
+          expect(names.sort()).toEqual(["@acme/button", "root", "site"]);
+        }),
+      );
+    }),
+  );
+});
+
+layer(NodeServices.layer)("Toolchain", (it) => {
+  describe("finds the package manager from", () => {
+    it.effect.each([
+      { files: { "pnpm-workspace.yaml": "" }, found: "pnpm" },
+      { files: { "package-lock.json": "{}" }, found: "npm" },
+      { files: { "yarn.lock": "" }, found: "yarn" },
+      { files: { "bun.lock": "" }, found: "bun" },
+      { files: { "package.json": '{ "packageManager": "yarn@4.9.0" }' }, found: "yarn" },
+      {
+        files: {
+          "package.json": '{ "devEngines": { "packageManager": { "name": "pnpm" } } }',
+          "package-lock.json": "{}",
+        },
+        found: "pnpm",
+      },
+      { files: {}, found: undefined },
+    ])("$files: $found", ({ files, found }) =>
+      Effect.gen(function* () {
+        expect(yield* PackageManager.detect(yield* fixture(files))).toBe(found);
+      }),
+    );
+  });
+
+  it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
+    Effect.gen(function* () {
+      const root = yield* fixture({ "yarn.lock": "" });
+      const error = yield* Effect.flip(Effect.provide(Toolchain.Toolchain, toolsAt(root)));
+      expect(error).toMatchObject({ _tag: "UnsupportedPackageManager", found: "yarn" });
+      expect(error.message).toContain("uses yarn, which isn't supported yet; supported: pnpm");
+    }),
+  );
+
+  it.effect("has the formatter only when the Repo has it installed", () =>
+    Effect.gen(function* () {
+      const formatterIn = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
+        const tools = yield* Effect.provide(Toolchain.Toolchain, toolsAt(yield* fixture(files)));
+        return Option.map(tools.formatter, ({ name }) => name);
+      });
+      expect(yield* formatterIn(PNPM)).toEqual(Option.none());
+      expect(yield* formatterIn({ ...PNPM, "node_modules/vite-plus/package.json": "{}" })).toEqual(
+        Option.some("vp fmt"),
+      );
+    }),
+  );
+
+  it.effect("runs a tool the Repo has, and gives back a failure's exit code", () =>
+    Effect.gen(function* () {
+      const root = yield* fixture(PNPM);
+      const ran = yield* inRepo(
+        root,
+        Effect.flatMap(Toolchain.Toolchain, (tools) =>
+          tools.exec(["node", "-e", "console.log('hi'); process.exit(3)"]),
+        ),
+      );
+      expect(ran).toMatchObject({ output: "hi\n", exitCode: 3 });
+    }),
+  );
+});

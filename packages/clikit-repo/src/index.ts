@@ -1,0 +1,77 @@
+/**
+ * CliKit's extension for working in a Repo: primitives any CLI can use,
+ * whatever its conventions. Each module is also importable on its own, as
+ * `@camocado/clikit-repo/<Module>`.
+ *
+ * @since 1.0.0
+ */
+
+/**
+ * How the packages of a Repo depend on each other, as Effect's `Graph`.
+ *
+ * @since 1.0.0
+ */
+export * as DependencyGraph from "./DependencyGraph.ts";
+
+/**
+ * What a formatter is to a Repo CLI: one shape for each.
+ *
+ * @since 1.0.0
+ */
+export * as Formatter from "./Formatter.ts";
+
+/**
+ * Reading and editing `package.json` through the Draft.
+ *
+ * @since 1.0.0
+ */
+export * as PackageJson from "./PackageJson.ts";
+
+/**
+ * What a package manager is to a Repo CLI, and finding which one a Repo uses.
+ *
+ * @since 1.0.0
+ */
+export * as PackageManager from "./PackageManager.ts";
+
+/**
+ * pnpm, run through Vite+.
+ *
+ * @since 1.0.0
+ */
+export * as Pnpm from "./Pnpm.ts";
+
+/**
+ * The Repo a CLI is working in: its root and its packages.
+ *
+ * @since 1.0.0
+ */
+export * as Repo from "./Repo.ts";
+
+/**
+ * Copying a folder the CLI provides into the Repo.
+ *
+ * @since 1.0.0
+ */
+export * as Template from "./Template.ts";
+
+/**
+ * The tools a Repo uses, found from the Repo itself.
+ *
+ * @since 1.0.0
+ */
+export * as Toolchain from "./Toolchain.ts";
+
+/**
+ * Reading and editing a `tsconfig.json` through the Draft, comments kept.
+ *
+ * @since 1.0.0
+ */
+export * as TsConfig from "./TsConfig.ts";
+
+/**
+ * Vite+'s formatter.
+ *
+ * @since 1.0.0
+ */
+export * as VitePlus from "./VitePlus.ts";

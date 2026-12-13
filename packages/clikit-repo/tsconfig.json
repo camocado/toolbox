@@ -9,13 +9,14 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/Glob"],
         "allowedUnstableApis": [
           "@effect/vitest",
           "effect/cli",
           "effect/encoding",
           "effect/FileSystem",
+          "effect/Graph",
           "effect/Path",
-          "effect/PathFilter",
           "effect/PlatformError",
           "effect/process",
           "effect/Stdio",

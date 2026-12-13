@@ -225,6 +225,28 @@ describe("a JSON edit", () => {
     }),
   );
 
+  it.effect("writes an object with one key on one line inside a list", () =>
+    Effect.gen(function* () {
+      const text = yield* edited('{\n  "references": []\n}\n', () => ({
+        references: [{ path: "../a" }, { path: "../b", prepend: true }],
+      }));
+      expect(text).toBe(
+        [
+          "{",
+          '  "references": [',
+          '    { "path": "../a" },',
+          "    {",
+          '      "path": "../b",',
+          '      "prepend": true',
+          "    }",
+          "  ]",
+          "}",
+          "",
+        ].join("\n"),
+      );
+    }),
+  );
+
   it.effect("replaces the last key with another", () =>
     Effect.gen(function* () {
       const text = yield* edited('{\n  "a": 1,\n  "b": 2\n}\n', () => ({ a: 1, c: 3 }));
