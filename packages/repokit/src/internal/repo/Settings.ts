@@ -1,6 +1,7 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
- * are named under. `rk init` writes them, and every other command needs them.
+ * are named under. `rk init` writes them, `rk config` changes them, and every
+ * command but `init` needs them.
  */
 import { Context, Schema } from "effect";
 
