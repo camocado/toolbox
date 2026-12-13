@@ -52,7 +52,7 @@ const runCli = ({
       canPrompt: false,
     }),
   );
-  const environment = CliKit.layer({ invocation: "test", rootMarker: "pnpm-workspace.yaml" }).pipe(
+  const environment = CliKit.layer({ rootMarker: "pnpm-workspace.yaml" }).pipe(
     Layer.provideMerge(terminal),
     Layer.merge(Layer.fresh(TestConsole.layer)),
   );

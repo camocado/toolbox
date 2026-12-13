@@ -22,3 +22,7 @@ what every generated repo inherits.
 ## Agent docs
 
 Agent docs live in `ai-docs/`. Start every session at [ai-docs/ROUTER.md](./ai-docs/ROUTER.md).
+
+## Running rk
+
+Help and errors suggest commands as `rk …`. Run them as `vp exec rk …`, from anywhere in the repo, or `vpr rk …` from its root.

@@ -80,10 +80,7 @@ const runCheck = Effect.fnUntraced(function* (wrong: Wrong, flags: ReadonlyArray
   const args = ["files", "check", ...flags];
   const exit = yield* Command.run(toy(wrong, ran), { version: "1.0.0" }).pipe(
     Effect.provide(
-      Layer.provideMerge(
-        CliKit.layer({ invocation: "npx toy", rootMarker: "package.json" }),
-        platform(args),
-      ),
+      Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(args)),
     ),
     Effect.exit,
   );
@@ -140,7 +137,7 @@ describe("a check", () => {
       yield* runCheck({ fixable: true, needsDecision: false }, [at("docs")]);
       const errors = yield* stderr;
       expect(errors).toContain("[a.txt]: out of date");
-      expect(errors).toContain(`3 fixable with npx toy files check ${at("docs")} --fix`);
+      expect(errors).toContain(`3 fixable with toy files check ${at("docs")} --fix`);
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -155,7 +152,7 @@ describe("a check", () => {
           "  [new.txt]: missing",
           "  [old.txt]: shouldn't be there",
           "  [owners.txt]: has no owner; name one",
-          "  toy files check: 4 problems found, 3 fixable with npx toy files check --fix",
+          "  toy files check: 4 problems found, 3 fixable with toy files check --fix",
         ].join("\n"),
       );
       expect(yield* stdoutLines).toEqual([]);
@@ -180,7 +177,7 @@ describe("a check", () => {
       const flags = ["--fix=false", "--json"];
       expect((yield* runCheck({ fixable: true, needsDecision: false }, flags)).exitCode).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain("3 fixable with npx toy files check --json --fix");
+      expect(yield* stderr).toContain("3 fixable with toy files check --json --fix");
     }).pipe(Effect.provide(inMemory)),
   );
 });
@@ -238,12 +235,7 @@ describe("a check that declares no --fix", () => {
       const exit = yield* Command.run(
         Command.make("toy").pipe(Command.withSubcommands([check]), CliKit.withRunMode),
         { version: "1.0.0" },
-      ).pipe(
-        Effect.provide(
-          Layer.provideMerge(CliKit.layer({ invocation: "npx toy" }), platform(["check"])),
-        ),
-        Effect.exit,
-      );
+      ).pipe(Effect.provide(Layer.provideMerge(CliKit.layer(), platform(["check"]))), Effect.exit);
       expect(Exit.hasDies(exit)).toBe(true);
       expect(String(exit)).toContain(
         "toy check found something fixable, but doesn't declare --fix",
@@ -276,7 +268,7 @@ describe("a check whose Result has no file changes", () => {
     ).pipe(
       Effect.provide(
         Layer.provideMerge(
-          CliKit.layer({ invocation: "npx toy", rootMarker: "package.json" }),
+          CliKit.layer({ rootMarker: "package.json" }),
           platform(["lint", ...flags]),
         ),
       ),

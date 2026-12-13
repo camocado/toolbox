@@ -78,11 +78,11 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  * const error = new CliKitError.MissingInput({
  *   param: "template",
  *   kind: "flag",
- *   usage: "vpr rk pkg add widget --template <template>",
+ *   usage: "rk pkg add widget --template <template>",
  *   available: ["pkg-effect"]
  * })
  * error.message
- * // => "no prompt can be answered here, so pass --template. Available: pkg-effect\n  vpr rk pkg add widget --template <template>"
+ * // => "no prompt can be answered here, so pass --template. Available: pkg-effect\n  rk pkg add widget --template <template>"
  * ```
  *
  * @category errors
@@ -228,10 +228,10 @@ const changed = Change.Change.match({
  *   findings: [{ location: "a.txt", problem: "out of date", fixable: true }],
  *   changes: [],
  *   command: "rk pkg check",
- *   fixCommand: "vpr rk pkg check --fix"
+ *   fixCommand: "rk pkg check --fix"
  * })
  * error.message
- * // => "[a.txt]: out of date\n  rk pkg check: 1 problem found, 1 fixable with vpr rk pkg check --fix"
+ * // => "[a.txt]: out of date\n  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix"
  * ```
  *
  * @category errors

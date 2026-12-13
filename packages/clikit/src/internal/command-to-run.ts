@@ -35,9 +35,7 @@ export const ReplaceWhenAsked = Context.Service<never, true>(
 );
 
 /**
- * The invocation in place of the root command's name, the rest of the command
- * path, then the arguments as
- * given without the path's words, so `--json` and `--no-input` carry over
+ * The command path, then the arguments as given without the path's words, so `--json` and `--no-input` carry over
  * wherever they were typed, then `missing`, ahead of any bare `--` so flags
  * stay flags. The path's words are dropped where `reading` found them, so a
  * flag value spelled like one stays.
@@ -45,7 +43,6 @@ export const ReplaceWhenAsked = Context.Service<never, true>(
  * @internal
  */
 export const make = (options: {
-  readonly invocation: string;
   readonly reading: Pick<Arguments.Reading, "commandPath" | "pathPositions">;
   readonly args: ReadonlyArray<string>;
   readonly replaced: ReadonlyArray<number>;
@@ -54,8 +51,7 @@ export const make = (options: {
   const { before, after } = Arguments.splitAtEnd(options.args);
   const omitted = new Set([...options.reading.pathPositions, ...options.replaced]);
   return [
-    options.invocation,
-    ...options.reading.commandPath.slice(1),
+    ...options.reading.commandPath,
     ...before.filter((_, index) => !omitted.has(index)),
     ...(options.missing ?? []),
     ...after,
@@ -161,7 +157,7 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
 
 /**
  * The command to run instead of answering the question `asked` names: the
- * invocation, the command path, the arguments as given, then a
+ * command path, the arguments as given, then a
  * placeholder for every suggested parameter not given, and for `asked` when
  * it isn't one. A given flag marked `ReplaceWhenAsked` is replaced when it
  * is `asked`. A placeholder for a parameter that repeats says so, as
@@ -171,7 +167,6 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
  * @internal
  */
 export const toRun = Effect.fnUntraced(function* (options: {
-  readonly invocation: string;
   /** The root command, with its global flags. */
   readonly root: Command.Command.Any;
   readonly builtIns: Arguments.BuiltIns;
@@ -207,7 +202,6 @@ export const toRun = Effect.fnUntraced(function* (options: {
     return undefined;
   }
   return make({
-    invocation: options.invocation,
     reading: reading.value,
     args: options.args,
     replaced: replace === undefined ? [] : (flags.get(replace.name) ?? []),

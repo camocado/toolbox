@@ -92,10 +92,7 @@ const runScaffold = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const ran = yield* Ref.make<ReadonlyArray<string>>([]);
   const exit = yield* Command.run(CliKit.withRunMode(scaffold(ran)), { version: "1.0.0" }).pipe(
     Effect.provide(
-      Layer.provideMerge(
-        CliKit.layer({ invocation: "toy", rootMarker: "package.json" }),
-        platform(args),
-      ),
+      Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(args)),
     ),
     Effect.exit,
   );

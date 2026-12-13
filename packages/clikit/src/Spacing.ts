@@ -131,7 +131,7 @@ export const make = (options?: Partial<Service>): Service =>
  * declare const cli: Command.Command<"tool", {}, {}, never, never>
  *
  * const program = Command.run(CliKit.withRunMode(cli), { version: "1.0.0" }).pipe(
- *   Effect.provide(CliKit.layer({ invocation: "tool" })),
+ *   Effect.provide(CliKit.layer()),
  *   Effect.provide(Spacing.layer({ questionGap: 1, resultSeparator: Option.some("===") }))
  * )
  * ```

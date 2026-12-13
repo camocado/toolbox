@@ -25,9 +25,6 @@ Command.run(rk.pipe(Command.provide(MainLive), CliKit.withRunMode), {
 }).pipe(
   Effect.provide(
     CliKit.layer({
-      // How this repo starts repokit: the `rk` task, then the root command.
-      // Every command repokit suggests starts with it, help examples included.
-      invocation: "vpr rk",
       rootMarker: Repo.ROOT_MARKER,
     }).pipe(Layer.provideMerge(NodeServices.layer)),
   ),

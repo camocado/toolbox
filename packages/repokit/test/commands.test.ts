@@ -305,10 +305,7 @@ const runIn = <
     version: "0.0.0",
   }).pipe(
     Effect.provide(
-      Layer.provideMerge(
-        CliKit.layer({ invocation: "vpr rk", rootMarker: Repo.ROOT_MARKER }),
-        platform(args, machine),
-      ),
+      Layer.provideMerge(CliKit.layer({ rootMarker: Repo.ROOT_MARKER }), platform(args, machine)),
     ),
     Effect.exit,
     Effect.map(exitCodeOf),
@@ -355,7 +352,7 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo"])).toBe(1);
-      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --auto-confirm");
+      expect(yield* stderr).toContain("rk pkg rm @repo/foo --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* commits).toEqual([]);
     }),
@@ -367,7 +364,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
-        "ERROR\n  no prompt can be answered here, so pass --auto-confirm\n  vpr rk pkg rm @repo/foo --json --auto-confirm",
+        "ERROR\n  no prompt can be answered here, so pass --auto-confirm\n  rk pkg rm @repo/foo --json --auto-confirm",
       );
     }),
   );
@@ -521,7 +518,7 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--no-input"], { terminal: true })).toBe(
         1,
       );
-      expect(yield* stderr).toContain("vpr rk pkg rm @repo/foo --no-input --auto-confirm");
+      expect(yield* stderr).toContain("rk pkg rm @repo/foo --no-input --auto-confirm");
       expect(yield* commits).toEqual([]);
     }),
   );
@@ -546,7 +543,7 @@ describe("pkg rm", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <name>. Available: @repo/foo (packages/foo)\n  vpr rk pkg rm <name> --auto-confirm",
+        "so pass <name>. Available: @repo/foo (packages/foo)\n  rk pkg rm <name> --auto-confirm",
       );
     }),
   );
@@ -560,7 +557,7 @@ describe("pkg add", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "add", "@repo/widget"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --template. Available: pkg-effect\n  vpr rk pkg add @repo/widget --template <template>",
+        "so pass --template. Available: pkg-effect\n  rk pkg add @repo/widget --template <template>",
       );
     }),
   );
@@ -615,7 +612,7 @@ describe("pkg add", () => {
         }),
       ).toBe(1);
       expect(yield* stderr).toContain(
-        "vpr rk pkg add @repo/widget --json --no-input --template <template>",
+        "rk pkg add @repo/widget --json --no-input --template <template>",
       );
     }),
   );
@@ -716,7 +713,7 @@ describe("pkg add --visibility public", () => {
         const bare = args.map((arg) => (arg === "@acme/widget" ? "widget" : arg));
         expect(yield* run(repo, bare)).toBe(1);
         expect(yield* stderr).toContain(
-          "so pass --public-scope\n  vpr rk pkg add widget --template pkg-effect --visibility public --no-install --public-scope <scope>",
+          "so pass --public-scope\n  rk pkg add widget --template pkg-effect --visibility public --no-install --public-scope <scope>",
         );
         expect(yield* scopes).toEqual([]);
       }),
@@ -897,7 +894,7 @@ describe("pkg make-public", () => {
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--dry-run"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --public-scope\n  vpr rk pkg make-public @repo/foo --dry-run --public-scope <scope>",
+        "so pass --public-scope\n  rk pkg make-public @repo/foo --dry-run --public-scope <scope>",
       );
     }),
   );
@@ -965,7 +962,7 @@ describe("pkg check", () => {
           "  [packages/foo/package.json]: out of date",
           "  [packages/foo/tsconfig.build.json]: missing",
           "  [packages/foo/package.json]: needs a decision; do this, or do that",
-          "  rk pkg check: 3 problems found, 2 fixable with vpr rk pkg check --fix",
+          "  rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix",
         ].join("\n"),
       );
       expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("stale");
@@ -1187,7 +1184,7 @@ describe("dep add", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "add"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <target>. Available: @acme/a (packages/a), @acme/b (packages/b)\n  vpr rk dep add <target> <dependency>",
+        "so pass <target>. Available: @acme/a (packages/a), @acme/b (packages/b)\n  rk dep add <target> <dependency>",
       );
     }),
   );
@@ -1197,7 +1194,7 @@ describe("dep add", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "add", "@acme/a", "--dev"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <dependency>. Available: @acme/b (packages/b)\n  vpr rk dep add @acme/a --dev <dependency>",
+        "so pass <dependency>. Available: @acme/b (packages/b)\n  rk dep add @acme/a --dev <dependency>",
       );
     }),
   );
@@ -1250,7 +1247,7 @@ describe("dep rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(1);
-      expect(yield* stderr).toContain("vpr rk dep rm @acme/a @acme/b --auto-confirm");
+      expect(yield* stderr).toContain("rk dep rm @acme/a @acme/b --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* commits).toEqual([]);
     }),
@@ -1318,7 +1315,7 @@ describe("dep rm", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <dependency>. Available: @acme/b (packages/b)\n  vpr rk dep rm @acme/a <dependency>",
+        "so pass <dependency>. Available: @acme/b (packages/b)\n  rk dep rm @acme/a <dependency>",
       );
     }),
   );
@@ -1463,7 +1460,7 @@ describe("jsdoc typecheck", () => {
       expect(yield* run(repo, ["jsdoc", "typecheck", "--help"])).toBe(0);
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("Typecheck the ts examples in JSDoc comments");
-      expect(help).toContain("vpr rk jsdoc typecheck -- effect-tsgo tsrs");
+      expect(help).toContain("rk jsdoc typecheck -- effect-tsgo tsrs");
     }),
   );
 });
@@ -1804,17 +1801,17 @@ describe("advice", () => {
 
 describe("--help", () => {
   it.effect.each([
-    { args: ["pkg"], example: "vpr rk pkg make-public @repo/widget" },
+    { args: ["pkg"], example: "rk pkg make-public @repo/widget" },
     {
       args: ["pkg", "add"],
-      example: "vpr rk pkg add @acme/widget --template pkg-effect --visibility public",
+      example: "rk pkg add @acme/widget --template pkg-effect --visibility public",
     },
-    { args: ["dep"], example: "vpr rk dep rm @repo/app @repo/core" },
-    { args: ["dep", "add"], example: "vpr rk dep add @repo/app @repo/core" },
-    { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --auto-confirm" },
-    { args: ["pkg", "make-public"], example: "vpr rk pkg make-public @repo/widget" },
-    { args: ["pkg", "check"], example: "vpr rk pkg check --fix" },
-    { args: ["pkg", "rm"], example: "vpr rk pkg rm @repo/widget --auto-confirm" },
+    { args: ["dep"], example: "rk dep rm @repo/app @repo/core" },
+    { args: ["dep", "add"], example: "rk dep add @repo/app @repo/core" },
+    { args: ["dep", "rm"], example: "rk dep rm @repo/app @repo/core --auto-confirm" },
+    { args: ["pkg", "make-public"], example: "rk pkg make-public @repo/widget" },
+    { args: ["pkg", "check"], example: "rk pkg check --fix" },
+    { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {
       const { repo } = yield* stub();
@@ -1860,9 +1857,7 @@ describe("--help", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "--help", "--json"])).toBe(0);
-      expect((yield* stdoutLines).join("\n")).toContain(
-        "vpr rk pkg rm @repo/widget --auto-confirm",
-      );
+      expect((yield* stdoutLines).join("\n")).toContain("rk pkg rm @repo/widget --auto-confirm");
     }),
   );
 });

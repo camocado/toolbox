@@ -20,7 +20,7 @@
  * declare const cli: Command.Command<"rk", {}, {}, never, never>
  *
  * const program = Command.run(CliKit.withRunMode(cli), { version: "1.0.0" }).pipe(
- *   Effect.provide(CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" }))
+ *   Effect.provide(CliKit.layer({ rootMarker: "pnpm-workspace.yaml" }))
  * )
  * ```
  *
@@ -37,35 +37,6 @@ import * as RootSearch from "./internal/root.ts";
 import * as RunMode from "./internal/run-mode.ts";
 import * as Spacer from "./internal/spacing.ts";
 import * as Style from "./Style.ts";
-
-/**
- * The words a person types to start the tool, such as `vpr rk`.
- *
- * **When to use**
- *
- * Read it to suggest a command of the CLI's own in a message, so the
- * suggestion runs as typed.
- *
- * **Details**
- *
- * `layer` provides it from its `invocation` option. CliKit puts it at the
- * start of every command to run it builds.
- *
- * **Example** (Suggesting a command)
- *
- * ```ts
- * import { Effect } from "effect"
- * import * as CliKit from "@camocado/clikit/CliKit"
- *
- * const hint = Effect.map(CliKit.Invocation, (invocation) => `run ${invocation} pkg check`)
- * ```
- *
- * @category services
- * @since 1.0.0
- */
-export class Invocation extends Context.Service<Invocation, string>()(
-  "@camocado/clikit/CliKit/Invocation",
-) {}
 
 /**
  * The directory a CLI that works on files shows paths relative to, as a real
@@ -157,40 +128,33 @@ export const withRunMode = <Name extends string, Input, ContextInput, E, R>(
 };
 
 /** The services every CliKit CLI has, whatever its root. */
-const base = (options: { readonly invocation: string }) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const args = yield* (yield* Stdio.Stdio).args;
-      const noInput = yield* RunMode.noInput(args);
-      const environment = yield* Effect.context<Command.Environment>();
-      return Layer.mergeAll(
-        Layer.succeed(Invocation, options.invocation),
-        BuiltIns.layer,
-        Style.layer,
-        AskLayer.layer({
-          noInput,
-          buildCommandToRun: (root, asked) =>
-            CommandToRun.toRun({
-              invocation: options.invocation,
-              root,
-              builtIns: BuiltIns.flags,
-              args,
-              asked,
-            }).pipe(Effect.provideContext(environment)),
-        }).pipe(Layer.provideMerge(Spacer.layer)),
-      );
-    }),
-  );
+const base = Layer.unwrap(
+  Effect.gen(function* () {
+    const args = yield* (yield* Stdio.Stdio).args;
+    const noInput = yield* RunMode.noInput(args);
+    const environment = yield* Effect.context<Command.Environment>();
+    return Layer.mergeAll(
+      BuiltIns.layer,
+      Style.layer,
+      AskLayer.layer({
+        noInput,
+        buildCommandToRun: (root, asked) =>
+          CommandToRun.toRun({
+            root,
+            builtIns: BuiltIns.flags,
+            args,
+            asked,
+          }).pipe(Effect.provideContext(environment)),
+      }).pipe(Layer.provideMerge(Spacer.layer)),
+    );
+  }),
+);
 
-const rooted = (options: { readonly invocation: string; readonly rootMarker?: RootMarker }) =>
+const rooted = (options: { readonly rootMarker?: RootMarker }) =>
   Layer.unwrap(
     Effect.map(
       options.rootMarker === undefined ? RootSearch.here : RootSearch.find(options.rootMarker),
-      (root) =>
-        Layer.merge(
-          Layer.succeed(Root, root),
-          Formatter.layer({ invocation: options.invocation, root }),
-        ),
+      (root) => Layer.merge(Layer.succeed(Root, root), Formatter.layer({ root })),
     ),
   );
 
@@ -204,9 +168,7 @@ const rooted = (options: { readonly invocation: string; readonly rootMarker?: Ro
  *
  * **Details**
  *
- * Provides `Ask`, `Style`, `Invocation` and `Root`. Effect's formatter starts
- * help examples with the invocation, and Effect's built-in flags are limited
- * to `--help`, `--version` and `--completions`. It reads the arguments from
+ * Provides `Ask`, `Style` and `Root`. Effect's built-in flags are limited to `--help`, `--version` and `--completions`. It reads the arguments from
  * `Stdio`, as `Command.run` does, to see `--no-input`.
  *
  * `Root` is the nearest directory holding the `rootMarker`, or without one
@@ -218,14 +180,15 @@ const rooted = (options: { readonly invocation: string; readonly rootMarker?: Ro
  * ```ts
  * import * as CliKit from "@camocado/clikit/CliKit"
  *
- * const layer = CliKit.layer({ invocation: "vpr rk", rootMarker: "pnpm-workspace.yaml" })
+ * const layer = CliKit.layer({ rootMarker: "pnpm-workspace.yaml" })
  * ```
  *
  * @category layers
  * @since 1.0.0
  */
-export const layer = (options: {
-  readonly invocation: string;
-  /** The file that marks the root; without one, the root is where the CLI ran. */
-  readonly rootMarker?: RootMarker;
-}) => Layer.merge(base(options), rooted(options));
+export const layer = (
+  options: {
+    /** The file that marks the root; without one, the root is where the CLI ran. */
+    readonly rootMarker?: RootMarker;
+  } = {},
+) => Layer.merge(base, rooted(options));

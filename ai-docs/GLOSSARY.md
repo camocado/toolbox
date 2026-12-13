@@ -32,10 +32,6 @@ _Avoid_: issue, diagnostic
 A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what needs a decision.
 _Avoid_: lint, verify
 
-**Invocation**:
-The words a person types to start the tool, such as `vpr rk`, which every suggested command begins with.
-_Avoid_: binary name, prefix
-
 **Result**:
 What a command gives back when it succeeds: printed as text for people, or as one JSON value under `--json`. A failure is never a result.
 _Avoid_: output, response
