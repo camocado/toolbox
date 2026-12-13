@@ -1,5 +1,6 @@
 /**
- * A template as `pkg add` copies it, read from the ones the CLI ships.
+ * What `Repo.template` reads from the templates the CLI ships, and `Plan.create`
+ * makes a new package from.
  *
  * @since 1.0.0
  */

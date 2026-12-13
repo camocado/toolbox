@@ -535,7 +535,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               field: "dependencies",
               install: false,
             });
-            yield* commit();
+            expect(yield* commit()).toMatchObject({ userRuns: ["vp install", "vp fmt"] });
             expect(JSON.parse(yield* read(root, "packages/a/package.json")).dependencies).toEqual({
               "@acme/b": "workspace:*",
             });
@@ -551,7 +551,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               dependency: ref("@acme/b"),
               install: false,
             });
-            yield* commit();
+            expect(yield* commit()).toMatchObject({ userRuns: ["vp install", "vp fmt"] });
             expect(JSON.parse(yield* read(root, "packages/a/package.json"))).not.toHaveProperty(
               "dependencies",
             );

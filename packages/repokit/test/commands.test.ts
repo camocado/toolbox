@@ -421,7 +421,7 @@ describe("pkg rm", () => {
     }),
   );
 
-  it.effect("--auto-confirm applies the plan, installs, and says what it removed", () =>
+  it.effect("--auto-confirm commits the changes, installs, and says what it removed", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"])).toBe(0);
@@ -433,7 +433,7 @@ describe("pkg rm", () => {
     }),
   );
 
-  it.effect("--no-install applies the plan and says on stderr what is left to do", () =>
+  it.effect("--no-install commits the changes and says on stderr what is left to do", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
@@ -1578,7 +1578,7 @@ describe("colour", () => {
     }),
   );
 
-  it.effect("styles a dry run's steps by what they do to the Repo", () =>
+  it.effect("styles a dry run's changes by what they do to the Repo", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
