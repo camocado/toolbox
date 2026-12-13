@@ -6,7 +6,6 @@
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
-import * as Options from "./internal/commands/options.ts";
 import { dep } from "./internal/commands/dep.ts";
 import { jsdoc } from "./internal/commands/jsdoc.ts";
 import { pkg } from "./internal/commands/pkg.ts";
@@ -26,10 +25,5 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
-  Options.examples([
-    { args: "pkg add @repo/widget --template pkg-effect", description: "Add a private package" },
-    { args: "dep add @repo/app @repo/widget", description: "Make one package depend on another" },
-    { args: "pkg check --fix", description: "Bring every package in line with the Repo" },
-  ]),
   Command.withSubcommands([pkg, dep, jsdoc]),
 );

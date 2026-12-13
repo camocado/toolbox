@@ -1804,7 +1804,6 @@ describe("advice", () => {
 
 describe("--help", () => {
   it.effect.each([
-    { args: [], example: "vpr rk pkg add @repo/widget" },
     { args: ["pkg"], example: "vpr rk pkg make-public @repo/widget" },
     {
       args: ["pkg", "add"],
@@ -1821,6 +1820,16 @@ describe("--help", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, [...args, "--help"])).toBe(0);
       expect((yield* stdoutLines).join("\n")).toContain(example);
+    }),
+  );
+
+  it.effect("of the root lists its commands, and no examples", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      expect(yield* run(repo, ["--help"])).toBe(0);
+      const help = (yield* stdoutLines).join("\n");
+      expect(help).toContain("Manage packages in packages/");
+      expect(help).not.toContain("EXAMPLES");
     }),
   );
 
