@@ -1,8 +1,8 @@
 /**
  * `dep add` and `dep rm`: one package of the Repo depending on another, by
- * `workspace:`. Each builds a plan through the Repo, applies it or under
- * `--dry-run` only reports it, and returns a Result the output module prints
- * as text or JSON. Packages from npm are the package manager's.
+ * `workspace:`. Each plans through the Repo, which holds its changes in the
+ * Draft, then commits them, or under `--dry-run` only reports them, and returns
+ * a Result printed as text or JSON. Packages from npm are the package manager's.
  */
 import { Command } from "effect/cli";
 import { add } from "./dep/add.ts";

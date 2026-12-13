@@ -11,7 +11,7 @@ import * as Members from "@camocado/repokit/Members";
 import * as Model from "@camocado/repokit/Model";
 import * as Plan from "@camocado/repokit/Plan";
 import * as Settings from "@camocado/repokit/Settings";
-import type * as Snapshot from "@camocado/repokit/Snapshot";
+import type * as Template from "@camocado/repokit/Template";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them
@@ -561,7 +561,7 @@ const repoOf = (
 };
 
 /** `repo` with the files of `template`, and an install for the copy to leave out. */
-const withTemplate = (repo: RepoFiles, template: Snapshot.Template): RepoFiles => ({
+const withTemplate = (repo: RepoFiles, template: Template.Template): RepoFiles => ({
   ...repo,
   files: {
     ...repo.files,
@@ -702,7 +702,7 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 });
 
 layer(Path.layer)("Plan.create", (it) => {
-  const template: Snapshot.Template = {
+  const template: Template.Template = {
     name: "pkg-lib",
     dir: "/repo/packages/repokit/templates/pkg-lib",
     files: new Map([
@@ -944,7 +944,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
   it.effect("add names the package into it, and records it", () =>
     Effect.gen(function* () {
       const repo = repoOf({}, { name: "monorepo", private: true });
-      const template: Snapshot.Template = {
+      const template: Template.Template = {
         name: "pkg-lib",
         dir: "/repo/packages/repokit/templates/pkg-lib",
         files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
@@ -976,7 +976,7 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
 });
 
 layer(Path.layer)("the private scope", (it) => {
-  const template: Snapshot.Template = {
+  const template: Template.Template = {
     name: "pkg-lib",
     dir: "/repo/packages/repokit/templates/pkg-lib",
     files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
@@ -1014,60 +1014,6 @@ layer(Path.layer)("the private scope", (it) => {
       expect(written(plan, "package.json")).toBeUndefined();
     }),
   );
-});
-
-describe("Plan.toolRuns", () => {
-  const write = Plan.Step.Update({ path: at("packages/foo/package.json"), contents: "{}" });
-  const create = Plan.Step.Create({ path: at("packages/foo/README.md"), contents: "" });
-  const remove = Plan.Step.Remove({ path: at("packages/foo") });
-  const plan = (steps: ReadonlyArray<Plan.Step>, relinks: boolean): Plan.Plan => ({
-    steps,
-    relinks,
-  });
-
-  it("a plan that relinks, with the install allowed, installs and then formats", () => {
-    expect(Plan.toolRuns(plan([write], true), { install: true })).toEqual({
-      runs: ["vp install", "vp fmt"],
-      userRuns: [],
-    });
-  });
-
-  it("a plan that relinks, without the install, leaves both, in order", () => {
-    expect(Plan.toolRuns(plan([write], true), { install: false })).toEqual({
-      runs: [],
-      userRuns: ["vp install", "vp fmt"],
-    });
-  });
-
-  it("a plan that doesn't relink only formats, whether or not an install is allowed", () => {
-    for (const install of [true, false]) {
-      expect(Plan.toolRuns(plan([write], false), { install })).toEqual({
-        runs: ["vp fmt"],
-        userRuns: [],
-      });
-    }
-  });
-
-  it("formats after a plan that only creates, and after one that only updates", () => {
-    for (const step of [create, write]) {
-      expect(Plan.toolRuns(plan([step], true), { install: true }).runs).toEqual([
-        "vp install",
-        "vp fmt",
-      ]);
-    }
-  });
-
-  it("a plan that writes nothing never formats", () => {
-    expect(Plan.toolRuns(plan([remove], true), { install: true })).toEqual({
-      runs: ["vp install"],
-      userRuns: [],
-    });
-    expect(Plan.toolRuns(plan([remove], true), { install: false })).toEqual({
-      runs: [],
-      userRuns: ["vp install"],
-    });
-    expect(Plan.toolRuns(plan([], false), { install: true })).toEqual({ runs: [], userRuns: [] });
-  });
 });
 
 /**
@@ -1394,7 +1340,7 @@ layer(Path.layer)("Plan.removeDependency", (it) => {
 });
 
 layer(Path.layer)("the steps of one run", (it) => {
-  const template: Snapshot.Template = {
+  const template: Template.Template = {
     name: "pkg-lib",
     dir: "/repo/packages/repokit/templates/pkg-lib",
     files: new Map([

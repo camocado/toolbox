@@ -17,7 +17,7 @@
  *
  * @since 1.0.0
  */
-import { Data, Effect, Path, Schema } from "effect";
+import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Manifest from "./Manifest.ts";
@@ -25,7 +25,6 @@ import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
-import type * as Snapshot from "./Snapshot.ts";
 import * as Settings from "./Settings.ts";
 import * as BuildConfig from "./internal/build-config.ts";
 import * as Dependencies from "./internal/dependencies.ts";
@@ -35,92 +34,20 @@ import * as PublishFields from "./internal/publish-fields.ts";
 import * as RepoDependencies from "./internal/repo-dependencies.ts";
 import * as SourceImports from "./internal/source-imports.ts";
 import * as SettingsBlock from "./internal/settings-block.ts";
+import type * as Template from "./Template.ts";
 
 /** Something that needs a decision, as a check reports it to `Findings`. */
 type Finding = Omit<Findings.Finding, "fixable">;
 
 /**
- * One step of a plan. Every path is absolute.
- *
- * @category models
- * @since 1.0.0
- */
-export type Step = Data.TaggedEnum<{
-  /** Copy a directory from outside the repo into it. */
-  Copy: { readonly from: string; readonly to: string };
-  /** Remove a file or directory. */
-  Remove: { readonly path: string };
-  /** Write a file the Repo did not have before the command, inside a copy too. */
-  Create: { readonly path: string; readonly contents: string };
-  /** Write over a file the Repo had before the command. */
-  Update: { readonly path: string; readonly contents: string };
-}>;
-/**
- * Constructors and matching for `Step`.
- *
- * @category constructors
- * @since 1.0.0
- */
-export const Step = Data.taggedEnum<Step>();
-
-/**
- * The steps that carry out an operation.
- *
- * **Details**
- *
- * The `Repo` service's `commit` runs the steps in order. A plan with no steps changes nothing.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Plan {
-  /** In the order they run. Copies come first, so later steps can write inside them. */
-  readonly steps: ReadonlyArray<Step>;
-  /**
-   * Whether the plan adds, renames or removes a package, so the Repo must be
-   * relinked before its own config, which may import packages by name, loads.
-   */
-  readonly relinks: boolean;
-}
-
-/**
- * The file a step writes, created or updated, or `undefined` for a step that
- * writes none.
- *
- * @category utils
- * @since 1.0.0
- */
-export const fileWritten = (
-  step: Step,
-): { readonly path: string; readonly contents: string } | undefined =>
-  Step.$match(step, {
-    Copy: () => undefined,
-    Remove: () => undefined,
-    Create: (write) => write,
-    Update: (write) => write,
-  });
-
-/**
- * The paths that steps write, created or updated, in step order.
- *
- * @category utils
- * @since 1.0.0
- */
-export const written = (steps: ReadonlyArray<Step>): ReadonlyArray<string> =>
-  steps.flatMap((step) => {
-    const write = fileWritten(step);
-    return write === undefined ? [] : [write.path];
-  });
-
-/**
- * A tool repokit runs after a plan's steps, as the operator would type it.
+ * A tool repokit runs once a command's changes are written, as the operator would type it.
  *
  * @category schemas
  * @since 1.0.0
  */
 export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 /**
- * A tool repokit runs after a plan's steps, as the operator would type it.
+ * A tool repokit runs once a command's changes are written, as the operator would type it.
  *
  * @category models
  * @since 1.0.0
@@ -128,65 +55,7 @@ export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 export type Tool = typeof Tool.Type;
 
 /**
- * The tools that follow a plan's steps, each list in the order they run, as
- * Results report them too.
- *
- * @category schemas
- * @since 1.0.0
- */
-export const ToolRuns = Schema.Struct({
-  /** What repokit runs. */
-  runs: Schema.Array(Tool),
-  /** What the operator runs, because the install they need was not allowed. */
-  userRuns: Schema.Array(Tool),
-});
-/**
- * The tools that follow a plan's steps, each list in the order they run.
- *
- * @category models
- * @since 1.0.0
- */
-export interface ToolRuns extends Schema.Schema.Type<typeof ToolRuns> {}
-
-/**
- * The tools that follow a plan's steps: the one place that decides them, so
- * what runs, what a dry run shows and what the operator is told to run agree.
- *
- * **Details**
- *
- * A plan that `relinks` installs, then formats what it wrote: the formatter
- * loads the Repo's config, which can import a package by a name only the
- * install links. Without the install the format can't run either, so both are
- * the operator's to run. A plan that doesn't relink only formats. A plan that writes nothing
- * never formats.
- *
- * **Example** (A new package under `--no-install`)
- *
- * ```ts
- * import * as Plan from "@camocado/repokit/Plan"
- *
- * const plan: Plan.Plan = {
- *   steps: [Plan.Step.Create({ path: "/repo/packages/widget/package.json", contents: "{}" })],
- *   relinks: true
- * }
- * Plan.toolRuns(plan, { install: false })
- * // { runs: [], userRuns: ["vp install", "vp fmt"] }
- * ```
- *
- * @category utils
- * @since 1.0.0
- */
-export const toolRuns = (plan: Plan, options: { readonly install: boolean }): ToolRuns => {
-  const install: ReadonlyArray<Tool> = plan.relinks ? ["vp install"] : [];
-  const format: ReadonlyArray<Tool> = written(plan.steps).length > 0 ? ["vp fmt"] : [];
-  const tools = [...install, ...format];
-  return plan.relinks && !options.install
-    ? { runs: [], userRuns: tools }
-    : { runs: tools, userRuns: [] };
-};
-
-/**
- * The package a plan creates or removes, as Results report it too.
+ * The package a command creates or removes, as Results report it too.
  *
  * @category schemas
  * @since 1.0.0
@@ -198,7 +67,7 @@ export const PackageTarget = Schema.Struct({
   packagePath: Schema.String,
 });
 /**
- * The package a plan creates or removes, as Results report it too.
+ * The package a command creates or removes, as Results report it too.
  *
  * @category models
  * @since 1.0.0
@@ -211,7 +80,7 @@ export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> 
  * @category models
  * @since 1.0.0
  */
-export interface CreatePlan extends PackageTarget {}
+export interface Created extends PackageTarget {}
 
 /**
  * What `makePublic` decided: the package's name before and after the rename.
@@ -219,7 +88,7 @@ export interface CreatePlan extends PackageTarget {}
  * @category models
  * @since 1.0.0
  */
-export interface MakePublicPlan {
+export interface MadePublic {
   /** The package's name before, in the private scope. */
   readonly from: string;
   /** The package's name after, in the public scope. */
@@ -232,7 +101,7 @@ export interface MakePublicPlan {
  * @category models
  * @since 1.0.0
  */
-export interface RemovePlan extends PackageTarget {
+export interface Removed extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
@@ -614,7 +483,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
     }
   }
   yield* publish(dir);
-  return { from, to } satisfies MakePublicPlan;
+  return { from, to } satisfies MadePublic;
 });
 
 /**
@@ -625,7 +494,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
  */
 export interface CreateInput {
   /** The template to copy. */
-  readonly template: Snapshot.Template;
+  readonly template: Template.Template;
   /** The new package's name: its directory under `packages/`, and the scope it was given in, if any. */
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
@@ -741,7 +610,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (visibility === "public") {
     yield* publish(packagePath);
   }
-  return { packageName, packagePath } satisfies CreatePlan;
+  return { packageName, packagePath } satisfies Created;
 });
 
 /**
@@ -783,7 +652,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),
-  } satisfies RemovePlan;
+  } satisfies Removed;
 });
 
 /**
@@ -842,7 +711,7 @@ export const RemoveChange = Schema.Union([
 export type RemoveChange = typeof RemoveChange.Type;
 
 /**
- * What every dependency plan says about its two parties: the package whose
+ * What both dependency planners say about the two parties: the package whose
  * manifest changes, and the dependency.
  *
  * @category models
@@ -863,7 +732,7 @@ export interface DependencyParties {
  * @category models
  * @since 1.0.0
  */
-export interface AddDependencyPlan extends DependencyParties {
+export interface DependencyAdded extends DependencyParties {
   /** Whether the dependency is published to npm. */
   readonly dependencyVisibility: Model.Visibility;
   /** What changes in the target's manifest. */
@@ -876,7 +745,7 @@ export interface AddDependencyPlan extends DependencyParties {
  * @category models
  * @since 1.0.0
  */
-export interface RemoveDependencyPlan extends DependencyParties {
+export interface DependencyRemoved extends DependencyParties {
   /** What changes in the target's manifest. */
   readonly change: RemoveChange;
 }
@@ -903,7 +772,7 @@ const visibilityOf = (member: Members.Member): Model.Visibility =>
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
   entries.find(({ specifier }) => !RepoDependencies.isRepoSpecifier(specifier));
 
-/** What a dependency plan says about its two parties. */
+/** What both dependency planners say about the two parties. */
 const partiesOf = (options: {
   readonly target: RepoDependencies.Candidate;
   readonly dependency: string;
@@ -972,7 +841,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     dependencyVisibility: visibilityOf(dependency.member),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
-    return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependencyPlan;
+    return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies DependencyAdded;
   }
   const consumersInstall = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
   if (
@@ -1013,7 +882,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       first === undefined
         ? AddChange.cases.Added.make({ field })
         : AddChange.cases.Moved.make({ from: [first, ...rest], to: field }),
-  } satisfies AddDependencyPlan;
+  } satisfies DependencyAdded;
 });
 
 /**
@@ -1074,7 +943,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     return {
       ...parties,
       change: RemoveChange.cases.Unchanged.make({}),
-    } satisfies RemoveDependencyPlan;
+    } satisfies DependencyRemoved;
   }
   yield* writeManifest(
     target.member,
@@ -1084,5 +953,5 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   return {
     ...parties,
     change: RemoveChange.cases.Removed.make({ fields: [first, ...rest] }),
-  } satisfies RemoveDependencyPlan;
+  } satisfies DependencyRemoved;
 });

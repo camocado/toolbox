@@ -495,37 +495,6 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("commit", () => {
-    it.effect("removes a copied directory again when a later step fails", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        yield* inRepo(
-          { "seed/package.json": { name: "seed" } },
-          (repo, root) =>
-            Effect.gen(function* () {
-              const failure = yield* Effect.flip(
-                repo.commit(
-                  {
-                    relinks: true,
-                    steps: [
-                      Plan.Step.Copy({ from: `${root}/seed`, to: `${root}/packages/copy` }),
-                      // A file where a directory is needed, so the write cannot succeed.
-                      Plan.Step.Create({ path: `${root}/seed/package.json/x`, contents: "" }),
-                    ],
-                  },
-                  { install: true },
-                ),
-              );
-              expect(failure._tag).toBe("FileSystemFailed");
-              expect(yield* exists(root, "packages/copy")).toBe(false);
-              expect(yield* Ref.get(observed.ran)).toEqual([]);
-            }),
-          { observed },
-        );
-      }),
-    );
-  });
-
   describe("planRemove and commit", () => {
     it.effect("deletes a package nothing depends on", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo, root) =>
