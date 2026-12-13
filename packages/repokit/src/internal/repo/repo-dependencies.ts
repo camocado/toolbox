@@ -9,7 +9,6 @@ import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 import type * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
-import * as RepoError from "./RepoError.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Packages from "./packages.ts";
 
@@ -42,8 +41,8 @@ export interface Candidate {
 export const SIDES = {
   /** A package in `apps/` or `packages/`. */
   target: { dirs: [Packages.APPS_DIR, Packages.PACKAGES_DIR], where: "apps/ or packages/" },
-  /** A package in `packages/`. */
-  dependency: { dirs: [Packages.PACKAGES_DIR], where: "packages/" },
+  /** A package in any folder. */
+  dependency: { dirs: undefined, where: "the Repo" },
 } as const;
 
 /** One side of a Repo dependency. */
@@ -51,7 +50,7 @@ type Side = keyof typeof SIDES;
 
 /**
  * The packages that can be named on `side`, sorted by name: the named members
- * directly inside its directories, so never a template or the root.
+ * in its directories, never a template or the root.
  *
  * @internal
  */
@@ -66,8 +65,7 @@ export const candidates = (
     .sort((a, b) => a.name.localeCompare(b.name));
 
 /**
- * The package on `side` whose `package.json` name is `name`. Fails
- * with `AppAsDependency` for an app named as a dependency, and otherwise as
+ * The package on `side` whose `package.json` name is `name`. Fails as
  * `Packages.find` does.
  *
  * @internal
@@ -76,25 +74,17 @@ export const find = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side; readonly name: string },
 ) {
   const { side, name } = options;
-  const lookIn = (on: Side) =>
-    Packages.find({ ...options, dirs: SIDES[on].dirs, where: SIDES[on].where, input: name });
-  const found = yield* lookIn(side).pipe(
-    Effect.catchTag("UnknownPackage", (unknown) =>
-      side === "dependency"
-        ? lookIn("target").pipe(
-            Effect.matchEffect({
-              onFailure: () => Effect.fail(unknown),
-              onSuccess: ({ member }) =>
-                Effect.fail(
-                  new RepoError.AppAsDependency({ packageName: member.manifest.name ?? name }),
-                ),
-            }),
-          )
-        : Effect.fail(unknown),
-    ),
-  );
-  return { member: found.member, name } satisfies Candidate;
+  const { member } = yield* Packages.find({ ...options, ...SIDES[side], input: name });
+  return { member, name } satisfies Candidate;
 });
+
+/**
+ * Whether a package gives others something to import or run: without `exports`
+ * or `bin`, a dependency on it is no use.
+ *
+ * @internal
+ */
+export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
 /**
  * Every entry a manifest lists for `name`, in field order.
@@ -143,8 +133,9 @@ export const cycleThrough = (options: {
 
 /**
  * What `dep add` offers as the dependency of `target` in `field`: every
- * package in `packages/` but the target and those already in that field.
- * Those it would refuse stay, so the refusal can say why.
+ * package with `exports` or `bin` but the target and those already in that
+ * field. Those it would refuse for what the target is, such as a private one
+ * for a public target, stay, so the refusal can say why.
  *
  * @internal
  */
@@ -157,7 +148,7 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
   return candidates({ ...repo, side: "dependency" })
-    .filter(({ name }) => name !== target.name && !(name in listed))
+    .filter(({ member, name }) => isUsable(member) && name !== target.name && !(name in listed))
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
       packagePath: member.dir,

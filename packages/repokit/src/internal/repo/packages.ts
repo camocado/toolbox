@@ -41,17 +41,20 @@ export const current = Effect.gen(function* () {
 
 /**
  * The packages directly inside one of `dirs`, which are directories under the
- * root: never the root itself, a template, or a package nested deeper.
+ * root, and not those nested deeper; or every package, wherever it is, without
+ * `dirs`. Never the root itself or a template.
  *
  * @internal
  */
 export const inDirs = (
-  options: Current & { readonly dirs: ReadonlyArray<string> },
+  options: Current & { readonly dirs: ReadonlyArray<string> | undefined },
 ): ReadonlyArray<Members.Member> => {
   const { root, members, path } = options;
-  const parents = options.dirs.map((dir) => path.join(root, dir));
+  const parents = options.dirs?.map((dir) => path.join(root, dir));
   return members.filter(
-    (member) => member.kind === "package" && parents.includes(path.dirname(member.dir)),
+    (member) =>
+      member.kind === "package" &&
+      (parents === undefined || parents.includes(path.dirname(member.dir))),
   );
 };
 
@@ -163,7 +166,7 @@ export const listed = (options: {
     : { packageName: options.member.manifest.name, packagePath: options.member.dir };
 
 /**
- * The package directly inside one of `dirs` whose `package.json` name is
+ * The package `inDirs` gives for `dirs` whose `package.json` name is
  * `input`. Fails with `UnknownPackage` when none is, listing every package
  * there. Names, not folders: a name is unique in the Repo and stays put when
  * a folder moves.
@@ -172,8 +175,8 @@ export const listed = (options: {
  */
 export const find = (
   options: Current & {
-    /** Directories under the root, such as `packages`. */
-    readonly dirs: ReadonlyArray<string>;
+    /** Directories under the root, such as `packages`; anywhere when `undefined`. */
+    readonly dirs: ReadonlyArray<string> | undefined;
     /** How errors name `dirs`, such as `packages/`. */
     readonly where: string;
     readonly input: string;

@@ -53,7 +53,7 @@ export type LoadError = Members.LoadError;
  *
  * @internal
  */
-export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
+export type LookupError = RepoError.UnknownPackage;
 
 /**
  * A tsc-compatible compiler as a command: it takes `-p <tsconfig>` and

@@ -586,7 +586,7 @@ export interface RemoveDependency extends DependencyParties {
 export interface AddDependencyInput {
   /** The package in `apps/` or `packages/` that gains the dependency. */
   readonly target: Model.PackageRef;
-  /** The package in `packages/` it depends on. */
+  /** The package it depends on, in any folder, with `exports` or `bin`. */
   readonly dependency: Model.PackageRef;
   /** The field to list it in. */
   readonly field: AddableField;
@@ -622,9 +622,9 @@ const partiesOf = (options: {
  * nothing. It refuses:
  *
  * - a target that isn't a package in `apps/` or `packages/`, and a dependency
- *   that isn't one in `packages/`, with `UnknownPackage`, or `AppAsDependency`
- *   for an app;
+ *   that isn't a package in the Repo, with `UnknownPackage`;
  * - a package depending on itself, with `SelfDependency`;
+ * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
  * - a dependency the target installs from npm, with `InstalledFromNpm`;
  * - a public target and a private dependency in a field its consumers install,
  *   with `PrivateDependency`;
@@ -640,7 +640,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     side: "target",
     name: input.target,
   });
-  // Before the lookup, so an app named as its own dependency is told so, not that apps can't be one.
+  // First, so a package with nothing to use is told this, not to add `exports` and try again.
   if (input.dependency === target.name) {
     return yield* new RepoError.SelfDependency({ packageName: target.name });
   }
@@ -649,6 +649,9 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     side: "dependency",
     name: input.dependency,
   });
+  if (!RepoDependencies.isUsable(dependency.member)) {
+    return yield* new RepoError.NothingToUse({ packageName: dependency.name });
+  }
   const entries = RepoDependencies.entriesFor({
     manifest: target.member.manifest,
     name: dependency.name,

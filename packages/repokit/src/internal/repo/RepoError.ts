@@ -439,19 +439,20 @@ export class UnknownPackage extends Schema.TaggedError<
 }
 
 /**
- * An app named as a dependency: only a package in `packages/` can be one.
+ * A package named as a dependency that gives others nothing to use: its
+ * `package.json` has neither `exports` nor `bin`.
  *
  * @internal
  */
-export class AppAsDependency extends Schema.TaggedError<
-  AppAsDependency,
+export class NothingToUse extends Schema.TaggedError<
+  NothingToUse,
   { readonly brand: unique symbol }
->()("AppAsDependency", {
-  /** The app's name. */
+>()("NothingToUse", {
+  /** The package's name. */
   packageName: Schema.String,
 }) {
   override get message() {
-    return `${this.packageName} is in apps/, and only a package in packages/ can be a dependency; move what it shares into a package there`;
+    return `${this.packageName} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`;
   }
   override get [CliError.userMessage]() {
     return this.message;

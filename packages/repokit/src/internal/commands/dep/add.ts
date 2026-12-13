@@ -107,7 +107,7 @@ export const add = Command.make(
         param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
         choices: repo.addableDependencies({ target, field }),
-        what: `packages in packages/ that ${target} doesn't list in ${field}`,
+        what: `packages with exports or bin that ${target} doesn't list in ${field}`,
       });
       const plan = yield* repo.planAddDependency({
         target,
@@ -129,7 +129,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "List a package in packages/ as a Repo dependency of a package in apps/ or packages/",
+    "List a package with exports or bin as a Repo dependency of a package in apps/ or packages/",
   ),
   Options.examples([
     { args: "@repo/app @repo/core", description: "Depend on it at run time, and build against it" },
