@@ -5,8 +5,8 @@
  * Packages reach each other by name, so a package's `exports` map holds for
  * every importer.
  *
- * For example, in `packages/repokit/src/Plan.ts` the rule reports an import of
- * `../../clikit/src/CliKit.ts`, which leaves repokit, and allows
+ * For example, in `packages/clikit-repo/src/Plan.ts` the rule reports an import of
+ * `../../clikit/src/CliKit.ts`, which leaves clikit-repo, and allows
  * `@camocado/clikit/CliKit`.
  *
  * @since 1.0.0

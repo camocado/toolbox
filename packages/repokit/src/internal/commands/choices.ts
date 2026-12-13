@@ -5,10 +5,9 @@
 import { Effect, Path, Schema } from "effect";
 import { Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Model from "../../Model.ts";
-import * as Repo from "../../Repo.ts";
-import * as RepoError from "../../RepoError.ts";
-import * as Packages from "../packages.ts";
+import * as Model from "../repo/Model.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
 
 /**
  * Packages as `Ask.Select` offers them.
@@ -21,7 +20,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
   const path = yield* Path.Path;
   const { root } = yield* Repo.Repo;
   return (yield* listed).map((one): EffectPrompt.SelectChoice<string> => ({
-    title: Packages.shown({ path, root, listed: one }),
+    title: Model.showListed({ path, root, listed: one }),
     value: one.packageName,
   }));
 });

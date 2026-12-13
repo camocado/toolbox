@@ -4,12 +4,12 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Plan from "../../../Plan.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Plan from "../../repo/Plan.ts";
+import * as Repo from "../../repo/Repo.ts";
+import * as RepoError from "../../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "../plan-output.ts";
 import * as Choices from "../choices.ts";
-import { draftFailed } from "../../file-system.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -88,7 +88,7 @@ export const rm = Command.make(
       }
       const outcome = yield* draft.commit;
       return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
-    }).pipe(draftFailed, Output.command({ result: RmResult, text, advice })),
+    }).pipe(RepoError.draftFailed, Output.command({ result: RmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Delete a package in packages/ that nothing depends on"),

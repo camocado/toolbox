@@ -1,13 +1,13 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Model from "../../../Model.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Model from "../../repo/Model.ts";
+import * as Repo from "../../repo/Repo.ts";
+import * as RepoError from "../../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
-import { draftFailed } from "../../file-system.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 
@@ -81,7 +81,7 @@ export const makePublic = Command.make(
         return planned;
       }
       return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
-    }).pipe(draftFailed, Output.command({ result: MakePublicResult, text, advice })),
+    }).pipe(RepoError.draftFailed, Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Make a private package in packages/ publishable to npm"),

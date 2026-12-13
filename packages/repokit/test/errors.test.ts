@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime } from "effect";
 import { CliError } from "effect/cli";
-import * as RepoError from "@camocado/repokit/RepoError";
+import * as RepoError from "#src/internal/repo/RepoError";
 
 /**
- * repokit's own errors are the contract for every failure about the repo:
+ * These errors are the contract for every failure about the Repo:
  * each is a plain `Schema.TaggedError` whose plain message Effect prints.
  */
 
@@ -21,7 +21,6 @@ const samples: Record<string, Error> = {
     template: "nope",
     available: ["pkg-effect"],
   }),
-  PackageNotFound: new RepoError.PackageNotFound({ dir: "/repo/packages/x" }),
   AlreadyExists: new RepoError.AlreadyExists({ dir: "/repo/packages/x" }),
   HasDependents: new RepoError.HasDependents({
     packageName: "@repo/x",
@@ -42,7 +41,6 @@ const samples: Record<string, Error> = {
     path: "/repo/x",
     cause: new Error("denied"),
   }),
-  UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   UnknownPackage: new RepoError.UnknownPackage({
     packageName: "@repo/x",
     where: "packages/",
@@ -58,7 +56,6 @@ const samples: Record<string, Error> = {
     specifier: "^1.0.0",
     operation: "add",
   }),
-  ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
   OutsidePublicScope: new RepoError.OutsidePublicScope({
     given: "@repo",
     scope: "@acme",
@@ -66,7 +63,7 @@ const samples: Record<string, Error> = {
   }),
 };
 
-describe("repokit's errors", () => {
+describe("RepoError", () => {
   it("has a sample of every error class", () => {
     expect(Object.keys(samples).sort()).toEqual([...errorClasses].sort());
   });

@@ -4,14 +4,13 @@
  */
 import { Console, Effect, Option } from "effect";
 import { Prompt as EffectPrompt } from "effect/cli";
-import * as Model from "../../../Model.ts";
-import * as RepoError from "../../../RepoError.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Model from "../../repo/Model.ts";
+import * as RepoError from "../../repo/RepoError.ts";
+import * as Repo from "../../repo/Repo.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
 import * as Style from "@camocado/clikit/Style";
-import * as Settings from "../../../Settings.ts";
-import * as SettingsBlock from "../../settings-block.ts";
+import * as Settings from "../../repo/Settings.ts";
 
 /**
  * The question for a new package's name, `<name>`.
@@ -34,7 +33,7 @@ const explainScope = Effect.gen(function* () {
   const style = yield* Style.Style;
   yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
 This repo has none set yet, so the CLI will add
-  ${style.code(SettingsBlock.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
+  ${style.code(Settings.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
 and name every public package ${style.code("<scope>/<name>")}.`);
 });
 

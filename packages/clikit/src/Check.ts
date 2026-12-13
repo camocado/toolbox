@@ -13,7 +13,6 @@ import { Effect, Option, Stdio } from "effect";
 import { Command, Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import * as Change from "./Change.ts";
-import * as CliKit from "./CliKit.ts";
 import * as CliKitError from "./CliKitError.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
@@ -82,7 +81,6 @@ const fixable = Change.Change.match({
 /** The command being run, by its path, and the one to run to fix what it found. */
 const commands = Effect.gen(function* () {
   const run = {
-    invocation: yield* CliKit.Invocation,
     root: yield* Ask.CommandTree,
     builtIns: BuiltIns.flags,
     args: yield* (yield* Stdio.Stdio).args,

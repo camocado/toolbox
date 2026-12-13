@@ -1,9 +1,7 @@
 import { Effect, Path } from "effect";
-import * as Members from "../Members.ts";
-import type * as Model from "../Model.ts";
-import * as RepoError from "../RepoError.ts";
-import * as Settings from "../Settings.ts";
-import * as SettingsBlock from "./settings-block.ts";
+import * as Members from "./Members.ts";
+import * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
  * The directory under the root that packages live in.
@@ -73,15 +71,6 @@ export const manifestPath = (options: {
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
 
-/**
- * The Repo's settings, from the root manifest, or `SettingsBlock.empty` when it has
- * no block.
- *
- * @internal
- */
-export const settingsOf = (members: ReadonlyArray<Members.Member>): Settings.Settings =>
-  members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ?? SettingsBlock.empty;
-
 /** @internal */
 const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
   const repo = yield* current;
@@ -120,25 +109,6 @@ export interface Found {
   /** Its directory's name. */
   readonly folder: string;
 }
-
-/**
- * A package as errors and prompts show it: `<name> (<path from the root>)`,
- * or its name alone when no package has it.
- *
- * @internal
- */
-export const shown = (options: {
-  readonly path: Path.Path;
-  readonly root: string;
-  readonly listed: Model.ListedPackage;
-}) => {
-  const { path, root, listed } = options;
-  if (listed.packagePath === undefined) {
-    return listed.packageName;
-  }
-  const relative = path.relative(root, listed.packagePath).split(path.sep).join("/");
-  return `${listed.packageName} (${relative})`;
-};
 
 /**
  * A member as a person picks it, by its `package.json` name; none for a
@@ -183,7 +153,7 @@ export const find = (
           available: there
             .flatMap(({ member }) => {
               const one = listed({ path, member });
-              return one === undefined ? [] : [shown({ path, root, listed: one })];
+              return one === undefined ? [] : [Model.showListed({ path, root, listed: one })];
             })
             .sort(),
         }),

@@ -32,21 +32,25 @@ _Avoid_: issue, diagnostic
 A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what needs a decision.
 _Avoid_: lint, verify
 
-**Invocation**:
-The words a person types to start the tool, such as `vpr rk`, which every suggested command begins with.
-_Avoid_: binary name, prefix
-
 **Result**:
 What a command gives back when it succeeds: printed as text for people, or as one JSON value under `--json`. A failure is never a result.
 _Avoid_: output, response
 
 **Repo**:
-The repository repokit works in: one root, its packages, and how they depend on each other.
+The repository repokit, or another CLI on clikit-repo, works in: one root, its packages, and how they depend on each other.
 _Avoid_: workspace, monorepo, project
 
 **Repo dependency**:
 One package of a Repo depending on another package of the same Repo, declared with the `workspace:` protocol rather than a version from npm.
 _Avoid_: workspace dependency, local dependency, internal dependency
+
+**Workspace pattern**:
+One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one.
+_Avoid_: glob, workspace glob, package folder
+
+**Toolchain**:
+The tools a Repo uses, found from the Repo itself: its package manager, and others such as a formatter.
+_Avoid_: tooling, environment
 
 **Private scope**:
 The npm scope a Repo's private packages are named under, `@repo` unless the Repo's settings say otherwise.

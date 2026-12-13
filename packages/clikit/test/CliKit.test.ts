@@ -647,7 +647,6 @@ const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
 const runCliExit = <Name extends string, Input, ContextInput, E, R>(options: {
   readonly command: Command.Command<Name, Input, ContextInput, E, R>;
   readonly args: ReadonlyArray<string>;
-  readonly invocation?: string;
   readonly rootMarker?: string;
   readonly machine?: Machine;
 }) =>
@@ -655,9 +654,8 @@ const runCliExit = <Name extends string, Input, ContextInput, E, R>(options: {
     Effect.provide(
       Layer.provideMerge(
         options.rootMarker === undefined
-          ? CliKit.layer({ invocation: options.invocation ?? "toy" })
+          ? CliKit.layer()
           : CliKit.layer({
-              invocation: options.invocation ?? "toy",
               rootMarker: options.rootMarker,
             }),
         platform(options.args, options.machine ?? {}),
@@ -1651,47 +1649,6 @@ describe("--version", () => {
     Effect.gen(function* () {
       expect(yield* run(["--version"])).toBe(0);
       expect((yield* stdoutLines).join("\n")).toContain("1.2.3");
-    }),
-  );
-});
-
-describe("the invocation", () => {
-  /**
-   * A tool whose examples are written from the command path, and a command
-   * that names the invocation.
-   */
-  const tool = Command.make("tool").pipe(
-    Command.withExamples(({ commandPath }) => [
-      { command: `${commandPath.join(" ")} where`, description: "Where to run it from" },
-      { command: "toolish where", description: "Starts with another word" },
-    ]),
-    Command.withSubcommands([
-      Command.make("where", {}, () =>
-        Effect.gen(function* () {
-          return { invocation: yield* CliKit.Invocation };
-        }).pipe(
-          Output.command({
-            result: Schema.Struct({ invocation: Schema.String }),
-            text: (result) => Effect.succeed([result.invocation]),
-          }),
-        ),
-      ),
-    ]),
-  );
-  it.effect("is readable by a running command", () =>
-    Effect.gen(function* () {
-      expect(yield* runCli({ command: tool, args: ["where"], invocation: "npx tool" })).toBe(0);
-      expect(yield* stdoutLines).toEqual(["npx tool"]);
-    }),
-  );
-
-  it.effect("starts each help example written from the command path", () =>
-    Effect.gen(function* () {
-      expect(yield* runCli({ command: tool, args: ["--help"], invocation: "npx tool" })).toBe(0);
-      const help = yield* stdout;
-      expect(help).toContain("npx tool where");
-      expect(help).toContain("toolish where");
-      expect(help).not.toContain("npx toolish");
     }),
   );
 });

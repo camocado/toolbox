@@ -5,10 +5,10 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Manifest from "../../../Manifest.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Repo from "../../../Repo.ts";
-import { draftFailed } from "../../file-system.ts";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as Plan from "../../repo/Plan.ts";
+import * as Repo from "../../repo/Repo.ts";
+import * as RepoError from "../../repo/RepoError.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
@@ -23,7 +23,7 @@ export const DepRmResult = Schema.Union([
     /** The dependency's name. */
     dependency: Schema.String,
     /** Every field it was removed from. */
-    fields: Schema.NonEmptyArray(Manifest.DependencyField),
+    fields: Schema.NonEmptyArray(PackageJson.DependencyField),
   }),
   /** The target doesn't list it: nothing to remove, so nothing was asked. */
   Schema.TaggedStruct("Unchanged", { target: Plan.PackageTarget, dependency: Schema.String }),
@@ -109,7 +109,7 @@ export const rm = Command.make(
       }
       const outcome = yield* (yield* Draft.Draft).commit;
       return DepRmResult.cases.Removed.make({ ...outcome, ...named, fields });
-    }).pipe(draftFailed, Output.command({ result: DepRmResult, text, advice })),
+    }).pipe(RepoError.draftFailed, Output.command({ result: DepRmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

@@ -18,5 +18,8 @@
     // Inside dist, so deleting the build deletes its incremental cache too.
     "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo"
   },
-  "references": [{ "path": "../clikit/tsconfig.build.json" }]
+  "references": [
+    { "path": "../clikit-repo/tsconfig.build.json" },
+    { "path": "../clikit/tsconfig.build.json" }
+  ]
 }

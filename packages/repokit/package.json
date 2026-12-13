@@ -25,11 +25,7 @@
   },
   "exports": {
     "./package.json": "./package.json",
-    ".": "./src/index.ts",
-    "./*": "./src/*.ts",
-    "./internal/*": null,
-    "./index": null,
-    "./*/index": null
+    ".": "./src/index.ts"
   },
   "publishConfig": {
     "bin": {
@@ -38,11 +34,7 @@
     "imports": {},
     "exports": {
       "./package.json": "./package.json",
-      ".": "./dist/index.js",
-      "./*": "./dist/*.js",
-      "./internal/*": null,
-      "./index": null,
-      "./*/index": null
+      ".": "./dist/index.js"
     },
     "access": "public"
   },
@@ -51,6 +43,7 @@
   },
   "dependencies": {
     "@camocado/clikit": "workspace:*",
+    "@camocado/clikit-repo": "workspace:*",
     "@effect/platform-node": "catalog:effect",
     "effect": "catalog:effect"
   },

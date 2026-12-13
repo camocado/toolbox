@@ -27,11 +27,12 @@ const installedHas = Effect.fnUntraced(function* (options: {
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
-    it.effect("are the three Public packages under @camocado", () =>
+    it.effect("are the four Public packages under @camocado", () =>
       Effect.gen(function* () {
         const { packages } = yield* Consumer.Consumer;
         expect(packages.toSorted()).toEqual([
           "@camocado/clikit",
+          "@camocado/clikit-repo",
           "@camocado/oxlint",
           "@camocado/repokit",
         ]);
@@ -54,12 +55,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("carry repokit's templates and fragments", () =>
+    it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
       Effect.gen(function* () {
-        expect(
-          yield* installedHas({ name: "@camocado/repokit", dir: "templates/pkg-effect" }),
-        ).toBe(true);
-        expect(yield* installedHas({ name: "@camocado/repokit", dir: "fragments" })).toBe(true);
+        for (const dir of ["templates", "fragments"]) {
+          expect(yield* installedHas({ name: "@camocado/repokit", dir })).toBe(true);
+          expect(yield* installedHas({ name: "@camocado/clikit-repo", dir })).toBe(false);
+        }
       }),
     );
   });
@@ -71,6 +72,49 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const result = yield* rk(["--help"]);
         expect(result).toMatchObject({ exitCode: 0 });
         expect(result.stdout).toContain("pkg");
+      }),
+    );
+
+    // Before `pkg add`, whose package has examples of its own and isn't installed.
+    it.effect("jsdoc typecheck checks examples with the packed fragment", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk } = yield* Consumer.Consumer;
+        const dir = path.join(root, "packages/documented");
+        yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "package.json"),
+          JSON.stringify({ name: "@acme/documented", private: true, type: "module" }),
+        );
+        // The example's unused constant is an error here, unless the fragment allows it.
+        yield* fs.writeFileString(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              strict: true,
+              noEmit: true,
+              noUnusedLocals: true,
+              moduleDetection: "force",
+              types: [],
+            },
+          }),
+        );
+        yield* fs.writeFileString(
+          path.join(dir, "src/one.ts"),
+          "/**\n * ```ts\n * const shown = 1\n * ```\n */\nexport const one = 1;\n",
+        );
+        // The throwaway Repo installs no compiler, so it borrows this Repo's.
+        const compiler = path.resolve(
+          import.meta.dirname,
+          "../../../node_modules/.bin/effect-tsgo",
+        );
+        const result = yield* rk(["jsdoc", "typecheck", "--json", "--", compiler, "tsrs"]);
+        expect(result).toMatchObject({ exitCode: 0 });
+        expect(JSON.parse(result.stdout)).toMatchObject({
+          checked: 1,
+          packages: [{ packageName: "@acme/documented", examples: 1 }],
+        });
       }),
     );
 
@@ -120,6 +164,46 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
+  describe("repokit from node_modules", () => {
+    it.effect("exports only rk", () =>
+      Effect.gen(function* () {
+        const { node } = yield* Consumer.Consumer;
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const root = await import("@camocado/repokit");',
+            'const code = await import("@camocado/repokit/bin").catch((error) => error.code);',
+            "console.log(JSON.stringify({ root: Object.keys(root), bin: code }));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({
+          root: ["rk"],
+          bin: "ERR_PACKAGE_PATH_NOT_EXPORTED",
+        });
+      }),
+    );
+  });
+
+  describe("a read-only CLI on clikit-repo, from node_modules", () => {
+    it.effect("finds the Repo's tools and packages, through a Draft layer", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, node } = yield* Consumer.Consumer;
+        const script = path.join(root, "read-repo.mjs");
+        yield* fs.writeFileString(script, READ_REPO);
+        const result = yield* node([script, root]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({
+          packageManager: "pnpm",
+          root: { name: "consumer" },
+        });
+      }),
+    );
+  });
+
   describe("a file-changing CLI on clikit alone, from node_modules", () => {
     it.effect("edits a JSON file on the disk through the Draft", () =>
       Effect.gen(function* () {
@@ -164,6 +248,35 @@ const program = Effect.gen(function* () {
 }).pipe(
   Effect.provideService(DryRun.DryRun, false),
   Effect.provide(Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer))),
+);
+console.log(JSON.stringify(await Effect.runPromise(program)));
+`;
+
+/**
+ * A script of a CLI built on clikit-repo without repokit: prints the package
+ * manager of the Repo it is given, and what its root is, as JSON.
+ */
+const READ_REPO = `
+import { NodeServices } from "@effect/platform-node";
+import { CliKit, Draft } from "@camocado/clikit";
+import { Repo, Toolchain, VitePlus } from "@camocado/clikit-repo";
+import { Effect, Layer, Option } from "effect";
+
+const [root] = process.argv.slice(2);
+const program = Effect.gen(function* () {
+  const { packageManager } = yield* Toolchain.Toolchain;
+  const packages = yield* (yield* Repo.Repo).packages;
+  const { name } = packages.find(({ pattern }) => Option.isNone(pattern)).manifest;
+  return { packageManager, root: { name } };
+}).pipe(
+  Effect.provide(
+    Repo.layer.pipe(
+      Layer.provideMerge(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
+      Layer.merge(Draft.layerFileSystem),
+      Layer.provide(Layer.succeed(CliKit.Root, root)),
+      Layer.provide(NodeServices.layer),
+    ),
+  ),
 );
 console.log(JSON.stringify(await Effect.runPromise(program)));
 `;

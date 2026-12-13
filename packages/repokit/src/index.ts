@@ -6,7 +6,6 @@
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
-import * as Options from "./internal/commands/options.ts";
 import { dep } from "./internal/commands/dep.ts";
 import { jsdoc } from "./internal/commands/jsdoc.ts";
 import { pkg } from "./internal/commands/pkg.ts";
@@ -26,13 +25,5 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
-  Options.examples([
-    { args: "pkg --help", description: "The commands for packages in packages/" },
-    { args: "dep --help", description: "The commands for packages that depend on each other" },
-    {
-      args: "jsdoc --help",
-      description: "The commands for the JSDoc comments in each package's src/",
-    },
-  ]),
   Command.withSubcommands([pkg, dep, jsdoc]),
 );

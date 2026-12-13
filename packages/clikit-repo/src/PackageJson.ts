@@ -1,0 +1,252 @@
+/**
+ * Reading and editing `package.json` through the Draft.
+ *
+ * Edits go through CliKit's `Json.edit`, so keys this module doesn't know, and
+ * the place of every key, stay as they were.
+ *
+ * @since 1.0.0
+ */
+import { Effect, Schema } from "effect";
+import { CliError } from "effect/cli";
+import * as Draft from "@camocado/clikit/Draft";
+import * as Json from "@camocado/clikit/Json";
+import { isObject } from "./internal/json.ts";
+
+/**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const DependencyField = Schema.Literals([
+  "dependencies",
+  "peerDependencies",
+  "devDependencies",
+  "optionalDependencies",
+]);
+/**
+ * A field of `package.json` that lists dependencies.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type DependencyField = typeof DependencyField.Type;
+
+const StringRecord = Schema.optionalKey(Schema.Record(Schema.String, Schema.String));
+
+/**
+ * The fields of `package.json` a Repo CLI most often reads.
+ *
+ * **Details**
+ *
+ * A known field of the wrong shape fails the decode, and any other key is left
+ * out. A CLI that keeps fields of its own there spreads `PackageJson.fields`
+ * into a Struct with them.
+ *
+ * @category schemas
+ * @since 1.0.0
+ */
+export const PackageJson = Schema.Struct({
+  /** The package's name, scope included. */
+  name: Schema.optionalKey(Schema.String),
+  /** The package's version. */
+  version: Schema.optionalKey(Schema.String),
+  /** `true` for a package that is never published. */
+  private: Schema.optionalKey(Schema.Boolean),
+  /** Each script's command, by its name. */
+  scripts: StringRecord,
+  /** Dependencies the package needs at run time. */
+  dependencies: StringRecord,
+  /** Dependencies the package's consumer provides. */
+  peerDependencies: StringRecord,
+  /** Dependencies only the package's own tests and tools need. */
+  devDependencies: StringRecord,
+  /** Dependencies the package runs without, when they fail to install. */
+  optionalDependencies: StringRecord,
+});
+/**
+ * The fields of `package.json` a Repo CLI most often reads.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface PackageJson extends Schema.Schema.Type<typeof PackageJson> {}
+
+/**
+ * A `package.json` that isn't a JSON object, or whose known fields have the
+ * wrong shape.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class InvalidPackageJson extends Schema.TaggedError<
+  InvalidPackageJson,
+  { readonly brand: unique symbol }
+>()("InvalidPackageJson", {
+  /** The file, absolute. */
+  path: Schema.String,
+  /** What is wrong with it, as the decoder reported it. */
+  issue: Schema.String,
+}) {
+  override get message() {
+    return `${this.path} is not a valid manifest: ${this.issue}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A `package.json` as both everything in it and the fields decoded from it.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Decoded {
+  /** Everything in the file. */
+  readonly json: Schema.JsonObject;
+  /** The fields decoded from `json`. */
+  readonly manifest: PackageJson;
+}
+
+/**
+ * Reads the `package.json` at `file`, as the run has left it.
+ *
+ * **Details**
+ *
+ * Fails with `InvalidPackageJson`, naming the file, when it isn't a JSON object
+ * or a known field has the wrong shape, and with Effect's `PlatformError` when
+ * it can't be read.
+ *
+ * @category decoding
+ * @since 1.0.0
+ */
+export const read = Effect.fn("PackageJson.read")(function* (file: string) {
+  const draft = yield* Draft.Draft;
+  const json = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(
+    yield* draft.readFileString(file),
+  ).pipe(Effect.mapError((error) => new InvalidPackageJson({ path: file, issue: error.message })));
+  const manifest = yield* Schema.decodeEffect(PackageJson)(json).pipe(
+    Effect.mapError((error) => new InvalidPackageJson({ path: file, issue: error.message })),
+  );
+  return { json, manifest } satisfies Decoded;
+});
+
+/**
+ * Edits the `package.json` at `file`: `f` gets everything in it and returns
+ * what it should hold.
+ *
+ * **Example** (Making a package ES modules)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit-repo/PackageJson"
+ *
+ * const edit = PackageJson.edit("/repo/package.json", (json) => ({ ...json, type: "module" }))
+ * ```
+ *
+ * @category transforming
+ * @since 1.0.0
+ */
+export const edit = Effect.fn("PackageJson.edit")(function* (
+  file: string,
+  f: (json: Schema.JsonObject) => Schema.JsonObject,
+) {
+  const { json } = yield* read(file);
+  const next = f(json);
+  yield* Json.edit(file, () => next);
+});
+
+/**
+ * Sets the script `name` to `command`.
+ *
+ * @category transforming
+ * @since 1.0.0
+ */
+export const setScript = Effect.fn("PackageJson.setScript")(function* (
+  file: string,
+  script: { readonly name: string; readonly command: string },
+) {
+  yield* edit(file, (json) => {
+    const scripts = isObject(json["scripts"]) ? json["scripts"] : {};
+    return { ...json, scripts: { ...scripts, [script.name]: script.command } };
+  });
+});
+
+/**
+ * One dependency a package lists.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Dependency {
+  /** The field it is listed in. */
+  readonly field: DependencyField;
+  /** The name of the package depended on. */
+  readonly name: string;
+  /** What is asked for, such as `^1.0.0` or `workspace:*`. */
+  readonly specifier: string;
+}
+
+/**
+ * Every dependency a package lists in `fields`, or in any field.
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const dependencies = (
+  manifest: PackageJson,
+  fields: ReadonlyArray<DependencyField> = DependencyField.literals,
+): ReadonlyArray<Dependency> =>
+  fields.flatMap((field) =>
+    Object.entries(manifest[field] ?? {}).map(([name, specifier]) => ({ field, name, specifier })),
+  );
+
+const isDependencyField = Schema.is(DependencyField);
+
+/** `json` without `name` in any dependency field; a field left empty goes. */
+const without = (json: Schema.JsonObject, name: string): Schema.JsonObject =>
+  Object.fromEntries(
+    Object.entries(json).flatMap(([key, value]) => {
+      if (!isDependencyField(key) || !isObject(value) || !(name in value)) {
+        return [[key, value]];
+      }
+      const rest = Object.entries(value).filter(([listed]) => listed !== name);
+      return rest.length === 0 ? [] : [[key, Object.fromEntries(rest)]];
+    }),
+  );
+
+/**
+ * Lists a dependency in `field` alone, taking it out of any other, with the
+ * field's entries sorted by name as package managers write them.
+ *
+ * @category transforming
+ * @since 1.0.0
+ */
+export const setDependency = Effect.fn("PackageJson.setDependency")(function* (
+  file: string,
+  { field, name, specifier }: Dependency,
+) {
+  yield* edit(file, (json) => {
+    const entries = { ...(isObject(json[field]) ? json[field] : {}), [name]: specifier };
+    const sorted = Object.fromEntries(
+      Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    // The field keeps its place when the dependency was its only entry.
+    const others = without({ ...json, [field]: {} }, name);
+    return { ...others, [field]: sorted };
+  });
+});
+
+/**
+ * Takes a dependency out of every field that lists it. A field left empty goes
+ * too, so the file reads as if it never had one.
+ *
+ * @category transforming
+ * @since 1.0.0
+ */
+export const removeDependency = Effect.fn("PackageJson.removeDependency")(function* (
+  file: string,
+  name: string,
+) {
+  yield* edit(file, (json) => without(json, name));
+});

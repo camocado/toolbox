@@ -14,51 +14,48 @@
  * at the edges: in text written into config files (relative, with `/`), and in
  * messages shown to people (relative to the root). Planners take the platform's
  * `Path` service from context, the same one the disk work uses.
- *
- * @since 1.0.0
  */
 import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as Template from "@camocado/clikit-repo/Template";
+import * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import * as Manifest from "./Manifest.ts";
 import * as Members from "./Members.ts";
-import * as Rename from "./internal/rename.ts";
+import * as Rename from "./rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
-import * as BuildConfig from "./internal/build-config.ts";
-import * as Dependencies from "./internal/dependencies.ts";
-import * as Json from "./internal/json.ts";
-import * as Packages from "./internal/packages.ts";
-import * as PublishFields from "./internal/publish-fields.ts";
-import * as RepoDependencies from "./internal/repo-dependencies.ts";
-import * as SourceImports from "./internal/source-imports.ts";
-import * as SettingsBlock from "./internal/settings-block.ts";
-import type * as Template from "./Template.ts";
+import * as BuildConfig from "./build-config.ts";
+import * as Dependencies from "./dependencies.ts";
+import * as Packages from "./packages.ts";
+import * as PublishFields from "./publish-fields.ts";
+import * as RepoDependencies from "./repo-dependencies.ts";
+import * as SourceImports from "./source-imports.ts";
+import * as SettingsBlock from "./settings-block.ts";
 
 /** Something that needs a decision, as a check reports it to `Findings`. */
 type Finding = Omit<Findings.Finding, "fixable">;
 
 /**
- * A tool repokit runs once a command's changes are written, as the operator would type it.
+ * A tool that runs once a command's changes are written, as the operator would type it.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 /**
- * A tool repokit runs once a command's changes are written, as the operator would type it.
+ * A tool that runs once a command's changes are written, as the operator would type it.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type Tool = typeof Tool.Type;
 
 /**
  * The package a command creates or removes, as Results report it too.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const PackageTarget = Schema.Struct({
   /** The package's name, scope included. */
@@ -69,24 +66,21 @@ export const PackageTarget = Schema.Struct({
 /**
  * The package a command creates or removes, as Results report it too.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> {}
 
 /**
  * What `create` decided: the package it creates.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Create extends PackageTarget {}
 
 /**
  * What `makePublic` decided: the package's name before and after the rename.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface MakePublic {
   /** The package's name before, in the private scope. */
@@ -98,8 +92,7 @@ export interface MakePublic {
 /**
  * What `remove` decided: the package it removes.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
@@ -110,26 +103,21 @@ export interface Remove extends PackageTarget {
  * The problem `check` reports when the Repo has public packages and no public
  * scope set.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
-export const PUBLIC_SCOPE_UNSET = `public packages exist but ${SettingsBlock.asWritten("publicScope")} is not set; set it to your npm scope, as ${SettingsBlock.asWritten("publicScope", "@your-scope")}`;
+export const PUBLIC_SCOPE_UNSET = `public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
-const dependentsOf = (
-  { members, path }: Packages.Current,
-  name: string,
-): ReadonlyArray<{ readonly path: string; readonly field: string }> =>
-  members.flatMap((member) =>
-    Dependencies.ALL_DEPENDENCY_FIELDS.filter(
-      (field) => name in (member.manifest[field] ?? {}),
-    ).map((field) => ({ path: Packages.manifestPath({ path, member }), field })),
-  );
+const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
+  DependencyGraph.dependents(DependencyGraph.make(members), name).map((dependent) => ({
+    path: Packages.manifestPath({ path, member: dependent.package }),
+    field: dependent.dependency.field,
+  }));
 
 /** Sync never deletes, so what a private package should not carry is reported instead. */
 const privateLeftovers = (member: Members.Member, path: Path.Path): ReadonlyArray<Finding> => {
   const leftovers: Array<Finding> = [];
   const advice = "delete it or make the package public";
-  if (member.buildConfig !== undefined) {
+  if (member.hasBuildConfig) {
     leftovers.push({
       location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
       problem: `private package has a build config; ${advice}`,
@@ -191,26 +179,26 @@ const outsideScope = (name: string, scope: string): string => {
     : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
 };
 
-/** A file a planner writes. */
-interface Write {
-  /** Absolute. */
-  readonly path: string;
-  readonly contents: string;
-}
-
 /**
- * What brings every package in line with the Repo: the files to write, which
- * can be derived, and what needs a decision.
+ * Brings every package in line with the Repo: holds what can be derived, and
+ * returns what needs a decision. `created` is a package this run created, which
+ * the Repo doesn't list yet.
  */
-const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
-  const { root, members, path } = repo;
+const sync = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
+  const draft = yield* Draft.Draft;
+  const { fragments, at } = yield* Members.Members;
+  const { root, members: listed, path } = yield* Packages.current;
+  const { created } = options;
+  const members =
+    created === undefined || listed.some(({ dir }) => dir === created)
+      ? listed
+      : [...listed, yield* at(created)];
   const byName = new Map(
     members.flatMap((member) =>
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const scope = SettingsBlock.publicScope(Packages.settingsOf(members));
-  const writes: Array<Write> = [];
+  const scope = SettingsBlock.publicScope(Members.settingsOf(members));
   const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
   for (const member of members) {
@@ -218,34 +206,26 @@ const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
     if (member.kind === "root") {
       continue;
     }
-    // Compared by value: the formatter owns layout, so text differences are not drift.
-    // Key order is safe too: the merge keeps every existing key where it was.
     const manifest = Packages.manifestPath({ path, member });
     if (Packages.isPrivate(member)) {
       findings.push(...privateLeftovers(member, path));
-      const withImports = SourceImports.withSourceImports(member.json);
-      if (withImports !== member.json) {
-        writes.push({ path: manifest, contents: Json.serialize(withImports) });
-      }
+      yield* PackageJson.edit(manifest, SourceImports.withSourceImports);
       continue;
     }
-    // After the merge, which may add the `exports` that call for `imports`.
-    const json = SourceImports.withSourceImports(
-      PublishFields.withPublishFields(member.json, fragments.manifest),
+    // Imports after the merge, which may add the `exports` that call for them.
+    yield* PackageJson.edit(manifest, (json) =>
+      SourceImports.withSourceImports(PublishFields.withPublishFields(json, fragments.manifest)),
     );
-    if (JSON.stringify(json) !== JSON.stringify(member.json)) {
-      writes.push({ path: manifest, contents: Json.serialize(json) });
-    }
     // The scope is the single source of truth once set; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (scope !== undefined && name !== undefined && !name.startsWith(`${scope}/`)) {
       findings.push({ location: manifest, problem: outsideScope(name, scope) });
     }
 
-    const inRepoDeps = Dependencies.dependencyNames(
+    const inRepoDeps = PackageJson.dependencies(
       member.manifest,
       Dependencies.BUILD_DEPENDENCY_FIELDS,
-    ).flatMap((name) => {
+    ).flatMap(({ name }) => {
       const dependency = byName.get(name);
       return dependency === undefined ? [] : [{ name, dependency }];
     });
@@ -267,16 +247,19 @@ const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
         ),
       )
       .sort();
-    const buildConfigPath = path.join(member.dir, BuildConfig.BUILD_CONFIG);
-    const buildConfig = member.buildConfig ?? fragments.buildConfig;
-    const referencesStale =
-      JSON.stringify(BuildConfig.referencesIn(buildConfig)) !== JSON.stringify(references);
-    if (member.buildConfig === undefined || referencesStale) {
-      writes.push({
-        path: buildConfigPath,
-        contents: BuildConfig.spliceReferences(buildConfig, references),
-      });
+    const buildConfig = path.join(member.dir, BuildConfig.BUILD_CONFIG);
+    if (!member.hasBuildConfig) {
+      yield* draft.writeFileString(buildConfig, fragments.buildConfig);
     }
+    // One that can't be read is a person's to mend, and no reason to stop checking the rest.
+    yield* TsConfig.setReferences(buildConfig, references).pipe(
+      Effect.catchTags({
+        InvalidJson: ({ problem }) =>
+          Effect.sync(() => findings.push({ location: buildConfig, problem })),
+        InvalidTsConfig: ({ issue }) =>
+          Effect.sync(() => findings.push({ location: buildConfig, problem: issue })),
+      }),
+    );
   }
   const anyPublic = members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
   if (anyPublic && scope === undefined) {
@@ -285,17 +268,6 @@ const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
       problem: PUBLIC_SCOPE_UNSET,
     });
   }
-  return { writes, findings };
-};
-
-/** Holds what can be derived for the Repo as the run has left it, and returns what can't. */
-const sync = Effect.fnUntraced(function* () {
-  const draft = yield* Draft.Draft;
-  const { fragments } = yield* Members.Members;
-  const { writes, findings } = outOfPlace(yield* Packages.current, fragments);
-  yield* Effect.forEach(writes, (write) => draft.writeFileString(write.path, write.contents), {
-    discard: true,
-  });
   return findings;
 });
 
@@ -311,45 +283,20 @@ const sync = Effect.fnUntraced(function* () {
  * such as a private package that still carries publish fields, is reported,
  * since a check never deletes.
  *
- * **Example** (Checking the Repo)
- *
- * ```ts
- * import { Effect } from "effect"
- * import * as Draft from "@camocado/clikit/Draft"
- * import * as Plan from "@camocado/repokit/Plan"
- *
- * const fix = Effect.gen(function* () {
- *   const draft = yield* Draft.Draft
- *   yield* Plan.check()
- *   return yield* draft.commit
- * })
- * ```
- *
- * @category checks
- * @since 1.0.0
+ * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
   yield* Effect.forEach(yield* sync(), report, { discard: true });
 });
 
-/** Holds a member's new manifest. */
-const writeManifest = Effect.fnUntraced(function* (
-  member: Members.Member,
-  json: Manifest.JsonObject,
-) {
-  const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
-  yield* draft.writeFileString(Packages.manifestPath({ path, member }), Json.serialize(json));
-});
-
+/** Adds settings to the root manifest. */
 const recordSettings = Effect.fnUntraced(function* (recorded: SettingsBlock.Recorded) {
-  const { members } = yield* Packages.current;
-  const root = members.find((member) => member.kind === "root");
-  if (root === undefined) {
-    return yield* new RepoError.PackageNotFound({ dir: "package.json" });
-  }
-  yield* writeManifest(root, SettingsBlock.record(root.json, recorded));
+  const path = yield* Path.Path;
+  const { root } = yield* Members.Members;
+  yield* PackageJson.edit(path.join(root, "package.json"), (json) =>
+    SettingsBlock.record(json, recorded),
+  );
 });
 
 /** The scope a package is named into, and the settings to record when the Repo's named none. */
@@ -366,7 +313,7 @@ const resolvePublicScope = Effect.fnUntraced(function* (
   { members }: Packages.Current,
   given: Settings.Scope | undefined,
 ) {
-  const configured = SettingsBlock.publicScope(Packages.settingsOf(members));
+  const configured = SettingsBlock.publicScope(Members.settingsOf(members));
   if (given === undefined) {
     return { scope: configured ?? (yield* new RepoError.ScopeUnset()) } satisfies ResolvedScope;
   }
@@ -380,7 +327,7 @@ const resolvePublicScope = Effect.fnUntraced(function* (
 
 /** The scope a private package is named into, to be recorded when the Repo's settings name none. */
 const resolvePrivateScope = ({ members }: Packages.Current): ResolvedScope => {
-  const settings = Packages.settingsOf(members);
+  const settings = Members.settingsOf(members);
   const scope = SettingsBlock.privateScope(settings);
   return settings.privateScope === undefined
     ? { scope, toRecord: { privateScope: scope } }
@@ -397,14 +344,17 @@ const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
   });
 
 /** Refuse a member that would publish against a private package. */
-const ensurePublishable = ({ members }: Packages.Current, member: Members.Member) => {
+const ensurePublishable = (
+  { members }: Packages.Current,
+  member: Pick<Members.Member, "dir" | "manifest">,
+) => {
   const byName = new Map(members.map((m) => [m.manifest.name, m]));
-  const privateDeps = Dependencies.dependencyNames(
+  const privateDeps = PackageJson.dependencies(
     member.manifest,
     Dependencies.BUILD_DEPENDENCY_FIELDS,
-  ).filter((dep) => {
-    const dependency = byName.get(dep);
-    return dependency !== undefined && Packages.isPrivate(dependency);
+  ).flatMap(({ name }) => {
+    const dependency = byName.get(name);
+    return dependency !== undefined && Packages.isPrivate(dependency) ? [name] : [];
   });
   return privateDeps.length > 0
     ? Effect.fail(
@@ -421,21 +371,15 @@ const ensurePublishable = ({ members }: Packages.Current, member: Members.Member
  * the member's manifest, then sync so it gains everything a public package carries.
  */
 const publish = Effect.fnUntraced(function* (dir: string) {
-  const { members } = yield* Packages.current;
-  const member = members.find((m) => m.dir === dir);
-  if (member === undefined) {
-    return yield* new RepoError.PackageNotFound({ dir: dir });
-  }
-  const { private: _private, ...json } = member.json;
-  yield* writeManifest(member, json);
-  yield* sync();
+  const path = yield* Path.Path;
+  yield* PackageJson.edit(path.join(dir, "package.json"), ({ private: _private, ...json }) => json);
+  yield* sync({ created: dir });
 });
 
 /**
  * The input to `makePublic`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface MakePublicInput {
   /** The package's `package.json` name. */
@@ -454,8 +398,7 @@ export interface MakePublicInput {
  * `packages/` has, a package that is already public, and one that depends on
  * private packages.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const draft = yield* Draft.Draft;
@@ -489,8 +432,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 /**
  * The input to `create`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface CreateInput {
   /** The template to copy. */
@@ -515,8 +457,7 @@ export interface CreateInput {
  * public scope. A private package named in a scope of its own keeps it, and
  * the settings record nothing.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { template, visibility } = input;
@@ -530,7 +471,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const repo = yield* Packages.current;
-  const privateScope = SettingsBlock.privateScope(Packages.settingsOf(repo.members));
+  const privateScope = SettingsBlock.privateScope(Members.settingsOf(repo.members));
   let resolved: ResolvedScope;
   if (visibility === "public") {
     resolved = yield* resolvePublicScope(repo, input.scope);
@@ -557,55 +498,32 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (templateManifest === undefined) {
     return yield* new RepoError.MissingName({ path: templateManifestPath });
   }
-  const templatePackageName = (yield* Manifest.decodeText(templateManifest, templateManifestPath))
-    .manifest.name;
+  const templateJson = yield* RepoError.decodeManifestText(templateManifest, templateManifestPath);
+  const manifest = yield* Manifest.decode(templateJson, templateManifestPath);
+  const templatePackageName = manifest.name;
   if (templatePackageName === undefined) {
     return yield* new RepoError.MissingName({ path: templateManifestPath });
   }
-
-  const copied = new Map<string, string>();
-  for (const [file, contents] of template.files) {
-    if (!Rename.hasExtension(file, Rename.TEMPLATE_EXTENSIONS)) {
-      continue;
-    }
-    const renamed = contents.replaceAll(templatePackageName, packageName);
-    copied.set(
-      file,
-      file === "tsconfig.json"
-        ? BuildConfig.retargetExtends(renamed, template.dir, packagePath, path)
-        : renamed,
-    );
-  }
-
   if (visibility === "public") {
-    const manifestFile = path.join(packagePath, "package.json");
-    const decoded = yield* Manifest.decodeText(
-      copied.get("package.json") ?? templateManifest,
-      manifestFile,
-    );
-    yield* ensurePublishable(repo, {
-      dir: packagePath,
-      kind: "package",
-      ...decoded,
-      buildConfig: copied.get(BuildConfig.BUILD_CONFIG),
-    });
+    yield* ensurePublishable(repo, { dir: packagePath, manifest });
   }
 
-  yield* draft.copy(template.dir, packagePath);
-  yield* members.add({
-    dir: packagePath,
-    sources: [...template.files.keys()].map((file) => path.join(packagePath, file)),
+  yield* Template.copy({
+    template,
+    to: packagePath,
+    transform: (file) =>
+      Rename.hasExtension(file.path, Rename.TEMPLATE_EXTENSIONS)
+        ? file.text.replaceAll(templatePackageName, packageName)
+        : file.text,
   });
-  for (const pruned of template.pruned) {
-    yield* draft.remove(path.join(packagePath, pruned));
+  if (template.files.has("tsconfig.json")) {
+    yield* BuildConfig.retargetExtends({
+      file: path.join(packagePath, "tsconfig.json"),
+      fromDir: template.dir,
+    });
   }
   if (resolved.toRecord !== undefined) {
     yield* recordSettings(resolved.toRecord);
-  }
-  for (const [file, contents] of copied) {
-    if (contents !== template.files.get(file)) {
-      yield* draft.writeFileString(path.join(packagePath, file), contents);
-    }
   }
   if (visibility === "public") {
     yield* publish(packagePath);
@@ -616,8 +534,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 /**
  * The input to `remove`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface RemoveInput {
   /** The package's `package.json` name. */
@@ -632,8 +549,7 @@ export interface RemoveInput {
  * It refuses a name no package in `packages/` has, and a package any member
  * still depends on.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;
@@ -659,10 +575,9 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
  * The field `addDependency` writes a Repo dependency into: there is no
  * optional one, since a package in the Repo is never missing.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
-export type AddableField = Exclude<Manifest.DependencyField, "optionalDependencies">;
+export type AddableField = Exclude<PackageJson.DependencyField, "optionalDependencies">;
 
 /** The manifest was already as asked: nothing to do. */
 const Unchanged = Schema.TaggedStruct("Unchanged", {});
@@ -670,43 +585,39 @@ const Unchanged = Schema.TaggedStruct("Unchanged", {});
 /**
  * What `addDependency` does to the target's manifest, as Results report it too.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const AddChange = Schema.Union([
   /** The dependency is new to the target. */
-  Schema.TaggedStruct("Added", { field: Manifest.DependencyField }),
+  Schema.TaggedStruct("Added", { field: PackageJson.DependencyField }),
   /** The dependency moved to `to` from the other fields that listed it. */
   Schema.TaggedStruct("Moved", {
-    from: Schema.NonEmptyArray(Manifest.DependencyField),
-    to: Manifest.DependencyField,
+    from: Schema.NonEmptyArray(PackageJson.DependencyField),
+    to: PackageJson.DependencyField,
   }),
   Unchanged,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
  * What `addDependency` does to the target's manifest.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type AddChange = typeof AddChange.Type;
 
 /**
  * What `removeDependency` does to the target's manifest, as Results report it too.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const RemoveChange = Schema.Union([
   /** The dependency is gone from every field that listed it. */
-  Schema.TaggedStruct("Removed", { fields: Schema.NonEmptyArray(Manifest.DependencyField) }),
+  Schema.TaggedStruct("Removed", { fields: Schema.NonEmptyArray(PackageJson.DependencyField) }),
   Unchanged,
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
  * What `removeDependency` does to the target's manifest.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type RemoveChange = typeof RemoveChange.Type;
 
@@ -714,8 +625,7 @@ export type RemoveChange = typeof RemoveChange.Type;
  * What both dependency planners say about the two parties: the package whose
  * manifest changes, and the dependency.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface DependencyParties {
   /** The package whose manifest changes. */
@@ -729,8 +639,7 @@ export interface DependencyParties {
 /**
  * What `addDependency` decided.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface AddDependency extends DependencyParties {
   /** Whether the dependency is published to npm. */
@@ -742,8 +651,7 @@ export interface AddDependency extends DependencyParties {
 /**
  * What `removeDependency` decided.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface RemoveDependency extends DependencyParties {
   /** What changes in the target's manifest. */
@@ -753,8 +661,7 @@ export interface RemoveDependency extends DependencyParties {
 /**
  * The input to `addDependency`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface AddDependencyInput {
   /** The package in `apps/` or `packages/` that gains the dependency. */
@@ -770,7 +677,7 @@ const visibilityOf = (member: Members.Member): Model.Visibility =>
 
 /** The entry from npm among `entries`, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
-  entries.find(({ specifier }) => !RepoDependencies.isRepoSpecifier(specifier));
+  entries.find(({ specifier }) => !Dependencies.isRepoSpecifier(specifier));
 
 /** What both dependency planners say about the two parties. */
 const partiesOf = (options: {
@@ -803,8 +710,7 @@ const partiesOf = (options: {
  *   with `PrivateDependency`;
  * - a cycle through `dependencies` and `peerDependencies`, with `DependencyCycle`.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
   const { field } = input;
@@ -865,14 +771,9 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     return yield* new RepoError.DependencyCycle({ cycle });
   }
 
-  yield* writeManifest(
-    target.member,
-    RepoDependencies.withEntry({
-      json: target.member.json,
-      name: dependency.name,
-      field,
-      specifier: RepoDependencies.specifierFor(field),
-    }),
+  yield* PackageJson.setDependency(
+    Packages.manifestPath({ path: repo.path, member: target.member }),
+    { name: dependency.name, field, specifier: RepoDependencies.specifierFor(field) },
   );
   yield* sync();
   const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
@@ -888,8 +789,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
 /**
  * The input to `removeDependency`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface RemoveDependencyInput {
   /** The package in `apps/` or `packages/` that loses the dependency. */
@@ -911,8 +811,7 @@ export interface RemoveDependencyInput {
  * `UnknownPackage`, and a dependency the target installs from npm, with
  * `InstalledFromNpm`.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   input: RemoveDependencyInput,
@@ -945,9 +844,9 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
       change: RemoveChange.cases.Unchanged.make({}),
     } satisfies RemoveDependency;
   }
-  yield* writeManifest(
-    target.member,
-    RepoDependencies.withoutEntry({ json: target.member.json, name: dependencyName }),
+  yield* PackageJson.removeDependency(
+    Packages.manifestPath({ path: repo.path, member: target.member }),
+    dependencyName,
   );
   yield* sync();
   return {

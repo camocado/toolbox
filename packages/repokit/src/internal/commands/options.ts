@@ -33,7 +33,7 @@ export const publicScopeFlag = Flag.String("public-scope").pipe(
 );
 
 /**
- * Examples from the command path; CliKit prints them starting with the invocation.
+ * Examples from the command path, so they stay right wherever the command is mounted.
  *
  * @internal
  */
