@@ -1,8 +1,7 @@
 import { type Option } from "effect";
 import { Argument, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../../Repo.ts";
-import * as RepoDependencies from "../../repo-dependencies.ts";
+import * as Repo from "@camocado/clikit-repo/Repo";
 import * as Choices from "../choices.ts";
 import { Effect } from "effect";
 
@@ -52,6 +51,6 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
     ...options,
     param: targetArgument,
     choices: repo.dependencyTargets,
-    what: `packages in ${RepoDependencies.SIDES.target.where}`,
+    what: "packages in apps/ or packages/",
   });
 });

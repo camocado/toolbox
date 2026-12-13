@@ -40,14 +40,14 @@ import type * as Template from "./Template.ts";
 type Finding = Omit<Findings.Finding, "fixable">;
 
 /**
- * A tool repokit runs once a command's changes are written, as the operator would type it.
+ * A tool that runs once a command's changes are written, as the operator would type it.
  *
  * @category schemas
  * @since 1.0.0
  */
 export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 /**
- * A tool repokit runs once a command's changes are written, as the operator would type it.
+ * A tool that runs once a command's changes are written, as the operator would type it.
  *
  * @category models
  * @since 1.0.0
@@ -113,7 +113,7 @@ export interface Remove extends PackageTarget {
  * @category constants
  * @since 1.0.0
  */
-export const PUBLIC_SCOPE_UNSET = `public packages exist but ${SettingsBlock.asWritten("publicScope")} is not set; set it to your npm scope, as ${SettingsBlock.asWritten("publicScope", "@your-scope")}`;
+export const PUBLIC_SCOPE_UNSET = `public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
 const dependentsOf = (
   { members, path }: Packages.Current,
@@ -209,7 +209,7 @@ const outOfPlace = (repo: Packages.Current, fragments: Members.Fragments) => {
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const scope = SettingsBlock.publicScope(Packages.settingsOf(members));
+  const scope = SettingsBlock.publicScope(Members.settingsOf(members));
   const writes: Array<Write> = [];
   const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
@@ -316,7 +316,7 @@ const sync = Effect.fnUntraced(function* () {
  * ```ts
  * import { Effect } from "effect"
  * import * as Draft from "@camocado/clikit/Draft"
- * import * as Plan from "@camocado/repokit/Plan"
+ * import * as Plan from "@camocado/clikit-repo/Plan"
  *
  * const fix = Effect.gen(function* () {
  *   const draft = yield* Draft.Draft
@@ -366,7 +366,7 @@ const resolvePublicScope = Effect.fnUntraced(function* (
   { members }: Packages.Current,
   given: Settings.Scope | undefined,
 ) {
-  const configured = SettingsBlock.publicScope(Packages.settingsOf(members));
+  const configured = SettingsBlock.publicScope(Members.settingsOf(members));
   if (given === undefined) {
     return { scope: configured ?? (yield* new RepoError.ScopeUnset()) } satisfies ResolvedScope;
   }
@@ -380,7 +380,7 @@ const resolvePublicScope = Effect.fnUntraced(function* (
 
 /** The scope a private package is named into, to be recorded when the Repo's settings name none. */
 const resolvePrivateScope = ({ members }: Packages.Current): ResolvedScope => {
-  const settings = Packages.settingsOf(members);
+  const settings = Members.settingsOf(members);
   const scope = SettingsBlock.privateScope(settings);
   return settings.privateScope === undefined
     ? { scope, toRecord: { privateScope: scope } }
@@ -530,7 +530,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const repo = yield* Packages.current;
-  const privateScope = SettingsBlock.privateScope(Packages.settingsOf(repo.members));
+  const privateScope = SettingsBlock.privateScope(Members.settingsOf(repo.members));
   let resolved: ResolvedScope;
   if (visibility === "public") {
     resolved = yield* resolvePublicScope(repo, input.scope);

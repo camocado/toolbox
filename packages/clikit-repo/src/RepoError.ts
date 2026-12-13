@@ -1,5 +1,5 @@
 /**
- * The errors repokit raises: reading the Repo, naming its packages, planning
+ * The errors working in a Repo raises: reading the Repo, naming its packages, planning
  * changes to it, and the filesystem and processes underneath.
  *
  * Each is a plain `Schema.TaggedError` with a plain-text `message` built from
@@ -8,7 +8,7 @@
  *
  * @since 1.0.0
  */
-import { Predicate, Schema } from "effect";
+import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as SettingsBlock from "./internal/settings-block.ts";
 
@@ -31,7 +31,7 @@ export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-p
  * **Example** (The printed message)
  *
  * ```ts
- * import * as RepoError from "@camocado/repokit/RepoError"
+ * import * as RepoError from "@camocado/clikit-repo/RepoError"
  *
  * new RepoError.InvalidName({ input: "My_Package" }).message
  * // => "My_Package is not a valid package name — use lowercase kebab-case, e.g. my-package"
@@ -373,8 +373,43 @@ export class FileSystemFailed extends Schema.TaggedError<
   }
 }
 
+/** `FileSystem`'s methods whose names don't read as what was being done. */
+const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFile: "write" };
+
 /**
- * A process repokit runs printed output it can't read, such as `pnpm ls`
+ * Names a filesystem failure from the Draft as every other one is named, so
+ * Effect prints it.
+ *
+ * **When to use**
+ *
+ * Pipe a command's handler through it when it runs a planner or commits the
+ * Draft, which fail with Effect's `PlatformError`.
+ *
+ * **Details**
+ *
+ * Any other failure passes through, as does one that names no path, such as a
+ * rejected argument.
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.mapError(effect, (error) => {
+    if (!PlatformError.isPlatformError(error) || error.reason._tag === "BadArgument") {
+      return error;
+    }
+    const { method, pathOrDescriptor } = error.reason;
+    return typeof pathOrDescriptor === "string"
+      ? new FileSystemFailed({
+          operation: OPERATIONS[method] ?? method,
+          path: pathOrDescriptor,
+          cause: error,
+        })
+      : error;
+  });
+
+/**
+ * A process the Repo's `Toolchain` runs printed output it can't read, such as `pnpm ls`
  * printing something other than its JSON.
  *
  * @category errors
@@ -584,27 +619,6 @@ export class InstalledFromNpm extends Schema.TaggedError<
     return this.operation === "add"
       ? `${installs}; remove it with your package manager first`
       : `${installs}, not as a Repo dependency; remove it with your package manager`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
- * Two flags given together that each choose the same thing.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ConflictingFlags extends Schema.TaggedError<
-  ConflictingFlags,
-  { readonly brand: unique symbol }
->()("ConflictingFlags", {
-  /** The flags given together, as typed, such as `--dev`. */
-  flags: Schema.Array(Schema.String),
-}) {
-  override get message() {
-    return `${this.flags.join(" and ")} can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides`;
   }
   override get [CliError.userMessage]() {
     return this.message;

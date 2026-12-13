@@ -3,13 +3,13 @@ import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Model from "../../../Model.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Model from "@camocado/clikit-repo/Model";
+import * as Plan from "@camocado/clikit-repo/Plan";
+import * as Repo from "@camocado/clikit-repo/Repo";
+import * as RepoError from "@camocado/clikit-repo/RepoError";
 import * as Output from "@camocado/clikit/Output";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
-import { draftFailed } from "../../file-system.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -90,7 +90,10 @@ export const add = Command.make(
         visibility,
         template: template.dir,
       } satisfies AddResult;
-    }).pipe(draftFailed, Output.command({ result: AddResult, text, advice: PlanOutput.advice })),
+    }).pipe(
+      RepoError.draftFailed,
+      Output.command({ result: AddResult, text, advice: PlanOutput.advice }),
+    ),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Stub a new package in packages/ from a template"),

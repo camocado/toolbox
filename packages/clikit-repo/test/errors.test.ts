@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime } from "effect";
 import { CliError } from "effect/cli";
-import * as RepoError from "@camocado/repokit/RepoError";
+import * as RepoError from "@camocado/clikit-repo/RepoError";
 
 /**
- * repokit's own errors are the contract for every failure about the repo:
+ * These errors are the contract for every failure about the Repo:
  * each is a plain `Schema.TaggedError` whose plain message Effect prints.
  */
 
@@ -58,7 +58,6 @@ const samples: Record<string, Error> = {
     specifier: "^1.0.0",
     operation: "add",
   }),
-  ConflictingFlags: new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }),
   OutsidePublicScope: new RepoError.OutsidePublicScope({
     given: "@repo",
     scope: "@acme",
@@ -66,7 +65,7 @@ const samples: Record<string, Error> = {
   }),
 };
 
-describe("repokit's errors", () => {
+describe("RepoError", () => {
   it("has a sample of every error class", () => {
     expect(Object.keys(samples).sort()).toEqual([...errorClasses].sort());
   });

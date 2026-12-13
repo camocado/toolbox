@@ -13,11 +13,16 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 - **Compatibility**: nothing has been released to npm yet, so nothing outside this Repo depends on the Public packages. Until a first Release goes out, change their APIs freely: no compatibility shims, no deprecations, and no weighing a design by what it would break. A breaking change still takes a `minor` changeset (ADR-0003).
 - **Boundary**: CliKit has no Repo dependency, and two rules in `@camocado/oxlint` (`packages/oxlint-plugin`) hold every package to that: a relative import never leaves its package, and a file imports only packages its `package.json` lists, with a published package's `src/` importing a devDependency for its types alone (`no-extraneous-dependencies`, ours until oxlint has its own).
 
-repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on it: the `rk` bin, the repo model, the `pkg` and `dep` commands, `jsdoc typecheck`, which typechecks the examples in JSDoc comments, and the templates and fragments they use. Its `Toolchain` runs `pnpm`, `vp` and the Repo's compiler through CliKit's `Subprocess` (ADR-0006). The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
+clikit-repo (`packages/clikit-repo`, `@camocado/clikit-repo`) is the Extension for working in a Repo (#95, ADR-0006): `Manifest`, `Members`, `Model`, `Plan`, `Repo`, `RepoError`, `Settings`, `Template` and `Toolchain`, with the fragments its planners and example checking add to a package. Its `Toolchain` runs `pnpm`, `vp` and the Repo's compiler through CliKit's `Subprocess`. CliKit and `effect` are its peers, so a CLI has one copy of each.
 
-repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set) and `publicScope` (the **public scope**, recorded the first time one is given). A command that uses an unset scope records the value it used. The lint plugin reads neither.
+- **The CLI brings the rest**: a `Draft` layer, even when it only reads, and the directory of its templates, if it has any, as `Repo.layer({ templatesDir })`.
+- **A CLI that only reads** takes `Members` from `Members.layerFileSystem({ root })`, over `Toolchain.layer`: `all` is every package with its manifest, and `Members.settingsOf` the Repo's settings. `Repo.layer` provides the same `Members` beside `Repo`, and finds the root.
 
-`CliKitError` holds CliKit's own errors, except `Json.InvalidJson`, which is in `Json`. repokit's filesystem errors and failures interpreting a tool's report live in `RepoError`.
+repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both: the `rk` bin, the handlers of `pkg`, `dep` and `jsdoc typecheck`, which typechecks the examples in JSDoc comments, and the templates `pkg add` copies. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
+
+clikit-repo reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set) and `publicScope` (the **public scope**, recorded the first time one is given). A command that uses an unset scope records the value it used. The lint plugin reads neither.
+
+`CliKitError` holds CliKit's own errors, except `Json.InvalidJson`, which is in `Json`. Errors about a Repo, the filesystem's and a tool's unreadable report included, live in clikit-repo's `RepoError`; those only repokit's commands raise, such as `ConflictingFlags`, live with the commands.
 
 ## Starting a CLI
 
@@ -31,7 +36,7 @@ Command.run(cli.pipe(Command.provide(appLayer), CliKit.withRunMode), { version }
 ```
 
 - **`CliKit.withRunMode`** goes last on the root command. It adds the run mode's flags, `--json` and `--no-input`, so Effect's parser accepts them and its help lists them. It also provides the root command to every handler as `Ask.CommandTree`: Effect gives a handler only its own input, and a question needs the whole tree to build a command to run. Every question requires `CommandTree` in its type, so a CLI whose commands ask doesn't compile without `withRunMode`.
-- **The CLI's own services** go on the root command with Effect's `Command.provide`, once: it reaches every subcommand. A failure building them then happens inside the handler, where Effect prints it like any other. Provided around `Command.run` instead, a failure such as repokit's `NoRepoRoot` would be reported as an unexpected failure.
+- **The CLI's own services** go on the root command with Effect's `Command.provide`, once: it reaches every subcommand. A failure building them then happens inside the handler, where Effect prints it like any other. Provided around `Command.run` instead, a failure such as clikit-repo's `NoRepoRoot` would be reported as an unexpected failure.
 - **`CliKit.layer`** provides `Ask`, `Style`, the `Invocation`, Effect's `Formatter` (see [Output](#output)), and Effect's built-in flags limited to `--help`, `--version` and `--completions`. Not `--wizard`, which asks for every flag before the handler runs, a second way to prompt (ADR-0001), and not `--log-level`. It reads the arguments from `Stdio`, as `Command.run` does, to see `--no-input`. It also provides `Root` (see [Paths](#paths)).
 
 ## Errors
@@ -74,7 +79,7 @@ A CLI shows paths relative to a root it knows, as its toolchain (Vite+, oxlint, 
 - **`CliKit.Root`**, always provided, is the nearest directory at or above the current one holding the `rootMarker`, as a real path; without a marker, or when none holds it, the directory the CLI was run in.
 - **Errors**: CliKit's `Formatter`, with `formatError` changed, strips the root from the messages Effect prints. Errors keep absolute paths in their fields, since a message getter can't read a service. A path outside the root stays absolute, and a command an error suggests prints as given: all of `MissingInput`'s message, and the `--fix` command in `CheckFailed`'s.
 - **Results**: text is the command's own, and reads `Root` to show paths relative to it; repokit's reads the Repo root, the same directory. JSON keeps every path absolute.
-- **repokit** gives `rootMarker: Repo.ROOT_MARKER`, `pnpm-workspace.yaml`. repokit is for monorepos only: `Repo.layer` loads from `Root` and fails with `NoRepoRoot` when it holds no `pnpm-workspace.yaml`, so outside a Repo every command fails, a bare group included.
+- **repokit** gives `rootMarker: Repo.ROOT_MARKER`, `pnpm-workspace.yaml`. clikit-repo is for monorepos only: `Repo.layer` loads from `Root` and fails with `NoRepoRoot` when it holds no `pnpm-workspace.yaml`, so outside a Repo every command fails, a bare group included.
 
 ## Dry runs
 
@@ -124,9 +129,9 @@ Command.make("check", { fix: Check.flag }, () =>
 - **`Check.failOnFindings`** provides `Findings` to the handler, so one that reports without it doesn't compile, and fails with `CliKitError.CheckFailed` when anything was found. Its message lists what `--fix` changed before failing, then `[location]: problem` per Finding, fixable ones first, a problem's later lines indented under it, then a closing line: `rk pkg check: 3 problems found, 2 fixable with vpr rk pkg check --fix`. Finding something fixable in a command without `Check.flag` is a defect.
 - **A check that changes no files**, such as repokit's `jsdoc typecheck`, returns a Result of its own without `dryRun` and `changes`, takes neither `Check.flag` nor `Check.provide`, and fails only on what it reported to `Findings`.
 - **A check on the Draft that finds nothing prints nothing** as text, with `--fix` or without, as linters do: `Draft.outputText` has no lines for an empty Result. Under `--json` it prints the Result.
-- **repokit's `pkg check`** is the first: `Plan.check` holds and reports (see [repokit's planners](#repokits-planners)).
+- **repokit's `pkg check`** is the first: `Plan.check` holds and reports (see [clikit-repo's planners](#clikit-repos-planners)).
 
-## repokit's planners
+## clikit-repo's planners
 
 Every repokit command that changes files plans and commits through the Draft (#91, #93). A handler never reads the dry run, and never runs a tool itself:
 
@@ -140,7 +145,7 @@ const outcome = yield* draft.commit;
 - **`Members`** is what they read: the Repo's packages as the run has left them. pnpm lists them once, the first time they are read; after that the list is pnpm's, plus what `Plan.create` added with `Members.add`, less those whose manifest is gone from the Draft. Every manifest and build config is read through the Draft, so a step sees what the steps before it changed, committed or not. `Members.sources`, the files a rename reads, follows the same rule.
 - **`Repo`** runs a planner and queues the tools after it, in one place (`withTools`): `vp install` when the plan relinks, then `vp fmt` over each file it wrote. Under `--no-install` both are left to the user, since the format loads config only the install links.
 - **The Result** is `Draft.Committed` plus the command's own fields. A dry run prints `Draft.outputText`; a real run prints the command's one line (`PlanOutput.planText`), and its advice says why to run each tool.
-- **`draftFailed`** goes on every handler that commits: it names a file the Draft couldn't read or write as `RepoError.FileSystemFailed`, so Effect prints it.
+- **`RepoError.draftFailed`** goes on every handler that commits: it names a file the Draft couldn't read or write as `RepoError.FileSystemFailed`, so Effect prints it.
 
 ## Prompting
 

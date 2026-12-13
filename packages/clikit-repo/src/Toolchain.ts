@@ -76,7 +76,7 @@ export interface Typechecked {
  *
  * ```ts
  * import { Effect, Layer } from "effect"
- * import * as Toolchain from "@camocado/repokit/Toolchain"
+ * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
  *
  * const fake = Layer.succeed(
  *   Toolchain.Toolchain,
@@ -93,7 +93,7 @@ export interface Typechecked {
  * @since 1.0.0
  */
 export class Toolchain extends Context.Service<Toolchain, Service>()(
-  "@camocado/repokit/Toolchain",
+  "@camocado/clikit-repo/Toolchain",
 ) {}
 
 const PnpmProjects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
@@ -145,7 +145,7 @@ export const make = Effect.gen(function* () {
     readonly project: string;
     readonly compiler: Compiler;
   }) {
-    // Through pnpm, so it is the Repo's own install however rk was started.
+    // Through pnpm, so it is the Repo's own install however the CLI was started.
     const args = ["exec", ...options.compiler, "-p", options.project, "--pretty", "false"];
     const command = `pnpm ${args.join(" ")}`;
     const { output, exitCode } = yield* Subprocess.outputAndExitCode({

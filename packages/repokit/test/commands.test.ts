@@ -26,13 +26,13 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import type * as Model from "@camocado/repokit/Model";
-import * as Plan from "@camocado/repokit/Plan";
-import * as RepoError from "@camocado/repokit/RepoError";
-import * as Settings from "@camocado/repokit/Settings";
-import type * as Template from "@camocado/repokit/Template";
-import * as Repo from "@camocado/repokit/Repo";
-import * as Toolchain from "@camocado/repokit/Toolchain";
+import type * as Model from "@camocado/clikit-repo/Model";
+import * as Plan from "@camocado/clikit-repo/Plan";
+import * as RepoError from "@camocado/clikit-repo/RepoError";
+import * as Settings from "@camocado/clikit-repo/Settings";
+import type * as Template from "@camocado/clikit-repo/Template";
+import * as Repo from "@camocado/clikit-repo/Repo";
+import * as Toolchain from "@camocado/clikit-repo/Toolchain";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
@@ -1506,7 +1506,7 @@ describe("a group with no command", () => {
           typecheck: () => unused,
         }),
       );
-      const repo = Repo.layer.pipe(Layer.provide(toolchain));
+      const repo = Repo.layer().pipe(Layer.provide(toolchain));
       expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(

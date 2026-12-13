@@ -4,8 +4,8 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Toolchain from "@camocado/repokit/Toolchain";
-import * as Repo from "@camocado/repokit/Repo";
+import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import * as Repo from "@camocado/clikit-repo/Repo";
 
 /**
  * The one test on the real toolchain: `pnpm ls` resolving the repo
@@ -18,7 +18,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const real = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-toolchain-" });
+      const real = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-toolchain-" });
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
         "package.json": JSON.stringify({
@@ -39,7 +39,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       yield* fs.symlink(real, link);
       yield* Effect.addFinalizer(() => fs.remove(link).pipe(Effect.ignore));
 
-      const repo = Repo.layerAt(link).pipe(Layer.provide(Toolchain.layer));
+      const repo = Repo.layerAt({ root: link }).pipe(Layer.provide(Toolchain.layer));
       yield* Effect.gen(function* () {
         const service = yield* Repo.Repo;
         expect((yield* service.removablePackages).map((listed) => listed.packageName)).toEqual([
@@ -76,7 +76,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-docs-" }),
       );
       const greeter = [
         "/**",
@@ -148,7 +148,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       ).pipe(
         Effect.provide(
           Layer.merge(
-            Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)),
+            Repo.layerAt({ root }).pipe(Layer.provide(Toolchain.layer)),
             Draft.layerFileSystem,
           ),
         ),
@@ -176,7 +176,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-docs-" }),
       );
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
@@ -195,7 +195,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       ).pipe(
         Effect.provide(
           Layer.merge(
-            Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)),
+            Repo.layerAt({ root }).pipe(Layer.provide(Toolchain.layer)),
             Draft.layerFileSystem,
           ),
         ),

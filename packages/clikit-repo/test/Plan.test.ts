@@ -6,12 +6,12 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
-import type * as Manifest from "@camocado/repokit/Manifest";
-import * as Members from "@camocado/repokit/Members";
-import * as Model from "@camocado/repokit/Model";
-import * as Plan from "@camocado/repokit/Plan";
-import * as Settings from "@camocado/repokit/Settings";
-import type * as Template from "@camocado/repokit/Template";
+import type * as Manifest from "@camocado/clikit-repo/Manifest";
+import * as Members from "@camocado/clikit-repo/Members";
+import * as Model from "@camocado/clikit-repo/Model";
+import * as Plan from "@camocado/clikit-repo/Plan";
+import * as Settings from "@camocado/clikit-repo/Settings";
+import type * as Template from "@camocado/clikit-repo/Template";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them

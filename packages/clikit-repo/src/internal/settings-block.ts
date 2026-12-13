@@ -60,20 +60,6 @@ export const record = (root: Schema.JsonObject, recorded: Recorded): Schema.Json
 };
 
 /**
- * One setting as it reads in the root manifest.
- *
- * **When to use**
- *
- * Use in a message that tells a person which setting to change.
- *
- * @internal
- */
-export const asWritten = (key: keyof Settings.Settings, value?: string): string => {
-  const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;
-  return `"${Settings.KEY}": { ${shown} }`;
-};
-
-/**
  * One setting as written, and where.
  *
  * **When to use**
@@ -83,4 +69,4 @@ export const asWritten = (key: keyof Settings.Settings, value?: string): string 
  * @internal
  */
 export const asWrittenInRoot = (key: keyof Settings.Settings, value?: string): string =>
-  `${asWritten(key, value)} in the root package.json`;
+  `${Settings.asWritten(key, value)} in the root package.json`;

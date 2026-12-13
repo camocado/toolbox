@@ -41,7 +41,7 @@ What a command gives back when it succeeds: printed as text for people, or as on
 _Avoid_: output, response
 
 **Repo**:
-The repository repokit works in: one root, its packages, and how they depend on each other.
+The repository repokit, or another CLI on clikit-repo, works in: one root, its packages, and how they depend on each other.
 _Avoid_: workspace, monorepo, project
 
 **Repo dependency**:

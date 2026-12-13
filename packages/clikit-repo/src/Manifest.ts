@@ -2,8 +2,8 @@
  * Reading and writing `package.json`.
  *
  * A manifest is kept twice: its exact contents as JSON, which is what gets
- * written back, so keys repokit doesn't know survive in their order, and the
- * fields repokit reads, decoded from those contents.
+ * written back, so keys this package doesn't know survive in their order, and the
+ * fields it reads, decoded from those contents.
  *
  * @since 1.0.0
  */
@@ -34,7 +34,7 @@ export const DependencyField = Schema.Literals([
 export type DependencyField = typeof DependencyField.Type;
 
 /**
- * The fields of `package.json` repokit reads.
+ * The fields of `package.json` that are read.
  *
  * **Details**
  *
@@ -59,11 +59,11 @@ export const Manifest = Schema.Struct({
   optionalDependencies: Dependencies,
   /** The fields npm replaces when it publishes, such as `exports` mapped to `dist`. */
   publishConfig: Schema.optional(Schema.JsonObject),
-  /** The Repo's settings for repokit, on the root manifest; npm and pnpm ignore them. */
+  /** The Repo's settings, on the root manifest; npm and pnpm ignore them. */
   [Settings.KEY]: Schema.optional(Settings.Settings),
 });
 /**
- * The fields of `package.json` repokit reads.
+ * The fields of `package.json` that are read.
  *
  * @category models
  * @since 1.0.0
@@ -79,7 +79,7 @@ export interface Manifest extends Schema.Schema.Type<typeof Manifest> {}
 export type JsonObject = Schema.JsonObject;
 
 /**
- * A manifest as both its exact contents and the fields repokit reads.
+ * A manifest as both its exact contents and the fields that are read.
  *
  * @category models
  * @since 1.0.0
@@ -87,7 +87,7 @@ export type JsonObject = Schema.JsonObject;
 export interface Decoded {
   /** The exact contents, which is what gets written back. */
   readonly json: JsonObject;
-  /** The fields repokit reads, decoded from `json`. */
+  /** The fields that are read, decoded from `json`. */
   readonly manifest: Manifest;
 }
 
@@ -122,7 +122,7 @@ export const decodeJson = (
  * **Example** (Reading a manifest)
  *
  * ```ts
- * import * as Manifest from "@camocado/repokit/Manifest"
+ * import * as Manifest from "@camocado/clikit-repo/Manifest"
  *
  * const decoded = Manifest.decodeText(`{ "name": "@repo/widget", "private": true }`, "package.json")
  * // succeeds with { json: { name: "@repo/widget", private: true }, manifest: { name: "@repo/widget", private: true } }

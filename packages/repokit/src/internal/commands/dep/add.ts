@@ -3,14 +3,13 @@ import { Command } from "effect/cli";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Model from "../../../Model.ts";
-import * as Manifest from "../../../Manifest.ts";
-import * as Plan from "../../../Plan.ts";
-import * as Repo from "../../../Repo.ts";
-import * as RepoError from "../../../RepoError.ts";
-import * as RepoDependencies from "../../repo-dependencies.ts";
-import { draftFailed } from "../../file-system.ts";
+import * as Model from "@camocado/clikit-repo/Model";
+import * as Manifest from "@camocado/clikit-repo/Manifest";
+import * as Plan from "@camocado/clikit-repo/Plan";
+import * as Repo from "@camocado/clikit-repo/Repo";
+import * as RepoError from "@camocado/clikit-repo/RepoError";
 import * as Choices from "../choices.ts";
+import * as Errors from "../errors.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Arguments from "./arguments.ts";
@@ -74,7 +73,7 @@ const advice = Effect.fnUntraced(function* (result: DepAddResult) {
 /** The field `--dev` and `--peer` choose, refusing both. */
 const fieldOf = (options: { readonly dev: boolean; readonly peer: boolean }) => {
   if (options.dev && options.peer) {
-    return Effect.fail(new RepoError.ConflictingFlags({ flags: ["--dev", "--peer"] }));
+    return Effect.fail(new Errors.ConflictingFlags({ flags: ["--dev", "--peer"] }));
   }
   const field: Plan.AddableField = options.dev
     ? "devDependencies"
@@ -108,7 +107,7 @@ export const add = Command.make(
         param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
         choices: repo.addableDependencies({ target, field }),
-        what: `packages in ${RepoDependencies.SIDES.dependency.where} that ${target} doesn't list in ${field}`,
+        what: `packages in packages/ that ${target} doesn't list in ${field}`,
       });
       const plan = yield* repo.planAddDependency({
         target,
@@ -126,7 +125,7 @@ export const add = Command.make(
         field,
         change: plan.change,
       } satisfies DepAddResult;
-    }).pipe(draftFailed, Output.command({ result: DepAddResult, text, advice })),
+    }).pipe(RepoError.draftFailed, Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

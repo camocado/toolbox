@@ -3,8 +3,8 @@ import { Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
-import { draftFailed } from "../../file-system.ts";
-import * as Repo from "../../../Repo.ts";
+import * as Repo from "@camocado/clikit-repo/Repo";
+import * as RepoError from "@camocado/clikit-repo/RepoError";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -15,7 +15,7 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
     yield* repo.check;
     return yield* draft.commit;
   }).pipe(
-    draftFailed,
+    RepoError.draftFailed,
     Check.failOnFindings,
     Output.command({ result: Draft.Committed, text: Draft.outputText }),
   ),

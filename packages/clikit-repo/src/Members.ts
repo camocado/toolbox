@@ -10,13 +10,19 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Layer, Path, Ref } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Ref } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Manifest from "./Manifest.ts";
 import type * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
+import * as Toolchain from "./Toolchain.ts";
 import { BUILD_CONFIG } from "./internal/build-config.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
+import { fragmentPath } from "./internal/fragments.ts";
+import * as Rename from "./internal/rename.ts";
+import * as SettingsBlock from "./internal/settings-block.ts";
+import * as SourceFiles from "./internal/source-files.ts";
 
 /**
  * One package in the pnpm workspace: the root, a template or a package.
@@ -106,8 +112,11 @@ export interface Created {
 export interface Options {
   /** Absolute, with symlinks resolved. */
   readonly root: string;
-  /** Where the templates are: a member in it is a template. Absolute, with symlinks resolved. */
-  readonly templatesDir: string;
+  /**
+   * Where the templates are: a member in it is a template. Absolute, with
+   * symlinks resolved; none for a CLI without templates.
+   */
+  readonly templatesDir?: string | undefined;
   /** The files every public package's own are merged with. */
   readonly fragments: Fragments;
   /** The directory of every member, as pnpm lists them. */
@@ -123,7 +132,7 @@ export interface Options {
  *
  * ```ts
  * import { Effect } from "effect"
- * import * as Members from "@camocado/repokit/Members"
+ * import * as Members from "@camocado/clikit-repo/Members"
  *
  * const names = Effect.gen(function* () {
  *   const members = yield* Members.Members
@@ -134,7 +143,7 @@ export interface Options {
  * @category services
  * @since 1.0.0
  */
-export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
+export class Members extends Context.Service<Members, Service>()("@camocado/clikit-repo/Members") {}
 
 /**
  * Builds `Members` over the directories pnpm lists.
@@ -156,7 +165,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const kindOf = (dir: string): Member["kind"] =>
     dir === root
       ? "root"
-      : path.relative(templatesDir, dir).startsWith("..")
+      : templatesDir === undefined || path.relative(templatesDir, dir).startsWith("..")
         ? "package"
         : "template";
 
@@ -202,9 +211,107 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 });
 
 /**
- * `Members` over the Repo as it is on the disk.
+ * `Members` over what it is given.
+ *
+ * **When to use**
+ *
+ * Use in a test, over a Repo in memory. A CLI uses `layerFileSystem`.
  *
  * @category layers
  * @since 1.0.0
  */
 export const layer = (options: Options) => Layer.effect(Members, make(options));
+
+/**
+ * Where a Repo on the disk is.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface FileSystemOptions {
+  /** The Repo's root. A symlink is resolved, since pnpm reports real paths. */
+  readonly root: string;
+  /** The directory of the templates the CLI ships; none for a CLI without templates. */
+  readonly templatesDir?: string | undefined;
+}
+
+/**
+ * `Members` over the Repo on the disk: pnpm lists its packages, and every file
+ * is read through the Draft.
+ *
+ * **When to use**
+ *
+ * Use in a CLI that only reads the Repo. `Repo.layer` provides `Members` too,
+ * beside the planners, and finds the root.
+ *
+ * **Example** (The public scope of a Repo)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import * as Draft from "@camocado/clikit/Draft"
+ * import * as Members from "@camocado/clikit-repo/Members"
+ * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
+ *
+ * const publicScope = Effect.gen(function* () {
+ *   const members = yield* Members.Members
+ *   return Members.settingsOf(yield* members.all).publicScope
+ * }).pipe(
+ *   Effect.provide(
+ *     Layer.merge(
+ *       Members.layerFileSystem({ root: "." }).pipe(Layer.provide(Toolchain.layer)),
+ *       Draft.layerFileSystem
+ *     )
+ *   )
+ * )
+ * ```
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layerFileSystem = (options: FileSystemOptions) =>
+  Layer.effect(
+    Members,
+    Effect.gen(function* () {
+      const context = yield* Effect.context<FileSystem.FileSystem>();
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const toolchain = yield* Toolchain.Toolchain;
+      const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
+      const readFragment = Effect.fnUntraced(function* (name: string) {
+        const file = fragmentPath(path, name);
+        return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
+      });
+
+      const root = yield* resolved(options.root);
+      const publicManifest = yield* readFragment("package.public.json");
+      return yield* make({
+        root,
+        templatesDir:
+          options.templatesDir === undefined ? undefined : yield* resolved(options.templatesDir),
+        fragments: {
+          buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
+          manifest: (yield* Manifest.decodeText(publicManifest.text, publicManifest.file)).json,
+        },
+        listed: toolchain.listMembers(root),
+        sources: SourceFiles.filesIn({
+          dir: root,
+          prune: Rename.REPO_PRUNE,
+          extensions: Rename.REPO_EXTENSIONS,
+        }).pipe(
+          Effect.map((files) => files.map((file) => path.join(root, file))),
+          Effect.provideContext(context),
+          Effect.withSpan("Members.filesOnDisk"),
+        ),
+      });
+    }),
+  );
+
+/**
+ * The Repo's settings, from its root's manifest; no setting is set when it has
+ * no settings block.
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const settingsOf = (members: ReadonlyArray<Member>): Settings.Settings =>
+  members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ?? SettingsBlock.empty;

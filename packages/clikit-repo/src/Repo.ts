@@ -9,25 +9,13 @@
  *
  * @since 1.0.0
  */
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  PathFilter,
-  type PlatformError,
-  Ref,
-  Schema,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path, type PlatformError, Ref, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Findings from "@camocado/clikit/Findings";
-import { decodeText } from "./Manifest.ts";
 import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
-import { BUILD_CONFIG } from "./internal/build-config.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
@@ -35,6 +23,8 @@ import type * as Template from "./Template.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/file-system.ts";
+import { fragmentPath } from "./internal/fragments.ts";
+import * as SourceFiles from "./internal/source-files.ts";
 import * as DocExamples from "./internal/doc-examples.ts";
 import * as Packages from "./internal/packages.ts";
 import * as RepoDependencies from "./internal/repo-dependencies.ts";
@@ -76,7 +66,7 @@ export interface InstallOption {
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** Template names `pkg add` offers. */
+  /** Template names `pkg add` offers, from the templates directory the CLI gave; none without one. */
   readonly templates: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
   /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
@@ -170,7 +160,7 @@ export interface Service {
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
-   * `tsconfig.json` and repokit's `tsconfig.examples.json` fragment. Writes
+   * `tsconfig.json` and this package's `tsconfig.examples.json` fragment. Writes
    * nothing that outlives the check.
    */
   readonly checkExamples: (options: {
@@ -222,8 +212,8 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
  * ```ts
  * import { Effect } from "effect"
  * import * as Draft from "@camocado/clikit/Draft"
- * import * as Model from "@camocado/repokit/Model"
- * import * as Repo from "@camocado/repokit/Repo"
+ * import * as Model from "@camocado/clikit-repo/Model"
+ * import * as Repo from "@camocado/clikit-repo/Repo"
  *
  * const add = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
@@ -237,89 +227,36 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
  * @category services
  * @since 1.0.0
  */
-export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
+export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit-repo/Repo") {}
 
 /**
- * Builds the `Repo` service for `given`, which must already be the Repo root.
+ * What a CLI brings to `Repo`.
  *
- * **Details**
- *
- * Every path inside is absolute under the root's real path. pnpm reports real
- * paths, and on macOS `/tmp` is a symlink to `/private/tmp`, so a root reached
- * through a symlink is resolved once, here.
+ * @category models
+ * @since 1.0.0
+ */
+export interface Options {
+  /**
+   * The directory of the templates the CLI ships, absolute, each a directory
+   * with a `package.json`; none for a CLI that adds no packages.
+   */
+  readonly templatesDir?: string | undefined;
+}
+
+/**
+ * Builds the `Repo` service over the Repo's `Members`.
  *
  * @category constructors
  * @since 1.0.0
  */
-export const make = Effect.fnUntraced(function* (given: string) {
+export const make = Effect.fnUntraced(function* (options: Options) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
-  const root = yield* fs.realPath(given).pipe(fileSystemFailed("resolve", given));
-
-  /** Fragments and templates ship inside the CLI package, wherever it runs from. */
-  const fragmentsDir = path.resolve(import.meta.dirname, "../fragments");
-  const templatesDir = path.resolve(import.meta.dirname, "../templates");
-
-  const readFragment = Effect.fnUntraced(function* (name: string) {
-    const file = path.join(fragmentsDir, name);
-    return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
-  });
-  /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
-  const anyOf = (names: Iterable<string>) => {
-    const all = [...names];
-    return all.length === 1 ? (all[0] ?? "") : `{${all.join(",")}}`;
-  };
-
-  /**
-   * The `/`-separated path of each file under `dir` with one of `extensions`.
-   * Directories named in `prune` are never read.
-   */
-  const filesIn = (dir: string, prune: ReadonlySet<string>, extensions: ReadonlyArray<string>) =>
-    fs
-      .glob(
-        PathFilter.select(
-          [
-            `**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`,
-            `!**/${anyOf(prune)}`,
-          ],
-          { dot: true },
-        ),
-        { root: dir },
-      )
-      .pipe(fileSystemFailed("read", dir));
-
-  /** The text of each file `filesIn` finds, keyed by its path. */
-  const collect = Effect.fnUntraced(function* (
-    dir: string,
-    prune: ReadonlySet<string>,
-    extensions: ReadonlyArray<string>,
-  ) {
-    const files = new Map<string, string>();
-    for (const file of yield* filesIn(dir, prune, extensions)) {
-      const full = path.join(dir, file);
-      files.set(file, yield* fs.readFileString(full).pipe(fileSystemFailed("read", full)));
-    }
-    return files;
-  });
-
-  /** Every source file and manifest a repo-wide rename could touch. */
-  const sources = Effect.map(filesIn(root, Rename.REPO_PRUNE, Rename.REPO_EXTENSIONS), (files) =>
-    files.map((file) => path.join(root, file)),
-  ).pipe(Effect.withSpan("Repo.sources"));
-
-  const publicManifest = yield* readFragment("package.public.json");
-
-  const members = yield* Members.make({
-    root,
-    templatesDir: yield* fs.realPath(templatesDir).pipe(fileSystemFailed("resolve", templatesDir)),
-    fragments: {
-      buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
-      manifest: (yield* decodeText(publicManifest.text, publicManifest.file)).json,
-    },
-    listed: toolchain.listMembers(root),
-    sources,
-  });
+  const members = yield* Members.Members;
+  const { root } = members;
+  const { templatesDir } = options;
+  const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   /** Planners read this Repo's members, with the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -333,6 +270,9 @@ export const make = Effect.fnUntraced(function* (given: string) {
    * adding a directory is all it takes to offer a new choice.
    */
   const templates = Effect.gen(function* () {
+    if (templatesDir === undefined) {
+      return [];
+    }
     const entries = yield* fs
       .readDirectory(templatesDir)
       .pipe(fileSystemFailed("read", templatesDir));
@@ -348,23 +288,18 @@ export const make = Effect.fnUntraced(function* (given: string) {
 
   const template = Effect.fn("Repo.template")(function* (name: string) {
     const available = yield* templates;
-    if (!available.includes(name)) {
+    if (templatesDir === undefined || !available.includes(name)) {
       return yield* new RepoError.UnknownTemplate({ template: name, available });
     }
     const dir = path.join(templatesDir, name);
-    const files = yield* collect(dir, Rename.TEMPLATE_PRUNE, Rename.TEMPLATE_EXTENSIONS);
-    // The pruned directories themselves, but nothing inside them: `x/**` would include `x`.
-    const pruned = yield* fs
-      .glob(
-        PathFilter.select(
-          [`**/${anyOf(Rename.TEMPLATE_PRUNE)}`, `!**/${anyOf(Rename.TEMPLATE_PRUNE)}/**/*`],
-          { dot: true },
-        ),
-        { root: dir },
-      )
-      .pipe(fileSystemFailed("read", dir));
+    const files = yield* SourceFiles.textsIn({
+      dir,
+      prune: Rename.TEMPLATE_PRUNE,
+      extensions: Rename.TEMPLATE_EXTENSIONS,
+    });
+    const pruned = yield* SourceFiles.directoriesIn({ dir, names: Rename.TEMPLATE_PRUNE });
     return { name, dir, files, pruned } satisfies Template.Template;
-  });
+  }, Effect.provideContext(context));
 
   /**
    * Runs a planner, then queues the tools that follow what it held: the one
@@ -409,7 +344,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
   const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
     change._tag !== "Unchanged";
 
-  const examplesFragment = path.join(fragmentsDir, "tsconfig.examples.json");
+  const examplesFragment = fragmentPath(path, "tsconfig.examples.json");
 
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
@@ -433,7 +368,11 @@ export const make = Effect.fnUntraced(function* (given: string) {
           .pipe(fileSystemFailed("remove", left));
       }
     }
-    const sources = yield* collect(src, new Set(["node_modules"]), [".ts"]);
+    const sources = yield* SourceFiles.textsIn({
+      dir: src,
+      prune: new Set(["node_modules"]),
+      extensions: [".ts"],
+    }).pipe(Effect.provideContext(context));
     const examples = [...sources].flatMap(([file, text]) =>
       DocExamples.examplesIn(text).map((example): DocExamples.Written => ({
         source: path.join(src, file),
@@ -511,7 +450,7 @@ export const make = Effect.fnUntraced(function* (given: string) {
     templates,
     template,
     publicScope: Effect.map(members.all, (all) =>
-      SettingsBlock.publicScope(Packages.settingsOf(all)),
+      SettingsBlock.publicScope(Members.settingsOf(all)),
     ),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.removablePackages),
@@ -538,16 +477,23 @@ export const make = Effect.fnUntraced(function* (given: string) {
 });
 
 /**
- * The Repo rooted at `root`, which must already be its root.
+ * The Repo rooted at `root`, which must already be its root, and its `Members`.
  *
  * **When to use**
  *
  * Use in a test, or anywhere the root is already known. A CLI uses `layer`.
  *
+ * **Details**
+ *
+ * Every path inside is absolute under the root's real path. pnpm reports real
+ * paths, and on macOS `/tmp` is a symlink to `/private/tmp`, so a root reached
+ * through a symlink is resolved once.
+ *
  * @category layers
  * @since 1.0.0
  */
-export const layerAt = (root: string) => Layer.effect(Repo, make(root));
+export const layerAt = (options: Members.FileSystemOptions) =>
+  Layer.effect(Repo, make(options)).pipe(Layer.provideMerge(Members.layerFileSystem(options)));
 
 /**
  * The file that marks a Repo root, and so what a Repo is: a pnpm workspace,
@@ -555,7 +501,7 @@ export const layerAt = (root: string) => Layer.effect(Repo, make(root));
  *
  * **Details**
  *
- * repokit is for monorepos only. CliKit's `Root` is found from it, and `layer`
+ * Only a monorepo is a Repo. CliKit's `Root` is found from it, and `layer`
  * checks the root holds it.
  *
  * @category constants
@@ -564,7 +510,8 @@ export const layerAt = (root: string) => Layer.effect(Repo, make(root));
 export const ROOT_MARKER = "pnpm-workspace.yaml";
 
 /**
- * The Repo containing the current directory, at CliKit's `Root`.
+ * The Repo containing the current directory, at CliKit's `Root`, and its
+ * `Members`.
  *
  * **Details**
  *
@@ -576,16 +523,17 @@ export const ROOT_MARKER = "pnpm-workspace.yaml";
  * @category layers
  * @since 1.0.0
  */
-export const layer = Layer.unwrap(
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const start = path.resolve();
-    const root = yield* CliKit.Root;
-    const marker = path.join(root, ROOT_MARKER);
-    if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
-      return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
-    }
-    return layerAt(root);
-  }),
-);
+export const layer = (options: Options = {}) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const start = path.resolve();
+      const root = yield* CliKit.Root;
+      const marker = path.join(root, ROOT_MARKER);
+      if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
+        return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
+      }
+      return layerAt({ ...options, root });
+    }),
+  );

@@ -1,10 +1,10 @@
 /**
- * The names a person gives repokit: package names, scopes and visibility, and
+ * The names a person gives a command: package names, scopes and visibility, and
  * decoding them from what was typed.
  *
  * @since 1.0.0
  */
-import { Effect, Schema } from "effect";
+import { Effect, type Path, Schema } from "effect";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 
@@ -44,7 +44,7 @@ export type PackageName = typeof PackageName.Type;
  * **Example** (Decoding a typed name)
  *
  * ```ts
- * import * as Model from "@camocado/repokit/Model"
+ * import * as Model from "@camocado/clikit-repo/Model"
  *
  * const name = Model.decodePackageName("  widget ") // succeeds with "widget"
  * ```
@@ -95,7 +95,7 @@ export type PackageRef = typeof PackageRef.Type;
  * **Example** (Naming a package by its package.json name)
  *
  * ```ts
- * import * as Model from "@camocado/repokit/Model"
+ * import * as Model from "@camocado/clikit-repo/Model"
  *
  * const ref = Model.decodePackageRef(" @acme/widget ") // succeeds with "@acme/widget"
  * ```
@@ -138,7 +138,7 @@ export interface NewPackageName {
  * **Example** (A bare name, and one in a scope)
  *
  * ```ts
- * import * as Model from "@camocado/repokit/Model"
+ * import * as Model from "@camocado/clikit-repo/Model"
  *
  * const bare = Model.decodeNewPackageName("widget")
  * // succeeds with { scope: undefined, name: "widget" }
@@ -180,7 +180,7 @@ export const decodeNewPackageName = (
  * **Example** (A scope without its `@`)
  *
  * ```ts
- * import * as Model from "@camocado/repokit/Model"
+ * import * as Model from "@camocado/clikit-repo/Model"
  *
  * const scope = Model.decodeScope("acme") // succeeds with "@acme"
  * ```
@@ -227,3 +227,26 @@ export interface ListedPackage {
   /** Its directory, absolute; none for a dependency on a name no package has. */
   readonly packagePath: string | undefined;
 }
+
+/**
+ * A package as errors and prompts show it: `<name> (<path from the root>)`,
+ * or its name alone when no package has it.
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const showListed = (options: {
+  /** The platform's path service. */
+  readonly path: Pick<Path.Path, "relative" | "sep">;
+  /** The Repo's root, absolute. */
+  readonly root: string;
+  /** The package to show. */
+  readonly listed: ListedPackage;
+}) => {
+  const { path, root, listed } = options;
+  if (listed.packagePath === undefined) {
+    return listed.packageName;
+  }
+  const relative = path.relative(root, listed.packagePath).split(path.sep).join("/");
+  return `${listed.packageName} (${relative})`;
+};

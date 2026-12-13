@@ -1,6 +1,6 @@
 /**
- * The Repo's settings for repokit, in the `repokit` block of the root
- * manifest: the scopes packages are named under.
+ * The Repo's settings, in the `repokit` block of the root manifest: the scopes
+ * packages are named under.
  *
  * **Example** (The block in the root `package.json`)
  *
@@ -80,3 +80,18 @@ export const Settings = Schema.Struct({
  * @since 1.0.0
  */
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
+
+/**
+ * One setting as it reads in the root manifest.
+ *
+ * **When to use**
+ *
+ * Use in a message that tells a person which setting to change.
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const asWritten = (key: keyof Settings, value?: string): string => {
+  const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;
+  return `"${KEY}": { ${shown} }`;
+};
