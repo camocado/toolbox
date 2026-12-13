@@ -2,9 +2,9 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Model from "@camocado/clikit-repo/Model";
-import * as Repo from "@camocado/clikit-repo/Repo";
-import { TestToolchain } from "@camocado/clikit-repo/testing";
+import * as Model from "#src/internal/repo/Model";
+import * as Repo from "#src/internal/repo/Repo";
+import * as TestToolchain from "./TestToolchain.ts";
 
 /**
  * The templates repokit ships, as `pkg add` copies them into this Repo. The

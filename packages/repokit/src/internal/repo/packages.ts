@@ -1,7 +1,7 @@
 import { Effect, Path } from "effect";
-import * as Members from "../Members.ts";
-import * as Model from "../Model.ts";
-import * as RepoError from "../RepoError.ts";
+import * as Members from "./Members.ts";
+import * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
  * The directory under the root that packages live in.

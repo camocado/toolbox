@@ -122,7 +122,7 @@ export const decodeJson = (
  * **Example** (Reading a manifest)
  *
  * ```ts
- * import * as Manifest from "@camocado/clikit-repo/Manifest"
+ * import * as Manifest from "@camocado/repokit/Manifest"
  *
  * const decoded = Manifest.decodeText(`{ "name": "@repo/widget", "private": true }`, "package.json")
  * // succeeds with { json: { name: "@repo/widget", private: true }, manifest: { name: "@repo/widget", private: true } }

@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import * as path from "node:path";
-import { retargetExtends } from "#src/internal/build-config";
+import { retargetExtends } from "#src/internal/repo/build-config";
 
 it("repoints a relative extends at the same file from where the copy lands", () => {
   const tsconfig = `{\n  // keep me\n  "extends": "../../../../tsconfig.base.json"\n}\n`;

@@ -1,5 +1,5 @@
 import type { Schema } from "effect";
-import * as Settings from "../Settings.ts";
+import * as Settings from "./Settings.ts";
 import { isObject } from "./json.ts";
 
 /**

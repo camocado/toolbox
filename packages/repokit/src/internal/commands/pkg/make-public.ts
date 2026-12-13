@@ -1,8 +1,8 @@
 import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Model from "@camocado/clikit-repo/Model";
-import * as Repo from "@camocado/clikit-repo/Repo";
-import * as RepoError from "@camocado/clikit-repo/RepoError";
+import * as Model from "../../repo/Model.ts";
+import * as Repo from "../../repo/Repo.ts";
+import * as RepoError from "../../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";

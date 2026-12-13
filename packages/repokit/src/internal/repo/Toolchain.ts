@@ -76,7 +76,7 @@ export interface Typechecked {
  *
  * ```ts
  * import { Effect, Layer } from "effect"
- * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
+ * import * as Toolchain from "@camocado/repokit/Toolchain"
  *
  * const fake = Layer.succeed(
  *   Toolchain.Toolchain,
@@ -93,7 +93,7 @@ export interface Typechecked {
  * @since 1.0.0
  */
 export class Toolchain extends Context.Service<Toolchain, Service>()(
-  "@camocado/clikit-repo/Toolchain",
+  "@camocado/repokit/Toolchain",
 ) {}
 
 const PnpmProjects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));

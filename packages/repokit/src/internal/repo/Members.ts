@@ -17,12 +17,12 @@ import * as Manifest from "./Manifest.ts";
 import type * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 import * as Toolchain from "./Toolchain.ts";
-import { BUILD_CONFIG } from "./internal/build-config.ts";
-import { fileSystemFailed } from "./internal/file-system.ts";
-import { fragmentPath } from "./internal/fragments.ts";
-import * as Rename from "./internal/rename.ts";
-import * as SettingsBlock from "./internal/settings-block.ts";
-import * as SourceFiles from "./internal/source-files.ts";
+import { BUILD_CONFIG } from "./build-config.ts";
+import { fileSystemFailed } from "./file-system.ts";
+import { fragmentPath } from "./fragments.ts";
+import * as Rename from "./rename.ts";
+import * as SettingsBlock from "./settings-block.ts";
+import * as SourceFiles from "./source-files.ts";
 
 /**
  * One package in the pnpm workspace: the root, a template or a package.
@@ -132,7 +132,7 @@ export interface Options {
  *
  * ```ts
  * import { Effect } from "effect"
- * import * as Members from "@camocado/clikit-repo/Members"
+ * import * as Members from "@camocado/repokit/Members"
  *
  * const names = Effect.gen(function* () {
  *   const members = yield* Members.Members
@@ -143,7 +143,7 @@ export interface Options {
  * @category services
  * @since 1.0.0
  */
-export class Members extends Context.Service<Members, Service>()("@camocado/clikit-repo/Members") {}
+export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
 
 /**
  * Builds `Members` over the directories pnpm lists.
@@ -252,8 +252,8 @@ export interface FileSystemOptions {
  * ```ts
  * import { Effect, Layer } from "effect"
  * import * as Draft from "@camocado/clikit/Draft"
- * import * as Members from "@camocado/clikit-repo/Members"
- * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
+ * import * as Members from "@camocado/repokit/Members"
+ * import * as Toolchain from "@camocado/repokit/Toolchain"
  *
  * const publicScope = Effect.gen(function* () {
  *   const members = yield* Members.Members

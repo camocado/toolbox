@@ -4,8 +4,8 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
-import * as Repo from "@camocado/clikit-repo/Repo";
+import * as Toolchain from "#src/internal/repo/Toolchain";
+import * as Repo from "#src/internal/repo/Repo";
 
 /**
  * The one test on the real toolchain: `pnpm ls` resolving the repo

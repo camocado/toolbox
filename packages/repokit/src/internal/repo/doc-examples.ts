@@ -2,7 +2,7 @@
  * The `ts` examples in a source file's doc comments, and the compiler's
  * report on them, mapped back to the lines they came from.
  */
-import type * as RepoError from "../RepoError.ts";
+import type * as RepoError from "./RepoError.ts";
 
 /**
  * One example: the code of a ` ```ts ` block in a doc comment, with the

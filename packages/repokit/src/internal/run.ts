@@ -9,8 +9,8 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import { rk } from "../index.ts";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
-import * as Repo from "@camocado/clikit-repo/Repo";
+import * as Toolchain from "./repo/Toolchain.ts";
+import * as Repo from "./repo/Repo.ts";
 
 /** The Repo, with the templates this package ships, wherever it runs from. */
 const RepoLive = Layer.unwrap(

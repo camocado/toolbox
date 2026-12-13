@@ -6,7 +6,7 @@
  */
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import { Context, Data, Effect, Layer, Path, Ref } from "effect";
-import * as Toolchain from "../Toolchain.ts";
+import * as Toolchain from "#src/internal/repo/Toolchain";
 
 /**
  * A tool that changes the Repo, as a test sees it was run.
@@ -72,8 +72,8 @@ export interface Options {
  *
  * ```ts
  * import { Layer } from "effect"
- * import * as Repo from "@camocado/clikit-repo/Repo"
- * import { TestToolchain } from "@camocado/clikit-repo/testing"
+ * import * as Repo from "#src/internal/repo/Repo"
+ * import * as TestToolchain from "./TestToolchain.ts"
  *
  * const repo = Repo.layerAt({ root: "/repo" }).pipe(
  *   Layer.provideMerge(TestToolchain.layer({ members: [".", "packages/widget"] }))

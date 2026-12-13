@@ -1,4 +1,4 @@
-import * as Manifest from "../Manifest.ts";
+import * as Manifest from "./Manifest.ts";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only

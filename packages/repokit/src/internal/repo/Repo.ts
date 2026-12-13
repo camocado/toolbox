@@ -15,20 +15,20 @@ import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as Members from "./Members.ts";
-import * as Rename from "./internal/rename.ts";
+import * as Rename from "./rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import type * as Template from "./Template.ts";
 import * as Toolchain from "./Toolchain.ts";
 import * as Settings from "./Settings.ts";
-import { fileSystemFailed } from "./internal/file-system.ts";
-import { fragmentPath } from "./internal/fragments.ts";
-import * as SourceFiles from "./internal/source-files.ts";
-import * as DocExamples from "./internal/doc-examples.ts";
-import * as Packages from "./internal/packages.ts";
-import * as RepoDependencies from "./internal/repo-dependencies.ts";
-import * as SettingsBlock from "./internal/settings-block.ts";
+import { fileSystemFailed } from "./file-system.ts";
+import { fragmentPath } from "./fragments.ts";
+import * as SourceFiles from "./source-files.ts";
+import * as DocExamples from "./doc-examples.ts";
+import * as Packages from "./packages.ts";
+import * as RepoDependencies from "./repo-dependencies.ts";
+import * as SettingsBlock from "./settings-block.ts";
 
 /**
  * Failures reading the Repo from disk.
@@ -212,8 +212,8 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
  * ```ts
  * import { Effect } from "effect"
  * import * as Draft from "@camocado/clikit/Draft"
- * import * as Model from "@camocado/clikit-repo/Model"
- * import * as Repo from "@camocado/clikit-repo/Repo"
+ * import * as Model from "@camocado/repokit/Model"
+ * import * as Repo from "@camocado/repokit/Repo"
  *
  * const add = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
@@ -227,7 +227,7 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
  * @category services
  * @since 1.0.0
  */
-export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit-repo/Repo") {}
+export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
 
 /**
  * What a CLI brings to `Repo`.

@@ -44,7 +44,7 @@ export type PackageName = typeof PackageName.Type;
  * **Example** (Decoding a typed name)
  *
  * ```ts
- * import * as Model from "@camocado/clikit-repo/Model"
+ * import * as Model from "@camocado/repokit/Model"
  *
  * const name = Model.decodePackageName("  widget ") // succeeds with "widget"
  * ```
@@ -95,7 +95,7 @@ export type PackageRef = typeof PackageRef.Type;
  * **Example** (Naming a package by its package.json name)
  *
  * ```ts
- * import * as Model from "@camocado/clikit-repo/Model"
+ * import * as Model from "@camocado/repokit/Model"
  *
  * const ref = Model.decodePackageRef(" @acme/widget ") // succeeds with "@acme/widget"
  * ```
@@ -138,7 +138,7 @@ export interface NewPackageName {
  * **Example** (A bare name, and one in a scope)
  *
  * ```ts
- * import * as Model from "@camocado/clikit-repo/Model"
+ * import * as Model from "@camocado/repokit/Model"
  *
  * const bare = Model.decodeNewPackageName("widget")
  * // succeeds with { scope: undefined, name: "widget" }
@@ -180,7 +180,7 @@ export const decodeNewPackageName = (
  * **Example** (A scope without its `@`)
  *
  * ```ts
- * import * as Model from "@camocado/clikit-repo/Model"
+ * import * as Model from "@camocado/repokit/Model"
  *
  * const scope = Model.decodeScope("acme") // succeeds with "@acme"
  * ```

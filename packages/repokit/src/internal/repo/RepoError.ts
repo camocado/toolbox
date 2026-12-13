@@ -10,7 +10,7 @@
  */
 import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as SettingsBlock from "./internal/settings-block.ts";
+import * as SettingsBlock from "./settings-block.ts";
 
 /**
  * How to write a valid package name, shown wherever a name is rejected:
@@ -31,7 +31,7 @@ export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-p
  * **Example** (The printed message)
  *
  * ```ts
- * import * as RepoError from "@camocado/clikit-repo/RepoError"
+ * import * as RepoError from "@camocado/repokit/RepoError"
  *
  * new RepoError.InvalidName({ input: "My_Package" }).message
  * // => "My_Package is not a valid package name — use lowercase kebab-case, e.g. my-package"

@@ -10,4 +10,4 @@ export const fragmentPath = (options: {
   readonly path: Pick<Path.Path, "resolve">;
   /** Its file name, such as `tsconfig.build.json`. */
   readonly name: string;
-}) => options.path.resolve(import.meta.dirname, "../../fragments", options.name);
+}) => options.path.resolve(import.meta.dirname, "../../../fragments", options.name);

@@ -5,10 +5,10 @@
  * can't follow.
  */
 import { Effect, Schema } from "effect";
-import * as Manifest from "../Manifest.ts";
-import type * as Members from "../Members.ts";
-import type * as Model from "../Model.ts";
-import * as RepoError from "../RepoError.ts";
+import * as Manifest from "./Manifest.ts";
+import type * as Members from "./Members.ts";
+import type * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Json from "./json.ts";
 import * as Packages from "./packages.ts";

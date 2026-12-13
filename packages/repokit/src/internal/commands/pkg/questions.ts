@@ -4,13 +4,13 @@
  */
 import { Console, Effect, Option } from "effect";
 import { Prompt as EffectPrompt } from "effect/cli";
-import * as Model from "@camocado/clikit-repo/Model";
-import * as RepoError from "@camocado/clikit-repo/RepoError";
-import * as Repo from "@camocado/clikit-repo/Repo";
+import * as Model from "../../repo/Model.ts";
+import * as RepoError from "../../repo/RepoError.ts";
+import * as Repo from "../../repo/Repo.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
 import * as Style from "@camocado/clikit/Style";
-import * as Settings from "@camocado/clikit-repo/Settings";
+import * as Settings from "../../repo/Settings.ts";
 
 /**
  * The question for a new package's name, `<name>`.

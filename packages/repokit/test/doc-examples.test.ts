@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import * as DocExamples from "#src/internal/doc-examples";
+import * as DocExamples from "#src/internal/repo/doc-examples";
 
 /** A source file, one line per entry, as `examplesIn` reads it. */
 const source = (...lines: ReadonlyArray<string>) => lines.join("\n");

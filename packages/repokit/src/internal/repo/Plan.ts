@@ -22,18 +22,18 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Manifest from "./Manifest.ts";
 import * as Members from "./Members.ts";
-import * as Rename from "./internal/rename.ts";
+import * as Rename from "./rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
-import * as BuildConfig from "./internal/build-config.ts";
-import * as Dependencies from "./internal/dependencies.ts";
-import * as Json from "./internal/json.ts";
-import * as Packages from "./internal/packages.ts";
-import * as PublishFields from "./internal/publish-fields.ts";
-import * as RepoDependencies from "./internal/repo-dependencies.ts";
-import * as SourceImports from "./internal/source-imports.ts";
-import * as SettingsBlock from "./internal/settings-block.ts";
+import * as BuildConfig from "./build-config.ts";
+import * as Dependencies from "./dependencies.ts";
+import * as Json from "./json.ts";
+import * as Packages from "./packages.ts";
+import * as PublishFields from "./publish-fields.ts";
+import * as RepoDependencies from "./repo-dependencies.ts";
+import * as SourceImports from "./source-imports.ts";
+import * as SettingsBlock from "./settings-block.ts";
 import type * as Template from "./Template.ts";
 
 /** Something that needs a decision, as a check reports it to `Findings`. */
@@ -316,7 +316,7 @@ const sync = Effect.fnUntraced(function* () {
  * ```ts
  * import { Effect } from "effect"
  * import * as Draft from "@camocado/clikit/Draft"
- * import * as Plan from "@camocado/clikit-repo/Plan"
+ * import * as Plan from "@camocado/repokit/Plan"
  *
  * const fix = Effect.gen(function* () {
  *   const draft = yield* Draft.Draft

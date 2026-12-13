@@ -16,6 +16,7 @@
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
     "templates/",
+    "fragments/",
     "!templates/*/node_modules"
   ],
   "type": "module",

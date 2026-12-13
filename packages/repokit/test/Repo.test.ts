@@ -6,22 +6,14 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import * as RepoError from "@camocado/clikit-repo/RepoError";
-import type { JsonObject } from "@camocado/clikit-repo/Manifest";
-import * as Model from "@camocado/clikit-repo/Model";
-import * as Plan from "@camocado/clikit-repo/Plan";
-import * as Members from "@camocado/clikit-repo/Members";
-import * as Settings from "@camocado/clikit-repo/Settings";
-import { TestToolchain } from "@camocado/clikit-repo/testing";
-import * as Repo from "@camocado/clikit-repo/Repo";
-
-/**
- * Guards the package boundary: `src/internal` must stay unreachable from
- * outside. If the `exports` map ever stops blocking it, this suppression
- * becomes unused and `vpr check` fails.
- */
-// @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@camocado/clikit-repo/internal/packages");
+import * as RepoError from "#src/internal/repo/RepoError";
+import type { JsonObject } from "#src/internal/repo/Manifest";
+import * as Model from "#src/internal/repo/Model";
+import * as Plan from "#src/internal/repo/Plan";
+import * as Members from "#src/internal/repo/Members";
+import * as Settings from "#src/internal/repo/Settings";
+import * as TestToolchain from "./TestToolchain.ts";
+import * as Repo from "#src/internal/repo/Repo";
 
 /**
  * The service against a real directory, with the toolchain faked: members are
