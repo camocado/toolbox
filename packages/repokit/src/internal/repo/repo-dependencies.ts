@@ -119,7 +119,12 @@ export const cycleThrough = (options: {
   readonly dependency: string;
 }): ReadonlyArray<string> | undefined => {
   const { members, target, dependency } = options;
-  const graph = DependencyGraph.make(members, { fields: Dependencies.BUILD_DEPENDENCY_FIELDS });
+  const graph = DependencyGraph.make(members, {
+    // Only what resolves in the Repo: a version from npm leads out of it.
+    where: ({ field, specifier }) =>
+      Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field) &&
+      Dependencies.isRepoSpecifier(specifier),
+  });
   const indexOf = (name: string) => Graph.findNode(graph, ({ manifest }) => manifest.name === name);
   // The shortest way back from the dependency, so the cycle reported is a shortest one.
   return Option.all([indexOf(dependency), indexOf(target)]).pipe(

@@ -152,7 +152,7 @@ export const make = Effect.gen(function* () {
       }),
     );
     return found.flat();
-  }).pipe(Effect.provideService(Path.Path, path), Effect.withSpan("Repo.packages"));
+  }).pipe(Effect.withSpan("Repo.packages"));
 
   return Repo.of({
     root,

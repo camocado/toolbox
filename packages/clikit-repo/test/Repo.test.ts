@@ -3,6 +3,7 @@ import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
+import { TestDraft } from "@camocado/clikit/testing";
 import * as PackageManager from "@camocado/clikit-repo/PackageManager";
 import * as Pnpm from "@camocado/clikit-repo/Pnpm";
 import * as Repo from "@camocado/clikit-repo/Repo";
@@ -37,7 +38,7 @@ const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, stri
 
 const toolsAt = (root: string) =>
   Toolchain.layer({
-    packageManagers: [Pnpm.packageManager],
+    packageManagers: [VitePlus.pnpm],
     formatters: [VitePlus.formatter],
   }).pipe(Layer.provide(Layer.succeed(CliKit.Root, root)));
 
@@ -126,10 +127,79 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         },
         found: "pnpm",
       },
+      {
+        files: {
+          "package.json":
+            '{ "devEngines": { "packageManager": [{ "name": "yarn" }] }, "packageManager": 1 }',
+          "package-lock.json": "{}",
+        },
+        found: "yarn",
+      },
+      { files: { "package.json": '{ "packageManager": "deno@3.0.0" }' }, found: "deno" },
       { files: {}, found: undefined },
     ])("$files: $found", ({ files, found }) =>
       Effect.gen(function* () {
-        expect(yield* PackageManager.detect(yield* fixture(files))).toBe(found);
+        const detected = yield* PackageManager.detect(yield* fixture(files));
+        expect(Option.getOrUndefined(detected)).toBe(found);
+      }),
+    );
+  });
+
+  it.effect("takes a package manager nobody here has heard of, as one value", () =>
+    Effect.gen(function* () {
+      const deno: PackageManager.PackageManager = {
+        ...Pnpm.packageManager,
+        name: "deno",
+        files: ["deno.lock"],
+      };
+      const root = yield* fixture({ "deno.lock": "" });
+      const tools = yield* Toolchain.Toolchain.pipe(
+        Effect.provide(
+          Toolchain.layer({ packageManagers: [Pnpm.packageManager, deno] }).pipe(
+            Layer.provide(Layer.succeed(CliKit.Root, root)),
+          ),
+        ),
+      );
+      expect(tools.packageManager).toBe("deno");
+    }),
+  );
+
+  describe("pnpm, with Vite+ and without", () => {
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name lists the same packages", ({ manager }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* fs.realPath(yield* fixture(PNPM));
+        const listed = (yield* manager.packages(root)).map((dir) => dir.slice(root.length)).sort();
+        expect(listed).toEqual(["", "/apps/web", "/libs/core", "/libs/ui/button"]);
+      }),
+    );
+
+    it.effect.each(["", "# nothing yet\n", "packages:\n"])(
+      "has no patterns in a workspace file holding %j",
+      (text) =>
+        Effect.gen(function* () {
+          const patterns = Pnpm.packageManager
+            .patterns("/repo")
+            .pipe(
+              Effect.provide(TestDraft.layer({ files: { "/repo/pnpm-workspace.yaml": text } })),
+            );
+          expect(yield* patterns).toEqual([]);
+        }),
+    );
+
+    it.effect("refuses a workspace file that lists no patterns, naming it", () =>
+      Effect.gen(function* () {
+        const files = { "/repo/pnpm-workspace.yaml": "packages: 1\n" };
+        const error = yield* Pnpm.packageManager
+          .patterns("/repo")
+          .pipe(Effect.flip, Effect.provide(TestDraft.layer({ files })));
+        expect(error).toMatchObject({
+          _tag: "InvalidWorkspace",
+          path: "/repo/pnpm-workspace.yaml",
+        });
       }),
     );
   });

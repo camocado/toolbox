@@ -251,7 +251,15 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
     if (!member.hasBuildConfig) {
       yield* draft.writeFileString(buildConfig, fragments.buildConfig);
     }
-    yield* TsConfig.setReferences(buildConfig, references);
+    // One that can't be read is a person's to mend, and no reason to stop checking the rest.
+    yield* TsConfig.setReferences(buildConfig, references).pipe(
+      Effect.catchTags({
+        InvalidJson: ({ problem }) =>
+          Effect.sync(() => findings.push({ location: buildConfig, problem })),
+        InvalidTsConfig: ({ issue }) =>
+          Effect.sync(() => findings.push({ location: buildConfig, problem: issue })),
+      }),
+    );
   }
   const anyPublic = members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
   if (anyPublic && scope === undefined) {

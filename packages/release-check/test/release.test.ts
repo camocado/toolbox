@@ -259,7 +259,7 @@ console.log(JSON.stringify(await Effect.runPromise(program)));
 const READ_REPO = `
 import { NodeServices } from "@effect/platform-node";
 import { CliKit, Draft } from "@camocado/clikit";
-import { Pnpm, Repo, Toolchain } from "@camocado/clikit-repo";
+import { Repo, Toolchain, VitePlus } from "@camocado/clikit-repo";
 import { Effect, Layer, Option } from "effect";
 
 const [root] = process.argv.slice(2);
@@ -271,7 +271,7 @@ const program = Effect.gen(function* () {
 }).pipe(
   Effect.provide(
     Repo.layer.pipe(
-      Layer.provideMerge(Toolchain.layer({ packageManagers: [Pnpm.packageManager] })),
+      Layer.provideMerge(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
       Layer.merge(Draft.layerFileSystem),
       Layer.provide(Layer.succeed(CliKit.Root, root)),
       Layer.provide(NodeServices.layer),

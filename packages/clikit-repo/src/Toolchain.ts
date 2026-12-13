@@ -9,7 +9,7 @@ import {
   type FileSystem,
   Layer,
   Option,
-  type Path,
+  Path,
   type PlatformError,
   Schema,
   Stdio,
@@ -46,12 +46,12 @@ export interface Ran {
  */
 export interface Service {
   /** The package manager the Repo uses. */
-  readonly packageManager: PackageManager.Name;
+  readonly packageManager: string;
   /** The Workspace patterns the Repo lists its packages with, in order. */
   readonly patterns: Effect.Effect<
     ReadonlyArray<string>,
     PackageManager.InvalidWorkspace | PlatformError.PlatformError,
-    Draft.Draft | Path.Path
+    Draft.Draft
   >;
   /** The folder of every package in the Repo, absolute, the root's included. */
   readonly packages: Effect.Effect<
@@ -98,9 +98,9 @@ export class UnsupportedPackageManager extends Schema.TaggedError<
   /** The Repo's root. */
   root: Schema.String,
   /** The one found, if any. */
-  found: Schema.optional(PackageManager.Name),
+  found: Schema.optionalKey(Schema.String),
   /** Those the CLI supports. */
-  supported: Schema.Array(PackageManager.Name),
+  supported: Schema.Array(Schema.String),
 }) {
   override get message() {
     const supported = `supported: ${this.supported.join(", ")}`;
@@ -140,12 +140,13 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const context = yield* Effect.context<
     ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | FileSystem.FileSystem | Path.Path
   >();
-  const found = yield* PackageManager.detect(root);
-  const packageManager = options.packageManagers.find(({ name }) => name === found);
+  const path = yield* Path.Path;
+  const found = yield* PackageManager.detect(root, options.packageManagers);
+  const packageManager = options.packageManagers.find(({ name }) => Option.contains(found, name));
   if (packageManager === undefined) {
     return yield* new UnsupportedPackageManager({
       root,
-      ...(found === undefined ? {} : { found }),
+      ...(Option.isNone(found) ? {} : { found: found.value }),
       supported: options.packageManagers.map(({ name }) => name),
     });
   }
@@ -153,7 +154,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 
   return Toolchain.of({
     packageManager: packageManager.name,
-    patterns: packageManager.patterns(root),
+    patterns: Effect.provideService(packageManager.patterns(root), Path.Path, path),
     packages: Effect.provideContext(packageManager.packages(root), context),
     install: Effect.provideContext(packageManager.install(root), context),
     exec: Effect.fn("Toolchain.exec")(function* (tool) {
@@ -180,12 +181,11 @@ export const make = Effect.fnUntraced(function* (options: Options) {
  * **Example** (A CLI for Repos on pnpm and Vite+)
  *
  * ```ts
- * import * as Pnpm from "@camocado/clikit-repo/Pnpm"
  * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
  * import * as VitePlus from "@camocado/clikit-repo/VitePlus"
  *
  * const tools = Toolchain.layer({
- *   packageManagers: [Pnpm.packageManager],
+ *   packageManagers: [VitePlus.pnpm],
  *   formatters: [VitePlus.formatter]
  * })
  * ```

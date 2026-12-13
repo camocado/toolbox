@@ -899,6 +899,22 @@ layer(Path.layer)("Plan.remove", (it) => {
     }),
   );
 
+  it.effect("refuses when two packages have the name and one of them is depended on", () =>
+    Effect.gen(function* () {
+      const repo = repoOf({
+        "packages/one/package.json": { name: "@repo/b", private: true },
+        "packages/two/package.json": { name: "@repo/b", private: true },
+        "packages/a/package.json": {
+          name: "@repo/a",
+          private: true,
+          dependencies: { "@repo/b": "workspace:*" },
+        },
+      });
+      const refused = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("@repo/b") })));
+      expect(refused).toMatchObject({ _tag: "HasDependents" });
+    }),
+  );
+
   it.effect("ignores a protectedPackages list left in the settings, which no longer protects", () =>
     Effect.gen(function* () {
       const repo = repoOf(
@@ -1342,6 +1358,61 @@ layer(Path.layer)("Plan.removeDependency", (it) => {
       );
       const unknown = yield* Effect.flip(removeDep(repo, "@acme/nope", "@acme/x"));
       expect(unknown._tag).toBe("UnknownPackage");
+    }),
+  );
+});
+
+layer(Path.layer)("what a person wrote by hand", (it) => {
+  it.effect("is no cycle when the way back is a version from npm", () =>
+    Effect.gen(function* () {
+      yield* Plan.addDependency({
+        target: ref("@repo/b"),
+        dependency: ref("@repo/a"),
+        field: "dependencies",
+      });
+      expect(writtenJson(yield* commit, "packages/b/package.json").dependencies).toEqual({
+        "@repo/a": "workspace:*",
+      });
+    }).pipe(
+      inRepo(
+        repoOf({
+          "packages/a/package.json": {
+            name: "@repo/a",
+            private: true,
+            dependencies: { "@repo/b": "^1.0.0" },
+          },
+          "packages/b/package.json": { name: "@repo/b", private: true },
+        }),
+      ),
+    ),
+  );
+
+  const withBuildConfig = (buildConfig: string) =>
+    withPackages(publicPackage("packages/bar"), {
+      dir: "packages/foo",
+      json: { name: "@acme/foo", dependencies: { "@acme/bar": "workspace:*" } },
+      buildConfig,
+    });
+  const buildConfigWrites = (buildConfig: string) =>
+    Effect.map(check(withBuildConfig(buildConfig)), ({ writes }) =>
+      writes.filter(({ path }) => path === at("packages/foo/tsconfig.build.json")),
+    );
+
+  it.effect.each([
+    '{\n  "references": [{ "path": "../bar/tsconfig.build.json" },],\n}\n',
+    '{ "references": [{ "path": "../bar/tsconfig.build.json", "circular": true }] }\n',
+  ])("is a build config already in line: %s", (buildConfig) =>
+    Effect.gen(function* () {
+      expect(yield* buildConfigWrites(buildConfig)).toEqual([]);
+    }),
+  );
+
+  it.effect("is a finding when a build config can't be read, beside the others", () =>
+    Effect.gen(function* () {
+      const { findings } = yield* check(withBuildConfig('{ "references": [] "a": 1 }'));
+      expect(findings).toContainEqual(
+        expect.objectContaining({ location: at("packages/foo/tsconfig.build.json") }),
+      );
     }),
   );
 });

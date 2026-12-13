@@ -1,5 +1,5 @@
 /**
- * Vite+'s formatter.
+ * Vite+: its formatter, and pnpm run through it.
  *
  * @since 1.0.0
  */
@@ -7,6 +7,26 @@ import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess } from "effect/process";
 import * as Subprocess from "@camocado/clikit/Subprocess";
 import type * as Formatter from "./Formatter.ts";
+import type * as PackageManager from "./PackageManager.ts";
+import * as Pnpm from "./Pnpm.ts";
+
+/**
+ * pnpm run through Vite+, so a Repo needs only `vp` on the path, and uses the
+ * pnpm Vite+ manages.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export const pnpm: PackageManager.PackageManager = {
+  ...Pnpm.packageManager,
+  // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
+  packages: (root) => Pnpm.listed(root, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
+  install: (root) =>
+    Subprocess.run({
+      command: ChildProcess.make("vp", ["install"], { cwd: root }),
+      label: "vp install",
+    }),
+};
 
 /**
  * `vp fmt`, used by a Repo whose root has Vite+ installed.

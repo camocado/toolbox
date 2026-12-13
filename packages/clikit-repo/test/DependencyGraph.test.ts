@@ -19,7 +19,9 @@ const packages = [
 
 describe("DependencyGraph", () => {
   it("orders packages, and finds a cycle, through the fields asked for", () => {
-    const built = DependencyGraph.make(packages, { fields: ["dependencies"] });
+    const built = DependencyGraph.make(packages, {
+      where: ({ field }) => field === "dependencies",
+    });
     expect(Array.from(Graph.values(Graph.topo(built)), ({ manifest }) => manifest.name)).toEqual([
       "app",
       "ui",
@@ -28,6 +30,12 @@ describe("DependencyGraph", () => {
     expect(Graph.isAcyclic(built)).toBe(true);
     // ui and core need each other once tests count.
     expect(Graph.isAcyclic(DependencyGraph.make(packages))).toBe(false);
+  });
+
+  it("gives who depends on a name that two packages have", () => {
+    const twice = [pkg("core"), pkg("core"), pkg("ui", { dependencies: { core: "*" } })];
+    const dependents = DependencyGraph.dependents(DependencyGraph.make(twice), "core");
+    expect(dependents.map((one) => one.package.manifest.name)).toEqual(["ui"]);
   });
 
   it("gives who depends on a package, once for each field", () => {

@@ -5,7 +5,7 @@
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
-import { Repo as Packages } from "@camocado/clikit-repo";
+import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 import type * as PackageManager from "@camocado/clikit-repo/PackageManager";
 import * as Manifest from "./Manifest.ts";
@@ -97,7 +97,7 @@ export class Members extends Context.Service<Members, Service>()(
 export const make = Effect.fnUntraced(function* (options: Options) {
   const { templatesDir, fragments } = options;
   const path = yield* Path.Path;
-  const repo = yield* Packages.Repo;
+  const repo = yield* LibraryRepo.Repo;
   const { root } = repo;
 
   const memberOf = Effect.fnUntraced(function* (one: {
@@ -156,7 +156,7 @@ export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const { root } = yield* Packages.Repo;
+      const { root } = yield* LibraryRepo.Repo;
       const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
       const read = (name: string) => {
         const file = fragmentPath({ path, name });

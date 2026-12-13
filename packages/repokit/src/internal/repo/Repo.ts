@@ -30,7 +30,6 @@ import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Template from "@camocado/clikit-repo/Template";
-import * as Pnpm from "@camocado/clikit-repo/Pnpm";
 import * as Toolchain from "@camocado/clikit-repo/Toolchain";
 import * as VitePlus from "@camocado/clikit-repo/VitePlus";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
@@ -500,7 +499,7 @@ export const layerAt = ({ root, ...options }: RootOptions) =>
  * @internal
  */
 export const toolchain = Toolchain.layer({
-  packageManagers: [Pnpm.packageManager],
+  packageManagers: [VitePlus.pnpm],
   formatters: [{ ...VitePlus.formatter, detect: () => Effect.succeed(true) }],
 });
 

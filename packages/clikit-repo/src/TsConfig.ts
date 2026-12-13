@@ -6,6 +6,7 @@
 import { Effect, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Json from "@camocado/clikit/Json";
+import { isObject } from "./internal/json.ts";
 
 /**
  * The parts of a tsconfig a Repo CLI most often reads. Compiler options stay as
@@ -16,13 +17,13 @@ import * as Json from "@camocado/clikit/Json";
  */
 export const TsConfig = Schema.Struct({
   /** The config, or configs, this one starts from, as written. */
-  extends: Schema.optional(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
+  extends: Schema.optionalKey(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
   /** Which files it covers. */
-  include: Schema.optional(Schema.Array(Schema.String)),
+  include: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The compiler's options. */
-  compilerOptions: Schema.optional(Schema.JsonObject),
+  compilerOptions: Schema.optionalKey(Schema.JsonObject),
   /** The projects built before this one. */
-  references: Schema.optional(Schema.Array(Schema.Struct({ path: Schema.String }))),
+  references: Schema.optionalKey(Schema.Array(Schema.Struct({ path: Schema.String }))),
 });
 /**
  * The parts of a tsconfig a Repo CLI most often reads.
@@ -64,7 +65,7 @@ const decodeAs = <A>(file: string, schema: Schema.Decoder<A>, json: unknown) =>
  * Reads the tsconfig at `file`, as the run has left it. What it `extends` isn't
  * followed.
  *
- * @category reading
+ * @category decoding
  * @since 1.0.0
  */
 export const read = Effect.fn("TsConfig.read")(function* (file: string) {
@@ -75,15 +76,15 @@ export const read = Effect.fn("TsConfig.read")(function* (file: string) {
  * Edits the tsconfig at `file`: `f` gets everything in it and returns what it
  * should hold.
  *
- * **Example** (Turning a compiler option on)
+ * **Example** (Checking only the source)
  *
  * ```ts
  * import * as TsConfig from "@camocado/clikit-repo/TsConfig"
  *
- * const strict = TsConfig.setCompilerOptions("/repo/tsconfig.json", { strict: true })
+ * const edit = TsConfig.edit("/repo/tsconfig.json", (json) => ({ ...json, include: ["src"] }))
  * ```
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const edit = Effect.fn("TsConfig.edit")(function* (
@@ -97,7 +98,7 @@ export const edit = Effect.fn("TsConfig.edit")(function* (
 /**
  * Sets what the tsconfig at `file` starts from.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const setExtends = Effect.fn("TsConfig.setExtends")(function* (
@@ -109,22 +110,28 @@ export const setExtends = Effect.fn("TsConfig.setExtends")(function* (
 
 /**
  * Sets the projects built before this one, each a path relative to the file's
- * folder, with `/` between its segments.
+ * folder, with `/` between its segments. One already there keeps what else it says.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const setReferences = Effect.fn("TsConfig.setReferences")(function* (
   file: string,
   paths: ReadonlyArray<string>,
 ) {
-  yield* edit(file, (json) => ({ ...json, references: paths.map((path) => ({ path })) }));
+  yield* edit(file, (json) => {
+    const current = Array.isArray(json["references"]) ? json["references"].filter(isObject) : [];
+    const references = paths.map(
+      (path) => current.find((reference) => reference["path"] === path) ?? { path },
+    );
+    return { ...json, references };
+  });
 });
 
 /**
  * Sets each of `options`, leaving the compiler's other options as they are.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const setCompilerOptions = Effect.fn("TsConfig.setCompilerOptions")(function* (

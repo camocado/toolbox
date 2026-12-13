@@ -34,8 +34,8 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
 >;
 
 /**
- * The graph of `packages`, through the dependencies listed in `fields`, or in
- * any. A dependency on a name none of them has, such as one from npm, is left out.
+ * The graph of `packages`, through the dependencies `where` keeps, or
+ * through all. A dependency on a name none of them has, such as one from npm, is left out.
  *
  * **Example** (Whether the packages can be built)
  *
@@ -46,8 +46,9 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  *
  * const buildable = Effect.gen(function* () {
  *   const packages = yield* (yield* Repo.Repo).packages
- *   const fields = ["dependencies", "peerDependencies"] as const
- *   return Graph.isAcyclic(DependencyGraph.make(packages, { fields }))
+ *   return Graph.isAcyclic(
+ *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+ *   )
  * })
  * ```
  *
@@ -56,16 +57,19 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  */
 export const make = <P extends Node>(
   packages: ReadonlyArray<P>,
-  options: { readonly fields?: ReadonlyArray<PackageJson.DependencyField> } = {},
+  options: {
+    /** Whether a dependency counts, by its field or its specifier. */
+    readonly where?: (dependency: PackageJson.Dependency) => boolean;
+  } = {},
 ): DependencyGraph<P> =>
   Graph.directed<P, PackageJson.Dependency>((graph) => {
     const nodes = packages.map((one) => ({ one, index: Graph.addNode(graph, one) }));
-    const byName = new Map(nodes.map(({ one, index }) => [one.manifest.name, index]));
+    const { where = () => true } = options;
     for (const { one, index } of nodes) {
-      for (const dependency of PackageJson.dependencies(one.manifest, options.fields)) {
-        const target = byName.get(dependency.name);
-        if (target !== undefined) {
-          Graph.addEdge(graph, index, target, dependency);
+      for (const dependency of PackageJson.dependencies(one.manifest).filter(where)) {
+        // Every package of that name: two can share one by mistake, and both are depended on.
+        for (const target of nodes.filter((node) => node.one.manifest.name === dependency.name)) {
+          Graph.addEdge(graph, index, target.index, dependency);
         }
       }
     }

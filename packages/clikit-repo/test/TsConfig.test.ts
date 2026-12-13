@@ -62,6 +62,13 @@ describe("TsConfig", () => {
     }),
   );
 
+  it.effect("keeps what else a reference says when its path stays", () =>
+    Effect.gen(function* () {
+      const text = '{ "references": [{ "path": "../a", "circular": true }] }\n';
+      expect(yield* edited(TsConfig.setReferences(FILE, ["../a"]), text)).toBe(text);
+    }),
+  );
+
   it.effect.each(["[]", '{ "references": {} }'])("refuses %s, naming the file", (text) =>
     Effect.gen(function* () {
       const error = yield* TsConfig.read(FILE).pipe(

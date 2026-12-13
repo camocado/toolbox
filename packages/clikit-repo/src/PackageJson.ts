@@ -32,7 +32,7 @@ export const DependencyField = Schema.Literals([
  */
 export type DependencyField = typeof DependencyField.Type;
 
-const StringRecord = Schema.optional(Schema.Record(Schema.String, Schema.String));
+const StringRecord = Schema.optionalKey(Schema.Record(Schema.String, Schema.String));
 
 /**
  * The fields of `package.json` a Repo CLI most often reads.
@@ -48,11 +48,11 @@ const StringRecord = Schema.optional(Schema.Record(Schema.String, Schema.String)
  */
 export const PackageJson = Schema.Struct({
   /** The package's name, scope included. */
-  name: Schema.optional(Schema.String),
+  name: Schema.optionalKey(Schema.String),
   /** The package's version. */
-  version: Schema.optional(Schema.String),
+  version: Schema.optionalKey(Schema.String),
   /** `true` for a package that is never published. */
-  private: Schema.optional(Schema.Boolean),
+  private: Schema.optionalKey(Schema.Boolean),
   /** Each script's command, by its name. */
   scripts: StringRecord,
   /** Dependencies the package needs at run time. */
@@ -118,7 +118,7 @@ export interface Decoded {
  * or a known field has the wrong shape, and with Effect's `PlatformError` when
  * it can't be read.
  *
- * @category reading
+ * @category decoding
  * @since 1.0.0
  */
 export const read = Effect.fn("PackageJson.read")(function* (file: string) {
@@ -136,7 +136,7 @@ export const read = Effect.fn("PackageJson.read")(function* (file: string) {
  * Edits the `package.json` at `file`: `f` gets everything in it and returns
  * what it should hold.
  *
- * **Example** (Adding a script)
+ * **Example** (Making a package ES modules)
  *
  * ```ts
  * import * as PackageJson from "@camocado/clikit-repo/PackageJson"
@@ -144,7 +144,7 @@ export const read = Effect.fn("PackageJson.read")(function* (file: string) {
  * const edit = PackageJson.edit("/repo/package.json", (json) => ({ ...json, type: "module" }))
  * ```
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const edit = Effect.fn("PackageJson.edit")(function* (
@@ -159,7 +159,7 @@ export const edit = Effect.fn("PackageJson.edit")(function* (
 /**
  * Sets the script `name` to `command`.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const setScript = Effect.fn("PackageJson.setScript")(function* (
@@ -219,7 +219,7 @@ const without = (json: Schema.JsonObject, name: string): Schema.JsonObject =>
  * Lists a dependency in `field` alone, taking it out of any other, with the
  * field's entries sorted by name as package managers write them.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const setDependency = Effect.fn("PackageJson.setDependency")(function* (
@@ -241,7 +241,7 @@ export const setDependency = Effect.fn("PackageJson.setDependency")(function* (
  * Takes a dependency out of every field that lists it. A field left empty goes
  * too, so the file reads as if it never had one.
  *
- * @category editing
+ * @category transforming
  * @since 1.0.0
  */
 export const removeDependency = Effect.fn("PackageJson.removeDependency")(function* (

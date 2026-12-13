@@ -79,7 +79,8 @@ export interface File {
  * **Details**
  *
  * A file `transform` returns unchanged is copied as it is, bytes and all, so a
- * template can hold files that aren't text.
+ * template can hold files that aren't text. Into a folder that is already there,
+ * the template's files replace those of the same name, and nothing else changes.
  *
  * **Example** (Naming the copy)
  *
@@ -108,10 +109,19 @@ export const copy = Effect.fn("Template.copy")(function* (options: {
   const { template, to, transform } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  yield* draft.copy(template.dir, to);
-  yield* Effect.forEach(template.skipped, (dir) => draft.remove(path.join(to, dir)), {
-    discard: true,
-  });
+  if (yield* draft.exists(to)) {
+    // File by file, so nothing already there is taken for part of the copy.
+    yield* Effect.forEach(
+      template.files.keys(),
+      (file) => draft.copy(path.join(template.dir, file), path.join(to, file)),
+      { discard: true },
+    );
+  } else {
+    yield* draft.copy(template.dir, to);
+    yield* Effect.forEach(template.skipped, (dir) => draft.remove(path.join(to, dir)), {
+      discard: true,
+    });
+  }
   for (const [file, text] of template.files) {
     const next = transform?.({ path: file, text }) ?? text;
     if (next !== text) {

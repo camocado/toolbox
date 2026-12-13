@@ -247,6 +247,45 @@ describe("a JSON edit", () => {
     }),
   );
 
+  /** `text` without `key`. */
+  const without = (text: string, key: string) =>
+    edited(text, (json) =>
+      isObject(json)
+        ? Object.fromEntries(Object.entries(json).filter(([name]) => name !== key))
+        : json,
+    );
+
+  it.effect.each([
+    { text: '{ "a": 1,\n  "b": 2 }\n', key: "a", left: '{ \n  "b": 2 }\n' },
+    {
+      text: '{\n  "a": 1, // note\n  "b": 2 }\n',
+      key: "b",
+      left: '{\n  "a": 1 // note\n  }\n',
+    },
+    { text: '{ // note\n  "a": 1, "b": 2\n}\n', key: "a", left: '{ // note\n  "b": 2\n}\n' },
+    { text: '{\n  // keep\n  "a": 1\n}\n', key: "a", left: "{\n  // keep\n}\n" },
+  ])("removes $key however the file is laid out: $text", ({ text, key, left }) =>
+    Effect.gen(function* () {
+      expect(yield* without(text, key)).toBe(left);
+    }),
+  );
+
+  it.effect("keeps the comment in an object it fills", () =>
+    Effect.gen(function* () {
+      expect(yield* edited("{\n  // keep\n}\n", set("a", 1))).toBe('{\n  // keep\n  "a": 1\n}\n');
+    }),
+  );
+
+  it.effect("keeps a trailing comma, which a tsconfig may have, until a key follows it", () =>
+    Effect.gen(function* () {
+      const text = '{\n  "a": [1, 2,],\n  "b": 1, // last }\n}\n';
+      expect(yield* edited(text, set("b", 2))).toBe(text.replace('"b": 1', '"b": 2'));
+      expect(yield* edited(text, set("c", 3))).toBe(
+        '{\n  "a": [1, 2,],\n  "b": 1, // last }\n  "c": 3\n}\n',
+      );
+    }),
+  );
+
   it.effect("replaces the last key with another", () =>
     Effect.gen(function* () {
       const text = yield* edited('{\n  "a": 1,\n  "b": 2\n}\n', () => ({ a: 1, c: 3 }));

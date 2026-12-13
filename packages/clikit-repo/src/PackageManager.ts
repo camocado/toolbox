@@ -7,26 +7,11 @@
  *
  * @since 1.0.0
  */
-import { Effect, FileSystem, Path, type PlatformError, Schema, type Stdio } from "effect";
+import { Effect, FileSystem, Option, Path, type PlatformError, Schema, type Stdio } from "effect";
 import { CliError } from "effect/cli";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import type * as Draft from "@camocado/clikit/Draft";
-
-/**
- * A package manager that can be found in a Repo, supported or not.
- *
- * @category schemas
- * @since 1.0.0
- */
-export const Name = Schema.Literals(["pnpm", "npm", "yarn", "bun"]);
-/**
- * A package manager that can be found in a Repo, supported or not.
- *
- * @category models
- * @since 1.0.0
- */
-export type Name = typeof Name.Type;
 
 /**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.
@@ -35,8 +20,10 @@ export type Name = typeof Name.Type;
  * @since 1.0.0
  */
 export interface PackageManager {
-  /** The one it is. */
-  readonly name: Name;
+  /** Its name, as a root `package.json` gives it in `packageManager`. */
+  readonly name: string;
+  /** The files that mark a Repo's root as using it, such as its lockfile. */
+  readonly files: ReadonlyArray<string>;
   /** The Workspace patterns the Repo lists its packages with, in order. */
   readonly patterns: (
     root: string,
@@ -45,7 +32,10 @@ export interface PackageManager {
     InvalidWorkspace | PlatformError.PlatformError,
     Draft.Draft | Path.Path
   >;
-  /** The folder of every package in the Repo, absolute, the root's included. */
+  /**
+   * The folder of every package in the Repo, the root's included, absolute and
+   * with symlinks resolved, as `Repo` resolves the root.
+   */
   readonly packages: (
     root: string,
   ) => Effect.Effect<
@@ -114,59 +104,73 @@ export class InvalidWorkspace extends Schema.TaggedError<
   }
 }
 
-/** The files each leaves in a Repo's root. */
-const SIGNS: ReadonlyArray<{ readonly name: Name; readonly files: ReadonlyArray<string> }> = [
+/** Those a CLI may not support, so a Repo on one is told which it uses. */
+const WELL_KNOWN: ReadonlyArray<Pick<PackageManager, "name" | "files">> = [
   { name: "pnpm", files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"] },
   { name: "bun", files: ["bun.lock", "bun.lockb"] },
   { name: "yarn", files: ["yarn.lock"] },
   { name: "npm", files: ["package-lock.json"] },
 ];
 
-/** Where a root `package.json` says which one it uses. */
-const Declared = Schema.fromJsonString(
+const Declared = Schema.Struct({ name: Schema.String });
+const Root = Schema.fromJsonString(
   Schema.Struct({
-    packageManager: Schema.optional(Schema.String),
-    devEngines: Schema.optional(
-      Schema.Struct({
-        packageManager: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String) })),
-      }),
-    ),
+    packageManager: Schema.optionalKey(Schema.Unknown),
+    devEngines: Schema.optionalKey(Schema.Unknown),
   }),
+);
+const DevEngines = Schema.Struct({
+  packageManager: Schema.Union([Declared, Schema.NonEmptyArray(Declared)]),
+});
+
+/** The package manager a root `package.json` names, whichever way it does. */
+const declaredIn = Effect.fnUntraced(
+  function* (text: string) {
+    const root = yield* Schema.decodeEffect(Root)(text);
+    const engines = Schema.decodeUnknownOption(DevEngines)(root.devEngines).pipe(
+      Option.map(({ packageManager }) =>
+        "name" in packageManager ? packageManager.name : packageManager[0].name,
+      ),
+    );
+    const pinned = Schema.decodeUnknownOption(Schema.String)(root.packageManager).pipe(
+      Option.flatMap((value) => Option.fromUndefinedOr(value.split("@")[0])),
+    );
+    return Option.orElse(engines, () => pinned);
+  },
+  // Only a hint: whoever reads the manifest reports what is wrong with it.
+  Effect.orElseSucceed(() => Option.none<string>()),
 );
 
 /**
- * The package manager the Repo at `root` uses, or `undefined` when nothing says.
+ * The name of the package manager the Repo at `root` uses, if anything says.
  *
  * **Details**
  *
- * What the root `package.json` names wins, in `packageManager` or
- * `devEngines.packageManager`; otherwise the files it leaves, such as a lockfile.
+ * What the root `package.json` names wins, in `devEngines.packageManager` or
+ * `packageManager`; otherwise the first of `supported`, then of the well-known
+ * ones, with a file of its own there.
  *
- * @category detecting
+ * @category getters
  * @since 1.0.0
  */
-export const detect = Effect.fn("PackageManager.detect")(function* (root: string) {
+export const detect = Effect.fn("PackageManager.detect")(function* (
+  root: string,
+  supported: ReadonlyArray<Pick<PackageManager, "name" | "files">> = [],
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const manifest = path.join(root, "package.json");
   if (yield* fs.exists(manifest)) {
-    // Only a hint: whoever reads the manifest reports what is wrong with it.
-    const declared = yield* Schema.decodeEffect(Declared)(yield* fs.readFileString(manifest)).pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-    const named =
-      declared?.devEngines?.packageManager?.name ?? declared?.packageManager?.split("@")[0];
-    const known = Name.literals.find((name) => name === named);
-    if (known !== undefined) {
-      return known;
+    const declared = yield* declaredIn(yield* fs.readFileString(manifest));
+    if (Option.isSome(declared)) {
+      return declared;
     }
   }
-  for (const { name, files } of SIGNS) {
-    for (const file of files) {
-      if (yield* fs.exists(path.join(root, file))) {
-        return name;
-      }
-    }
-  }
-  return undefined;
+  const found = yield* Effect.findFirst([...supported, ...WELL_KNOWN], ({ files }) =>
+    Effect.map(
+      Effect.forEach(files, (file) => fs.exists(path.join(root, file))),
+      (there) => there.includes(true),
+    ),
+  );
+  return Option.map(found, ({ name }) => name);
 });

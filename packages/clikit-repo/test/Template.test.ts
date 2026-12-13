@@ -52,4 +52,34 @@ layer(NodeServices.layer)("Template", (it) => {
       expect([...(yield* fs.readFile(path.join(to, "logo.png")))]).toEqual([...image]);
     }),
   );
+
+  it.effect("leaves what is already there alone, what it skips included", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-template-" });
+      const put = Effect.fnUntraced(function* (file: string, text: string) {
+        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+        yield* fs.writeFileString(path.join(root, file), text);
+      });
+      yield* put("template/src/a.ts", "new");
+      yield* put("template/node_modules/x.js", "theirs");
+      yield* put("to/node_modules/keep.js", "mine");
+      yield* put("to/src/b.ts", "mine");
+      yield* Effect.gen(function* () {
+        const template = yield* Template.read({
+          dir: path.join(root, "template"),
+          skip: ["node_modules"],
+        });
+        yield* Template.copy({ template, to: path.join(root, "to") });
+        yield* (yield* Draft.Draft).commit;
+      }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(Draft.layerFileSystem));
+      const files = yield* fs.readDirectory(path.join(root, "to"), { recursive: true });
+      expect(files.filter((file) => path.extname(file) !== "").sort()).toEqual([
+        "node_modules/keep.js",
+        "src/a.ts",
+        "src/b.ts",
+      ]);
+    }),
+  );
 });

@@ -42,6 +42,7 @@ const isObject = (json: Schema.Json | undefined): json is Schema.JsonObject =>
 /** Whitespace and comments, from wherever `lastIndex` is. */
 const TRIVIA = /(?:\s|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)*/y;
 const STRING = /"(?:[^"\\]|\\.)*"/y;
+const BLANKS = /[ \t]*/y;
 const SCALAR = /[^\s,\]}/]+/y;
 /** What is left of a line, when it is only a comment. */
 const REST_OF_LINE = /[ \t]*(?:\/\/[^\r\n]*|\/\*[^\r\n]*?\*\/)?[ \t]*(?=\r?\n)/y;
@@ -140,13 +141,47 @@ const stringify = (value: Schema.Json, indent: string, at = ""): string => {
 const indentAt = (text: string, at: number) =>
   /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))?.[0] ?? "";
 
-const splicesFor = (options: {
+interface Change {
   readonly text: string;
   readonly layout: Layout;
   readonly node: Node;
   readonly before: Schema.Json;
   readonly after: Schema.Json;
-}): ReadonlyArray<Splice> => {
+}
+
+/**
+ * The splice for an object that keeps none of its members: the comments that
+ * aren't beside one, then the new members. None without such a comment, since
+ * writing the object whole then loses nothing.
+ */
+const refilled = ({ text, layout, node, after }: Change): ReadonlyArray<Splice> | undefined => {
+  let rest = "";
+  let at = node.start + 1;
+  for (const member of node.members ?? []) {
+    rest += text.slice(at, member.start).trimEnd();
+    const end = member.comma === undefined ? member.end : member.comma + 1;
+    at = endOf(REST_OF_LINE, text, end);
+  }
+  rest += text.slice(at, node.end - 1).trimEnd();
+  if (rest.trim() === "" || !isObject(after)) {
+    return undefined;
+  }
+  const outer = indentAt(text, node.start);
+  const inner = `${outer}${layout.indent}`;
+  const entries = Object.entries(after).map(
+    ([key, value]) =>
+      `${layout.newline}${inner}${JSON.stringify(key)}: ${stringify(value, layout.indent).replaceAll("\n", `${layout.newline}${inner}`)}`,
+  );
+  return [
+    {
+      start: node.start,
+      end: node.end,
+      text: `{${rest}${entries.join(",")}${layout.newline}${outer}}`,
+    },
+  ];
+};
+
+const splicesFor = (options: Change): ReadonlyArray<Splice> => {
   const { text, layout, node, before, after } = options;
   if (JSON.stringify(before) === JSON.stringify(after)) {
     return [];
@@ -170,8 +205,11 @@ const splicesFor = (options: {
       .join("\0");
   // A key written twice can't be told apart, and keys in a new order have to be written again.
   const writtenTwice = new Set(members.map(({ key }) => key)).size !== members.length;
-  if (first === undefined || last === undefined || !sameOrder || writtenTwice) {
+  if (!sameOrder || writtenTwice) {
     return whole;
+  }
+  if (first === undefined || last === undefined) {
+    return refilled(options) ?? whole;
   }
 
   const second = members[1];
@@ -190,15 +228,21 @@ const splicesFor = (options: {
     return onOwnLines ? endOf(REST_OF_LINE, text, end) : end;
   };
 
+  /** Its whole line when nothing else is on it; otherwise only its text, so what follows stays put. */
+  const removalOf = (member: Member): Splice => {
+    const end = afterMember(member);
+    const before = /\r?\n[ \t]*$/.exec(text.slice(0, member.start));
+    return before !== null && /^\r?\n/.test(text.slice(end))
+      ? { start: before.index, end, text: "" }
+      : { start: member.start, end: endOf(BLANKS, text, end), text: "" };
+  };
+
   const splices: Array<Splice> = [];
   for (const member of members) {
     const { key } = member;
     const next = after[key];
     if (next === undefined) {
-      const start = onOwnLines ? text.lastIndexOf("\n", member.start - 1) : member.start;
-      const ownLine = /^\r?\n?[ \t]*$/.test(text.slice(start, member.start));
-      const from = ownLine ? start - (text[start - 1] === "\r" ? 1 : 0) : member.start;
-      splices.push({ start: from, end: afterMember(member), text: "" });
+      splices.push(removalOf(member));
     } else {
       splices.push(
         ...splicesFor({ ...options, node: member.value, before: before[key] ?? null, after: next }),
@@ -235,10 +279,37 @@ const splicesFor = (options: {
       splices.push({ start: at, end: at, text: entries.map((e) => `${separator}${e},`).join("") });
     }
   }
-  if (last.comma !== undefined && !added.has(last)) {
+  // One that was already trailing, as a tsconfig may have, stays.
+  if (last.comma !== undefined && last !== members.at(-1) && !added.has(last)) {
     splices.push({ start: last.comma, end: last.comma + 1, text: "" });
   }
   return splices;
+};
+
+/** Every string, comment and comma, so a comma inside the first two isn't taken for one. */
+const TOKENS = /"(?:[^"\\]|\\.)*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g;
+
+/**
+ * `text` with a space for each trailing comma: TypeScript allows them in a
+ * tsconfig, and Effect's `Jsonc` doesn't.
+ *
+ * @internal
+ */
+export const withoutTrailingCommas = (text: string) =>
+  text.replace(TOKENS, (token, at: number) =>
+    token === "," && /^[}\]]/.test(text.slice(endOf(TRIVIA, text, at + 1))) ? " " : token,
+  );
+
+/**
+ * `text` with its value replaced whole, keeping only what is around it.
+ *
+ * @internal
+ */
+export const replaced = (text: string, after: Schema.Json): string => {
+  const node = nodeAt(text, endOf(TRIVIA, text, text.startsWith("\uFEFF") ? 1 : 0));
+  const { indent, newline } = layoutOf(text);
+  const value = stringify(after, indent).replaceAll("\n", newline);
+  return `${text.slice(0, node.start)}${value}${text.slice(node.end)}`;
 };
 
 /**

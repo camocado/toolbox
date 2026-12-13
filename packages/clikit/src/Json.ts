@@ -4,13 +4,16 @@
  * An edit parses the file as the run has left it, gives the value to a
  * function, and replaces only the text of what the function changed. Comments,
  * layout and the place of every other key stay as they were. A changed value is
- * written with the file's own indent and line endings; an array that changes, or
- * an object whose keys change order, is written whole, without the comments
- * inside it. An edit that leaves the value as it was holds nothing.
+ * written with the file's own indent and line endings. An edit that leaves the
+ * value as it was holds nothing. A trailing comma, which a tsconfig may have, is
+ * read and kept.
+ *
+ * Comments go in three cases: those inside an array that changes, those inside
+ * an object whose keys change order, and the one beside a key that is removed.
  *
  * @since 1.0.0
  */
-import { Effect, Schema } from "effect";
+import { Effect, Equal, Option, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Jsonc from "effect/encoding/Jsonc";
 import * as Draft from "./Draft.ts";
@@ -41,7 +44,7 @@ export class InvalidJson extends Schema.TaggedError<
 
 /** The value in `text`, which is JSON, with or without comments. */
 const parse = Effect.fnUntraced(function* (path: string, text: string) {
-  const value = yield* Effect.fromResult(Jsonc.parse(text)).pipe(
+  const value = yield* Effect.fromResult(Jsonc.parse(JsonText.withoutTrailingCommas(text))).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)),
     Effect.mapError((error) => new InvalidJson({ path, problem: error.message })),
   );
@@ -55,7 +58,7 @@ const parse = Effect.fnUntraced(function* (path: string, text: string) {
  *
  * Fails with `InvalidJson`, naming the file, when it isn't JSON.
  *
- * @category reading
+ * @category decoding
  * @since 1.0.0
  */
 export const read = Effect.fn("Json.read")(function* (path: string) {
@@ -92,6 +95,10 @@ export const edit = Effect.fn("Json.edit")(function* (
   const json = yield* parse(path, text);
   const next = f(json);
   if (JSON.stringify(next) !== JSON.stringify(json)) {
-    yield* draft.writeFileString(path, JsonText.changed({ text, before: json, after: next }));
+    const changed = JsonText.changed({ text, before: json, after: next });
+    // Read back, so a layout this can't follow costs its formatting and never its value.
+    const held = yield* Effect.option(parse(path, changed));
+    const asAsked = Option.exists(held, (value) => Equal.equals(value, next));
+    yield* draft.writeFileString(path, asAsked ? changed : JsonText.replaced(text, next));
   }
 });
