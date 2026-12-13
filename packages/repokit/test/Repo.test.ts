@@ -94,6 +94,9 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   );
 });
 
+/** What a package that can be a dependency exports. */
+const EXPORTS = { ".": "./src/index.ts" };
+
 /** An existing package as a person names it: its package.json name. */
 const ref = (value: string) => Model.PackageRef.make(value);
 /** A new package's package.json name, decoded as `pkg add` decodes it. */
@@ -451,7 +454,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("are none when a dependency is already as asked", () =>
       inRepo(
         {
-          "packages/a/package.json": { name: "@repo/a", private: true },
+          "packages/a/package.json": { name: "@repo/a", private: true, exports: EXPORTS },
           "packages/b/package.json": {
             name: "@repo/b",
             private: true,
@@ -500,7 +503,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         {
           "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
           "packages/a/package.json": { name: "@acme/a" },
-          "packages/b/package.json": { name: "@acme/b" },
+          "packages/b/package.json": { name: "@acme/b", exports: EXPORTS },
           "apps/web/package.json": { name: "@repo/web", private: true },
         },
         (repo, root) =>
@@ -559,14 +562,16 @@ layer(NodeServices.layer)("Repo", (it) => {
         private: true,
         devDependencies: { "@repo/b": "workspace:*", zod: "^4.0.0" },
       },
-      "packages/b/package.json": { name: "@repo/b", private: true },
-      "packages/c/package.json": { name: "@repo/c", private: true },
+      "packages/b/package.json": { name: "@repo/b", private: true, exports: EXPORTS },
+      "packages/c/package.json": { name: "@repo/c", private: true, exports: EXPORTS },
+      "packages/docs/package.json": { name: "@repo/docs", private: true },
+      "apps/api/package.json": { name: "@repo/api", private: true, exports: EXPORTS },
       "apps/web/package.json": {
         name: "@repo/web",
         private: true,
         dependencies: { "@repo/gone": "workspace:*" },
       },
-      "packages/repokit/package.json": { name: "@camocado/repokit" },
+      "packages/repokit/package.json": { name: "@camocado/repokit", bin: { rk: "./src/bin.ts" } },
       "packages/repokit/templates/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
@@ -576,30 +581,36 @@ layer(NodeServices.layer)("Repo", (it) => {
           expect(names(yield* repo.dependencyTargets)).toEqual([
             "@camocado/repokit",
             "@repo/a",
+            "@repo/api",
             "@repo/b",
             "@repo/c",
+            "@repo/docs",
             "@repo/web",
           ]);
         }),
       ),
     );
 
-    it.effect("dep add offers packages/ but the target and what is already in the field", () =>
-      inRepo(files, (repo) =>
-        Effect.gen(function* () {
-          const offered = (target: string, field: Plan.AddableField) =>
-            repo.addableDependencies({ target: ref(target), field });
-          expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
-            "@camocado/repokit",
-            "@repo/c",
-          ]);
-          expect(names(yield* offered("@repo/a", "dependencies"))).toEqual([
-            "@camocado/repokit",
-            "@repo/b",
-            "@repo/c",
-          ]);
-        }),
-      ),
+    it.effect(
+      "dep add offers what has exports or bin, but the target and what is already in the field",
+      () =>
+        inRepo(files, (repo) =>
+          Effect.gen(function* () {
+            const offered = (target: string, field: Plan.AddableField) =>
+              repo.addableDependencies({ target: ref(target), field });
+            expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
+              "@camocado/repokit",
+              "@repo/api",
+              "@repo/c",
+            ]);
+            expect(names(yield* offered("@repo/a", "dependencies"))).toEqual([
+              "@camocado/repokit",
+              "@repo/api",
+              "@repo/b",
+              "@repo/c",
+            ]);
+          }),
+        ),
     );
 
     it.effect("dep rm offers the target's Repo dependencies, those no package has included", () =>

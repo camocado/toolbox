@@ -49,13 +49,6 @@ import * as RepoDependencies from "./repo-dependencies.ts";
 export type LoadError = Members.LoadError;
 
 /**
- * Failures finding a package named on one side of a Repo dependency.
- *
- * @internal
- */
-export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
-
-/**
  * A tsc-compatible compiler as a command: it takes `-p <tsconfig>` and
  * `--pretty false`, and prints `file(line,col): error TS…: message`.
  *
@@ -114,11 +107,19 @@ export interface Service {
   readonly addableDependencies: (input: {
     readonly target: Model.PackageRef;
     readonly field: Plan.AddableField;
-  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError, Draft.Draft>;
+  }) => Effect.Effect<
+    ReadonlyArray<Model.ListedPackage>,
+    LoadError | RepoError.UnknownPackage,
+    Draft.Draft
+  >;
   /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
   readonly removableDependencies: (input: {
     readonly target: Model.PackageRef;
-  }) => Effect.Effect<ReadonlyArray<Model.ListedPackage>, LoadError | LookupError, Draft.Draft>;
+  }) => Effect.Effect<
+    ReadonlyArray<Model.ListedPackage>,
+    LoadError | RepoError.UnknownPackage,
+    Draft.Draft
+  >;
   /**
    * `Plan.addDependency`, with `vp install` and `vp fmt` queued to run once the
    * Draft is committed, or neither when it changes nothing.

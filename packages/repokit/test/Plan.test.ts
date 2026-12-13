@@ -170,6 +170,20 @@ const editedManifest = (repo: RepoFiles, dir: string) => {
 };
 
 describe("Plan.check", () => {
+  it("reports nothing about a dependency on a package with neither exports nor bin", () => {
+    const repo = repoOf({
+      "packages/a/package.json": {
+        name: "@repo/a",
+        private: true,
+        dependencies: { "@repo/web": "workspace:*" },
+        devDependencies: { "@repo/docs": "workspace:*" },
+      },
+      "packages/docs/package.json": { name: "@repo/docs", private: true },
+      "apps/web/package.json": { name: "@repo/web", private: true },
+    });
+    expect(run(check(repo))).toEqual(NOTHING);
+  });
+
   it("writes references with / even under Windows paths", () => {
     const win = path.win32;
     const root = "C:\\repo";
@@ -915,15 +929,19 @@ layer(Path.layer)("the scopes in the settings", (it) => {
   );
 });
 
+/** What a package that can be a dependency exports. */
+const EXPORTS = { ".": "./src/index.ts" };
+
 /**
  * A Repo for dependency plans: `@acme/pub` and `@acme/lib` public, `@repo/priv`
- * private, all in `packages/`, and `@repo/web` an app.
+ * private, all in `packages/` with `exports`, and `@repo/web` an app with
+ * nothing to import or run.
  */
 const depsRepo = (manifests: Record<string, Schema.JsonObject> = {}) =>
   repoOf({
-    "packages/pub/package.json": { name: "@acme/pub" },
-    "packages/lib/package.json": { name: "@acme/lib" },
-    "packages/priv/package.json": { name: "@repo/priv", private: true },
+    "packages/pub/package.json": { name: "@acme/pub", exports: EXPORTS },
+    "packages/lib/package.json": { name: "@acme/lib", exports: EXPORTS },
+    "packages/priv/package.json": { name: "@repo/priv", private: true, exports: EXPORTS },
     "apps/web/package.json": { name: "@repo/web", private: true },
     ...manifests,
   });
@@ -1027,29 +1045,83 @@ layer(Path.layer)("Plan.addDependency", (it) => {
     }),
   );
 
-  it.effect("takes an app as the target; an app as the dependency is refused, saying why", () =>
-    Effect.gen(function* () {
-      const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
-      expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
-        "@repo/priv": "workspace:*",
-      });
+  it.effect(
+    "takes an app as the target; a name no package has fails, listing what can be a dependency",
+    () =>
+      Effect.gen(function* () {
+        const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
+        expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
+          "@repo/priv": "workspace:*",
+        });
 
-      const app = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/web"));
-      expect(app.message).toBe(
-        "@repo/web is in apps/, and only a package in packages/ can be a dependency; move what it shares into a package there",
-      );
-      const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
-      expect(unknown).toMatchObject({
-        _tag: "UnknownPackage",
-        packageName: "@repo/nope",
-        where: "packages/",
-        available: [
-          "@acme/lib (packages/lib)",
-          "@acme/pub (packages/pub)",
-          "@repo/priv (packages/priv)",
-        ],
+        const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
+        expect(unknown).toMatchObject({
+          _tag: "UnknownPackage",
+          packageName: "@repo/nope",
+          where: "the Repo",
+          available: [
+            "@acme/lib (packages/lib)",
+            "@acme/pub (packages/pub)",
+            "@repo/priv (packages/priv)",
+          ],
+        });
+      }),
+  );
+
+  it.effect.each([
+    { has: "exports", dir: "apps/web", json: { exports: { ".": "./src/index.ts" } } },
+    { has: "bin", dir: "apps/web", json: { bin: { web: "./src/bin.ts" } } },
+    { has: "bin", dir: "packages/cli", json: { bin: "./src/bin.ts" } },
+    { has: "exports", dir: "libs/ui/button", json: { exports: "./src/index.ts" } },
+  ])("takes a dependency in $dir with $has alone", ({ dir, json }) =>
+    Effect.gen(function* () {
+      const repo = depsRepo({
+        [`${dir}/package.json`]: { name: "@repo/used", private: true, ...json },
+      });
+      const plan = yield* add(repo, "@repo/priv", "@repo/used");
+      expect(writtenJson(plan, "packages/priv/package.json").dependencies).toEqual({
+        "@repo/used": "workspace:*",
       });
     }),
+  );
+
+  it.effect("refuses a template or the root as the dependency, even with exports", () =>
+    Effect.gen(function* () {
+      const repo = depsRepo({
+        "package.json": { ...ROOT_MANIFEST, exports: EXPORTS },
+        "packages/repokit/templates/pkg/package.json": { name: "@repo/pkg", exports: EXPORTS },
+      });
+      for (const name of ["@repo/pkg", "monorepo"]) {
+        const refused = yield* Effect.flip(add(repo, "@repo/priv", name));
+        expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: name });
+      }
+    }),
+  );
+
+  it.effect(
+    "refuses a dependency with neither exports nor bin, in any field, holding nothing",
+    () =>
+      Effect.gen(function* () {
+        for (const name of ["@repo/web", "@repo/docs"]) {
+          for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
+            const refused = yield* Effect.gen(function* () {
+              const error = yield* Effect.flip(
+                Plan.addDependency({ target: ref("@repo/priv"), dependency: ref(name), field }),
+              );
+              return { error, changes: (yield* commit).changes };
+            }).pipe(
+              inRepo(
+                depsRepo({ "packages/docs/package.json": { name: "@repo/docs", private: true } }),
+              ),
+            );
+            expect(refused.error).toMatchObject({ _tag: "NothingToUse", packageName: name });
+            expect(refused.error.message).toBe(
+              `${name} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`,
+            );
+            expect(refused.changes).toEqual([]);
+          }
+        }
+      }),
   );
 
   it.effect("refuses a target that isn't a package in apps/ or packages/", () =>
@@ -1108,6 +1180,7 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       const repo = depsRepo({
         "packages/lib/package.json": {
           name: "@acme/lib",
+          exports: EXPORTS,
           dependencies: { "@acme/mid": "workspace:*" },
         },
         "packages/mid/package.json": {
@@ -1126,6 +1199,7 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       const viaDev = depsRepo({
         "packages/lib/package.json": {
           name: "@acme/lib",
+          exports: EXPORTS,
           devDependencies: { "@acme/pub": "workspace:*" },
         },
       });
@@ -1255,6 +1329,7 @@ layer(Path.layer)("what a person wrote by hand", (it) => {
           "packages/a/package.json": {
             name: "@repo/a",
             private: true,
+            exports: EXPORTS,
             dependencies: { "@repo/b": "^1.0.0" },
           },
           "packages/b/package.json": { name: "@repo/b", private: true },
