@@ -109,8 +109,8 @@ export const init = Command.make(
       description: "Set the repo up without being asked",
     },
     {
-      args: "--public-scope @acme --no-input",
-      description: "Change one setting, and keep the rest",
+      args: "--public-scope @acme",
+      description: "Set one by flag, and answer the other questions",
     },
     {
       args: "--private-scope @repo --public-scope @acme --dry-run",

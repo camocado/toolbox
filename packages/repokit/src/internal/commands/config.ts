@@ -2,7 +2,7 @@
  * `config`, which changes the settings given by flag, and prints them all. It
  * never asks: `init` does.
  */
-import { Effect, Option } from "effect";
+import { Effect, Option, Record } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -13,14 +13,12 @@ import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
+import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
-/** Decodes as `init` does, so a malformed scope fails the same in both. */
-const scopeOr = (given: Option.Option<string>, current: Settings.Scope) =>
-  Option.match(given, {
-    onNone: () => Effect.succeed(current),
-    onSome: Model.decodeScope,
-  });
+/** The scope given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
+const decodeGiven = (scope: Option.Option<string>) =>
+  Effect.transposeOption(Option.map(scope, Model.decodeScope));
 
 /** @internal */
 export const config = Command.make(
@@ -42,11 +40,11 @@ export const config = Command.make(
     Effect.gen(function* () {
       const { root } = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
-      const current = yield* Settings.Current;
-      const settings: Settings.Settings = yield* Effect.all({
-        privateScope: scopeOr(options.privateScope, current.privateScope),
-        publicScope: scopeOr(options.publicScope, current.publicScope),
+      const given = yield* Effect.all({
+        privateScope: decodeGiven(options.privateScope),
+        publicScope: decodeGiven(options.publicScope),
       });
+      const settings = yield* RepoSettings.read(Record.getSomes(given));
       const path = yield* SettingsFile.hold(root, settings);
       return {
         ...(yield* draft.commit),

@@ -32,7 +32,7 @@ export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
   Command.withSubcommands([
     init,
-    Settings.provide(config),
+    config,
     Settings.provide(pkg),
     Settings.provide(dep),
     Settings.provide(jsdoc),

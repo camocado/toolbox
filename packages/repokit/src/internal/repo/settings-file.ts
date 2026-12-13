@@ -26,28 +26,36 @@ export interface PartialSettings extends Omit<typeof PartialFile.Type, "$schema"
 export const pathIn = (root: string) =>
   Effect.map(Path.Path, (path) => path.join(root, Settings.FILE));
 
-/** The file's contents decoded with `schema`; none when there is no file. */
-const decoded = Effect.fnUntraced(function* <A, I>(root: string, schema: Schema.Codec<A, I>) {
+/** The file's contents, `given` in place of its own, decoded with `schema`; none when there is no file. */
+const decoded = Effect.fnUntraced(function* <A, I>(
+  root: string,
+  schema: Schema.Codec<A, I>,
+  given: PartialSettings = {},
+) {
   const draft = yield* Draft.Draft;
   const path = yield* pathIn(root);
   if (!(yield* draft.exists(path))) {
     return Option.none<A>();
   }
+  const json = yield* Json.read(path);
   return Option.some(
-    yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(yield* Json.read(path)).pipe(
+    yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(
+      isObject(json) ? { ...json, ...given } : json,
+    ).pipe(
       Effect.mapError((error) => new RepoError.InvalidSettings({ path, issue: error.message })),
     ),
   );
 });
 
 /**
- * The settings of the Repo at `root`; none when it isn't set up. A file with
- * one missing or malformed fails with `RepoError.InvalidSettings`.
+ * The settings of the Repo at `root`, each one `given` in place of the file's
+ * own; none when it isn't set up. One missing or malformed in the file, and not
+ * given, fails with `RepoError.InvalidSettings`.
  *
  * @internal
  */
-export const read = (root: string) =>
-  Effect.map(decoded(root, Settings.File), Option.map(Struct.omit(["$schema"])));
+export const read = (root: string, given?: PartialSettings) =>
+  Effect.map(decoded(root, Settings.File, given), Option.map(Struct.omit(["$schema"])));
 
 /**
  * The settings of the Repo at `root` that are set, which may be none. One that
