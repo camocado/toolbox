@@ -33,14 +33,13 @@ import * as Template from "@camocado/clikit-repo/Template";
 import * as Toolchain from "@camocado/clikit-repo/Toolchain";
 import * as VitePlus from "@camocado/clikit-repo/VitePlus";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
-import * as Settings from "./Settings.ts";
+import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
 import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
-import * as SettingsBlock from "./settings-block.ts";
 
 /**
  * Failures reading the Repo from disk.
@@ -91,8 +90,8 @@ export interface Service {
     Template.Template,
     RepoError.UnknownTemplate | RepoError.FileSystemFailed | PlatformError.PlatformError
   >;
-  /** The Repo's public scope, when one is set. */
-  readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError, Draft.Draft>;
+  /** The scopes the Repo's packages already use, which `init` suggests. */
+  readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
@@ -129,7 +128,7 @@ export interface Service {
   ) => Effect.Effect<
     Plan.AddDependency,
     Effect.Error<ReturnType<typeof Plan.addDependency>>,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /**
    * `Plan.removeDependency`, with `vp install` and `vp fmt` queued to run once
@@ -140,7 +139,7 @@ export interface Service {
   ) => Effect.Effect<
     Plan.RemoveDependency,
     Effect.Error<ReturnType<typeof Plan.removeDependency>>,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /**
    * `Plan.check` over the Repo as the run has left it, with `vp fmt` queued to run on
@@ -149,7 +148,7 @@ export interface Service {
   readonly check: Effect.Effect<
     void,
     LoadError | Json.InvalidJson | TsConfig.InvalidTsConfig,
-    Draft.Draft | Findings.Findings
+    Draft.Draft | Findings.Findings | Settings.Current
   >;
   /**
    * `Plan.create`, with `vp install` and `vp fmt` queued to run once the Draft
@@ -157,7 +156,11 @@ export interface Service {
    */
   readonly planCreate: (
     input: Plan.CreateInput & InstallOption,
-  ) => Effect.Effect<Plan.Create, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
+  ) => Effect.Effect<
+    Plan.Create,
+    Effect.Error<ReturnType<typeof Plan.create>>,
+    Draft.Draft | Settings.Current
+  >;
   /**
    * `Plan.makePublic`, with `vp install` and `vp fmt` queued to run once the
    * Draft is committed.
@@ -167,7 +170,7 @@ export interface Service {
   ) => Effect.Effect<
     Plan.MakePublic,
     Effect.Error<ReturnType<typeof Plan.makePublic>>,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /**
    * `Plan.remove`, with `vp install` queued to run once the Draft is committed,
@@ -175,7 +178,11 @@ export interface Service {
    */
   readonly planRemove: (
     input: Plan.RemoveInput & InstallOption,
-  ) => Effect.Effect<Plan.Remove, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
+  ) => Effect.Effect<
+    Plan.Remove,
+    Effect.Error<ReturnType<typeof Plan.remove>>,
+    Draft.Draft | Settings.Current
+  >;
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
@@ -446,9 +453,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     root,
     templates,
     template,
-    publicScope: Effect.map(members.all, (all) =>
-      SettingsBlock.publicScope(Members.settingsOf(all)),
-    ),
+    scopesInUse: inRepo(Packages.scopesInUse),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.removablePackages),
     dependencyTargets: Effect.map(inRepo(Packages.current), (repo) =>

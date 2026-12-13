@@ -10,12 +10,10 @@ import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 import type * as PackageManager from "@camocado/clikit-repo/PackageManager";
 import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
-import * as Settings from "./Settings.ts";
 import { BUILD_CONFIG } from "./build-config.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
 import * as Rename from "./rename.ts";
-import * as SettingsBlock from "./settings-block.ts";
 import * as SourceFiles from "./source-files.ts";
 
 /** @internal */
@@ -184,11 +182,3 @@ export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
       });
     }),
   );
-
-/**
- * The Repo's settings, from its root's manifest; none set when it has no block.
- *
- * @internal
- */
-export const settingsOf = (members: ReadonlyArray<Member>): Settings.Settings =>
-  members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ?? SettingsBlock.empty;

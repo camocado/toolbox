@@ -1,0 +1,7 @@
+import * as Settings from "#src/internal/repo/Settings";
+
+/** The settings of a test's Repo, unless the test is about other ones. */
+export const SETTINGS = Settings.Settings.make({
+  privateScope: Settings.Scope.make("@repo"),
+  publicScope: Settings.Scope.make("@acme"),
+});

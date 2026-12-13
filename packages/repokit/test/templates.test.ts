@@ -4,6 +4,8 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Model from "#src/internal/repo/Model";
 import * as Repo from "#src/internal/repo/Repo";
+import * as Settings from "#src/internal/repo/Settings";
+import { SETTINGS } from "./settings.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 
 /**
@@ -17,7 +19,11 @@ const thisRepo = Layer.unwrap(
     const templatesDir = path.resolve(import.meta.dirname, "../templates");
     return Repo.layerAt({ root, templatesDir }).pipe(Layer.provide(TestToolchain.layer({ root })));
   }),
-).pipe(Layer.merge(Draft.layerFileSystem), Layer.provideMerge(NodeServices.layer));
+).pipe(
+  Layer.merge(Draft.layerFileSystem),
+  Layer.merge(Layer.succeed(Settings.Current, SETTINGS)),
+  Layer.provideMerge(NodeServices.layer),
+);
 
 const extendsOf = (tsconfig: string) => /"extends"\s*:\s*"([^"]+)"/.exec(tsconfig)?.[1] ?? "";
 

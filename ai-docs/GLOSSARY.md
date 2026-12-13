@@ -53,11 +53,11 @@ The tools a Repo uses, found from the Repo itself: its package manager, and othe
 _Avoid_: tooling, environment
 
 **Private scope**:
-The npm scope a Repo's private packages are named under, `@repo` unless the Repo's settings say otherwise.
+The npm scope a Repo's private packages are named under. Always set, by `rk init`.
 _Avoid_: workspace scope, internal scope
 
 **Public scope**:
-The npm scope a Repo's public packages publish under, set the first time a package goes public.
+The npm scope a Repo's public packages publish under. Always set, by `rk init`, even before any package is public.
 _Avoid_: npm scope, publish scope
 
 **Public package**:

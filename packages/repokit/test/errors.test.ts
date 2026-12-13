@@ -27,8 +27,8 @@ const samples: Record<string, Error> = {
     dependents: [{ path: "/repo/packages/y/package.json", field: "dependencies" }],
   }),
   CompilerFailed: new RepoError.CompilerFailed({ compiler: "tsc", exitCode: 254 }),
-  ScopeUnset: new RepoError.ScopeUnset(),
-  ScopeMismatch: new RepoError.ScopeMismatch({ configured: "@a", given: "@b" }),
+  NotSetUp: new RepoError.NotSetUp({ path: "/repo/.rk/settings.json", initCommand: "rk init" }),
+  InvalidSettings: new RepoError.InvalidSettings({ path: "/repo/.rk/settings.json", issue: "bad" }),
   RefusedAlreadyPublic: new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/x" }),
   DependsOnPrivate: new RepoError.DependsOnPrivate({
     dir: "/repo/packages/x",

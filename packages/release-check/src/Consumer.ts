@@ -106,8 +106,8 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
   }
 }
 
-/** The private scope the throwaway Repo names its own packages under. */
-const CONSUMER_SCOPE = "@acme";
+/** The settings the throwaway Repo is set up with, as `rk init` takes them. */
+const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
 
 const Manifest = Schema.Struct({
   name: Schema.String,
@@ -200,8 +200,8 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 
 /**
  * The files of a Repo in the layout repokit expects: `packages/*`, a root
- * `tsconfig.base.json`, the `effect` and `tooling` catalogs, and the
- * `"repokit"` settings block. Each Public package is a dependency, and an
+ * `tsconfig.base.json`, and the `effect` and `tooling` catalogs. The settings
+ * are left to the packed `rk init`. Each Public package is a dependency, and an
  * override, by its tarball, so one depending on another resolves to the
  * tarball too, not to npm. `effect` and `@effect/platform-node` are
  * dependencies too, as they are of a CLI built on the Public packages.
@@ -227,7 +227,6 @@ const layoutFiles = (options: {
           effect: "catalog:effect",
           "@effect/platform-node": "catalog:effect",
         },
-        repokit: { privateScope: CONSUMER_SCOPE },
       },
       null,
       2,
@@ -254,7 +253,8 @@ const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../.
 
 /**
  * Sets up the throwaway Repo: builds and packs the Public packages, lays out
- * the Repo, and installs them from the tarballs.
+ * the Repo, installs them from the tarballs, and sets the Repo up with the
+ * installed `rk init`.
  *
  * @category constructors
  * @since 1.0.0
@@ -283,6 +283,7 @@ export const make = Effect.gen(function* () {
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
   const bin = path.join(consumer, "node_modules/.bin/rk");
+  yield* run(ChildProcess.make(bin, ["init", ...SETTINGS, "--no-input"], { cwd: consumer }));
   const inConsumer = (command: ChildProcess.StandardCommand) =>
     ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({

@@ -1,18 +1,21 @@
 /**
  * repokit's CLI, `rk`, which manages a Repo: its packages, their manifests and
- * build configs, the settings in the root manifest, and the examples in its
+ * build configs, its settings in `.rk/settings.json`, and the examples in its
  * doc comments.
  *
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
 import { dep } from "./internal/commands/dep.ts";
+import { init } from "./internal/commands/init.ts";
 import { jsdoc } from "./internal/commands/jsdoc.ts";
 import { pkg } from "./internal/commands/pkg.ts";
+import * as Settings from "./internal/commands/settings.ts";
 
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
- * `rk dep add`, `rk jsdoc typecheck` and their siblings).
+ * `rk dep add`, `rk jsdoc typecheck` and their siblings). `rk init` sets a Repo
+ * up, and every other command fails until it has.
  *
  * **When to use**
  *
@@ -25,5 +28,10 @@ import { pkg } from "./internal/commands/pkg.ts";
  */
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
-  Command.withSubcommands([pkg, dep, jsdoc]),
+  Command.withSubcommands([
+    init,
+    Settings.provide(pkg),
+    Settings.provide(dep),
+    Settings.provide(jsdoc),
+  ]),
 );

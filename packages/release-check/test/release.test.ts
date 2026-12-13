@@ -75,6 +75,22 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("init set the Repo up, naming a JSON Schema the install has", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* Consumer.Consumer;
+        const file = path.join(root, ".rk/settings.json");
+        const settings = JSON.parse(yield* fs.readFileString(file));
+        expect(settings).toMatchObject({ privateScope: "@acme", publicScope: "@acme-public" });
+        const schema = path.resolve(path.dirname(file), settings.$schema);
+        expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
+          "privateScope",
+          "publicScope",
+        ]);
+      }),
+    );
+
     // Before `pkg add`, whose package has examples of its own and isn't installed.
     it.effect("jsdoc typecheck checks examples with the packed fragment", () =>
       Effect.gen(function* () {

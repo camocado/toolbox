@@ -114,9 +114,8 @@ export const ifMissing = <Kind extends Param.ParamKind, A>(
  *
  * **When to use**
  *
- * For a value only some runs need, such as `pkg add`'s public scope, asked
- * only for a public package in a repo with none yet. For one every run
- * needs, use `Ask.ifMissing`.
+ * For a value only some runs need, such as a registry, asked only when a
+ * package is published. For one every run needs, use `Ask.ifMissing`.
  *
  * **Details**
  *
@@ -135,7 +134,7 @@ export const ifMissing = <Kind extends Param.ParamKind, A>(
  * import { Flag } from "effect/cli"
  * import * as Ask from "@camocado/clikit/Ask"
  *
- * const publicScope = Flag.String("public-scope").pipe(Flag.optional, Ask.conditionally)
+ * const registry = Flag.String("registry").pipe(Flag.optional, Ask.conditionally)
  * ```
  *
  * @category combinators

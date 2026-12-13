@@ -19,20 +19,6 @@ export const installFlag = Flag.Boolean("install").pipe(
 );
 
 /**
- * Asked for conditionally: only when a package goes public in a repo with no scope.
- *
- * @internal
- */
-export const publicScopeFlag = Flag.String("public-scope").pipe(
-  Flag.withMetavar("scope"),
-  Flag.withDescription(
-    "Scope public packages publish under, recorded in the repo's settings when it has none yet",
-  ),
-  Flag.optional,
-  Ask.conditionally,
-);
-
-/**
  * Examples from the command path, so they stay right wherever the command is mounted.
  *
  * @internal

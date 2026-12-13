@@ -4,8 +4,7 @@
  * A planner reads the Repo through `Members` and holds what carries the
  * operation out in CliKit's Draft, for its command to commit. What it returns
  * is what it decided, such as the new package's name. Every refusal happens
- * before it holds anything, so a command can ask for what was missing and plan
- * again, and a commit only fails when the disk or a tool does.
+ * before it holds anything, so a commit only fails when the disk or a tool does.
  *
  * Each but `create` of a private package ends by writing what `check` would, so
  * it leaves nothing for a check to fix.
@@ -34,7 +33,6 @@ import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
-import * as SettingsBlock from "./settings-block.ts";
 
 /** Something that needs a decision, as a check reports it to `Findings`. */
 type Finding = Omit<Findings.Finding, "fixable">;
@@ -98,14 +96,6 @@ export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
-
-/**
- * The problem `check` reports when the Repo has public packages and no public
- * scope set.
- *
- * @internal
- */
-export const PUBLIC_SCOPE_UNSET = `public packages exist but ${Settings.asWritten("publicScope")} is not set; set it to your npm scope, as ${Settings.asWritten("publicScope", "@your-scope")}`;
 
 const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
   DependencyGraph.dependents(DependencyGraph.make(members), name).map((dependent) => ({
@@ -172,7 +162,7 @@ const unresolvedWorkspaceDependencies = (options: {
 
 const outsideScope = (name: string, scope: string): string => {
   const { scope: own, unscoped } = splitName(name);
-  const setting = SettingsBlock.asWrittenInRoot("publicScope", scope);
+  const setting = Settings.asWritten("publicScope", scope);
   const renamed = `${scope}/${unscoped}`;
   return own !== undefined
     ? `public package ${name} has scope ${own}, which does not match ${setting}; rename it to ${renamed}`
@@ -187,7 +177,7 @@ const outsideScope = (name: string, scope: string): string => {
 const sync = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
   const draft = yield* Draft.Draft;
   const { fragments, at } = yield* Members.Members;
-  const { root, members: listed, path } = yield* Packages.current;
+  const { members: listed, path } = yield* Packages.current;
   const { created } = options;
   const members =
     created === undefined || listed.some(({ dir }) => dir === created)
@@ -198,7 +188,7 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const scope = SettingsBlock.publicScope(Members.settingsOf(members));
+  const { publicScope: scope } = yield* Settings.Current;
   const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
   for (const member of members) {
@@ -216,9 +206,9 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
     yield* PackageJson.edit(manifest, (json) =>
       SourceImports.withSourceImports(PublishFields.withPublishFields(json, fragments.manifest)),
     );
-    // The scope is the single source of truth once set; moving a package into it is a rename, by hand.
+    // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
-    if (scope !== undefined && name !== undefined && !name.startsWith(`${scope}/`)) {
+    if (name !== undefined && !name.startsWith(`${scope}/`)) {
       findings.push({ location: manifest, problem: outsideScope(name, scope) });
     }
 
@@ -261,13 +251,6 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
       }),
     );
   }
-  const anyPublic = members.some((m) => m.kind !== "root" && !Packages.isPrivate(m));
-  if (anyPublic && scope === undefined) {
-    findings.push({
-      location: path.join(root, "package.json"),
-      problem: PUBLIC_SCOPE_UNSET,
-    });
-  }
   return findings;
 });
 
@@ -289,50 +272,6 @@ export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
   yield* Effect.forEach(yield* sync(), report, { discard: true });
 });
-
-/** Adds settings to the root manifest. */
-const recordSettings = Effect.fnUntraced(function* (recorded: SettingsBlock.Recorded) {
-  const path = yield* Path.Path;
-  const { root } = yield* Members.Members;
-  yield* PackageJson.edit(path.join(root, "package.json"), (json) =>
-    SettingsBlock.record(json, recorded),
-  );
-});
-
-/** The scope a package is named into, and the settings to record when the Repo's named none. */
-interface ResolvedScope {
-  readonly scope: Settings.Scope;
-  readonly toRecord?: SettingsBlock.Recorded;
-}
-
-/**
- * The scope a public package is named into: the Repo's own, or `given` when
- * the Repo has none yet, to be recorded as its public scope.
- */
-const resolvePublicScope = Effect.fnUntraced(function* (
-  { members }: Packages.Current,
-  given: Settings.Scope | undefined,
-) {
-  const configured = SettingsBlock.publicScope(Members.settingsOf(members));
-  if (given === undefined) {
-    return { scope: configured ?? (yield* new RepoError.ScopeUnset()) } satisfies ResolvedScope;
-  }
-  if (configured === undefined) {
-    return { scope: given, toRecord: { publicScope: given } } satisfies ResolvedScope;
-  }
-  return configured === given
-    ? ({ scope: configured } satisfies ResolvedScope)
-    : yield* new RepoError.ScopeMismatch({ configured, given });
-});
-
-/** The scope a private package is named into, to be recorded when the Repo's settings name none. */
-const resolvePrivateScope = ({ members }: Packages.Current): ResolvedScope => {
-  const settings = Members.settingsOf(members);
-  const scope = SettingsBlock.privateScope(settings);
-  return settings.privateScope === undefined
-    ? { scope, toRecord: { privateScope: scope } }
-    : { scope };
-};
 
 /** The package in `packages/` a person named by its `package.json` name. */
 const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
@@ -384,8 +323,6 @@ const publish = Effect.fnUntraced(function* (dir: string) {
 export interface MakePublicInput {
   /** The package's `package.json` name. */
   readonly name: Model.PackageRef;
-  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
-  readonly scope?: Settings.Scope | undefined;
 }
 
 /**
@@ -408,15 +345,12 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
   }
-  const { scope, toRecord } = yield* resolvePublicScope(repo, input.scope);
+  const { publicScope } = yield* Settings.Current;
   yield* ensurePublishable(repo, target);
   // Found by its name, so this is it.
   const from: string = input.name;
-  const to = `${scope}/${from.split("/").pop() ?? folder}`;
+  const to = `${publicScope}/${from.split("/").pop() ?? folder}`;
 
-  if (toRecord !== undefined) {
-    yield* recordSettings(toRecord);
-  }
   const { sources } = yield* Members.Members;
   for (const file of yield* sources) {
     const contents = yield* draft.readFileString(file);
@@ -441,8 +375,6 @@ export interface CreateInput {
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
-  /** Names a scope for a repo that has none yet, which is then recorded in its settings. */
-  readonly scope?: Settings.Scope | undefined;
 }
 
 /**
@@ -454,8 +386,7 @@ export interface CreateInput {
  * tsconfig `extends` at the new depth. A public package is named into the scope
  * as it is copied, then published exactly as `makePublic` would. It refuses a
  * directory that is already there, and a public package named outside the
- * public scope. A private package named in a scope of its own keeps it, and
- * the settings record nothing.
+ * public scope. A private package named in a scope of its own keeps it.
  *
  * @internal
  */
@@ -471,25 +402,17 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const repo = yield* Packages.current;
-  const privateScope = SettingsBlock.privateScope(Members.settingsOf(repo.members));
-  let resolved: ResolvedScope;
-  if (visibility === "public") {
-    resolved = yield* resolvePublicScope(repo, input.scope);
-    // Every public package is in the public scope: `check` reports any other.
-    if (nameScope !== undefined && nameScope !== resolved.scope) {
-      return yield* new RepoError.OutsidePublicScope({
-        given: nameScope,
-        scope: resolved.scope,
-        unscoped: name,
-      });
-    }
-  } else if (nameScope === undefined || nameScope === privateScope) {
-    resolved = resolvePrivateScope(repo);
-  } else {
-    // A private package may be named anywhere; nothing records the private scope it left.
-    resolved = { scope: nameScope };
+  const settings = yield* Settings.Current;
+  // Every public package is in the public scope: `check` reports any other.
+  if (visibility === "public" && nameScope !== undefined && nameScope !== settings.publicScope) {
+    return yield* new RepoError.OutsidePublicScope({
+      given: nameScope,
+      scope: settings.publicScope,
+      unscoped: name,
+    });
   }
-  const packageName = `${resolved.scope}/${name}`;
+  const ownScope = visibility === "public" ? settings.publicScope : settings.privateScope;
+  const packageName = `${nameScope ?? ownScope}/${name}`;
 
   // The template's own package name is the string to repoint, so templates are
   // free to name themselves anything without the CLI knowing about it.
@@ -521,9 +444,6 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
       file: path.join(packagePath, "tsconfig.json"),
       fromDir: template.dir,
     });
-  }
-  if (resolved.toRecord !== undefined) {
-    yield* recordSettings(resolved.toRecord);
   }
   if (visibility === "public") {
     yield* publish(packagePath);

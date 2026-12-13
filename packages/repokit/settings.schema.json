@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repokit settings",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "privateScope": {
+      "type": "string",
+      "pattern": "^@[a-z0-9][a-z0-9._~-]*$",
+      "description": "The npm scope private packages are named under, such as @repo."
+    },
+    "publicScope": {
+      "type": "string",
+      "pattern": "^@[a-z0-9][a-z0-9._~-]*$",
+      "description": "The npm scope public packages publish under, such as @your-org."
+    }
+  },
+  "required": ["privateScope", "publicScope"],
+  "additionalProperties": true
+}
