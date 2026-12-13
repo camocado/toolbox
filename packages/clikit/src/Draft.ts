@@ -8,19 +8,31 @@
  * reports what it would have done. Either way it returns the same Result,
  * `Committed`, which `outputText` and `outputAdvice` print.
  *
- * This module is the contract and its printing. `HeldChanges` builds a Draft from how a layer
- * reads and changes its files, and `TestDraft`, in `@camocado/clikit/testing`, is the in-memory layer for
- * tests; CliKit
- * does no I/O of its own, and a CLI provides a layer that works on the disk
- * (ADR-0006). The service has no default, so a program that requires it
- * without providing a layer doesn't compile.
+ * This module is the contract, its printing, and `layerFileSystem`, the layer
+ * over Effect's `FileSystem`: CliKit imports no platform package, and a CLI
+ * provides its platform's `FileSystem` (ADR-0006). `HeldChanges` builds a Draft
+ * from how a layer reads and changes its files, and `TestDraft`, in
+ * `@camocado/clikit/testing`, is the in-memory layer for tests. The service has
+ * no default, so a program that requires it without providing a layer doesn't
+ * compile.
  *
  * @since 1.0.0
  */
-import { type Cause, Context, Effect, Function, Path, type PlatformError, Schema } from "effect";
+import {
+  type Cause,
+  Context,
+  Effect,
+  FileSystem,
+  Function,
+  Layer,
+  Path,
+  type PlatformError,
+  Schema,
+} from "effect";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
+import * as HeldChanges from "./HeldChanges.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -129,6 +141,53 @@ export interface Service {
  * @since 1.0.0
  */
 export class Draft extends Context.Service<Draft, Service>()("@camocado/clikit/Draft") {}
+
+/**
+ * The Draft over Effect's `FileSystem`: on the disk, given a platform's, such
+ * as `NodeServices.layer`.
+ *
+ * **Details**
+ *
+ * Writes, copies and removes reach the files only when the command commits. A
+ * write or copy makes the directories it needs.
+ *
+ * **Example** (A CLI's Draft)
+ *
+ * ```ts
+ * import { NodeServices } from "@effect/platform-node"
+ * import { Layer } from "effect"
+ * import * as Draft from "@camocado/clikit/Draft"
+ *
+ * const draft = Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer))
+ * ```
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layerFileSystem: Layer.Layer<Draft, never, FileSystem.FileSystem | Path.Path> =
+  Layer.effect(
+    Draft,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const makeParent = (file: string) =>
+        fs.makeDirectory(path.dirname(file), { recursive: true });
+
+      return yield* HeldChanges.make({
+        readFileString: (file) => fs.readFileString(file),
+        exists: (file) => fs.exists(file),
+        readDirectory: (dir) => fs.readDirectory(dir),
+        apply: HeldChanges.HeldChange.$match({
+          Write: ({ path: file, contents }) =>
+            Effect.andThen(makeParent(file), fs.writeFileString(file, contents)),
+          // Effect's copy skips files already at the target unless told to overwrite them.
+          Copy: ({ from, to }) =>
+            Effect.andThen(makeParent(to), fs.copy(from, to, { overwrite: true })),
+          Remove: ({ path: target }) => fs.remove(target, { recursive: true, force: true }),
+        }),
+      });
+    }),
+  );
 
 const LABEL_WIDTH = "remove".length;
 

@@ -11,9 +11,9 @@
  *
  * @since 1.0.0
  */
-import * as Draft from "@camocado/clikit/Draft";
 import { Effect, Schema } from "effect";
 import { CliError } from "effect/cli";
+import * as Draft from "./Draft.ts";
 
 /**
  * A file read as JSON that isn't.
@@ -75,7 +75,7 @@ const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Json));
  * **Example** (Bumping a manifest's version)
  *
  * ```ts
- * import * as Json from "@camocado/clikit-fs/Json"
+ * import * as Json from "@camocado/clikit/Json"
  *
  * const bump = Json.edit("/repo/package.json", (json) =>
  *   typeof json === "object" && json !== null && !Array.isArray(json)

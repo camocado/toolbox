@@ -4,7 +4,8 @@
  * Each carries a type-id field that `isCliKitError` checks, a plain `message`
  * built from its fields, and that message as Effect's `userMessage`, so
  * `Command.run` prints it under its `ERROR` heading. They exit with Effect's
- * default code of 1.
+ * default code of 1. `Json.InvalidJson` is the exception: it lives in `Json`,
+ * and `isCliKitError` doesn't recognise it.
  *
  * An application's own errors are plain `Schema.TaggedError`s that set
  * `userMessage` the same way, with no CliKit base.

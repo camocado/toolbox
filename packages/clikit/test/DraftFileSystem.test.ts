@@ -1,6 +1,5 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Ref, type Scope } from "effect";
@@ -17,7 +16,7 @@ import { Effect, FileSystem, Layer, Path, Ref, type Scope } from "effect";
 const folder = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-fs-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-draft-" });
   const at = (relative: string) => path.join(root, relative);
   yield* fs.makeDirectory(at("templates/basic/src"), { recursive: true });
   yield* fs.writeFileString(at("README.md"), "# Toy");
@@ -43,7 +42,7 @@ const onNode = <A, E>(
   effect: Effect.Effect<A, E, Draft.Draft | FileSystem.FileSystem | Path.Path | Scope.Scope>,
 ) =>
   effect.pipe(
-    Effect.provide(DraftDisk.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+    Effect.provide(Draft.layerFileSystem.pipe(Layer.provideMerge(NodeServices.layer))),
     Effect.scoped,
   );
 
