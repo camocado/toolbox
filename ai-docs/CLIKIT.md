@@ -17,6 +17,7 @@ clikit-repo (`packages/clikit-repo`, `@camocado/clikit-repo`) is the Extension f
 
 - **The CLI brings the rest**: a `Draft` layer, even when it only reads, and the directory of its templates, if it has any, as `Repo.layer({ templatesDir })`.
 - **A CLI that only reads** takes `Members` from `Members.layerFileSystem({ root })`, over `Toolchain.layer`: `all` is every package with its manifest, and `Members.settingsOf` the Repo's settings. `Repo.layer` provides the same `Members` beside `Repo`, and finds the root.
+- **Test support** is `@camocado/clikit-repo/testing`, as CliKit's is: `TestToolchain.layer({ members })` is a `Toolchain` that spawns nothing, and the `TestToolchain` service reads what it was asked to run.
 
 repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both: the `rk` bin, the handlers of `pkg`, `dep` and `jsdoc typecheck`, which typechecks the examples in JSDoc comments, and the templates `pkg add` copies. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
 

@@ -32,7 +32,7 @@ import * as RepoError from "@camocado/clikit-repo/RepoError";
 import * as Settings from "@camocado/clikit-repo/Settings";
 import type * as Template from "@camocado/clikit-repo/Template";
 import * as Repo from "@camocado/clikit-repo/Repo";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import { TestToolchain } from "@camocado/clikit-repo/testing";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
@@ -1496,17 +1496,7 @@ describe("a group with no command", () => {
 
   it.effect("outside a Repo fails with NoRepoRoot, as every command does", () =>
     Effect.gen(function* () {
-      const unused = Effect.die("not used by this test");
-      const toolchain = Layer.succeed(
-        Toolchain.Toolchain,
-        Toolchain.Toolchain.of({
-          listMembers: () => unused,
-          format: () => unused,
-          install: () => unused,
-          typecheck: () => unused,
-        }),
-      );
-      const repo = Repo.layer().pipe(Layer.provide(toolchain));
+      const repo = Repo.layer().pipe(Layer.provide(TestToolchain.layer()));
       expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(

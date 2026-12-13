@@ -22,6 +22,7 @@
   "exports": {
     "./package.json": "./package.json",
     ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
     "./*": "./src/*.ts",
     "./internal/*": null,
     "./index": null,
@@ -32,6 +33,7 @@
     "exports": {
       "./package.json": "./package.json",
       ".": "./dist/index.js",
+      "./testing": "./dist/testing/index.js",
       "./*": "./dist/*.js",
       "./internal/*": null,
       "./index": null,

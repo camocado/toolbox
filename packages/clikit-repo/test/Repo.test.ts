@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Ref } from "effect";
+import { Effect, FileSystem, Layer, Path } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -12,7 +12,7 @@ import * as Model from "@camocado/clikit-repo/Model";
 import * as Plan from "@camocado/clikit-repo/Plan";
 import * as Members from "@camocado/clikit-repo/Members";
 import * as Settings from "@camocado/clikit-repo/Settings";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import { TestToolchain } from "@camocado/clikit-repo/testing";
 import * as Repo from "@camocado/clikit-repo/Repo";
 
 /**
@@ -80,65 +80,13 @@ const templatesFixture = Effect.gen(function* () {
   return templatesDir;
 });
 
-/** One call to the Repo's tools, as the fake toolchain saw it. */
-type ToolCall =
-  | { readonly tool: "install" }
-  | { readonly tool: "format"; readonly files: ReadonlyArray<string> };
-
-/** What the fake toolchain saw: its installs and formats in order, and how often members were listed. */
-interface Observed {
-  readonly ran: Ref.Ref<ReadonlyArray<ToolCall>>;
-  readonly listed: Ref.Ref<number>;
-}
-
-const makeObserved = Effect.gen(function* () {
-  return {
-    ran: yield* Ref.make<ReadonlyArray<ToolCall>>([]),
-    listed: yield* Ref.make(0),
-  } satisfies Observed;
-});
-
-const fakeToolchain = (options: {
-  readonly memberDirs: ReadonlyArray<string>;
-  readonly observed: Observed;
-  readonly formatFails?: boolean;
-}) =>
-  Layer.succeed(
-    Toolchain.Toolchain,
-    Toolchain.Toolchain.of({
-      listMembers: (root) =>
-        Ref.update(options.observed.listed, (count) => count + 1).pipe(
-          Effect.as(options.memberDirs.map((dir) => (dir === "." ? root : `${root}/${dir}`))),
-        ),
-      format: (_root, files) =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
-          ...ran,
-          { tool: "format", files },
-        ]).pipe(
-          Effect.andThen(
-            options.formatFails === true
-              ? Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 }))
-              : Effect.void,
-          ),
-        ),
-      typecheck: () => Effect.succeed({ output: "", exitCode: 0, command: "tsc" }),
-      install: () =>
-        Ref.update(options.observed.ran, (ran): ReadonlyArray<ToolCall> => [
-          ...ran,
-          { tool: "install" },
-        ]),
-    }),
-  );
-
 /** Build a fixture and run `use` against a repo rooted there. */
 const inRepo = Effect.fnUntraced(function* <A, E, R>(
   files: Record<string, JsonObject | string>,
   use: (repo: Repo.Service, root: string) => Effect.Effect<A, E, R>,
-  options: { readonly observed?: Observed; readonly formatFails?: boolean } = {},
+  toolchain: Omit<TestToolchain.Options, "members"> = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
-  const observed = options.observed ?? (yield* makeObserved);
-  const formatFails = options.formatFails ?? false;
   const templatesDir = yield* templatesFixture;
   return yield* Effect.gen(function* () {
     return yield* use(yield* Repo.Repo, root);
@@ -146,7 +94,7 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
     Effect.provide(
       Layer.merge(
         Repo.layerAt({ root, templatesDir }).pipe(
-          Layer.provide(fakeToolchain({ memberDirs, observed, formatFails })),
+          Layer.provideMerge(TestToolchain.layer({ ...toolchain, members: memberDirs })),
         ),
         Draft.layerFileSystem,
       ),
@@ -192,47 +140,42 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect(
       "writes nothing until the Draft commits, then formats, and a second check is empty",
       () =>
-        Effect.gen(function* () {
-          const observed = yield* makeObserved;
-          yield* inRepo(
-            {
-              "packages/foo/package.json": {
-                name: "@acme/foo",
-                exports: { ".": "./src/index.ts" },
-                dependencies: { "@acme/bar": "workspace:*" },
-              },
-              "packages/bar/package.json": { name: "@acme/bar" },
-              "packages/bar/tsconfig.build.json": `{\n  // keep me\n  "extends": "./tsconfig.json",\n  "references": []\n}\n`,
+        inRepo(
+          {
+            "packages/foo/package.json": {
+              name: "@acme/foo",
+              exports: { ".": "./src/index.ts" },
+              dependencies: { "@acme/bar": "workspace:*" },
             },
-            (repo, root) =>
-              Effect.gen(function* () {
-                expect(yield* checkAndCommit(repo, { dryRun: true })).toMatchObject({
-                  runs: ["vp fmt"],
-                });
-                expect(yield* exists(root, "packages/foo/tsconfig.build.json")).toBe(false);
-                expect(yield* Ref.get(observed.ran)).toEqual([]);
+            "packages/bar/package.json": { name: "@acme/bar" },
+            "packages/bar/tsconfig.build.json": `{\n  // keep me\n  "extends": "./tsconfig.json",\n  "references": []\n}\n`,
+          },
+          (repo, root) =>
+            Effect.gen(function* () {
+              const toolchain = yield* TestToolchain.TestToolchain;
+              expect(yield* checkAndCommit(repo, { dryRun: true })).toMatchObject({
+                runs: ["vp fmt"],
+              });
+              expect(yield* exists(root, "packages/foo/tsconfig.build.json")).toBe(false);
+              expect(yield* toolchain.ran).toEqual([]);
 
-                const committed = yield* checkAndCommit(repo, { dryRun: false });
-                const files = committed.changes.flatMap((change) =>
-                  "path" in change ? [change.path] : [],
-                );
-                expect(files).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
-                expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
-                expect(yield* Ref.get(observed.ran)).toEqual([{ tool: "format", files }]);
-                expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
-                  '{ "path": "../bar/tsconfig.build.json" }',
-                );
-                expect(yield* read(root, "packages/bar/tsconfig.build.json")).toContain(
-                  "// keep me",
-                );
-                expect(yield* checkAndCommit(repo, { dryRun: false })).toMatchObject({
-                  changes: [],
-                  runs: [],
-                });
-              }),
-            { observed },
-          );
-        }),
+              const committed = yield* checkAndCommit(repo, { dryRun: false });
+              const files = committed.changes.flatMap((change) =>
+                "path" in change ? [change.path] : [],
+              );
+              expect(files).toContain(`${repo.root}/packages/foo/tsconfig.build.json`);
+              expect(committed).toMatchObject({ runs: ["vp fmt"], userRuns: [] });
+              expect(yield* toolchain.ran).toEqual([TestToolchain.ToolCall.Format({ files })]);
+              expect(yield* read(root, "packages/foo/tsconfig.build.json")).toContain(
+                '{ "path": "../bar/tsconfig.build.json" }',
+              );
+              expect(yield* read(root, "packages/bar/tsconfig.build.json")).toContain("// keep me");
+              expect(yield* checkAndCommit(repo, { dryRun: false })).toMatchObject({
+                changes: [],
+                runs: [],
+              });
+            }),
+        ),
     );
   });
 
@@ -240,7 +183,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     /** The root `Repo.layer` loads, with `root` as CliKit's `Root`. */
     const loadedAt = Effect.fnUntraced(function* (root: string) {
       const repo = Repo.layer().pipe(
-        Layer.provide(fakeToolchain({ memberDirs: [], observed: yield* makeObserved })),
+        Layer.provide(TestToolchain.layer()),
         Layer.provide(Layer.succeed(CliKit.Root, root)),
       );
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
@@ -277,7 +220,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       read: Effect.Effect<A, E, R | Draft.Draft>,
     ) {
       const { root, memberDirs } = yield* fixture(files);
-      const toolchain = fakeToolchain({ memberDirs, observed: yield* makeObserved });
+      const toolchain = TestToolchain.layer({ members: memberDirs });
       return yield* read.pipe(
         Effect.provide(
           Layer.merge(layer(root).pipe(Layer.provide(toolchain)), Draft.layerFileSystem),
@@ -325,31 +268,26 @@ layer(NodeServices.layer)("Repo", (it) => {
 
   describe("reading the repo", () => {
     it.effect("lists its members once, and sees what the run changes, committed or not", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        yield* inRepo(
-          { "packages/foo/package.json": { name: "@repo/foo", private: true } },
-          (repo) =>
-            Effect.gen(function* () {
-              expect(yield* repo.publicScope).toBe("@acme");
-              const template = yield* repo.template("pkg-effect");
-              const name = newName("@repo/widget");
-              yield* repo.planCreate({ template, name, visibility: "private", install: false });
-              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
-              yield* commit();
-              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
+      inRepo({ "packages/foo/package.json": { name: "@repo/foo", private: true } }, (repo) =>
+        Effect.gen(function* () {
+          const toolchain = yield* TestToolchain.TestToolchain;
+          expect(yield* repo.publicScope).toBe("@acme");
+          const template = yield* repo.template("pkg-effect");
+          const name = newName("@repo/widget");
+          yield* repo.planCreate({ template, name, visibility: "private", install: false });
+          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
+          yield* commit();
+          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
 
-              yield* repo.planMakePublic({ name: ref("@repo/widget"), install: false });
-              expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
-              yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
-              expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
-              yield* commit();
-              expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
-              expect(yield* Ref.get(observed.listed)).toBe(1);
-            }),
-          { observed },
-        );
-      }),
+          yield* repo.planMakePublic({ name: ref("@repo/widget"), install: false });
+          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
+          yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
+          expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
+          yield* commit();
+          expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
+          expect(yield* toolchain.timesListed).toBe(1);
+        }),
+      ),
     );
   });
 
@@ -444,23 +382,18 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect("refuses a taken directory without listing the Repo's members", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        const error = yield* inRepo(
-          { "packages/widget/notes.txt": "" },
-          (repo) =>
-            Effect.gen(function* () {
-              const template = yield* repo.template("pkg-effect");
-              const name = newName("@repo/widget");
-              return yield* Effect.flip(
-                repo.planCreate({ template, name, visibility: "private", install: false }),
-              );
-            }),
-          { observed },
-        );
-        expect(error).toMatchObject({ _tag: "AlreadyExists" });
-        expect(yield* Ref.get(observed.listed)).toBe(0);
-      }),
+      inRepo({ "packages/widget/notes.txt": "" }, (repo) =>
+        Effect.gen(function* () {
+          const toolchain = yield* TestToolchain.TestToolchain;
+          const template = yield* repo.template("pkg-effect");
+          const name = newName("@repo/widget");
+          const error = yield* Effect.flip(
+            repo.planCreate({ template, name, visibility: "private", install: false }),
+          );
+          expect(error).toMatchObject({ _tag: "AlreadyExists" });
+          expect(yield* toolchain.timesListed).toBe(0);
+        }),
+      ),
     );
 
     it.effect("refuses an unknown template, listing the ones there are", () =>
@@ -486,47 +419,37 @@ layer(NodeServices.layer)("Repo", (it) => {
     });
 
     it.effect("install before they format each file the plan wrote", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        yield* inRepo(
-          {},
-          (repo) =>
-            Effect.gen(function* () {
-              yield* planWidget(repo, { install: true });
-              const committed = yield* commit();
-              expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], userRuns: [] });
-              const files = committed.changes.flatMap((change) =>
-                change._tag === "Create" || change._tag === "Update" ? [change.path] : [],
-              );
-              expect(files.length).toBeGreaterThan(0);
-              expect(yield* Ref.get(observed.ran)).toEqual([
-                { tool: "install" },
-                { tool: "format", files },
-              ]);
-            }),
-          { observed },
-        );
-      }),
+      inRepo({}, (repo) =>
+        Effect.gen(function* () {
+          const toolchain = yield* TestToolchain.TestToolchain;
+          yield* planWidget(repo, { install: true });
+          const committed = yield* commit();
+          expect(committed).toMatchObject({ runs: ["vp install", "vp fmt"], userRuns: [] });
+          const files = committed.changes.flatMap((change) =>
+            change._tag === "Create" || change._tag === "Update" ? [change.path] : [],
+          );
+          expect(files.length).toBeGreaterThan(0);
+          expect(yield* toolchain.ran).toEqual([
+            TestToolchain.ToolCall.Install(),
+            TestToolchain.ToolCall.Format({ files }),
+          ]);
+        }),
+      ),
     );
 
     it.effect("without the install, are both left to the user, and the files are written", () =>
-      Effect.gen(function* () {
-        const observed = yield* makeObserved;
-        yield* inRepo(
-          {},
-          (repo, root) =>
-            Effect.gen(function* () {
-              yield* planWidget(repo, { install: false });
-              expect(yield* commit()).toMatchObject({
-                runs: [],
-                userRuns: ["vp install", "vp fmt"],
-              });
-              expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
-              expect(yield* Ref.get(observed.ran)).toEqual([]);
-            }),
-          { observed },
-        );
-      }),
+      inRepo({}, (repo, root) =>
+        Effect.gen(function* () {
+          const toolchain = yield* TestToolchain.TestToolchain;
+          yield* planWidget(repo, { install: false });
+          expect(yield* commit()).toMatchObject({
+            runs: [],
+            userRuns: ["vp install", "vp fmt"],
+          });
+          expect(yield* exists(root, "packages/widget/package.json")).toBe(true);
+          expect(yield* toolchain.ran).toEqual([]);
+        }),
+      ),
     );
 
     it.effect("a format failure after the install fails, and leaves what it copied and wrote", () =>
@@ -539,7 +462,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* exists(root, "packages/widget/src/index.ts")).toBe(true);
             expect(yield* read(root, "packages/widget/package.json")).toContain("@repo/widget");
           }),
-        { formatFails: true },
+        { format: Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })) },
       ),
     );
 

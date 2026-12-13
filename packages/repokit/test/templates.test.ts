@@ -4,22 +4,12 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Model from "@camocado/clikit-repo/Model";
 import * as Repo from "@camocado/clikit-repo/Repo";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import { TestToolchain } from "@camocado/clikit-repo/testing";
 
 /**
  * The templates repokit ships, as `pkg add` copies them into this Repo. The
  * copies are only held in the Draft, never committed.
  */
-
-const toolchain = Layer.succeed(
-  Toolchain.Toolchain,
-  Toolchain.Toolchain.of({
-    listMembers: (root) => Effect.succeed([root]),
-    format: () => Effect.void,
-    install: () => Effect.void,
-    typecheck: () => Effect.succeed({ output: "", exitCode: 0, command: "tsc" }),
-  }),
-);
 
 const thisRepo = Layer.unwrap(
   Effect.map(Path.Path, (path) =>
@@ -29,7 +19,7 @@ const thisRepo = Layer.unwrap(
     }),
   ),
 ).pipe(
-  Layer.provide(toolchain),
+  Layer.provide(TestToolchain.layer()),
   Layer.merge(Draft.layerFileSystem),
   Layer.provideMerge(NodeServices.layer),
 );
