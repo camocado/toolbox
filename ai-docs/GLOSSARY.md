@@ -48,6 +48,14 @@ _Avoid_: workspace, monorepo, project
 One package of a Repo depending on another package of the same Repo, declared with the `workspace:` protocol rather than a version from npm.
 _Avoid_: workspace dependency, local dependency, internal dependency
 
+**Workspace pattern**:
+One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one.
+_Avoid_: glob, workspace glob, package folder
+
+**Toolchain**:
+The tools a Repo uses, found from the Repo itself: its package manager, and others such as a formatter.
+_Avoid_: tooling, environment
+
 **Private scope**:
 The npm scope a Repo's private packages are named under, `@repo` unless the Repo's settings say otherwise.
 _Avoid_: workspace scope, internal scope
