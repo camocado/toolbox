@@ -1,7 +1,7 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
- * are named under. `rk init` writes them, `rk config` changes them, and every
- * command but `init` needs them.
+ * are named under, and the TypeScript compiler it uses. `rk init` writes them,
+ * `rk config` changes them, and every command but `init` needs them.
  */
 import { Context, Schema } from "effect";
 
@@ -47,6 +47,26 @@ export const Scope = Schema.String.pipe(
 export type Scope = typeof Scope.Type;
 
 /**
+ * A tsc-compatible compiler as a command, the program then its arguments, such
+ * as `["effect-tsgo", "tsrs"]`: it takes `-p <tsconfig>` and `--pretty false`,
+ * and prints `file(line,col): error TS…: message`.
+ *
+ * **When to use**
+ *
+ * Decode one a person typed with `Model.decodeCompilerCommand`.
+ *
+ * @internal
+ */
+export const CompilerCommand = Schema.NonEmptyArray(Schema.NonEmptyString);
+/**
+ * A tsc-compatible compiler as a command, the program then its arguments, such
+ * as `["effect-tsgo", "tsrs"]`.
+ *
+ * @internal
+ */
+export type CompilerCommand = typeof CompilerCommand.Type;
+
+/**
  * The Repo's settings, all of them set. The descriptions are what an editor
  * shows, through the JSON Schema.
  *
@@ -60,6 +80,11 @@ export const Settings = Schema.Struct({
   /** The scope public packages publish under. */
   publicScope: Scope.annotate({
     description: "The npm scope public packages publish under, such as @your-org.",
+  }),
+  /** The TypeScript compiler, which `jsdoc typecheck` runs. */
+  tsCompilerCommand: CompilerCommand.annotate({
+    description:
+      'The tsc-compatible TypeScript compiler and its arguments, such as ["effect-tsgo", "tsrs"].',
   }),
 });
 /**

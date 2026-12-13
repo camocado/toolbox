@@ -4,4 +4,5 @@ import * as Settings from "#src/internal/repo/Settings";
 export const SETTINGS = Settings.Settings.make({
   privateScope: Settings.Scope.make("@repo"),
   publicScope: Settings.Scope.make("@acme"),
+  tsCompilerCommand: ["effect-tsgo", "tsrs"],
 });

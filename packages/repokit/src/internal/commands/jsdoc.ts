@@ -10,11 +10,11 @@ export const jsdoc = Command.make("jsdoc").pipe(
   Command.withDescription("Check the JSDoc comments in each package's src/"),
   Options.examples([
     {
-      args: "typecheck -- effect-tsgo tsrs",
+      args: "typecheck",
       description: "Typecheck the ts examples in JSDoc comments with the Repo's compiler",
     },
     {
-      args: "typecheck --json -- effect-tsgo tsrs",
+      args: "typecheck --json",
       description: "The packages checked, as JSON; failures still go to stderr",
     },
   ]),

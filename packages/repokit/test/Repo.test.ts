@@ -259,6 +259,42 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
+  describe("installedCompiler", () => {
+    it.effect.each([
+      { bins: ["effect-tsgo", "tsrs", "tsc"], found: ["effect-tsgo", "tsrs"] },
+      { bins: ["effect-tsgo", "tsc"], found: ["effect-tsgo", "tsc"] },
+      { bins: ["tsrs", "tsc"], found: ["tsrs"] },
+      { bins: ["tsgo"], found: ["tsgo"] },
+      { bins: ["tsc"], found: ["tsc"] },
+      { bins: ["effect-tsgo", "vp"], found: undefined },
+      { bins: [], found: undefined },
+    ])("with $bins installed, is $found", ({ bins, found }) =>
+      inRepo(
+        Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
+        (repo) =>
+          Effect.gen(function* () {
+            expect(Option.getOrUndefined(yield* repo.installedCompiler)).toEqual(found);
+          }),
+      ),
+    );
+  });
+
+  describe("holdSettings", () => {
+    it.effect("formats the settings file it wrote, and runs nothing when nothing changed", () =>
+      inRepo({}, (repo, root) =>
+        Effect.gen(function* () {
+          const file = `${root}/.rk/settings.json`;
+          expect(yield* repo.holdSettings(SETTINGS)).toBe(file);
+          expect((yield* commit()).runs).toEqual(["vp fmt"]);
+          const toolchain = yield* TestToolchain.TestToolchain;
+          expect(yield* toolchain.ran).toEqual([TestToolchain.ToolCall.Format({ files: [file] })]);
+          yield* repo.holdSettings(SETTINGS);
+          expect(yield* commit()).toMatchObject({ changes: [], runs: [] });
+        }),
+      ),
+    );
+  });
+
   describe("planMakePublic", () => {
     it.effect("renames in dotfiles and dot-directories, never inside pruned directories", () =>
       inRepo(

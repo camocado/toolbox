@@ -11,14 +11,15 @@ import * as Model from "../repo/Model.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
-import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
 import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
-/** The scope given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
-const decodeGiven = (scope: Option.Option<string>) =>
-  Effect.transposeOption(Option.map(scope, Model.decodeScope));
+/** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
+const decodeGiven = <A, E>(
+  given: Option.Option<string>,
+  decode: (input: string) => Effect.Effect<A, E>,
+) => Effect.transposeOption(Option.map(given, decode));
 
 /** @internal */
 export const config = Command.make(
@@ -34,18 +35,31 @@ export const config = Command.make(
       Flag.withDescription("Scope public packages publish under (kept when omitted)"),
       Flag.optional,
     ),
+    tsCompilerCommand: Flag.String("ts-compiler-command").pipe(
+      Flag.withMetavar("command"),
+      Flag.withDescription(
+        "TypeScript compiler and its arguments, quoted as one and split on spaces (kept when omitted)",
+      ),
+      Flag.optional,
+    ),
     dryRun: DryRun.flag,
   },
   (options) =>
     Effect.gen(function* () {
-      const { root } = yield* Repo.Repo;
+      const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
-      const given = yield* Effect.all({
-        privateScope: decodeGiven(options.privateScope),
-        publicScope: decodeGiven(options.publicScope),
+      const scopes = yield* Effect.all({
+        privateScope: decodeGiven(options.privateScope, Model.decodeScope),
+        publicScope: decodeGiven(options.publicScope, Model.decodeScope),
       });
-      const settings = yield* RepoSettings.read(Record.getSomes(given));
-      const path = yield* SettingsFile.hold(root, settings);
+      const compiler = yield* Effect.all({
+        tsCompilerCommand: decodeGiven(options.tsCompilerCommand, Model.decodeCompilerCommand),
+      });
+      const settings = yield* RepoSettings.read({
+        ...Record.getSomes(scopes),
+        ...Record.getSomes(compiler),
+      });
+      const path = yield* repo.holdSettings(settings);
       return {
         ...(yield* draft.commit),
         path,
@@ -63,6 +77,10 @@ export const config = Command.make(
   Options.examples([
     { args: "", description: "Print every setting" },
     { args: "--public-scope @acme", description: "Change one setting, and keep the rest" },
+    {
+      args: '--ts-compiler-command "effect-tsgo tsrs"',
+      description: "Change the compiler jsdoc typecheck runs, its arguments in the same quotes",
+    },
     {
       args: "--public-scope @acme --dry-run",
       description: "Show what would be written, and write nothing",

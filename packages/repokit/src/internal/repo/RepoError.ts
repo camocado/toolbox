@@ -67,6 +67,27 @@ export class InvalidScope extends Schema.TaggedError<
 }
 
 /**
+ * A compiler command with nothing in it.
+ *
+ * **Details**
+ *
+ * `Model.decodeCompilerCommand` fails with it.
+ *
+ * @internal
+ */
+export class EmptyCompilerCommand extends Schema.TaggedError<
+  EmptyCompilerCommand,
+  { readonly brand: unique symbol }
+>()("EmptyCompilerCommand", {}) {
+  override get message() {
+    return "The compiler command is empty — use a tsc-compatible compiler and its arguments, such as effect-tsgo tsrs";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * No directory at or above the start holds the file that marks a Repo root.
  *
  * @internal
@@ -402,7 +423,7 @@ export class CompilerFailed extends Schema.TaggedError<
   exitCode: Schema.Int,
 }) {
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass the Repo's tsc-compatible compiler after --, such as -- effect-tsgo tsrs`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one for this run after --`;
   }
 
   override get [CliError.userMessage]() {

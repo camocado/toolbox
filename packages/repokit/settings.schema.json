@@ -15,8 +15,15 @@
       "type": "string",
       "pattern": "^@[a-z0-9][a-z0-9._~-]*$",
       "description": "The npm scope public packages publish under, such as @your-org."
+    },
+    "tsCompilerCommand": {
+      "type": "array",
+      "prefixItems": [{ "type": "string", "minLength": 1 }],
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "The tsc-compatible TypeScript compiler and its arguments, such as [\"effect-tsgo\", \"tsrs\"]."
     }
   },
-  "required": ["privateScope", "publicScope"],
+  "required": ["privateScope", "publicScope", "tsCompilerCommand"],
   "additionalProperties": true
 }

@@ -4,6 +4,7 @@
  */
 import { Effect, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
+import * as Model from "../repo/Model.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as PlanOutput from "./plan-output.ts";
 
@@ -25,12 +26,13 @@ export interface Result extends Schema.Schema.Type<typeof Result> {}
  */
 export const text = Effect.fnUntraced(function* (result: Result) {
   const show = yield* PlanOutput.show;
-  const { privateScope, publicScope } = result.settings;
+  const { privateScope, publicScope, tsCompilerCommand } = result.settings;
   return [
     ...(result.changes.length === 0
       ? [`${show.tag("Unchanged", "info")} ${show.path(result.path)}`]
       : yield* Draft.outputText(result)),
-    `    privateScope ${show.style.code(privateScope)}`,
-    `    publicScope  ${show.style.code(publicScope)}`,
+    `    privateScope      ${show.style.code(privateScope)}`,
+    `    publicScope       ${show.style.code(publicScope)}`,
+    `    tsCompilerCommand ${show.style.code(Model.showCompilerCommand(tsCompilerCommand))}`,
   ];
 });

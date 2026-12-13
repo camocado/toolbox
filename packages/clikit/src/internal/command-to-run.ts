@@ -34,11 +34,15 @@ export const ReplaceWhenAsked = Context.Service<never, true>(
   "@camocado/clikit/Ask/ReplaceWhenAsked",
 );
 
+/** An argument as a shell takes it back whole: quoted when it would be split or expanded. */
+const quoted = (arg: string) =>
+  /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+
 /**
  * The command path, then the arguments as given without the path's words, so `--json` and `--no-input` carry over
  * wherever they were typed, then `missing`, ahead of any bare `--` so flags
  * stay flags. The path's words are dropped where `reading` found them, so a
- * flag value spelled like one stays.
+ * flag value spelled like one stays. A given value a shell would split is quoted.
  *
  * @internal
  */
@@ -52,9 +56,9 @@ export const make = (options: {
   const omitted = new Set([...options.reading.pathPositions, ...options.replaced]);
   return [
     ...options.reading.commandPath,
-    ...before.filter((_, index) => !omitted.has(index)),
+    ...before.filter((_, index) => !omitted.has(index)).map(quoted),
     ...(options.missing ?? []),
-    ...after,
+    ...after.map(quoted),
   ].join(" ");
 };
 

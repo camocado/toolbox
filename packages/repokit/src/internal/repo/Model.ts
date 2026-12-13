@@ -152,6 +152,27 @@ export const decodeScope = (
 };
 
 /**
+ * Decodes a compiler command as a person typed it: split on spaces, so an
+ * argument that contains one can only be written in the settings file. Fails
+ * with `RepoError.EmptyCompilerCommand` when nothing is left.
+ *
+ * @internal
+ */
+export const decodeCompilerCommand = (
+  input: string,
+): Effect.Effect<Settings.CompilerCommand, RepoError.EmptyCompilerCommand> =>
+  Schema.decodeUnknownEffect(Settings.CompilerCommand)(
+    input.split(" ").filter((part) => part !== ""),
+  ).pipe(Effect.mapError(() => new RepoError.EmptyCompilerCommand()));
+
+/**
+ * A compiler command on one line, as `decodeCompilerCommand` takes it.
+ *
+ * @internal
+ */
+export const showCompilerCommand = (command: Settings.CompilerCommand): string => command.join(" ");
+
+/**
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
  *

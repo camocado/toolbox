@@ -1,9 +1,10 @@
-import { Effect, Schema } from "effect";
+import { Array, Effect, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../../repo/Repo.ts";
+import * as Settings from "../../repo/Settings.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 
@@ -25,16 +26,13 @@ const text = (result: JsdocTypecheckResult) =>
     ),
   );
 
-/** The compiler `jsdoc typecheck` runs when it is given none. */
-const DEFAULT_COMPILER = "tsc";
-
 /** @internal */
 export const typecheck = Command.make(
   "typecheck",
   {
     compiler: Argument.String("compiler").pipe(
       Argument.withDescription(
-        `The Repo's tsc-compatible compiler and its arguments, after --, such as -- effect-tsgo tsrs (default: ${DEFAULT_COMPILER})`,
+        `A tsc-compatible compiler and its arguments for this run, after -- (default: ${Settings.asWritten("tsCompilerCommand")})`,
       ),
       Argument.variadic(),
     ),
@@ -43,8 +41,12 @@ export const typecheck = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const findings = yield* Findings.Findings;
-      const [first = DEFAULT_COMPILER, ...rest] = options.compiler;
-      const { packages, failures } = yield* repo.checkExamples({ compiler: [first, ...rest] });
+      const { tsCompilerCommand } = yield* Settings.Current;
+      const { packages, failures } = yield* repo.checkExamples({
+        compiler: Array.isReadonlyArrayNonEmpty(options.compiler)
+          ? options.compiler
+          : tsCompilerCommand,
+      });
       yield* Effect.forEach(
         failures,
         ({ path, line, column, code, message }) =>
@@ -60,11 +62,11 @@ export const typecheck = Command.make(
   ),
   Options.examples([
     {
-      args: "-- effect-tsgo tsrs",
+      args: "",
       description: "With the Repo's compiler; exit 1 listing each error in the examples",
     },
     {
-      args: "--json -- effect-tsgo tsrs",
+      args: "--json",
       description: "The packages checked, as JSON; failures still go to stderr",
     },
   ]),

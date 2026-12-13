@@ -958,6 +958,15 @@ describe("a suggested parameter", () => {
       );
     }),
   );
+
+  it.effect("quotes a given value the shell would split or expand in the command to run", () =>
+    Effect.gen(function* () {
+      expect(yield* run(["deploy", "production", "--tag", "it's v1 $HOME"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "toy deploy production --tag 'it'\\''s v1 $HOME' --region <region>",
+      );
+    }),
+  );
 });
 
 describe("any prompt", () => {

@@ -892,6 +892,7 @@ layer(Path.layer)("Plan.remove", (it) => {
 
 layer(Path.layer)("the scopes in the settings", (it) => {
   const settings = Settings.Settings.make({
+    ...SETTINGS,
     privateScope: Settings.Scope.make("@internal"),
     publicScope: Settings.Scope.make("@given"),
   });
