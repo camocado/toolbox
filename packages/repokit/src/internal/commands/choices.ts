@@ -8,6 +8,7 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/Model.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
+import * as Settings from "../repo/Settings.ts";
 
 /**
  * Packages as `Ask.Select` offers them.
@@ -26,7 +27,19 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
 });
 
 /**
- * On an `UnknownPackage` in `packages/`, fail again listing only the packages
+ * `what` the managed packages are, such as `packages`, with where they are, for
+ * when there are none.
+ *
+ * @internal
+ */
+export const managed = (what: string) =>
+  Effect.map(
+    Settings.Current,
+    ({ workspaces }) => `${what} in ${Settings.showWorkspaces(workspaces)}`,
+  );
+
+/**
+ * On an `UnknownPackage` among the managed packages, fail again listing only the packages
  * the command could act on. Matched with `catchIf`: `catchTag` can't narrow
  * the caller's error type, which this leaves open.
  *

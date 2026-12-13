@@ -75,9 +75,9 @@ export const readPartial = (root: string) =>
     }),
   );
 
-/** `text` with the compiler command in it on one line, as a formatter writes a short list. */
-const withCommandOnOneLine = (text: string, command: Settings.CompilerCommand) => {
-  const parts = command.map((part) => JSON.stringify(part));
+/** `text` with the list of `values` in it on one line, as a formatter writes a short list. */
+const withOnOneLine = (text: string, values: ReadonlyArray<string>) => {
+  const parts = values.map((value) => JSON.stringify(value));
   const list = new RegExp(`\\[\\s*${parts.map(RegExp.escape).join("\\s*,\\s*")}\\s*\\]`);
   return text.replace(list, () => `[${parts.join(", ")}]`);
 };
@@ -104,7 +104,8 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
   }
   const after = yield* draft.readFileString(path);
   if (after !== before) {
-    yield* draft.writeFileString(path, withCommandOnOneLine(after, settings.tsCompilerCommand));
+    const lists = [settings.workspaces, settings.tsCompilerCommand];
+    yield* draft.writeFileString(path, lists.reduce(withOnOneLine, after));
   }
   return path;
 });

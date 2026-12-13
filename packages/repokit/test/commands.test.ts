@@ -58,7 +58,7 @@ const SETTINGS_FILE = "/repo/.rk/settings.json";
 /** The settings file of a Repo that is set up. */
 const SET_UP = {
   [SETTINGS_FILE]:
-    '{ "privateScope": "@repo", "publicScope": "@acme", "tsCompilerCommand": ["effect-tsgo", "tsrs"] }\n',
+    '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompilerCommand": ["effect-tsgo", "tsrs"] }\n',
 };
 
 /** The files the stub Repo's Draft starts with. */
@@ -146,9 +146,9 @@ const listedAt = (packageName: string, dir: string): Model.ListedPackage => ({
   packagePath: `${root}/${dir}`,
 });
 
-/** What a planner fails with for a name no package in `packages/` has. */
-const unknownInPackages = (packageName: string) =>
-  new RepoError.UnknownPackage({ packageName, where: "packages/", available: [] });
+/** What a planner fails with for a name no managed package has. */
+const unknownPackage = (packageName: string) =>
+  new RepoError.UnknownPackage({ packageName, where: "packages/*", available: [] });
 
 /** A stub Repo, with the Draft its commands commit. */
 interface Stub {
@@ -178,6 +178,8 @@ const stub = Effect.fnUntraced(function* (
   });
   /** The scope each `planCreate` call's name was given in. */
   const nameScopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
+  /** The folder each `planCreate` call was given. */
+  const folders = yield* Ref.make<ReadonlyArray<string>>([]);
   const unused = Effect.die("not used by this test");
   const service = Repo.Repo.of({
     root,
@@ -185,11 +187,13 @@ const stub = Effect.fnUntraced(function* (
     template: () => Effect.succeed(template),
     scopesInUse: Effect.succeed({ private: Option.none(), public: Option.none() }),
     installedCompiler: Effect.succeedNone,
+    workspacePatterns: Effect.succeed(["apps/*", "packages/*"]),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     check: unused,
-    planCreate: ({ name, install }) =>
+    planCreate: ({ name, folder, install }) =>
       Ref.update(nameScopes, (all) => [...all, name.scope]).pipe(
+        Effect.andThen(Ref.update(folders, (all) => [...all, folder])),
         Effect.andThen(planning(plannedCreate, createChanges)({ install })),
       ),
     planMakePublic: () => unused,
@@ -216,6 +220,7 @@ const stub = Effect.fnUntraced(function* (
   return {
     commits: Ref.get(commits),
     nameScopes: Ref.get(nameScopes),
+    folders: Ref.get(folders),
     repo: { service, draft } satisfies Stub,
   };
 });
@@ -259,6 +264,8 @@ const press = (name: string, modifiers: { readonly ctrl?: boolean } = {}): Termi
   key: { name, ctrl: modifiers.ctrl ?? false, meta: false, shift: false },
 });
 const ENTER = press("return");
+const DOWN = press("down");
+const SPACE = press("space");
 
 /** The answer a prompt starts at cleared, `text` typed in its place, then Enter. */
 const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
@@ -398,7 +405,7 @@ const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
 
 /** A settings file laid out by hand, with a comment and a key `rk` doesn't know. */
 const handWritten = (publicScope: string) =>
-  `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"tsCompilerCommand": ["effect-tsgo", "tsrs"],\n\t"later": [1]\n}\n`;
+  `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"workspaces": ["packages/*"],\n\t"tsCompilerCommand": ["effect-tsgo", "tsrs"],\n\t"later": [1]\n}\n`;
 
 describe("init", () => {
   /** A stub Repo whose packages use `@found` privately and `@published` publicly, with `tsgo` installed. */
@@ -413,12 +420,13 @@ describe("init", () => {
   });
   const flags = [
     ...["--private-scope", "@repo", "--public-scope", "@acme"],
-    ...["--ts-compiler-command", "effect-tsgo tsrs"],
+    ...["--workspace", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
   ];
   const created = `{
   "$schema": "../node_modules/@camocado/repokit/settings.schema.json",
   "privateScope": "@repo",
   "publicScope": "@acme",
+  "workspaces": ["packages/*"],
   "tsCompilerCommand": ["effect-tsgo", "tsrs"]
 }
 `;
@@ -433,6 +441,7 @@ describe("init", () => {
         "[Created] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
     }),
@@ -444,7 +453,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({});
       const given = (scope: string) => [
         ...["init", "--private-scope", scope, "--public-scope", "acme"],
-        ...["--ts-compiler-command", "effect-tsgo tsrs"],
+        ...["--workspace", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
       ];
       expect(yield* run(repo, given("Bad Scope"), { draft })).toBe(1);
       expect(yield* stderr).toContain("Bad Scope is not a valid scope");
@@ -455,15 +464,16 @@ describe("init", () => {
   );
 
   it.effect(
-    "at a terminal, suggests the scopes in use and an installed compiler: Enter takes each",
+    "at a terminal, suggests what is in use, installed or in the workspace: Enter takes each",
     () =>
       Effect.gen(function* () {
         const { repo } = yield* withSuggestions;
         const { draft, settings } = yield* draftWith({});
-        expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER] })).toBe(0);
+        expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
         expect(JSON.parse(yield* settings)).toMatchObject({
           privateScope: "@found",
           publicScope: "@published",
+          workspaces: ["apps/*", "packages/*"],
           tsCompilerCommand: ["tsgo"],
         });
       }),
@@ -474,7 +484,8 @@ describe("init", () => {
       const { repo } = yield* withSuggestions;
       const { draft, settings } = yield* draftWith({});
       const keys = [...answer("No Spaces"), ...answer("@repo"), ...answer("acme")].concat(
-        ...[answer("  "), answer(" effect-tsgo  tsrs ")],
+        // Every pattern starts picked: past the two bulk choices, apps/* is the one to drop.
+        ...[[DOWN, DOWN, SPACE, ENTER], answer("  "), answer(" effect-tsgo  tsrs ")],
       );
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(created);
@@ -485,12 +496,13 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* withSuggestions;
       const { draft, settings } = yield* draftWith(SET_UP);
-      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER] })).toBe(0);
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
       expect(yield* settings).toBe(SET_UP[SETTINGS_FILE]);
       expect(yield* stdoutLines).toEqual([
         "[Unchanged] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
     }),
@@ -500,9 +512,53 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* withSuggestions;
       const contents =
-        '{ "privateScope": "@repo", "publicScope": "@acme", "tsCompilerCommand": ["my compiler", "-x"] }\n';
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompilerCommand": ["my compiler", "-x"] }\n';
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
-      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER] })).toBe(0);
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
+      expect(yield* settings).toBe(contents);
+    }),
+  );
+
+  it.effect("refuses a Workspace pattern it doesn't offer, listing those it does", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft } = yield* draftWith({});
+      const given = flags.map((flag) => (flag === "packages/*" ? "scratchpad" : flag));
+      expect(yield* run(repo, ["init", ...given], { draft })).toBe(1);
+      expect(yield* stderr).toContain("scratchpad");
+      expect(yield* stderr).toContain("Available: apps/*, packages/*");
+      expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+    }),
+  );
+
+  it.effect("at a terminal, won't take no Workspace pattern at all", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith(SET_UP);
+      // packages/* alone starts picked. Dropping it can't be submitted, until apps/* is picked.
+      const keys = [ENTER, ENTER, DOWN, DOWN, DOWN, SPACE, ENTER, press("up"), SPACE, ENTER, ENTER];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      expect(JSON.parse(yield* settings).workspaces).toEqual(["apps/*"]);
+    }),
+  );
+
+  it.effect("in a workspace with no wildcard pattern, fails saying there is none to manage", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { workspacePatterns: Effect.succeed([]) } });
+      const { draft } = yield* draftWith({});
+      const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
+      expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
+      expect(yield* stderr).toContain("No Workspace patterns with a wildcard found");
+    }),
+  );
+
+  it.effect("again at a terminal, Enter keeps the order the patterns were written in", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "apps/*"]');
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
+      const keys = [ENTER, ENTER, ENTER, ENTER];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(contents);
     }),
   );
@@ -524,15 +580,18 @@ describe("init", () => {
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --ts-compiler-command <command>",
+        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --workspace <pattern>... --ts-compiler-command <command>",
       );
       expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --ts-compiler-command <command>",
+        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --workspace <pattern>... --ts-compiler-command <command>",
       );
-      // Installed is only a suggestion too.
+      // So are the patterns in the workspace, and an installed compiler.
       const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
       expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
+      expect(yield* stderr).toContain("so pass --workspace. Available: apps/*, packages/*\n");
+      const given = [...scopes, "--workspace", "packages/*"];
+      expect(yield* run(repo, ["init", ...given], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --ts-compiler-command\n");
       expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
     }),
@@ -549,7 +608,8 @@ describe("init", () => {
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --private-scope");
       const keys = [...answer("@repo"), ...answer("@acme"), ...answer("effect-tsgo tsrs")];
-      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      const given = ["--workspace", "packages/*"];
+      expect(yield* run(repo, ["init", ...given], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(created);
     }),
   );
@@ -558,7 +618,8 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       const { draft, settings } = yield* draftWith({
-        [SETTINGS_FILE]: '{ "privateScope": "@repo", "tsCompilerCommand": ["tsgo"] }\n',
+        [SETTINGS_FILE]:
+          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"] }\n',
       });
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --public-scope");
@@ -566,6 +627,7 @@ describe("init", () => {
       expect(JSON.parse(yield* settings)).toEqual({
         privateScope: "@repo",
         publicScope: "@acme",
+        workspaces: ["libs/*"],
         tsCompilerCommand: ["tsgo"],
       });
     }),
@@ -585,6 +647,7 @@ describe("init", () => {
         settings: {
           privateScope: "@repo",
           publicScope: "@acme",
+          workspaces: ["packages/*"],
           tsCompilerCommand: ["effect-tsgo", "tsrs"],
         },
       });
@@ -602,6 +665,7 @@ describe("init", () => {
         "  create .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
     }),
@@ -619,6 +683,7 @@ describe("config", () => {
         "[Updated] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @other",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
     }),
@@ -630,12 +695,14 @@ describe("config", () => {
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       const flags = [
         ...["--private-scope", "mine", "--public-scope", "@other"],
+        ...["--workspace", "packages/*", "--workspace", "apps/*"],
         ...["--ts-compiler-command", " tsgo  --strict "],
       ];
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
       expect(yield* settings).toBe(
         handWritten("@other")
           .replace("@repo", "@mine")
+          .replace('["packages/*"]', '["packages/*", "apps/*"]')
           .replace('["effect-tsgo", "tsrs"]', '["tsgo", "--strict"]'),
       );
     }),
@@ -653,6 +720,7 @@ describe("config", () => {
         "[Unchanged] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
     }),
@@ -666,6 +734,16 @@ describe("config", () => {
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(1);
       expect(yield* stderr).toContain("Bad Scope is not a valid scope");
       expect(yield* stdoutLines).toEqual([]);
+      expect(yield* settings).toBe(handWritten("@acme"));
+    }),
+  );
+
+  it.effect("a Workspace pattern init doesn't offer fails, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
+      expect(yield* run(repo, ["config", "--workspace", "lib/*"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("Available: apps/*, packages/*");
       expect(yield* settings).toBe(handWritten("@acme"));
     }),
   );
@@ -684,12 +762,14 @@ describe("config", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       const { draft, settings } = yield* draftWith({
-        [SETTINGS_FILE]: '{ "privateScope": "@repo", "tsCompilerCommand": ["tsgo"] }',
+        [SETTINGS_FILE]:
+          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"] }',
       });
       expect(yield* run(repo, ["config", "--public-scope", "@acme"], { draft })).toBe(0);
       expect(JSON.parse(yield* settings)).toEqual({
         privateScope: "@repo",
         publicScope: "@acme",
+        workspaces: ["libs/*"],
         tsCompilerCommand: ["tsgo"],
       });
     }),
@@ -740,6 +820,7 @@ describe("config", () => {
         "  update .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @other",
+        "    workspaces        packages/*",
         "    tsCompilerCommand effect-tsgo tsrs",
       ]);
       expect(yield* settings).toBe(handWritten("@acme"));
@@ -767,6 +848,7 @@ describe("config", () => {
         settings: {
           privateScope: "@repo",
           publicScope,
+          workspaces: ["packages/*"],
           tsCompilerCommand: ["effect-tsgo", "tsrs"],
         },
       });
@@ -823,8 +905,13 @@ describe("a Repo's settings file", () => {
       names: 'Missing key\n  at ["tsCompilerCommand"]',
     },
     {
-      contents: '{ "privateScope": "@repo", "publicScope": "@acme", "tsCompilerCommand": [] }',
+      contents:
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompilerCommand": [] }',
       names: 'at ["tsCompilerCommand"]',
+    },
+    {
+      contents: '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": [] }',
+      names: 'at ["workspaces"]',
     },
     { contents: "{", names: "isn't valid JSON" },
   ])("holding $contents, fails naming the file and the field", ({ contents, names }) =>
@@ -850,7 +937,7 @@ describe("a Repo's settings file", () => {
         },
       });
       const draft = yield* draftOfFile(
-        '{ "privateScope": "@one", "publicScope": "@two", "tsCompilerCommand": ["tsc"] }',
+        '{ "privateScope": "@one", "publicScope": "@two", "workspaces": ["lib/*"], "tsCompilerCommand": ["tsc"] }',
       );
       expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
       expect(yield* stderr).toContain("[settings]: @one @two");
@@ -1049,14 +1136,22 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
         overrides: {
-          planRemove: () => Effect.fail(unknownInPackages("nope")),
+          planRemove: () => Effect.fail(unknownPackage("nope")),
         },
       });
       expect(yield* run(repo, ["pkg", "rm", "nope", "--auto-confirm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  no package in packages/ is named nope. Available: @repo/foo (packages/foo)",
+        "ERROR\n  no package in packages/* is named nope. Available: @repo/foo (packages/foo)",
       );
       expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("with no package to remove, says where it looked", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { removablePackages: Effect.succeed([]) } });
+      expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
+      expect(yield* stderr).toContain("No removable packages in packages/* found");
     }),
   );
 
@@ -1184,6 +1279,82 @@ describe("pkg add", () => {
         visibility: "private",
         template: "/repo/packages/repokit/templates/pkg-effect",
       });
+    }),
+  );
+});
+
+describe("pkg add's folder", () => {
+  const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+  /** The Draft of a Repo that manages `workspaces`. */
+  const managing = (...workspaces: ReadonlyArray<string>) =>
+    Effect.map(
+      draftWith({
+        ...FILES,
+        [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace(
+          '["packages/*"]',
+          JSON.stringify(workspaces),
+        ),
+      }),
+      ({ draft }) => draft,
+    );
+
+  it.effect.each([
+    { workspaces: ["lib/*"], folder: "lib" },
+    { workspaces: ["./libs/**/"], folder: "libs" },
+    { workspaces: ["*"], folder: "." },
+    // One folder, whichever pattern reaches it.
+    { workspaces: ["lib/*", "lib/**"], folder: "lib" },
+    // A package has no one place under these, so the only folder is the other's.
+    { workspaces: ["plugins/*/packages/*", "{a,b}/*", "rk-*", "lib/*"], folder: "lib" },
+  ])("with $workspaces is $folder, asking nobody", ({ workspaces, folder }) =>
+    Effect.gen(function* () {
+      const { folders, repo } = yield* stub();
+      const draft = yield* managing(...workspaces);
+      // A question would meet an ended input and exit 130.
+      const machine = { draft, terminal: true, cancelled: true };
+      expect(yield* run(repo, args, machine)).toBe(0);
+      expect(yield* folders).toEqual([folder]);
+    }),
+  );
+
+  it.effect("with several, is picked at a terminal", () =>
+    Effect.gen(function* () {
+      const { folders, repo } = yield* stub();
+      const draft = yield* managing("apps/*", "lib/*");
+      expect(yield* run(repo, args, { draft, keys: [DOWN, ENTER] })).toBe(0);
+      expect(yield* folders).toEqual(["lib"]);
+    }),
+  );
+
+  it.effect("with several and no terminal, refuses listing them, and takes --folder", () =>
+    Effect.gen(function* () {
+      const { folders, repo } = yield* stub();
+      const draft = yield* managing("apps/*", "lib/*");
+      expect(yield* run(repo, args, { draft })).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass --folder. Available: apps, lib\n  rk pkg add @repo/widget --template pkg-effect --folder <folder>",
+      );
+      expect(yield* run(repo, [...args, "--folder", "./lib/"], { draft })).toBe(0);
+      expect(yield* folders).toEqual(["lib"]);
+    }),
+  );
+
+  it.effect("outside the managed ones is refused, listing them", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub();
+      expect(yield* run(repo, [...args, "--folder", "scratchpad"])).toBe(1);
+      expect(yield* stderr).toContain("scratchpad");
+      expect(yield* stderr).toContain("Available: packages");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("with no managed pattern that gives one, fails saying so", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const draft = yield* managing("plugins/*/packages/*");
+      expect(yield* run(repo, args, { draft })).toBe(1);
+      expect(yield* stderr).toContain("No folder for a new package in plugins/*/packages/* found");
     }),
   );
 });
@@ -1359,12 +1530,12 @@ describe("pkg make-public", () => {
       const { repo } = yield* stub({
         overrides: {
           privatePackages: Effect.succeed([listedAt("@repo/bar", "packages/bar")]),
-          planMakePublic: () => Effect.fail(unknownInPackages("nope")),
+          planMakePublic: () => Effect.fail(unknownPackage("nope")),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  no package in packages/ is named nope. Available: @repo/bar (packages/bar)",
+        "ERROR\n  no package in packages/* is named nope. Available: @repo/bar (packages/bar)",
       );
     }),
   );
@@ -2290,7 +2461,7 @@ describe("--help", () => {
       const { repo } = yield* stub();
       expect(yield* run(repo, ["--help"])).toBe(0);
       const help = (yield* stdoutLines).join("\n");
-      expect(help).toContain("Manage packages in packages/");
+      expect(help).toContain("Manage the repo's packages");
       expect(help).not.toContain("EXAMPLES");
     }),
   );

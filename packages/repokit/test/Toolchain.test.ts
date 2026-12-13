@@ -69,7 +69,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }).pipe(
         Effect.provideServiceEffect(Findings.Findings, Findings.make),
         Effect.provideService(DryRun.DryRun, false),
-        Effect.provideService(Settings.Current, SETTINGS),
+        // As the workspace file above has it.
+        Effect.provideService(Settings.Current, { ...SETTINGS, workspaces: ["packages/*"] }),
         Effect.provide(Layer.merge(repo, Draft.layerFileSystem)),
       );
     }),

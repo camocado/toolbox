@@ -31,6 +31,13 @@ export const make = (whenOmitted: string) => {
       metavar: "scope",
       description: "Scope public packages publish under",
     }),
+    workspaces: Flag.String("workspace").pipe(
+      Flag.withMetavar("pattern"),
+      Flag.withDescription(
+        `Workspace pattern whose packages rk may change, given once for each (${whenOmitted})`,
+      ),
+      Flag.atLeast(0),
+    ),
     tsCompilerCommand: flag({
       name: "ts-compiler-command",
       metavar: "command",

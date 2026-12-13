@@ -42,25 +42,18 @@ export interface Candidate {
 export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
 /**
- * The two sides of a Repo dependency: the packages that can be named on each,
- * and which of them an error suggests.
- *
- * @internal
+ * One side of a Repo dependency: `target`, a managed package, or `dependency`,
+ * a package in any folder.
  */
-export const SIDES = {
-  /** A package in `apps/` or `packages/`. */
-  target: {
-    among: (repo: Packages.Current) =>
-      Packages.inDirs({ ...repo, dirs: [Packages.APPS_DIR, Packages.PACKAGES_DIR] }),
-    where: "apps/ or packages/",
-    isAvailable: () => true,
-  },
-  /** A package in any folder; only a usable one can be the dependency. */
-  dependency: { among: Packages.everywhere, where: "the Repo", isAvailable: isUsable },
-};
+type Side = "target" | "dependency";
 
-/** One side of a Repo dependency. */
-type Side = keyof typeof SIDES;
+/** The packages that can be named on `side`, where they are, and which of them an error suggests. */
+const namedOn = Effect.fnUntraced(function* (options: Packages.Current & { readonly side: Side }) {
+  return options.side === "target"
+    ? { ...(yield* Packages.managed(options)), isAvailable: () => true }
+    : // Only a usable one can be the dependency.
+      { among: Packages.everywhere(options), where: "the Repo", isAvailable: isUsable };
+});
 
 /**
  * The packages that can be named on `side`, sorted by name: the named members
@@ -68,16 +61,17 @@ type Side = keyof typeof SIDES;
  *
  * @internal
  */
-export const candidates = (
+export const candidates = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side },
-): ReadonlyArray<Candidate> =>
-  SIDES[options.side]
-    .among(options)
-    .flatMap((member) => {
+) {
+  const { among } = yield* namedOn(options);
+  return among
+    .flatMap((member): ReadonlyArray<Candidate> => {
       const name = member.manifest.name;
       return name === undefined ? [] : [{ member, name }];
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+});
 
 /**
  * The package on `side` whose `package.json` name is `name`. Fails as
@@ -88,13 +82,10 @@ export const candidates = (
 export const find = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side; readonly name: string },
 ) {
-  const { side, name } = options;
-  const { among, where, isAvailable } = SIDES[side];
+  const { name } = options;
   const { member } = yield* Packages.find({
     ...options,
-    among: among(options),
-    where,
-    isAvailable,
+    ...(yield* namedOn(options)),
     input: name,
   });
   return { member, name } satisfies Candidate;
@@ -161,7 +152,7 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
-  return candidates({ ...repo, side: "dependency" })
+  return (yield* candidates({ ...repo, side: "dependency" }))
     .filter(({ member, name }) => isUsable(member) && name !== target.name && !(name in listed))
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
@@ -179,7 +170,7 @@ export const removeChoices = Effect.fnUntraced(function* (options: { readonly ta
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
-  const packages = candidates({ ...repo, side: "dependency" });
+  const packages = yield* candidates({ ...repo, side: "dependency" });
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
     packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,

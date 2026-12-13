@@ -84,7 +84,9 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
 const libraryRepo = ({ root, listed }: RepoFiles) => {
   const { relative } = root.startsWith("/") ? path.posix : path.win32;
   return Repo.layer.pipe(
-    Layer.provide(TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) })),
+    Layer.provideMerge(
+      TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) }),
+    ),
     Layer.provide(Layer.succeed(CliKit.Root, root)),
     Layer.provide(FileSystem.layerNoop({ realPath: Effect.succeed })),
   );
@@ -138,7 +140,7 @@ interface Written {
 }
 
 /** What a check of `repo` writes and reports. Paths are absolute. */
-const check = (repo: RepoFiles) =>
+const check = (repo: RepoFiles, settings = SETTINGS) =>
   Effect.gen(function* () {
     const findings = yield* Findings.make;
     yield* Plan.check().pipe(Effect.provideService(Findings.Findings, findings));
@@ -150,7 +152,7 @@ const check = (repo: RepoFiles) =>
       return { ...change, contents: contents.get(change.path) ?? "" };
     });
     return { writes, findings: yield* findings.reported };
-  }).pipe(inRepo(repo), Effect.orDie);
+  }).pipe(inRepo(repo, settings), Effect.orDie);
 
 /** What `check` gives a Repo with nothing out of place. */
 const NOTHING = { writes: [], findings: [] };
@@ -182,6 +184,20 @@ describe("Plan.check", () => {
       "apps/web/package.json": { name: "@repo/web", private: true },
     });
     expect(run(check(repo))).toEqual(NOTHING);
+  });
+
+  it("reports a managed pattern the workspace no longer has, and no other", () => {
+    const repo = repoOf({ "packages/a/package.json": { name: "@repo/a", private: true } });
+    const workspaces = ["lib/*", "packages/*"] as const;
+    const { findings } = run(check(repo, { ...SETTINGS, workspaces }));
+    expect(findings).toEqual([
+      {
+        location: at(".rk/settings.json"),
+        problem:
+          '"workspaces" has lib/*, which pnpm-workspace.yaml no longer has; remove it, or add it back there',
+        fixable: false,
+      },
+    ]);
   });
 
   it("writes references with / even under Windows paths", () => {
@@ -719,6 +735,7 @@ layer(Path.layer)("Plan.create", (it) => {
         withTemplate(repo, template),
         Plan.create({
           template,
+          folder: "packages",
           name: newName("@repo/widget"),
           visibility: "private",
         }),
@@ -750,6 +767,7 @@ layer(Path.layer)("Plan.create", (it) => {
         withTemplate(repo, template),
         Plan.create({
           template,
+          folder: "packages",
           name: newName("@acme/widget"),
           visibility: "public",
         }),
@@ -778,7 +796,7 @@ layer(Path.layer)("Plan.create", (it) => {
         const create = (full: string, visibility: Model.Visibility) =>
           planned(
             withTemplate(repo, template),
-            Plan.create({ template, name: newName(full), visibility }),
+            Plan.create({ template, folder: "packages", name: newName(full), visibility }),
           );
         // A bare name is named into the scope its visibility gives.
         expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
@@ -814,6 +832,7 @@ layer(Path.layer)("Plan.create", (it) => {
           withTemplate(taken, template),
           Plan.create({
             template,
+            folder: "packages",
             name: newName("@repo/widget"),
             visibility: "private",
           }),
@@ -884,7 +903,7 @@ layer(Path.layer)("Plan.remove", (it) => {
       // Named by its package.json name, never its folder.
       const byFolder = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("kit") })));
       expect(byFolder.message).toBe(
-        "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
+        "no package in apps/* or packages/* is named kit. Available: @repo/kit (packages/kit)",
       );
     }),
   );
@@ -907,7 +926,7 @@ layer(Path.layer)("the scopes in the settings", (it) => {
       const create = (visibility: Model.Visibility) =>
         planned(
           withTemplate(repoOf({}), template),
-          Plan.create({ template, name: newName("widget"), visibility }),
+          Plan.create({ template, folder: "packages", name: newName("widget"), visibility }),
           settings,
         );
       const internal = yield* create("private");
@@ -1125,13 +1144,13 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       }),
   );
 
-  it.effect("refuses a target that isn't a package in apps/ or packages/", () =>
+  it.effect("refuses a target that isn't a package a managed pattern matches", () =>
     Effect.gen(function* () {
       const refused = yield* Effect.flip(add(depsRepo(), "monorepo", "@acme/lib"));
       expect(refused).toMatchObject({
         _tag: "UnknownPackage",
         packageName: "monorepo",
-        where: "apps/ or packages/",
+        where: "apps/* or packages/*",
         available: [
           "@acme/lib (packages/lib)",
           "@acme/pub (packages/pub)",

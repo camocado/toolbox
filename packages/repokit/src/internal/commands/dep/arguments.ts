@@ -37,7 +37,7 @@ export const peerFlag = Flag.Boolean("peer").pipe(
 
 /**
  * The package whose dependencies change: `<target>`, or one picked from the
- * packages in `apps/` and `packages/`.
+ * managed packages.
  *
  * @internal
  */
@@ -51,6 +51,6 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
     ...options,
     param: targetArgument,
     choices: repo.dependencyTargets,
-    what: "packages in apps/ or packages/",
+    what: yield* Choices.managed("packages"),
   });
 });

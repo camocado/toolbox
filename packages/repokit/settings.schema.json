@@ -16,6 +16,13 @@
       "pattern": "^@[a-z0-9][a-z0-9._~-]*$",
       "description": "The npm scope public packages publish under, such as @your-org."
     },
+    "workspaces": {
+      "type": "array",
+      "prefixItems": [{ "type": "string", "minLength": 1 }],
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*."
+    },
     "tsCompilerCommand": {
       "type": "array",
       "prefixItems": [{ "type": "string", "minLength": 1 }],
@@ -24,6 +31,6 @@
       "description": "The tsc-compatible TypeScript compiler and its arguments, such as [\"effect-tsgo\", \"tsrs\"]."
     }
   },
-  "required": ["privateScope", "publicScope", "tsCompilerCommand"],
+  "required": ["privateScope", "publicScope", "workspaces", "tsCompilerCommand"],
   "additionalProperties": true
 }

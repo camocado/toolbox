@@ -55,7 +55,7 @@ export const makePublic = Command.make(
         param: Options.nameArgument,
         message: "Which package?",
         choices: repo.privatePackages,
-        what: "private packages in packages/",
+        what: yield* Choices.managed("private packages"),
       });
       const planned = yield* repo.planMakePublic({ name, install: options.install }).pipe(
         Choices.listingAvailable(repo.privatePackages),
@@ -70,7 +70,7 @@ export const makePublic = Command.make(
     }).pipe(RepoError.draftFailed, Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   DryRun.provide,
-  Command.withDescription("Make a private package in packages/ publishable to npm"),
+  Command.withDescription("Make a private package publishable to npm"),
   Options.examples([
     { args: "@repo/widget", description: "Publish under the repo's public scope" },
     { args: "@repo/widget --dry-run", description: "Show what would change, and change nothing" },

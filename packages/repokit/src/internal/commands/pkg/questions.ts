@@ -1,10 +1,13 @@
 /**
- * The `pkg` commands' own question: a new package's name.
+ * The `pkg` commands' own questions: a new package's name, and its folder.
  */
-import { Effect } from "effect";
+import { Effect, Option } from "effect";
+import { Flag } from "effect/cli";
 import * as Model from "../../repo/Model.ts";
 import * as RepoError from "../../repo/RepoError.ts";
-import type * as Ask from "@camocado/clikit/Ask";
+import * as Settings from "../../repo/Settings.ts";
+import * as Workspaces from "../../repo/workspaces.ts";
+import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
 
 /**
@@ -23,3 +26,41 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
       ),
     ),
 };
+
+/** @internal */
+export const folderFlag = Flag.String("folder").pipe(
+  Flag.withDescription(
+    "Folder to create it in, from the repo's root, one the managed Workspace patterns reach (prompts when there are several)",
+  ),
+  Flag.optional,
+  Ask.conditionally,
+);
+
+/**
+ * The folder a new package goes in, from the root: the one given, or the only
+ * one the managed patterns reach, or else one picked from them. Fails with
+ * `RepoError.UnmanagedFolder` for one they don't reach.
+ *
+ * @internal
+ */
+export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+  const { workspaces } = yield* Settings.Current;
+  const folders = Workspaces.foldersIn(workspaces);
+  const [only, ...others] = folders;
+  if (Option.isSome(provided) && only !== undefined) {
+    const folder = provided.value.replace(/^\.\/(?=.)|\/$/g, "");
+    return folders.includes(folder)
+      ? folder
+      : yield* new RepoError.UnmanagedFolder({ folder: provided.value, available: folders });
+  }
+  if (only !== undefined && others.length === 0) {
+    return only;
+  }
+  return yield* Ask.Select({
+    provided: Option.none(),
+    param: folderFlag,
+    message: "Which folder?",
+    choices: Effect.succeed(folders),
+    what: `folder for a new package in ${Settings.showWorkspaces(workspaces)}`,
+  });
+});

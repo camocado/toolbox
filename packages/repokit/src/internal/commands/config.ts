@@ -13,6 +13,7 @@ import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
+import * as Workspaces from "./workspaces.ts";
 
 /** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
 const decodeGiven = <A, E>(
@@ -33,11 +34,15 @@ export const config = Command.make(
         privateScope: decodeGiven(options.privateScope, Model.decodeScope),
         publicScope: decodeGiven(options.publicScope, Model.decodeScope),
       });
+      const patterns = yield* Effect.all({
+        workspaces: Workspaces.decodeGiven(options.workspaces),
+      });
       const compiler = yield* Effect.all({
         tsCompilerCommand: decodeGiven(options.tsCompilerCommand, Model.decodeCompilerCommand),
       });
       const settings = yield* RepoSettings.read({
         ...Record.getSomes(scopes),
+        ...Record.getSomes(patterns),
         ...Record.getSomes(compiler),
       });
       return yield* SettingsOutput.commit(settings);
@@ -53,6 +58,10 @@ export const config = Command.make(
   Options.examples([
     { args: "", description: "Print every setting" },
     { args: "--public-scope @acme", description: "Change one setting, and keep the rest" },
+    {
+      args: '--workspace "libs/*" --workspace "tools/*"',
+      description: "Change which Workspace patterns rk manages: those given replace the rest",
+    },
     {
       args: '--ts-compiler-command "effect-tsgo tsrs"',
       description: "Change the compiler jsdoc typecheck runs, its arguments in the same quotes",

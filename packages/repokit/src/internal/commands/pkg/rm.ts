@@ -69,7 +69,7 @@ export const rm = Command.make(
         param: Options.nameArgument,
         message: "Which package?",
         choices: repo.removablePackages,
-        what: "removable packages in packages/",
+        what: yield* Choices.managed("removable packages"),
       });
 
       // Planned before asking, so a "yes" is never followed by a refusal.
@@ -91,7 +91,7 @@ export const rm = Command.make(
     }).pipe(RepoError.draftFailed, Output.command({ result: RmResult, text, advice })),
 ).pipe(
   DryRun.provide,
-  Command.withDescription("Delete a package in packages/ that nothing depends on"),
+  Command.withDescription("Delete a package that nothing depends on"),
   Options.examples([
     { args: "@repo/widget --auto-confirm", description: "Delete without the confirmation prompt" },
     {

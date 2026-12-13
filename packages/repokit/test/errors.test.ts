@@ -17,11 +17,16 @@ const samples: Record<string, Error> = {
   InvalidName: new RepoError.InvalidName({ input: "Bad_Name" }),
   InvalidScope: new RepoError.InvalidScope({ input: "Bad" }),
   EmptyCompilerCommand: new RepoError.EmptyCompilerCommand(),
+  UnmanageablePattern: new RepoError.UnmanageablePattern({
+    pattern: "lib/*",
+    available: ["packages/*"],
+  }),
   NoRepoRoot: new RepoError.NoRepoRoot({ marker: "pnpm-workspace.yaml", start: "/tmp" }),
   UnknownTemplate: new RepoError.UnknownTemplate({
     template: "nope",
     available: ["pkg-effect"],
   }),
+  UnmanagedFolder: new RepoError.UnmanagedFolder({ folder: "lib", available: ["packages"] }),
   AlreadyExists: new RepoError.AlreadyExists({ dir: "/repo/packages/x" }),
   HasDependents: new RepoError.HasDependents({
     packageName: "@repo/x",
@@ -44,7 +49,7 @@ const samples: Record<string, Error> = {
   }),
   UnknownPackage: new RepoError.UnknownPackage({
     packageName: "@repo/x",
-    where: "packages/",
+    where: "packages/*",
     available: ["y (@repo/y)"],
   }),
   SelfDependency: new RepoError.SelfDependency({ packageName: "@repo/x" }),

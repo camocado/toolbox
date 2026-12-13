@@ -40,6 +40,7 @@ export const add = Command.make(
   {
     name: Options.nameArgument,
     template: templateFlag,
+    folder: Questions.folderFlag,
     visibility: Flag.Literals("visibility", ["public", "private"]).pipe(
       Flag.withDescription(
         "public: published to npm, in the repo's public scope; private: used only inside the repo (the default)",
@@ -61,12 +62,14 @@ export const add = Command.make(
       });
       // Load it now, so an unknown template is refused before the other prompts.
       const template = yield* repo.template(templateName);
+      const folder = yield* Questions.chooseFolder(options.folder);
       const name = yield* Model.decodeNewPackageName(
         yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
       const { visibility } = options;
       const plan = yield* repo.planCreate({
         template,
+        folder,
         name,
         visibility,
         install: options.install,
@@ -85,7 +88,7 @@ export const add = Command.make(
     ),
 ).pipe(
   DryRun.provide,
-  Command.withDescription("Stub a new package in packages/ from a template"),
+  Command.withDescription("Stub a new package from a template, in a folder rk manages"),
   Options.examples([
     {
       args: "@repo/widget --template pkg-effect",
@@ -94,6 +97,10 @@ export const add = Command.make(
     {
       args: "@acme/widget --template pkg-effect --visibility public",
       description: "Add a package published to npm, in the repo's public scope",
+    },
+    {
+      args: "@repo/widget --template pkg-effect --folder libs",
+      description: "Choose the folder, when rk manages several",
     },
     {
       args: "@repo/widget --template pkg-effect --dry-run",

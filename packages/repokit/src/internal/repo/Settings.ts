@@ -1,7 +1,8 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
- * are named under, and the TypeScript compiler it uses. `rk init` writes them,
- * `rk config` changes them, and every command but `init` needs them.
+ * are named under, the Workspace patterns `rk` manages, and the TypeScript
+ * compiler it uses. `rk init` writes them, `rk config` changes them, and every
+ * command but `init` needs them.
  */
 import { Context, Schema } from "effect";
 
@@ -67,6 +68,27 @@ export const CompilerCommand = Schema.NonEmptyArray(Schema.NonEmptyString);
 export type CompilerCommand = typeof CompilerCommand.Type;
 
 /**
+ * The managed patterns: the Workspace patterns whose packages `rk` may change,
+ * each written as the workspace file has it, such as `packages/*`.
+ *
+ * @internal
+ */
+export const Workspaces = Schema.NonEmptyArray(Schema.NonEmptyString);
+/**
+ * The managed patterns: the Workspace patterns whose packages `rk` may change.
+ *
+ * @internal
+ */
+export type Workspaces = typeof Workspaces.Type;
+
+/**
+ * Where the managed packages are, as a message says it: `apps/*` or `packages/*`.
+ *
+ * @internal
+ */
+export const showWorkspaces = (workspaces: Workspaces) => workspaces.join(" or ");
+
+/**
  * The Repo's settings, all of them set. The descriptions are what an editor
  * shows, through the JSON Schema.
  *
@@ -80,6 +102,11 @@ export const Settings = Schema.Struct({
   /** The scope public packages publish under. */
   publicScope: Scope.annotate({
     description: "The npm scope public packages publish under, such as @your-org.",
+  }),
+  /** The Workspace patterns whose packages `rk` may change. */
+  workspaces: Workspaces.annotate({
+    description:
+      "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*.",
   }),
   /** The TypeScript compiler, which `jsdoc typecheck` runs. */
   tsCompilerCommand: CompilerCommand.annotate({

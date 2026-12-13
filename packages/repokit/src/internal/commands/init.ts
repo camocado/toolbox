@@ -2,7 +2,7 @@
  * `init`, which sets a Repo up: it asks for each setting and writes the
  * settings file every other command reads.
  */
-import { Effect, Option, Record } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -15,6 +15,7 @@ import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as SettingsOutput from "./settings-output.ts";
+import * as Workspaces from "./workspaces.ts";
 
 /**
  * The command's name.
@@ -23,7 +24,14 @@ import * as SettingsOutput from "./settings-output.ts";
  */
 export const INIT = "init";
 
-const flags = Record.map(SettingFlags.make("prompts when omitted"), (flag) => Ask.ifMissing(flag));
+const settingFlags = SettingFlags.make("prompts when omitted");
+/** In the order they are asked, which a refusal names them in. */
+const flags = {
+  privateScope: Ask.ifMissing(settingFlags.privateScope),
+  publicScope: Ask.ifMissing(settingFlags.publicScope),
+  workspaces: Ask.ifMissing(settingFlags.workspaces),
+  tsCompilerCommand: Ask.ifMissing(settingFlags.tsCompilerCommand),
+};
 
 /**
  * One setting: the one given, or else the answer to a question starting at the
@@ -67,6 +75,50 @@ const ask = Effect.fnUntraced(function* <A, DE extends Error, E, R>(
   );
 });
 
+/**
+ * The managed patterns: those given, or else those picked from what the
+ * workspace has, starting at the current ones, or at all of them before there
+ * are any. When nobody can answer, the current ones stay.
+ */
+const askWorkspaces = Effect.fnUntraced(function* (options: {
+  readonly provided: ReadonlyArray<string>;
+  readonly current: Settings.Workspaces | undefined;
+}) {
+  const { provided, current } = options;
+  const given = yield* Workspaces.decodeGiven(provided);
+  if (Option.isSome(given)) {
+    return given.value;
+  }
+  const { workspacePatterns } = yield* Repo.Repo;
+  return yield* Ask.MultiSelect({
+    provided,
+    param: flags.workspaces,
+    message: "Which Workspace patterns hold the packages rk may change?",
+    choices: Effect.map(workspacePatterns, (patterns) =>
+      patterns.map((pattern) => ({
+        title: pattern,
+        value: pattern,
+        selected: current === undefined || current.includes(pattern),
+      })),
+    ),
+    what: "Workspace patterns with a wildcard",
+    min: 1,
+  }).pipe(
+    Effect.flatMap((picked) =>
+      // Picks come back in the workspace's order: the same ones keep the order they were written in.
+      current !== undefined &&
+      picked.length === current.length &&
+      picked.every((pattern) => current.includes(pattern))
+        ? Effect.succeed(current)
+        : // `min` holds the picks to one or more.
+          Effect.orDie(Schema.decodeUnknownEffect(Settings.Workspaces)(picked)),
+    ),
+    Effect.catchTag("MissingInput", (error) =>
+      current === undefined ? Effect.fail(error) : Effect.succeed(current),
+    ),
+  );
+});
+
 /** @internal */
 export const init = Command.make(
   INIT,
@@ -95,6 +147,10 @@ export const init = Command.make(
         current: current.publicScope,
         found: Effect.map(repo.scopesInUse, (scopes) => scopes.public),
       });
+      const workspaces = yield* askWorkspaces({
+        provided: options.workspaces,
+        current: current.workspaces,
+      });
       const tsCompilerCommand = yield* ask({
         decode: Model.decodeCompilerCommand,
         show: Model.showCompilerCommand,
@@ -104,7 +160,12 @@ export const init = Command.make(
         current: current.tsCompilerCommand,
         found: repo.installedCompiler,
       });
-      return yield* SettingsOutput.commit({ privateScope, publicScope, tsCompilerCommand });
+      return yield* SettingsOutput.commit({
+        privateScope,
+        publicScope,
+        workspaces,
+        tsCompilerCommand,
+      });
     }).pipe(
       RepoError.draftFailed,
       Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),
@@ -117,7 +178,7 @@ export const init = Command.make(
   Options.examples([
     { args: "", description: "Answer each question, starting at what is set, in use or installed" },
     {
-      args: '--private-scope @repo --public-scope @acme --ts-compiler-command "effect-tsgo tsrs"',
+      args: '--private-scope @repo --public-scope @acme --workspace "libs/*" --ts-compiler-command "effect-tsgo tsrs"',
       description: "Set the repo up without being asked",
     },
     {
@@ -125,7 +186,7 @@ export const init = Command.make(
       description: "Set one by flag, and answer the other questions",
     },
     {
-      args: '--private-scope @repo --public-scope @acme --ts-compiler-command "effect-tsgo tsrs" --dry-run',
+      args: '--private-scope @repo --public-scope @acme --workspace "libs/*" --ts-compiler-command "effect-tsgo tsrs" --dry-run',
       description: "Show what would be written, and write nothing",
     },
   ]),

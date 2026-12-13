@@ -7,8 +7,7 @@ import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 
 /**
- * A package's directory name under `packages/`: lowercase kebab-case, no
- * scope.
+ * A package's directory name in its folder: lowercase kebab-case, no scope.
  *
  * **When to use**
  *
@@ -22,8 +21,7 @@ export const PackageName = Schema.String.pipe(
   Schema.brand("PackageName"),
 );
 /**
- * A package's directory name under `packages/`: lowercase kebab-case, no
- * scope.
+ * A package's directory name in its folder: lowercase kebab-case, no scope.
  *
  * @internal
  */
@@ -96,7 +94,7 @@ export interface NewPackageName {
    * into; none for a bare name, which is named into that scope.
    */
   readonly scope: Settings.Scope | undefined;
-  /** The name without its scope, which is its directory under `packages/`. */
+  /** The name without its scope, which is its directory in its folder. */
   readonly name: PackageName;
 }
 

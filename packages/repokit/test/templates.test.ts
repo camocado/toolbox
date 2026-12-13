@@ -44,6 +44,7 @@ layer(thisRepo)("repokit's templates", (it) => {
 
         const { packagePath } = yield* repo.planCreate({
           template,
+          folder: "packages",
           name: yield* Model.decodeNewPackageName(`copy-of-${templateName}`),
           visibility: "private",
           install: false,
