@@ -84,7 +84,7 @@ const planning =
       return plan;
     });
 
-const removedPackage: Plan.Removed = {
+const plannedRemove: Plan.Remove = {
   packageName: "@repo/foo",
   packagePath: "/repo/packages/foo",
   wasPublic: false,
@@ -101,7 +101,7 @@ const template: Template.Template = {
   pruned: [],
 };
 
-const createdPackage: Plan.Created = {
+const plannedCreate: Plan.Create = {
   packageName: "@acme/widget",
   packagePath: "/repo/packages/widget",
 };
@@ -115,7 +115,7 @@ const dependencyChanges: ReadonlyArray<Change.Change> = [
 ];
 
 /** What `dep add` plans by default: `@acme/b` added to `@acme/a`, both public. */
-const dependencyAdded = (input: Plan.AddDependencyInput): Plan.DependencyAdded => ({
+const plannedAddDependency = (input: Plan.AddDependencyInput): Plan.AddDependency => ({
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
   dependency: input.dependency,
@@ -124,7 +124,7 @@ const dependencyAdded = (input: Plan.AddDependencyInput): Plan.DependencyAdded =
 });
 
 /** What `dep rm` plans by default: `@acme/b` removed from `@acme/a`'s dependencies. */
-const dependencyRemoved = (input: Plan.RemoveDependencyInput): Plan.DependencyRemoved => ({
+const plannedRemoveDependency = (input: Plan.RemoveDependencyInput): Plan.RemoveDependency => ({
   target: { packageName: input.target, packagePath: "/repo/packages/a" },
   targetVisibility: "public",
   dependency: input.dependency,
@@ -186,18 +186,19 @@ const stub = Effect.fnUntraced(function* (
     planCreate: ({ scope, name, install }) =>
       Ref.update(scopes, (all) => [...all, scope]).pipe(
         Effect.andThen(Ref.update(nameScopes, (all) => [...all, name.scope])),
-        Effect.andThen(planning(createdPackage, createChanges)({ install })),
+        Effect.andThen(planning(plannedCreate, createChanges)({ install })),
       ),
     planMakePublic: () => unused,
-    planRemove: planning(removedPackage, removeChanges),
+    planRemove: planning(plannedRemove, removeChanges),
     dependencyTargets: Effect.succeed([
       listedAt("@acme/a", "packages/a"),
       listedAt("@acme/b", "packages/b"),
     ]),
     addableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
     removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
-    planAddDependency: (input) => planning(dependencyAdded(input), dependencyChanges)(input),
-    planRemoveDependency: (input) => planning(dependencyRemoved(input), dependencyChanges)(input),
+    planAddDependency: (input) => planning(plannedAddDependency(input), dependencyChanges)(input),
+    planRemoveDependency: (input) =>
+      planning(plannedRemoveDependency(input), dependencyChanges)(input),
     checkExamples: () =>
       Effect.succeed({
         packages: [
@@ -453,7 +454,7 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
-          planRemove: planning(removedPackage, removeChanges.slice(0, 1), ["vp install"]),
+          planRemove: planning(plannedRemove, removeChanges.slice(0, 1), ["vp install"]),
         },
       });
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
@@ -490,7 +491,7 @@ describe("pkg rm", () => {
       Effect.gen(function* () {
         const { repo } = yield* stub({
           overrides: {
-            planRemove: planning({ ...removedPackage, wasPublic: true }, removeChanges),
+            planRemove: planning({ ...plannedRemove, wasPublic: true }, removeChanges),
           },
         });
         expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"])).toBe(0);
@@ -733,11 +734,11 @@ describe("pkg add --visibility public", () => {
 });
 
 describe("pkg make-public", () => {
-  const madePublic: Plan.MadePublic = {
+  const plannedMakePublic: Plan.MakePublic = {
     from: "@repo/foo",
     to: "@acme/foo",
   };
-  const planMakePublic = planning(madePublic, [
+  const planMakePublic = planning(plannedMakePublic, [
     { _tag: "Update", path: "/repo/packages/foo/package.json" },
   ]);
 
@@ -780,7 +781,7 @@ describe("pkg make-public", () => {
                 "vp fmt",
                 Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
               ),
-            ).pipe(Effect.as(madePublic)),
+            ).pipe(Effect.as(plannedMakePublic)),
         },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
@@ -1099,7 +1100,7 @@ describe("dep add", () => {
         overrides: {
           planAddDependency: (input) =>
             Effect.succeed({
-              ...dependencyAdded(input),
+              ...plannedAddDependency(input),
               change: Plan.AddChange.cases.Moved.make({
                 from: ["devDependencies"],
                 to: "dependencies",
@@ -1120,7 +1121,7 @@ describe("dep add", () => {
         overrides: {
           planAddDependency: (input) =>
             Effect.succeed({
-              ...dependencyAdded(input),
+              ...plannedAddDependency(input),
               change: Plan.AddChange.cases.Unchanged.make({}),
             }),
         },
@@ -1139,7 +1140,7 @@ describe("dep add", () => {
       const { repo } = yield* stub({
         overrides: {
           planAddDependency: (input) =>
-            Effect.succeed({ ...dependencyAdded(input), dependencyVisibility: "private" }),
+            Effect.succeed({ ...plannedAddDependency(input), dependencyVisibility: "private" }),
         },
       });
       const note =
@@ -1154,7 +1155,7 @@ describe("dep add", () => {
       const { repo } = yield* stub({
         overrides: {
           planAddDependency: (input) =>
-            Effect.succeed({ ...dependencyAdded(input), dependencyVisibility: "private" }),
+            Effect.succeed({ ...plannedAddDependency(input), dependencyVisibility: "private" }),
         },
       });
       expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev", "--dry-run"])).toBe(0);
@@ -1314,7 +1315,7 @@ describe("dep rm", () => {
         overrides: {
           planRemoveDependency: (input) =>
             Effect.succeed({
-              ...dependencyRemoved(input),
+              ...plannedRemoveDependency(input),
               change: Plan.RemoveChange.cases.Unchanged.make({}),
             }),
         },
@@ -1582,7 +1583,7 @@ describe("colour", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub({
         overrides: {
-          planRemove: planning(removedPackage, [
+          planRemove: planning(plannedRemove, [
             { _tag: "Copy", from: "/repo/templates/t", to: "/repo/packages/widget" },
             { _tag: "Create", path: "/repo/packages/widget/package.json" },
             { _tag: "Update", path: "/repo/tsconfig.json" },
@@ -1779,7 +1780,7 @@ describe("advice", () => {
   it.effect("pkg rm of a public package gives [Note] after the Result", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        overrides: { planRemove: planning({ ...removedPackage, wasPublic: true }, removeChanges) },
+        overrides: { planRemove: planning({ ...plannedRemove, wasPublic: true }, removeChanges) },
       });
       const { value, written } = yield* interleaved(
         run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]),

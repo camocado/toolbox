@@ -80,7 +80,7 @@ export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> 
  * @category models
  * @since 1.0.0
  */
-export interface Created extends PackageTarget {}
+export interface Create extends PackageTarget {}
 
 /**
  * What `makePublic` decided: the package's name before and after the rename.
@@ -88,7 +88,7 @@ export interface Created extends PackageTarget {}
  * @category models
  * @since 1.0.0
  */
-export interface MadePublic {
+export interface MakePublic {
   /** The package's name before, in the private scope. */
   readonly from: string;
   /** The package's name after, in the public scope. */
@@ -101,7 +101,7 @@ export interface MadePublic {
  * @category models
  * @since 1.0.0
  */
-export interface Removed extends PackageTarget {
+export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
 }
@@ -483,7 +483,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
     }
   }
   yield* publish(dir);
-  return { from, to } satisfies MadePublic;
+  return { from, to } satisfies MakePublic;
 });
 
 /**
@@ -610,7 +610,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (visibility === "public") {
     yield* publish(packagePath);
   }
-  return { packageName, packagePath } satisfies Created;
+  return { packageName, packagePath } satisfies Create;
 });
 
 /**
@@ -652,7 +652,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),
-  } satisfies Removed;
+  } satisfies Remove;
 });
 
 /**
@@ -732,7 +732,7 @@ export interface DependencyParties {
  * @category models
  * @since 1.0.0
  */
-export interface DependencyAdded extends DependencyParties {
+export interface AddDependency extends DependencyParties {
   /** Whether the dependency is published to npm. */
   readonly dependencyVisibility: Model.Visibility;
   /** What changes in the target's manifest. */
@@ -745,7 +745,7 @@ export interface DependencyAdded extends DependencyParties {
  * @category models
  * @since 1.0.0
  */
-export interface DependencyRemoved extends DependencyParties {
+export interface RemoveDependency extends DependencyParties {
   /** What changes in the target's manifest. */
   readonly change: RemoveChange;
 }
@@ -841,7 +841,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     dependencyVisibility: visibilityOf(dependency.member),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
-    return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies DependencyAdded;
+    return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;
   }
   const consumersInstall = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
   if (
@@ -882,7 +882,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       first === undefined
         ? AddChange.cases.Added.make({ field })
         : AddChange.cases.Moved.make({ from: [first, ...rest], to: field }),
-  } satisfies DependencyAdded;
+  } satisfies AddDependency;
 });
 
 /**
@@ -943,7 +943,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     return {
       ...parties,
       change: RemoveChange.cases.Unchanged.make({}),
-    } satisfies DependencyRemoved;
+    } satisfies RemoveDependency;
   }
   yield* writeManifest(
     target.member,
@@ -953,5 +953,5 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   return {
     ...parties,
     change: RemoveChange.cases.Removed.make({ fields: [first, ...rest] }),
-  } satisfies DependencyRemoved;
+  } satisfies RemoveDependency;
 });

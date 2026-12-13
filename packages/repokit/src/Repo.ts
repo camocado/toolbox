@@ -118,7 +118,7 @@ export interface Service {
   readonly planAddDependency: (
     input: Plan.AddDependencyInput & InstallOption,
   ) => Effect.Effect<
-    Plan.DependencyAdded,
+    Plan.AddDependency,
     Effect.Error<ReturnType<typeof Plan.addDependency>>,
     Draft.Draft
   >;
@@ -129,7 +129,7 @@ export interface Service {
   readonly planRemoveDependency: (
     input: Plan.RemoveDependencyInput & InstallOption,
   ) => Effect.Effect<
-    Plan.DependencyRemoved,
+    Plan.RemoveDependency,
     Effect.Error<ReturnType<typeof Plan.removeDependency>>,
     Draft.Draft
   >;
@@ -148,7 +148,7 @@ export interface Service {
    */
   readonly planCreate: (
     input: Plan.CreateInput & InstallOption,
-  ) => Effect.Effect<Plan.Created, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
+  ) => Effect.Effect<Plan.Create, Effect.Error<ReturnType<typeof Plan.create>>, Draft.Draft>;
   /**
    * `Plan.makePublic`, with `vp install` and `vp fmt` queued to run once the
    * Draft is committed.
@@ -156,7 +156,7 @@ export interface Service {
   readonly planMakePublic: (
     input: Plan.MakePublicInput & InstallOption,
   ) => Effect.Effect<
-    Plan.MadePublic,
+    Plan.MakePublic,
     Effect.Error<ReturnType<typeof Plan.makePublic>>,
     Draft.Draft
   >;
@@ -166,7 +166,7 @@ export interface Service {
    */
   readonly planRemove: (
     input: Plan.RemoveInput & InstallOption,
-  ) => Effect.Effect<Plan.Removed, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
+  ) => Effect.Effect<Plan.Remove, Effect.Error<ReturnType<typeof Plan.remove>>, Draft.Draft>;
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
