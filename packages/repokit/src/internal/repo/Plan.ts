@@ -278,7 +278,7 @@ const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
   Packages.find({
     ...repo,
     input,
-    dirs: [Packages.PACKAGES_DIR],
+    among: Packages.inDirs({ ...repo, dirs: [Packages.PACKAGES_DIR] }),
     where: `${Packages.PACKAGES_DIR}/`,
   });
 

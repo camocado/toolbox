@@ -1045,26 +1045,27 @@ layer(Path.layer)("Plan.addDependency", (it) => {
     }),
   );
 
-  it.effect("takes an app as the target, and refuses a dependency no package is named", () =>
-    Effect.gen(function* () {
-      const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
-      expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
-        "@repo/priv": "workspace:*",
-      });
+  it.effect(
+    "takes an app as the target; a name no package has fails, listing what can be a dependency",
+    () =>
+      Effect.gen(function* () {
+        const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
+        expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
+          "@repo/priv": "workspace:*",
+        });
 
-      const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
-      expect(unknown).toMatchObject({
-        _tag: "UnknownPackage",
-        packageName: "@repo/nope",
-        where: "the Repo",
-        available: [
-          "@acme/lib (packages/lib)",
-          "@acme/pub (packages/pub)",
-          "@repo/priv (packages/priv)",
-          "@repo/web (apps/web)",
-        ],
-      });
-    }),
+        const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
+        expect(unknown).toMatchObject({
+          _tag: "UnknownPackage",
+          packageName: "@repo/nope",
+          where: "the Repo",
+          available: [
+            "@acme/lib (packages/lib)",
+            "@acme/pub (packages/pub)",
+            "@repo/priv (packages/priv)",
+          ],
+        });
+      }),
   );
 
   it.effect.each([

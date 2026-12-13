@@ -34,30 +34,45 @@ export interface Candidate {
 }
 
 /**
- * The two sides of a Repo dependency: what can gain one, and what can be one.
+ * Whether a package gives others something to import or run: without `exports`
+ * or `bin`, a dependency on it is no use.
+ *
+ * @internal
+ */
+export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
+
+/**
+ * The two sides of a Repo dependency: the packages that can be named on each,
+ * and which of them an error suggests.
  *
  * @internal
  */
 export const SIDES = {
   /** A package in `apps/` or `packages/`. */
-  target: { dirs: [Packages.APPS_DIR, Packages.PACKAGES_DIR], where: "apps/ or packages/" },
-  /** A package in any folder. */
-  dependency: { dirs: undefined, where: "the Repo" },
-} as const;
+  target: {
+    among: (repo: Packages.Current) =>
+      Packages.inDirs({ ...repo, dirs: [Packages.APPS_DIR, Packages.PACKAGES_DIR] }),
+    where: "apps/ or packages/",
+    isAvailable: () => true,
+  },
+  /** A package in any folder; only a usable one can be the dependency. */
+  dependency: { among: Packages.everywhere, where: "the Repo", isAvailable: isUsable },
+};
 
 /** One side of a Repo dependency. */
 type Side = keyof typeof SIDES;
 
 /**
  * The packages that can be named on `side`, sorted by name: the named members
- * in its directories, never a template or the root.
+ * among its packages, never a template or the root.
  *
  * @internal
  */
 export const candidates = (
   options: Packages.Current & { readonly side: Side },
 ): ReadonlyArray<Candidate> =>
-  Packages.inDirs({ ...options, dirs: SIDES[options.side].dirs })
+  SIDES[options.side]
+    .among(options)
     .flatMap((member) => {
       const name = member.manifest.name;
       return name === undefined ? [] : [{ member, name }];
@@ -74,17 +89,16 @@ export const find = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side; readonly name: string },
 ) {
   const { side, name } = options;
-  const { member } = yield* Packages.find({ ...options, ...SIDES[side], input: name });
+  const { among, where, isAvailable } = SIDES[side];
+  const { member } = yield* Packages.find({
+    ...options,
+    among: among(options),
+    where,
+    isAvailable,
+    input: name,
+  });
   return { member, name } satisfies Candidate;
 });
-
-/**
- * Whether a package gives others something to import or run: without `exports`
- * or `bin`, a dependency on it is no use.
- *
- * @internal
- */
-export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
 /**
  * Every entry a manifest lists for `name`, in field order.

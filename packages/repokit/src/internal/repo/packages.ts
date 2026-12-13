@@ -40,22 +40,25 @@ export const current = Effect.gen(function* () {
 });
 
 /**
+ * Every package, wherever it is: never the root itself or a template.
+ *
+ * @internal
+ */
+export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray<Members.Member> =>
+  members.filter(({ kind }) => kind === "package");
+
+/**
  * The packages directly inside one of `dirs`, which are directories under the
- * root, and not those nested deeper; or every package, wherever it is, without
- * `dirs`. Never the root itself or a template.
+ * root: never the root itself, a template, or a package nested deeper.
  *
  * @internal
  */
 export const inDirs = (
-  options: Current & { readonly dirs: ReadonlyArray<string> | undefined },
+  options: Current & { readonly dirs: ReadonlyArray<string> },
 ): ReadonlyArray<Members.Member> => {
-  const { root, members, path } = options;
-  const parents = options.dirs?.map((dir) => path.join(root, dir));
-  return members.filter(
-    (member) =>
-      member.kind === "package" &&
-      (parents === undefined || parents.includes(path.dirname(member.dir))),
-  );
+  const { root, path } = options;
+  const parents = options.dirs.map((dir) => path.join(root, dir));
+  return everywhere(options).filter((member) => parents.includes(path.dirname(member.dir)));
 };
 
 /**
@@ -105,8 +108,8 @@ const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<S
  *
  * @internal
  */
-export const scopesInUse = Effect.map(current, ({ members }): ScopesInUse => {
-  const packages = members.filter(({ kind }) => kind === "package");
+export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
+  const packages = everywhere(repo);
   return {
     private: commonestScope(packages.filter(isPrivate)),
     public: commonestScope(packages.filter((member) => !isPrivate(member))),
@@ -166,33 +169,34 @@ export const listed = (options: {
     : { packageName: options.member.manifest.name, packagePath: options.member.dir };
 
 /**
- * The package `inDirs` gives for `dirs` whose `package.json` name is
- * `input`. Fails with `UnknownPackage` when none is, listing every package
- * there. Names, not folders: a name is unique in the Repo and stays put when
- * a folder moves.
+ * The package of `among` whose `package.json` name is `input`. Fails with
+ * `UnknownPackage` when none is, listing those `isAvailable` keeps. Names, not
+ * folders: a name is unique in the Repo and stays put when a folder moves.
  *
  * @internal
  */
 export const find = (
-  options: Current & {
-    /** Directories under the root, such as `packages`; anywhere when `undefined`. */
-    readonly dirs: ReadonlyArray<string> | undefined;
-    /** How errors name `dirs`, such as `packages/`. */
+  options: Pick<Current, "root" | "path"> & {
+    /** The packages to look in. */
+    readonly among: ReadonlyArray<Members.Member>;
+    /** Whether an error suggests a package: every one of `among` when left out. */
+    readonly isAvailable?: (member: Members.Member) => boolean;
+    /** How errors name where `among` are, such as `packages/`. */
     readonly where: string;
     readonly input: string;
   },
 ): Effect.Effect<Found, RepoError.UnknownPackage> => {
-  const { root, path, input } = options;
-  const there = inDirs(options).map((member) => ({ member, folder: path.basename(member.dir) }));
-  const found = there.find(({ member }) => member.manifest.name === input);
+  const { root, path, among, input, isAvailable = () => true } = options;
+  const found = among.find(({ manifest }) => manifest.name === input);
   return found !== undefined
-    ? Effect.succeed(found)
+    ? Effect.succeed({ member: found, folder: path.basename(found.dir) })
     : Effect.fail(
         new RepoError.UnknownPackage({
           packageName: input,
           where: options.where,
-          available: there
-            .flatMap(({ member }) => {
+          available: among
+            .filter(isAvailable)
+            .flatMap((member) => {
               const one = listed({ path, member });
               return one === undefined ? [] : [Model.showListed({ path, root, listed: one })];
             })
