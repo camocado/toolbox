@@ -36,6 +36,7 @@ import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
+import { installedCompiler } from "./installed-compiler.ts";
 import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
@@ -47,14 +48,6 @@ import * as RepoDependencies from "./repo-dependencies.ts";
  * @internal
  */
 export type LoadError = Members.LoadError;
-
-/**
- * A tsc-compatible compiler as a command: it takes `-p <tsconfig>` and
- * `--pretty false`, and prints `file(line,col): error TS…: message`.
- *
- * @internal
- */
-export type Compiler = readonly [string, ...Array<string>];
 
 /**
  * Whether a command may install once its changes are written.
@@ -85,6 +78,11 @@ export interface Service {
   >;
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
+  /** A TypeScript compiler the Repo has installed, which `init` suggests; none when it finds none. */
+  readonly installedCompiler: Effect.Effect<
+    Option.Option<Settings.CompilerCommand>,
+    RepoError.FileSystemFailed
+  >;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
@@ -192,7 +190,7 @@ export interface Service {
    */
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
-    readonly compiler: Compiler;
+    readonly compiler: Settings.CompilerCommand;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
 }
 
@@ -348,7 +346,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
     dir: string,
-    compiler: Compiler,
+    compiler: Settings.CompilerCommand,
   ) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
@@ -420,7 +418,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   });
 
   const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
-    readonly compiler: Compiler;
+    readonly compiler: Settings.CompilerCommand;
   }) {
     const checked = yield* Effect.forEach(
       yield* members.all,
@@ -455,6 +453,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     templates,
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
+    installedCompiler: installedCompiler(root).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.removablePackages),
     dependencyTargets: Effect.map(inRepo(Packages.current), (repo) =>

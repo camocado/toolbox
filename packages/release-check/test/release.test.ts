@@ -82,11 +82,16 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const { root } = yield* Consumer.Consumer;
         const file = path.join(root, ".rk/settings.json");
         const settings = JSON.parse(yield* fs.readFileString(file));
-        expect(settings).toMatchObject({ privateScope: "@acme", publicScope: "@acme-public" });
+        expect(settings).toMatchObject({
+          privateScope: "@acme",
+          publicScope: "@acme-public",
+          tsCompilerCommand: ["effect-tsgo", "tsrs"],
+        });
         const schema = path.resolve(path.dirname(file), settings.$schema);
         expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
           "privateScope",
           "publicScope",
+          "tsCompilerCommand",
         ]);
       }),
     );

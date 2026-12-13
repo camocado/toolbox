@@ -75,6 +75,13 @@ export const readPartial = (root: string) =>
     }),
   );
 
+/** `text` with the compiler command in it on one line, as a formatter writes a short list. */
+const withCommandOnOneLine = (text: string, command: Settings.CompilerCommand) => {
+  const parts = command.map((part) => JSON.stringify(part));
+  const list = new RegExp(`\\[\\s*${parts.map(RegExp.escape).join("\\s*,\\s*")}\\s*\\]`);
+  return text.replace(list, () => `[${parts.join(", ")}]`);
+};
+
 /**
  * Holds `settings` in the settings file of the Repo at `root`, and returns its
  * path. In a file already there, only what differs changes; a new one also
@@ -88,11 +95,16 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
 ) {
   const draft = yield* Draft.Draft;
   const path = yield* pathIn(root);
-  if (yield* draft.exists(path)) {
-    yield* Json.edit(path, (json) => (isObject(json) ? { ...json, ...settings } : json));
-  } else {
+  const before = (yield* draft.exists(path)) ? yield* draft.readFileString(path) : undefined;
+  if (before === undefined) {
     const contents = { $schema: Settings.JSON_SCHEMA, ...settings };
     yield* draft.writeFileString(path, `${JSON.stringify(contents, null, 2)}\n`);
+  } else {
+    yield* Json.edit(path, (json) => (isObject(json) ? { ...json, ...settings } : json));
+  }
+  const after = yield* draft.readFileString(path);
+  if (after !== before) {
+    yield* draft.writeFileString(path, withCommandOnOneLine(after, settings.tsCompilerCommand));
   }
   return path;
 });

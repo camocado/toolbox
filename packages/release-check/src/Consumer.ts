@@ -107,7 +107,10 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 }
 
 /** The settings the throwaway Repo is set up with, as `rk init` takes them. */
-const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
+const SETTINGS = [
+  ...["--private-scope", "@acme", "--public-scope", "@acme-public"],
+  ...["--ts-compiler-command", "effect-tsgo tsrs"],
+];
 
 const Manifest = Schema.Struct({
   name: Schema.String,

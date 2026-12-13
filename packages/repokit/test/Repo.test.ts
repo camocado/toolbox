@@ -259,6 +259,26 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
+  describe("installedCompiler", () => {
+    it.effect.each([
+      { bins: ["effect-tsgo", "tsrs", "tsc"], found: ["effect-tsgo", "tsrs"] },
+      { bins: ["effect-tsgo", "tsc"], found: ["effect-tsgo", "tsc"] },
+      { bins: ["tsrs", "tsc"], found: ["tsrs"] },
+      { bins: ["tsgo"], found: ["tsgo"] },
+      { bins: ["tsc"], found: ["tsc"] },
+      { bins: ["effect-tsgo", "tsgo"], found: ["effect-tsgo", "tsc"] },
+      { bins: ["vp"], found: undefined },
+    ])("with $bins installed, is $found", ({ bins, found }) =>
+      inRepo(
+        Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
+        (repo) =>
+          Effect.gen(function* () {
+            expect(Option.getOrUndefined(yield* repo.installedCompiler)).toEqual(found);
+          }),
+      ),
+    );
+  });
+
   describe("planMakePublic", () => {
     it.effect("renames in dotfiles and dot-directories, never inside pruned directories", () =>
       inRepo(
