@@ -42,7 +42,7 @@ peerDependencyRules:
     - vite
   allowedVersions:
     vite: "*"
-# This template deliberately rides current versions (effect 4, TypeScript 7, node 26,
+# This repo deliberately rides current versions (effect 4, TypeScript 7, node 26,
 # alchemy beta), so the release-age gate is off rather than maintained as an allowlist.
 minimumReleaseAge: 0
 

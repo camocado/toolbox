@@ -1,8 +1,9 @@
 # This repo
 
-A pnpm monorepo on Effect 4, Vite+ and TypeScript 7. It is also the template other repos are
-scaffolded from with `vp create github:`, so the root config is both what this repo runs on and
-what every generated repo inherits.
+A pnpm monorepo on Effect 4, Vite+ and TypeScript 7, for the operator's own use.
+
+Decide for this repo alone. Until its packages have a first Release, leave other repos out of
+questions, trade-offs and tickets.
 
 ## Layout
 
