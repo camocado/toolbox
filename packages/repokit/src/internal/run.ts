@@ -16,7 +16,7 @@ const RepoLive = Layer.unwrap(
   Effect.map(Path.Path, (path) =>
     Repo.layer({ templatesDir: path.resolve(import.meta.dirname, "../../templates") }),
   ),
-).pipe(Layer.provide(Repo.toolchain));
+);
 
 const MainLive = Layer.merge(RepoLive, Draft.layerFileSystem);
 

@@ -18,6 +18,7 @@ import {
   Terminal,
 } from "effect";
 import { CliError, Command, TerminalCapabilities } from "effect/cli";
+import { ChildProcessSpawner } from "effect/process";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -32,7 +33,6 @@ import * as RepoError from "#src/internal/repo/RepoError";
 import * as Settings from "#src/internal/repo/Settings";
 import type * as Template from "@camocado/clikit-repo/Template";
 import * as Repo from "#src/internal/repo/Repo";
-import * as TestToolchain from "./TestToolchain.ts";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
@@ -293,7 +293,10 @@ const draftOf = ({ draft }: Machine) =>
   draft === undefined ? TestDraft.layer({ files: {} }) : Layer.succeed(Draft.Draft, draft);
 
 /** Run the CLI on `args` over `layer`, started as `bin.ts` starts it. */
-const runIn = <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root = never>(
+const runIn = <
+  E,
+  RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio = never,
+>(
   layer: Layer.Layer<Repo.Repo, E, RIn>,
   args: ReadonlyArray<string>,
   machine: Machine = {},
@@ -1479,7 +1482,12 @@ describe("a group with no command", () => {
 
   it.effect("outside a Repo fails with NoRepoRoot, as every command does", () =>
     Effect.gen(function* () {
-      const repo = Repo.layer().pipe(Layer.provide(TestToolchain.layer({ root })));
+      // Found before any tool runs, so the real spawner is never used.
+      const spawner = Layer.effect(
+        ChildProcessSpawner.ChildProcessSpawner,
+        ChildProcessSpawner.ChildProcessSpawner,
+      ).pipe(Layer.provide(NodeServices.layer));
+      const repo = Repo.layer().pipe(Layer.provide(spawner));
       expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(

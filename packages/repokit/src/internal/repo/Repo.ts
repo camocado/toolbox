@@ -541,6 +541,7 @@ export const layer = (options: Options = {}) =>
       if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
         return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
       }
-      return layerAt({ ...options, root });
+      // Only now: outside a Repo, its tools can't be told, and that isn't what is wrong.
+      return layerAt({ ...options, root }).pipe(Layer.provide(toolchain));
     }),
   );

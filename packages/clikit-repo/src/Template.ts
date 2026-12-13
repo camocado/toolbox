@@ -4,7 +4,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 
 /**
@@ -38,20 +38,24 @@ export const read = Effect.fn("Template.read")(function* (options: {
   const path = yield* Path.Path;
   const files = new Map<string, string>();
   const skipped: Array<string> = [];
-  const pending = [""];
-  for (let at = pending.pop(); at !== undefined; at = pending.pop()) {
-    for (const entry of (yield* fs.readDirectory(path.join(dir, at))).toSorted()) {
-      const inside = at === "" ? entry : `${at}/${entry}`;
-      const full = path.join(dir, inside);
-      if ((yield* fs.stat(full)).type !== "Directory") {
-        files.set(inside, yield* fs.readFileString(full));
-      } else if (skip.includes(entry)) {
-        skipped.push(inside);
-      } else {
-        pending.push(inside);
+  /** A folder's own files, then each folder in it, by name: the order a copy holds them in. */
+  const readInto = (at: string): Effect.Effect<void, PlatformError.PlatformError> =>
+    Effect.gen(function* () {
+      const folders: Array<string> = [];
+      for (const entry of (yield* fs.readDirectory(path.join(dir, at))).toSorted()) {
+        const inside = at === "" ? entry : `${at}/${entry}`;
+        const full = path.join(dir, inside);
+        if ((yield* fs.stat(full)).type !== "Directory") {
+          files.set(inside, yield* fs.readFileString(full));
+        } else if (skip.includes(entry)) {
+          skipped.push(inside);
+        } else {
+          folders.push(inside);
+        }
       }
-    }
-  }
+      yield* Effect.forEach(folders, readInto, { discard: true });
+    });
+  yield* readInto("");
   return { dir, files, skipped } satisfies Template;
 });
 

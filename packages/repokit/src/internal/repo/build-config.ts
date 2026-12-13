@@ -18,15 +18,6 @@ export const toPosix = (path: Pick<Path.Path, "sep">, relative: string) =>
   relative.split(path.sep).join("/");
 
 /**
- * The `path` of each entry in a build config's `references`, or `undefined`
- * when it has none.
- *
- * @internal
- */
-export const referencesIn = (file: string) =>
-  Effect.map(TsConfig.read(file), ({ references }) => references?.map(({ path }) => path));
-
-/**
  * What a tsconfig in `toDir` extends to reach the file that `from` names in
  * one in `fromDir`. A package it extends by name stays as it is.
  *

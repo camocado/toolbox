@@ -13,7 +13,7 @@ layer(NodeServices.layer)("Template", (it) => {
       const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-template-" });
       const dir = path.join(root, "template");
       const image = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
-      for (const inside of ["src", "node_modules/x", "src/dist"]) {
+      for (const inside of ["src", "test", "node_modules/x", "src/dist"]) {
         yield* fs.makeDirectory(path.join(dir, inside), { recursive: true });
       }
       yield* fs.writeFileString(path.join(dir, "package.json"), '{ "name": "NAME" }');
@@ -21,6 +21,7 @@ layer(NodeServices.layer)("Template", (it) => {
       yield* fs.writeFileString(path.join(dir, "node_modules/x/index.js"), "NAME");
       yield* fs.writeFileString(path.join(dir, "src/dist/index.js"), "NAME");
       yield* fs.writeFile(path.join(dir, "logo.png"), image);
+      yield* fs.writeFileString(path.join(dir, "test/index.ts"), "");
 
       const to = path.join(root, "packages/widget");
       const seen: Array<string> = [];
@@ -38,12 +39,14 @@ layer(NodeServices.layer)("Template", (it) => {
         yield* (yield* Draft.Draft).commit;
       }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(Draft.layerFileSystem));
 
-      expect(seen.sort()).toEqual(["logo.png", "package.json", "src/index.ts"]);
+      expect(seen).toEqual(["logo.png", "package.json", "src/index.ts", "test/index.ts"]);
       expect((yield* fs.readDirectory(to, { recursive: true })).sort()).toEqual([
         "logo.png",
         "package.json",
         "src",
         "src/index.ts",
+        "test",
+        "test/index.ts",
       ]);
       expect(yield* fs.readFileString(path.join(to, "package.json"))).toBe('{ "name": "widget" }');
       expect([...(yield* fs.readFile(path.join(to, "logo.png")))]).toEqual([...image]);

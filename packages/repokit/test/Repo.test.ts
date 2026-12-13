@@ -171,10 +171,7 @@ layer(NodeServices.layer)("Repo", (it) => {
   describe("the repo at CliKit's root", () => {
     /** The root `Repo.layer` loads, with `root` as CliKit's `Root`. */
     const loadedAt = Effect.fnUntraced(function* (root: string) {
-      const repo = Repo.layer().pipe(
-        Layer.provide(TestToolchain.layer({ root })),
-        Layer.provide(Layer.succeed(CliKit.Root, root)),
-      );
+      const repo = Repo.layer().pipe(Layer.provide(Layer.succeed(CliKit.Root, root)));
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
     });
 
