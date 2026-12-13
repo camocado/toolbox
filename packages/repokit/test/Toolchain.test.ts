@@ -6,6 +6,8 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Repo from "#src/internal/repo/Repo";
+import * as Settings from "#src/internal/repo/Settings";
+import { SETTINGS } from "./settings.ts";
 
 /**
  * The one test on the real toolchain: `vp ls` resolving the repo
@@ -26,11 +28,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const real = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-toolchain-" });
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({
-          name: "monorepo",
-          private: true,
-          repokit: { publicScope: "@acme" },
-        }),
+        "package.json": JSON.stringify({ name: "monorepo", private: true }),
         "packages/foo/package.json": JSON.stringify({
           name: "@acme/foo",
           exports: { ".": "./src/index.ts" },
@@ -71,6 +69,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }).pipe(
         Effect.provideServiceEffect(Findings.Findings, Findings.make),
         Effect.provideService(DryRun.DryRun, false),
+        Effect.provideService(Settings.Current, SETTINGS),
         Effect.provide(Layer.merge(repo, Draft.layerFileSystem)),
       );
     }),

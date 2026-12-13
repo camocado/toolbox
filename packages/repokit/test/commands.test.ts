@@ -8,6 +8,7 @@ import {
   Exit,
   FileSystem,
   Layer,
+  Option,
   Path,
   PlatformError,
   Queue,
@@ -52,8 +53,16 @@ export type BoundaryGuard = typeof import("@camocado/repokit/internal/commands/p
 
 const root = "/repo";
 
+const SETTINGS_FILE = "/repo/.rk/settings.json";
+
+/** The settings file of a Repo that is set up. */
+const SET_UP = {
+  [SETTINGS_FILE]: '{ "privateScope": "@repo", "publicScope": "@acme" }\n',
+};
+
 /** The files the stub Repo's Draft starts with. */
 const FILES = {
+  ...SET_UP,
   "/repo/package.json": "old",
   "/repo/tsconfig.json": "old",
   "/repo/packages/foo/package.json": "old",
@@ -152,7 +161,6 @@ interface Stub {
  */
 const stub = Effect.fnUntraced(function* (
   options: {
-    readonly publicScope?: string;
     /** Replaces the matching methods of the stub. */
     readonly overrides?: Partial<Repo.Service>;
   } = {},
@@ -167,8 +175,6 @@ const stub = Effect.fnUntraced(function* (
         : Ref.update(commits, (all) => [...all, committed]),
     ),
   });
-  /** The scope each `planCreate` call was given. */
-  const scopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   /** The scope each `planCreate` call's name was given in. */
   const nameScopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
   const unused = Effect.die("not used by this test");
@@ -176,15 +182,12 @@ const stub = Effect.fnUntraced(function* (
     root,
     templates: Effect.succeed(["pkg-effect"]),
     template: () => Effect.succeed(template),
-    publicScope: Effect.succeed(
-      options.publicScope === undefined ? undefined : Settings.Scope.make(options.publicScope),
-    ),
+    scopesInUse: Effect.succeed({ private: Option.none(), public: Option.none() }),
     privatePackages: Effect.succeed([]),
     removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
     check: unused,
-    planCreate: ({ scope, name, install }) =>
-      Ref.update(scopes, (all) => [...all, scope]).pipe(
-        Effect.andThen(Ref.update(nameScopes, (all) => [...all, name.scope])),
+    planCreate: ({ name, install }) =>
+      Ref.update(nameScopes, (all) => [...all, name.scope]).pipe(
         Effect.andThen(planning(plannedCreate, createChanges)({ install })),
       ),
     planMakePublic: () => unused,
@@ -210,7 +213,6 @@ const stub = Effect.fnUntraced(function* (
   });
   return {
     commits: Ref.get(commits),
-    scopes: Ref.get(scopes),
     nameScopes: Ref.get(nameScopes),
     repo: { service, draft } satisfies Stub,
   };
@@ -222,6 +224,8 @@ interface Machine {
   readonly terminal?: boolean;
   /** The terminal's input ends at the first prompt, as on Ctrl-C. */
   readonly cancelled?: boolean;
+  /** The keys a person presses at the terminal's prompts, in order. */
+  readonly keys?: ReadonlyArray<Terminal.UserInput>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
@@ -246,6 +250,42 @@ const cancellingTerminal = Layer.succeed(
     display: () => Effect.void,
   }),
 );
+
+/** A key pressed at a prompt, by its name, such as `return`. */
+const press = (name: string, modifiers: { readonly ctrl?: boolean } = {}): Terminal.UserInput => ({
+  input: Option.none(),
+  key: { name, ctrl: modifiers.ctrl ?? false, meta: false, shift: false },
+});
+const ENTER = press("return");
+
+/** The answer a prompt starts at cleared, `text` typed in its place, then Enter. */
+const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
+  press("u", { ctrl: true }),
+  ...Array.from(text, (char) => ({
+    input: Option.some(char),
+    key: { name: char, ctrl: false, meta: false, shift: false },
+  })),
+  ENTER,
+];
+
+/** A terminal a person answers by pressing `keys`, whose input then ends, so one more question exits 130. */
+const answeringTerminal = (keys: ReadonlyArray<Terminal.UserInput>) =>
+  Layer.effect(
+    Terminal.Terminal,
+    Effect.gen(function* () {
+      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
+      yield* Queue.offerAll(input, keys);
+      yield* Queue.end(input);
+      return Terminal.make({
+        columns: Effect.succeed(80),
+        rows: Effect.succeed(24),
+        size: Effect.die("not used by this test"),
+        readInput: Effect.succeed(input),
+        readLine: Effect.die("not used by this test"),
+        display: () => Effect.void,
+      });
+    }),
+  );
 
 /** The platform's paths, with `cwd` as the current directory. */
 const pathsFrom = (cwd: string) =>
@@ -272,12 +312,13 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     repoOnDisk,
     pathsFrom(machine.cwd ?? root),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
+    machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
       canColor: machine.colors ?? false,
       canAnimate: false,
-      canPrompt: machine.terminal ?? false,
+      canPrompt: machine.terminal ?? machine.keys !== undefined,
     }),
   );
 
@@ -290,7 +331,7 @@ const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
 };
 
 const draftOf = ({ draft }: Machine) =>
-  draft === undefined ? TestDraft.layer({ files: {} }) : Layer.succeed(Draft.Draft, draft);
+  draft === undefined ? TestDraft.layer({ files: SET_UP }) : Layer.succeed(Draft.Draft, draft);
 
 /** Run the CLI on `args` over `layer`, started as `bin.ts` starts it. */
 const runIn = <
@@ -346,6 +387,266 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
 /** Run the CLI on `args` over the stub repo. */
 const run = (repo: Stub, args: ReadonlyArray<string>, machine: Machine = {}) =>
   runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
+
+describe("init", () => {
+  /** A Draft of `files` alone, and what is in the settings file. */
+  const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
+    const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files }));
+    return { draft, settings: draft.readFileString(SETTINGS_FILE) };
+  });
+  /** A stub Repo whose packages use `@found` privately and `@published` publicly. */
+  const withScopesInUse = stub({
+    overrides: {
+      scopesInUse: Effect.succeed({
+        private: Option.some(Settings.Scope.make("@found")),
+        public: Option.some(Settings.Scope.make("@published")),
+      }),
+    },
+  });
+  const flags = ["--private-scope", "@repo", "--public-scope", "@acme"];
+  const created = `{
+  "$schema": "../node_modules/@camocado/repokit/settings.schema.json",
+  "privateScope": "@repo",
+  "publicScope": "@acme"
+}
+`;
+
+  it.effect("with every flag and no terminal, writes the settings file and says what is set", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith({});
+      expect(yield* run(repo, ["init", ...flags], { draft })).toBe(0);
+      expect(yield* settings).toBe(created);
+      expect(yield* stdoutLines).toEqual([
+        "[Created] .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+      ]);
+    }),
+  );
+
+  it.effect("adds the @ a scope was given without, and refuses a malformed one", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith({});
+      const given = (scope: string) => ["init", "--private-scope", scope, "--public-scope", "acme"];
+      expect(yield* run(repo, given("Bad Scope"), { draft })).toBe(1);
+      expect(yield* stderr).toContain("Bad Scope is not a valid scope");
+      expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+      expect(yield* run(repo, given("repo"), { draft })).toBe(0);
+      expect(yield* settings).toBe(created);
+    }),
+  );
+
+  it.effect("at a terminal, suggests the scopes the packages use: Enter takes each", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withScopesInUse;
+      const { draft, settings } = yield* draftWith({});
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER] })).toBe(0);
+      expect(JSON.parse(yield* settings)).toMatchObject({
+        privateScope: "@found",
+        publicScope: "@published",
+      });
+    }),
+  );
+
+  it.effect("at a terminal, takes a typed answer, asking again for a malformed one", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withScopesInUse;
+      const { draft, settings } = yield* draftWith({});
+      const keys = [...answer("No Spaces"), ...answer("@repo"), ...answer("acme")];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      expect(yield* settings).toBe(created);
+    }),
+  );
+
+  it.effect("again at a terminal, starts at the current answers: Enter alone changes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withScopesInUse;
+      const { draft, settings } = yield* draftWith(SET_UP);
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER] })).toBe(0);
+      expect(yield* settings).toBe(SET_UP[SETTINGS_FILE]);
+      expect(yield* stdoutLines).toEqual([
+        "[Unchanged] .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+      ]);
+    }),
+  );
+
+  it.effect("again with a flag, changes only its setting, and keeps the rest of the file", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withScopesInUse;
+      const file = (publicScope: string) =>
+        `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"later": [1]\n}\n`;
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: file("@acme") });
+      expect(yield* run(repo, ["init", "--public-scope", "@other"], { draft })).toBe(0);
+      expect(yield* settings).toBe(file("@other"));
+      expect(yield* stdoutLines).toContain("[Updated] .rk/settings.json");
+    }),
+  );
+
+  it.effect("without a terminal, a setting neither given nor set fails naming its flag", () =>
+    Effect.gen(function* () {
+      // A scope in use is only ever suggested: nobody confirmed it here.
+      const { repo } = yield* withScopesInUse;
+      const { draft } = yield* draftWith({});
+      expect(yield* run(repo, ["init"], { draft })).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope>",
+      );
+      expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope>",
+      );
+      expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+    }),
+  );
+
+  it.effect("when the packages can't be listed, only goes without a suggestion", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          scopesInUse: Effect.fail(new ProcessExited({ command: "vp pm ls", exitCode: 1 })),
+        },
+      });
+      const { draft, settings } = yield* draftWith({});
+      expect(yield* run(repo, ["init"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("so pass --private-scope");
+      const keys = [...answer("@repo"), ...answer("@acme")];
+      expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
+      expect(yield* settings).toBe(created);
+    }),
+  );
+
+  it.effect("in a file missing one setting, needs only that one given", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft, settings } = yield* draftWith({
+        [SETTINGS_FILE]: '{ "privateScope": "@repo" }\n',
+      });
+      expect(yield* run(repo, ["init"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("so pass --public-scope");
+      expect(yield* run(repo, ["init", "--public-scope", "@acme"], { draft })).toBe(0);
+      expect(JSON.parse(yield* settings)).toEqual({ privateScope: "@repo", publicScope: "@acme" });
+    }),
+  );
+
+  it.effect("--dry-run --json gives the settings as a Result, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft } = yield* draftWith({});
+      expect(yield* run(repo, ["init", ...flags, "--dry-run", "--json"], { draft })).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: true,
+        changes: [{ _tag: "Create", path: SETTINGS_FILE }],
+        runs: [],
+        userRuns: [],
+        path: SETTINGS_FILE,
+        settings: { privateScope: "@repo", publicScope: "@acme" },
+      });
+      expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+    }),
+  );
+
+  it.effect("--dry-run shows what it would write", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const { draft } = yield* draftWith({});
+      expect(yield* run(repo, ["init", ...flags, "--dry-run"], { draft })).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[Dry run] nothing written. Would:",
+        "  create .rk/settings.json",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+      ]);
+    }),
+  );
+});
+
+describe("a Repo's settings file", () => {
+  const commands = [
+    ["pkg"],
+    ["pkg", "check"],
+    ["pkg", "add", "@repo/widget", "--template", "pkg-effect"],
+    ["pkg", "make-public", "@repo/foo"],
+    ["pkg", "rm", "@repo/foo", "--auto-confirm"],
+    ["dep", "add", "@acme/a", "@acme/b"],
+    ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
+    ["jsdoc", "typecheck"],
+  ];
+  const draftOfFile = (contents?: string) =>
+    Effect.provide(
+      Draft.Draft,
+      TestDraft.layer({ files: contents === undefined ? {} : { [SETTINGS_FILE]: contents } }),
+    );
+
+  it.effect.each(commands.map((args) => ({ args })))(
+    "missing, fails `$args` naming rk init, and leaves its --help working",
+    ({ args }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* stub();
+        const draft = yield* draftOfFile();
+        expect(yield* run(repo, args, { draft })).toBe(1);
+        expect(yield* stdoutLines).toEqual([]);
+        expect(yield* stderr).toContain(
+          "ERROR\n  This repo isn't set up: .rk/settings.json doesn't exist. Run rk init first",
+        );
+        expect(yield* run(repo, [...args, "--help"], { draft })).toBe(0);
+        expect((yield* stdoutLines).join("\n")).toContain("USAGE");
+      }),
+  );
+
+  it.effect.each([
+    { contents: '{ "privateScope": "@repo" }', names: 'Missing key\n  at ["publicScope"]' },
+    {
+      contents: '{ "privateScope": "@repo", "publicScope": "Acme" }',
+      names: 'a lowercase npm scope such as @your-org\n  at ["publicScope"]',
+    },
+    {
+      contents: '{ "$schema": 3, "privateScope": "@repo", "publicScope": "@acme" }',
+      names: 'Expected string\n  at ["$schema"]',
+    },
+    { contents: "{", names: "isn't valid JSON" },
+  ])("holding $contents, fails naming the file and the field", ({ contents, names }) =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const draft = yield* draftOfFile(contents);
+      expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
+      const error = (yield* stderr).replaceAll(/\n +/g, "\n  ");
+      expect(error).toContain(".rk/settings.json");
+      expect(error).toContain(names);
+    }),
+  );
+
+  it.effect("gives a command the settings in it", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: {
+          check: Effect.gen(function* () {
+            const { privateScope, publicScope } = yield* Settings.Current;
+            const { report } = yield* Findings.Findings;
+            yield* report({ location: "settings", problem: `${privateScope} ${publicScope}` });
+          }),
+        },
+      });
+      const draft = yield* draftOfFile('{ "privateScope": "@one", "publicScope": "@two" }');
+      expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("[settings]: @one @two");
+    }),
+  );
+
+  it.effect("malformed, is never overwritten by init", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub();
+      const contents = '{ "privateScope": 3, "publicScope": "@acme" }';
+      const draft = yield* draftOfFile(contents);
+      expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
+      expect(yield* stderr).toContain('["privateScope"]');
+      expect(yield* draft.readFileString(SETTINGS_FILE)).toBe(contents);
+    }),
+  );
+});
 
 describe("pkg rm", () => {
   it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
@@ -678,56 +979,23 @@ describe("pkg add --visibility public", () => {
     "--no-install",
   ];
 
-  it.effect("in a repo with no scope, asks nothing and takes the name's scope as the repo's", () =>
+  it.effect("asks nothing, and leaves checking the name's scope to the planner", () =>
     Effect.gen(function* () {
-      const { scopes, nameScopes, repo } = yield* stub();
+      const { nameScopes, repo } = yield* stub();
       expect(yield* run(repo, args)).toBe(0);
-      expect(yield* scopes).toEqual(["@acme"]);
       expect(yield* nameScopes).toEqual(["@acme"]);
     }),
-  );
-
-  it.effect("in a repo with a scope, asks nothing and leaves the check to the planner", () =>
-    Effect.gen(function* () {
-      const { scopes, nameScopes, repo } = yield* stub({ publicScope: "@acme" });
-      expect(yield* run(repo, args)).toBe(0);
-      expect(yield* scopes).toEqual([undefined]);
-      expect(yield* nameScopes).toEqual(["@acme"]);
-    }),
-  );
-
-  it.effect("--public-scope is decoded, adding the @, and wins over the name's scope", () =>
-    Effect.gen(function* () {
-      const { scopes, nameScopes, repo } = yield* stub();
-      expect(yield* run(repo, [...args, "--public-scope", "other"])).toBe(0);
-      expect(yield* scopes).toEqual(["@other"]);
-      expect(yield* nameScopes).toEqual(["@acme"]);
-    }),
-  );
-
-  it.effect(
-    "a bare name in a repo with no scope and no terminal refuses naming --public-scope",
-    () =>
-      Effect.gen(function* () {
-        const { scopes, repo } = yield* stub();
-        const bare = args.map((arg) => (arg === "@acme/widget" ? "widget" : arg));
-        expect(yield* run(repo, bare)).toBe(1);
-        expect(yield* stderr).toContain(
-          "so pass --public-scope\n  rk pkg add widget --template pkg-effect --visibility public --no-install --public-scope <scope>",
-        );
-        expect(yield* scopes).toEqual([]);
-      }),
   );
 
   it.effect("a malformed scope is named as the problem, before anything is planned", () =>
     Effect.gen(function* () {
-      const { scopes, repo } = yield* stub();
+      const { nameScopes, repo } = yield* stub();
       const bad = args.map((arg) => (arg === "@acme/widget" ? "@Acme/widget" : arg));
       expect(yield* run(repo, bad)).toBe(1);
       expect(yield* stderr).toContain(
         "@Acme is not a valid scope — use a lowercase name such as @your-org",
       );
-      expect(yield* scopes).toEqual([]);
+      expect(yield* nameScopes).toEqual([]);
     }),
   );
 });
@@ -744,7 +1012,6 @@ describe("pkg make-public", () => {
   it.effect("reports the rename, as text on stdout", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
-        publicScope: "@acme",
         overrides: { planMakePublic },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(0);
@@ -758,7 +1025,6 @@ describe("pkg make-public", () => {
     () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* stub({
-          publicScope: "@acme",
           overrides: { planMakePublic },
         });
         expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install"])).toBe(0);
@@ -772,7 +1038,6 @@ describe("pkg make-public", () => {
   it.effect("a format that fails after the install fails the command, naming it", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.flatMap(Draft.Draft, (draft) =>
@@ -793,7 +1058,6 @@ describe("pkg make-public", () => {
     () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* stub({
-          publicScope: "@acme",
           overrides: { planMakePublic },
         });
         expect(
@@ -822,7 +1086,6 @@ describe("pkg make-public", () => {
   it.effect("reports the rename, as JSON", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        publicScope: "@acme",
         overrides: { planMakePublic },
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install", "--json"])).toBe(
@@ -843,7 +1106,6 @@ describe("pkg make-public", () => {
   it.effect("on a package that is already public, succeeds and changes nothing", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* stub({
-        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
@@ -858,7 +1120,6 @@ describe("pkg make-public", () => {
   it.effect("already public, under --json, is its own result", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        publicScope: "@acme",
         overrides: {
           planMakePublic: () =>
             Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
@@ -872,37 +1133,9 @@ describe("pkg make-public", () => {
     }),
   );
 
-  it.effect("in a repo with no scope, refuses an unknown package before asking for a scope", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planMakePublic: () => Effect.fail(unknownInPackages("nope")),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
-      expect(yield* stderr).toContain("ERROR\n  no package in packages/ is named nope");
-    }),
-  );
-
-  it.effect("in a repo with no scope and no terminal, refuses naming --public-scope", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planMakePublic: ({ scope }) =>
-            scope === undefined ? Effect.fail(new RepoError.ScopeUnset()) : Effect.die("unused"),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--dry-run"])).toBe(1);
-      expect(yield* stderr).toContain(
-        "so pass --public-scope\n  rk pkg make-public @repo/foo --dry-run --public-scope <scope>",
-      );
-    }),
-  );
-
   it.effect("of a package that does not exist, fails listing the private packages", () =>
     Effect.gen(function* () {
       const { repo } = yield* stub({
-        publicScope: "@acme",
         overrides: {
           privatePackages: Effect.succeed([listedAt("@repo/bar", "packages/bar")]),
           planMakePublic: () => Effect.fail(unknownInPackages("nope")),
@@ -932,7 +1165,7 @@ describe("pkg check", () => {
     findings.report({ location: manifest, problem: "needs a decision; do this, or do that" }),
   );
 
-  const draft = TestDraft.layer({ files: { [manifest]: "stale" } });
+  const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
 
   /** Run `pkg check` with `flags` over the test's Draft. */
   const check = (repo: Stub, ...flags: ReadonlyArray<string>) =>
@@ -1477,20 +1710,23 @@ describe("a group with no command", () => {
     }),
   );
 
-  it.effect("outside a Repo fails with NoRepoRoot, as every command does", () =>
-    Effect.gen(function* () {
-      // Found before any tool runs, so the real spawner is never used.
-      const spawner = Layer.effect(
-        ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.ChildProcessSpawner,
-      ).pipe(Layer.provide(NodeServices.layer));
-      const repo = Repo.layer().pipe(Layer.provide(spawner));
-      expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
-        "ERROR\n  Could not find pnpm-workspace.yaml in /elsewhere or any parent directory",
-      );
-    }),
+  it.effect.each([{ args: ["pkg"] }, { args: ["init"] }])(
+    "outside a Repo, $args fails with NoRepoRoot, as every command does",
+    ({ args }) =>
+      Effect.gen(function* () {
+        // Found before any tool runs, so the real spawner is never used.
+        const spawner = Layer.effect(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.ChildProcessSpawner,
+        ).pipe(Layer.provide(NodeServices.layer));
+        const repo = Repo.layer().pipe(Layer.provide(spawner));
+        const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: {} }));
+        expect(yield* runIn(repo, args, { cwd: "/elsewhere", draft })).toBe(1);
+        expect(yield* stdoutLines).toEqual([]);
+        expect(yield* stderr).toContain(
+          "ERROR\n  Could not find pnpm-workspace.yaml in /elsewhere or any parent directory",
+        );
+      }),
   );
 
   it.effect("repo is no longer a command", () =>
@@ -1810,6 +2046,7 @@ describe("--help", () => {
     { args: ["dep", "add"], example: "rk dep add @repo/app @repo/core" },
     { args: ["dep", "rm"], example: "rk dep rm @repo/app @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "rk pkg make-public @repo/widget" },
+    { args: ["init"], example: "rk init --private-scope @repo --public-scope @acme" },
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
     { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>

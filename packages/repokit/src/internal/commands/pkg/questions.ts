@@ -1,16 +1,11 @@
 /**
- * The `pkg` commands' own questions: a new package's name, and a scope
- * asked only when the repo has none.
+ * The `pkg` commands' own question: a new package's name.
  */
-import { Console, Effect, Option } from "effect";
-import { Prompt as EffectPrompt } from "effect/cli";
+import { Effect } from "effect";
 import * as Model from "../../repo/Model.ts";
 import * as RepoError from "../../repo/RepoError.ts";
-import * as Repo from "../../repo/Repo.ts";
-import * as Ask from "@camocado/clikit/Ask";
+import type * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
-import * as Style from "@camocado/clikit/Style";
-import * as Settings from "../../repo/Settings.ts";
 
 /**
  * The question for a new package's name, `<name>`.
@@ -28,47 +23,3 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
       ),
     ),
 };
-
-const explainScope = Effect.gen(function* () {
-  const style = yield* Style.Style;
-  yield* Console.error(`Public packages publish to npm under a scope, such as ${style.code("@your-org")}.
-This repo has none set yet, so the CLI will add
-  ${style.code(Settings.asWritten("publicScope", "<your answer>"))} in the root ${style.code("package.json")}
-and name every public package ${style.code("<scope>/<name>")}.`);
-});
-
-/**
- * The public scope to record for a repo that has none: `--public-scope`, the
- * scope the new package was named in, or a question that first says what the
- * answer will change. `undefined` when the repo
- * already has one, so the planner uses that.
- *
- * @internal
- */
-export const resolvePublicScope = Effect.fnUntraced(function* (options: {
-  /** `--public-scope`, as given. */
-  readonly provided: Option.Option<string>;
-  /** The scope the new package was named in, if the command names one. */
-  readonly fromName?: Settings.Scope | undefined;
-}) {
-  const { provided, fromName } = options;
-  if (Option.isSome(provided)) {
-    return yield* Model.decodeScope(provided.value);
-  }
-  const repo = yield* Repo.Repo;
-  if ((yield* repo.publicScope) !== undefined) {
-    return undefined;
-  }
-  if (fromName !== undefined) {
-    return fromName;
-  }
-  const answer = yield* Ask.Prompt({
-    prompt: EffectPrompt.String({
-      message: "Public scope?",
-      validate: (value) => Model.decodeScope(value).pipe(Effect.mapError((error) => error.message)),
-    }),
-    param: Options.publicScopeFlag,
-    intro: explainScope,
-  });
-  return yield* Model.decodeScope(answer);
-});

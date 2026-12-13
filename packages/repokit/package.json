@@ -17,6 +17,7 @@
     "dist/**/*.d.ts.map",
     "templates/",
     "fragments/",
+    "settings.schema.json",
     "!templates/*/node_modules"
   ],
   "type": "module",

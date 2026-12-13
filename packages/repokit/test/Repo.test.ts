@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, type Schema } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, type Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -9,6 +9,8 @@ import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as RepoError from "#src/internal/repo/RepoError";
 import * as Model from "#src/internal/repo/Model";
 import * as Plan from "#src/internal/repo/Plan";
+import * as Settings from "#src/internal/repo/Settings";
+import { SETTINGS } from "./settings.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/Repo";
 
@@ -24,7 +26,7 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonOb
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-repo-" });
   const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-    "package.json": { name: "monorepo", private: true, repokit: { publicScope: "@acme" } },
+    "package.json": { name: "monorepo", private: true },
     ...files,
   };
   for (const [file, contents] of Object.entries(all)) {
@@ -81,7 +83,8 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
     Effect.provide(
-      Layer.merge(
+      Layer.mergeAll(
+        Layer.succeed(Settings.Current, SETTINGS),
         Repo.layerAt({ root, templatesDir }).pipe(
           Layer.provideMerge(TestToolchain.layer({ ...toolchain, root, members: memberDirs })),
         ),
@@ -202,7 +205,6 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo) =>
           Effect.gen(function* () {
             const toolchain = yield* TestToolchain.TestToolchain;
-            expect(yield* repo.publicScope).toBe("@acme");
             yield* repo.planMakePublic({ name: ref("@repo/bar"), install: false });
             expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
             yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
@@ -210,6 +212,45 @@ layer(NodeServices.layer)("Repo", (it) => {
             yield* commit();
             expect(names(yield* repo.removablePackages)).toEqual(["@acme/bar"]);
             expect(yield* toolchain.timesListed).toBe(1);
+          }),
+      ),
+    );
+  });
+
+  describe("scopesInUse", () => {
+    it.effect("are those most packages of each visibility are named in, wherever they are", () =>
+      inRepo(
+        {
+          "package.json": { name: "@root/monorepo", private: true },
+          "packages/a/package.json": { name: "@internal/a", private: true },
+          "lib/b/package.json": { name: "@internal/b", private: true },
+          "lib/c/package.json": { name: "@elsewhere/c", private: true },
+          "lib/d/package.json": { name: "unscoped", private: true },
+          "lib/e/package.json": { name: "@acme/e" },
+        },
+        (repo) =>
+          Effect.gen(function* () {
+            expect(yield* repo.scopesInUse).toEqual({
+              private: Option.some("@internal"),
+              public: Option.some("@acme"),
+            });
+          }),
+      ),
+    );
+
+    it.effect("are the first by name of those used equally, and none when no package has one", () =>
+      inRepo(
+        {
+          "packages/a/package.json": { name: "@zed/a", private: true },
+          "packages/b/package.json": { name: "@acme/b", private: true },
+          "packages/c/package.json": { name: "unscoped" },
+        },
+        (repo) =>
+          Effect.gen(function* () {
+            expect(yield* repo.scopesInUse).toEqual({
+              private: Option.some("@acme"),
+              public: Option.none(),
+            });
           }),
       ),
     );
@@ -592,11 +633,6 @@ layer(NodeServices.layer)("Repo", (it) => {
       Effect.gen(function* () {
         const [removable, publishable] = yield* inRepo(
           {
-            "package.json": {
-              name: "monorepo",
-              private: true,
-              repokit: { protectedPackages: ["clikit", "repokit"] },
-            },
             "packages/repokit/package.json": { name: "@camocado/repokit", private: true },
             "packages/clikit/package.json": { name: "@camocado/clikit", private: true },
             "packages/b/package.json": { name: "@repo/b", private: true },

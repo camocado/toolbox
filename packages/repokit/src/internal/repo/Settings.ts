@@ -1,15 +1,23 @@
 /**
- * The Repo's settings, in the `repokit` block of the root manifest: the scopes
- * packages are named under.
+ * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
+ * are named under. `rk init` writes them, and every other command needs them.
  */
-import { Schema } from "effect";
+import { Context, Schema } from "effect";
 
 /**
- * The root manifest's key the settings live under.
+ * The settings file, from the Repo's root.
  *
  * @internal
  */
-export const KEY = "repokit";
+export const FILE = ".rk/settings.json";
+
+/**
+ * The JSON Schema an editor checks the settings file with, from the file: the
+ * one the installed repokit ships, so it matches the `rk` that reads the file.
+ *
+ * @internal
+ */
+export const JSON_SCHEMA = "../node_modules/@camocado/repokit/settings.schema.json";
 
 /**
  * An npm scope, `@` included, such as `@acme`.
@@ -22,7 +30,12 @@ export const KEY = "repokit";
  * @internal
  */
 export const Scope = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^@[a-z0-9][a-z0-9._~-]*$/)),
+  Schema.check(
+    // Only a pattern with the `u` flag reaches the JSON Schema.
+    Schema.isPattern(/^@[a-z0-9][a-z0-9._~-]*$/u, {
+      expected: "a lowercase npm scope such as @your-org",
+    }),
+  ),
   Schema.brand("Scope"),
 );
 /**
@@ -33,45 +46,61 @@ export const Scope = Schema.String.pipe(
 export type Scope = typeof Scope.Type;
 
 /**
- * The private scope of a Repo whose settings name none.
- *
- * @internal
- */
-export const DEFAULT_PRIVATE_SCOPE = Scope.make("@repo");
-
-/**
- * The decoded settings block.
- *
- * **Details**
- *
- * A Struct, so unknown keys are dropped from this view and stay in the file. A
- * value of the wrong shape fails the manifest's decode.
+ * The Repo's settings, all of them set. The descriptions are what an editor
+ * shows, through the JSON Schema.
  *
  * @internal
  */
 export const Settings = Schema.Struct({
-  /** The scope private packages are named under; `DEFAULT_PRIVATE_SCOPE` when unset. */
-  privateScope: Schema.optional(Scope),
+  /** The scope private packages are named under. */
+  privateScope: Scope.annotate({
+    description: "The npm scope private packages are named under, such as @repo.",
+  }),
   /** The scope public packages publish under. */
-  publicScope: Schema.optional(Scope),
+  publicScope: Scope.annotate({
+    description: "The npm scope public packages publish under, such as @your-org.",
+  }),
 });
 /**
- * The decoded settings block.
+ * The Repo's settings, all of them set.
  *
  * @internal
  */
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
 
 /**
- * One setting as it reads in the root manifest.
- *
- * **When to use**
- *
- * Use in a message that tells a person which setting to change.
+ * The settings file's contents: the settings, and the JSON Schema it names.
+ * `settings.schema.json` is this as a JSON Schema, and a test keeps them alike.
  *
  * @internal
  */
-export const asWritten = (key: keyof Settings, value?: string): string => {
-  const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;
-  return `"${KEY}": { ${shown} }`;
-};
+export const File = Schema.Struct({
+  /** The JSON Schema an editor checks the file with. */
+  $schema: Schema.optionalKey(Schema.String),
+  ...Settings.fields,
+});
+/**
+ * The settings file's contents.
+ *
+ * @internal
+ */
+export interface File extends Schema.Schema.Type<typeof File> {}
+
+/**
+ * The settings of the Repo a command is run in. Every command but `init` is
+ * given it, and fails before it starts when the Repo has none.
+ *
+ * @internal
+ */
+export class Current extends Context.Service<Current, Settings>()(
+  "@camocado/repokit/internal/repo/Settings/Current",
+) {}
+
+/**
+ * One setting as it reads in the settings file, and where, for a message that
+ * tells a person which to change.
+ *
+ * @internal
+ */
+export const asWritten = (key: keyof Settings, value?: string): string =>
+  `${value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`} in ${FILE}`;

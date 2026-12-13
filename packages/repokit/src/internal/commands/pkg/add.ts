@@ -47,7 +47,6 @@ export const add = Command.make(
       Flag.withDefault("private"),
     ),
     dryRun: DryRun.flag,
-    publicScope: Options.publicScopeFlag,
     install: Options.installFlag,
   },
   (options) =>
@@ -66,20 +65,10 @@ export const add = Command.make(
         yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
       const { visibility } = options;
-      // A public name's scope sets the Repo's public scope when it has none, as --public-scope would.
-      const scope =
-        visibility === "public"
-          ? yield* Questions.resolvePublicScope({
-              provided: options.publicScope,
-              fromName: name.scope,
-            })
-          : undefined;
-
       const plan = yield* repo.planCreate({
         template,
         name,
         visibility,
-        scope,
         install: options.install,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
@@ -104,7 +93,7 @@ export const add = Command.make(
     },
     {
       args: "@acme/widget --template pkg-effect --visibility public",
-      description: "Add a package published to npm, setting the repo's scope if it has none",
+      description: "Add a package published to npm, in the repo's public scope",
     },
     {
       args: "@repo/widget --template pkg-effect --dry-run",

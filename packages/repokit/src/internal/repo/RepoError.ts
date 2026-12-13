@@ -8,7 +8,7 @@
  */
 import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as SettingsBlock from "./settings-block.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * How to write a valid package name, shown wherever a name is rejected:
@@ -159,17 +159,21 @@ export class HasDependents extends Schema.TaggedError<
 }
 
 /**
- * A public package needs the public scope, and neither the settings nor
- * `--public-scope` gives one.
+ * The Repo has no settings file, which every command but `init` needs.
  *
  * @internal
  */
-export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()(
-  "ScopeUnset",
-  {},
+export class NotSetUp extends Schema.TaggedError<NotSetUp, { readonly brand: unique symbol }>()(
+  "NotSetUp",
+  {
+    /** The settings file it looked for. */
+    path: Schema.String,
+    /** The command that sets the Repo up, such as `rk init`. */
+    initCommand: Schema.String,
+  },
 ) {
   override get message() {
-    return `Set the public scope first: pass --public-scope @your-scope, or add ${SettingsBlock.asWrittenInRoot("publicScope", "@your-scope")}`;
+    return `This repo isn't set up: ${this.path} doesn't exist. Run ${this.initCommand} first`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -177,22 +181,21 @@ export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand:
 }
 
 /**
- * `--public-scope` names a different scope from the one the Repo already
- * has.
+ * A settings file with a setting missing or malformed.
  *
  * @internal
  */
-export class ScopeMismatch extends Schema.TaggedError<
-  ScopeMismatch,
+export class InvalidSettings extends Schema.TaggedError<
+  InvalidSettings,
   { readonly brand: unique symbol }
->()("ScopeMismatch", {
-  /** The public scope in the Repo's settings. */
-  configured: Schema.String,
-  /** The scope `--public-scope` named. */
-  given: Schema.String,
+>()("InvalidSettings", {
+  /** The settings file. */
+  path: Schema.String,
+  /** What is wrong with it, and in which field, as the decoder reported it. */
+  issue: Schema.String,
 }) {
   override get message() {
-    return `This repo's public scope is ${this.configured}, not ${this.given}: drop --public-scope, or change ${SettingsBlock.asWrittenInRoot("publicScope", this.configured)}`;
+    return `${this.path} doesn't hold valid settings: ${this.issue}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -567,7 +570,7 @@ export class OutsidePublicScope extends Schema.TaggedError<
   unscoped: Schema.String,
 }) {
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${SettingsBlock.asWrittenInRoot("publicScope")}`;
+    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten("publicScope")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

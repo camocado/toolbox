@@ -1,0 +1,5 @@
+{
+  "$schema": "../node_modules/@camocado/repokit/settings.schema.json",
+  "privateScope": "@repo",
+  "publicScope": "@camocado"
+}

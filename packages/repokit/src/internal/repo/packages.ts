@@ -1,7 +1,8 @@
-import { Effect, Path } from "effect";
+import { Effect, Option, Path, Schema } from "effect";
 import * as Members from "./Members.ts";
 import * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * The directory under the root that packages live in.
@@ -71,7 +72,44 @@ export const manifestPath = (options: {
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
 
-/** @internal */
+/**
+ * The scope most of a Repo's packages are named in, for each visibility; none
+ * when no package has one.
+ *
+ * @internal
+ */
+export interface ScopesInUse {
+  /** The scope most private packages are named in. */
+  readonly private: Option.Option<Settings.Scope>;
+  /** The scope most public packages are named in. */
+  readonly public: Option.Option<Settings.Scope>;
+}
+
+/** The scope most of `members` are named in: the first by name, of those used equally. */
+const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<Settings.Scope> => {
+  const scopes = members
+    .flatMap(({ manifest: { name } }) => (name?.includes("/") ? name.split("/", 1) : []))
+    .filter(Schema.is(Settings.Scope));
+  const counts = Map.groupBy(scopes.sort(), (scope) => scope);
+  // The sort is stable, so equal counts stay in name order.
+  const [first] = [...counts].sort(([, a], [, b]) => b.length - a.length);
+  return Option.fromUndefinedOr(first?.[0]);
+};
+
+/**
+ * The scopes the Repo's packages already use, wherever they are: never the
+ * root's or a template's.
+ *
+ * @internal
+ */
+export const scopesInUse = Effect.map(current, ({ members }): ScopesInUse => {
+  const packages = members.filter(({ kind }) => kind === "package");
+  return {
+    private: commonestScope(packages.filter(isPrivate)),
+    public: commonestScope(packages.filter((member) => !isPrivate(member))),
+  };
+});
+
 const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
   const repo = yield* current;
   return inDirs({ ...repo, dirs: [PACKAGES_DIR] })
