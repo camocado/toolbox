@@ -59,7 +59,13 @@ export const typecheck = Command.make(
     "Typecheck the ts examples in JSDoc comments, each in its own package; writes nothing that stays",
   ),
   Options.examples([
-    { args: "", description: "Typecheck the examples with tsc; exit 1 listing each error in them" },
-    { args: "-- effect-tsgo tsrs", description: "With another tsc-compatible compiler" },
+    {
+      args: "-- effect-tsgo tsrs",
+      description: "With the Repo's compiler; exit 1 listing each error in the examples",
+    },
+    {
+      args: "--json -- effect-tsgo tsrs",
+      description: "The packages checked, as JSON; failures still go to stderr",
+    },
   ]),
 );
