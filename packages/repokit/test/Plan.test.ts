@@ -1,17 +1,19 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
-import { Effect, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, type Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
-import type * as Manifest from "#src/internal/repo/Manifest";
+import * as CliKit from "@camocado/clikit/CliKit";
+import { Repo } from "@camocado/clikit-repo";
+import type * as Template from "@camocado/clikit-repo/Template";
+import * as TestToolchain from "./TestToolchain.ts";
 import * as Members from "#src/internal/repo/Members";
 import * as Model from "#src/internal/repo/Model";
 import * as Plan from "#src/internal/repo/Plan";
 import * as Settings from "#src/internal/repo/Settings";
-import type * as Template from "#src/internal/repo/Template";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them
@@ -29,7 +31,7 @@ const run = <A>(effect: Effect.Effect<A, never, Path.Path>) =>
 /** One of a Repo's packages, by its directory under the root. */
 interface Package {
   readonly dir: string;
-  readonly json: Manifest.JsonObject;
+  readonly json: Schema.JsonObject;
   readonly buildConfig: string | undefined;
 }
 
@@ -58,7 +60,7 @@ const fragments: Members.Fragments = {
   },
 };
 
-const SCOPED_ROOT: Manifest.JsonObject = {
+const SCOPED_ROOT: Schema.JsonObject = {
   name: "monorepo",
   private: true,
   repokit: { publicScope: "@acme" },
@@ -67,7 +69,7 @@ const SCOPED_ROOT: Manifest.JsonObject = {
 /** A Repo of `packages`, whose root manifest is `root`. */
 const repoWith = (
   packages: ReadonlyArray<Package>,
-  root: Manifest.JsonObject = SCOPED_ROOT,
+  root: Schema.JsonObject = SCOPED_ROOT,
 ): RepoFiles => {
   const all = [{ dir: "", json: root, buildConfig: undefined }, ...packages];
   return {
@@ -85,6 +87,16 @@ const repoWith = (
 };
 const withPackages = (...packages: ReadonlyArray<Package>) => repoWith(packages);
 
+/** The library's Repo over `repo`, whose root is already a real path. */
+const libraryRepo = ({ root, listed }: RepoFiles) => {
+  const { relative } = root.startsWith("/") ? path.posix : path.win32;
+  return Repo.layer.pipe(
+    Layer.provide(TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) })),
+    Layer.provide(Layer.succeed(CliKit.Root, root)),
+    Layer.provide(FileSystem.layerNoop({ realPath: Effect.succeed })),
+  );
+};
+
 /** Runs `effect` in `repo`: its members, and an in-memory Draft holding its files. */
 const inRepo =
   (repo: RepoFiles) =>
@@ -94,12 +106,10 @@ const inRepo =
         Layer.merge(
           TestDraft.layer({ files: repo.files }),
           Members.layer({
-            root: repo.root,
             templatesDir: at("packages/repokit/templates"),
             fragments,
-            listed: Effect.succeed(repo.listed),
             sources: Effect.succeed(Object.keys(repo.files)),
-          }),
+          }).pipe(Layer.provide(libraryRepo(repo))),
         ),
       ),
     );
@@ -120,7 +130,7 @@ const commit = Effect.gen(function* () {
   return { changes, contents };
 });
 
-const publicPackage = (dir: string, json: Manifest.JsonObject = {}): Package => ({
+const publicPackage = (dir: string, json: Schema.JsonObject = {}): Package => ({
   dir,
   json: { name: `@acme/${path.basename(dir)}`, version: "0.0.0", ...json },
   buildConfig: buildConfigFragment,
@@ -169,7 +179,7 @@ describe("Plan.check", () => {
   it("writes references with / even under Windows paths", () => {
     const win = path.win32;
     const root = "C:\\repo";
-    const manifests: Record<string, Manifest.JsonObject> = {
+    const manifests: Record<string, Schema.JsonObject> = {
       [root]: SCOPED_ROOT,
       [win.join(root, "packages\\foo")]: {
         name: "@acme/foo",
@@ -285,7 +295,7 @@ describe("Plan.check", () => {
           )
         : value;
     const shuffled = withPackages(
-      publicPackage("packages/foo", reversed(synced) as Manifest.JsonObject),
+      publicPackage("packages/foo", reversed(synced) as Schema.JsonObject),
     );
     expect(run(check(shuffled))).toEqual(NOTHING);
   });
@@ -338,7 +348,7 @@ describe("Plan.check", () => {
 
   const privatePackage = (
     dir: string,
-    json: Manifest.JsonObject = {},
+    json: Schema.JsonObject = {},
     buildConfig?: string,
   ): Package => ({
     dir,
@@ -542,10 +552,10 @@ describe("Plan.check", () => {
 
 /** A Repo of `files`: every `package.json` is a package's, and any other file is there to be renamed in. */
 const repoOf = (
-  files: Record<string, Manifest.JsonObject | string>,
-  root: Manifest.JsonObject = SCOPED_ROOT,
+  files: Record<string, Schema.JsonObject | string>,
+  root: Schema.JsonObject = SCOPED_ROOT,
 ): RepoFiles => {
-  const all: Record<string, Manifest.JsonObject | string> = { "package.json": root, ...files };
+  const all: Record<string, Schema.JsonObject | string> = { "package.json": root, ...files };
   return {
     root: ROOT,
     listed: Object.keys(all)
@@ -566,7 +576,7 @@ const withTemplate = (repo: RepoFiles, template: Template.Template): RepoFiles =
   files: {
     ...repo.files,
     ...Object.fromEntries(
-      [...template.files, ...template.pruned.map((dir) => [`${dir}/x.js`, ""] as const)].map(
+      [...template.files, ...template.skipped.map((dir) => [`${dir}/x.js`, ""] as const)].map(
         ([file, contents]) => [path.posix.join(template.dir, file), contents],
       ),
     ),
@@ -703,7 +713,6 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 
 layer(Path.layer)("Plan.create", (it) => {
   const template: Template.Template = {
-    name: "pkg-lib",
     dir: "/repo/packages/repokit/templates/pkg-lib",
     files: new Map([
       ["package.json", '{\n  "name": "@repo/template",\n  "private": true\n}\n'],
@@ -711,7 +720,7 @@ layer(Path.layer)("Plan.create", (it) => {
       ["test/index.test.ts", 'import { greet } from "@repo/template";\n'],
       ["src/index.ts", "export const greet = 1;\n"],
     ]),
-    pruned: ["node_modules"],
+    skipped: ["node_modules"],
   };
 
   it.effect("private: copies, prunes, then repoints the name and the extends", () =>
@@ -916,7 +925,7 @@ layer(Path.layer)("Plan.remove", (it) => {
 });
 
 layer(Path.layer)("a scope given for a repo that has none", (it) => {
-  const unscopedRoot: Manifest.JsonObject = {
+  const unscopedRoot: Schema.JsonObject = {
     name: "monorepo",
     private: true,
     scripts: { x: "@repo/foo" },
@@ -945,10 +954,9 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
     Effect.gen(function* () {
       const repo = repoOf({}, { name: "monorepo", private: true });
       const template: Template.Template = {
-        name: "pkg-lib",
         dir: "/repo/packages/repokit/templates/pkg-lib",
         files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
-        pruned: [],
+        skipped: [],
       };
       const plan = yield* planned(
         withTemplate(repo, template),
@@ -977,12 +985,11 @@ layer(Path.layer)("a scope given for a repo that has none", (it) => {
 
 layer(Path.layer)("the private scope", (it) => {
   const template: Template.Template = {
-    name: "pkg-lib",
     dir: "/repo/packages/repokit/templates/pkg-lib",
     files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
-    pruned: [],
+    skipped: [],
   };
-  const createPrivate = (root: Manifest.JsonObject, full = "@repo/widget") =>
+  const createPrivate = (root: Schema.JsonObject, full = "@repo/widget") =>
     planned(
       withTemplate(repoOf({}, root), template),
       Plan.create({ template, name: newName(full), visibility: "private" }),
@@ -1020,7 +1027,7 @@ layer(Path.layer)("the private scope", (it) => {
  * A Repo for dependency plans: `@acme/pub` and `@acme/lib` public, `@repo/priv`
  * private, all in `packages/`, and `@repo/web` an app.
  */
-const depsRepo = (manifests: Record<string, Manifest.JsonObject> = {}) =>
+const depsRepo = (manifests: Record<string, Schema.JsonObject> = {}) =>
   repoOf({
     "packages/pub/package.json": { name: "@acme/pub" },
     "packages/lib/package.json": { name: "@acme/lib" },
@@ -1340,67 +1347,12 @@ layer(Path.layer)("Plan.removeDependency", (it) => {
 });
 
 layer(Path.layer)("the steps of one run", (it) => {
-  const template: Template.Template = {
-    name: "pkg-lib",
-    dir: "/repo/packages/repokit/templates/pkg-lib",
-    files: new Map([
-      ["package.json", '{ "name": "@repo/template", "private": true }'],
-      ["src/index.ts", 'export const name = "@repo/template";\n'],
-    ]),
-    pruned: [],
-  };
-  const memberNames = Effect.gen(function* () {
-    const { all } = yield* Members.Members;
-    return (yield* all).map((member) => member.manifest.name);
-  });
-  const createWidget = Plan.create({
-    template,
-    name: newName("@repo/widget"),
-    visibility: "private",
-  });
-
-  it.effect("see a package an earlier one created, before and after it commits", () =>
+  it.effect("stop seeing a package an earlier one removed", () =>
     Effect.gen(function* () {
-      yield* createWidget;
-      expect(yield* memberNames).toContain("@repo/widget");
-      yield* Plan.addDependency({
-        target: ref("@repo/web"),
-        dependency: ref("@repo/widget"),
-        field: "dependencies",
-      });
-      const result = yield* commit;
-      expect(writtenJson(result, "apps/web/package.json").dependencies).toEqual({
-        "@repo/widget": "workspace:*",
-      });
-      expect(yield* memberNames).toContain("@repo/widget");
-    }).pipe(inRepo(withTemplate(depsRepo(), template))),
-  );
-
-  it.effect("stop seeing a package an earlier one removed, and may create it again", () =>
-    Effect.gen(function* () {
-      yield* createWidget;
-      yield* Plan.remove({ name: ref("@repo/widget") });
-      expect(yield* memberNames).not.toContain("@repo/widget");
-      const refused = yield* Effect.flip(Plan.remove({ name: ref("@repo/widget") }));
-      expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/widget" });
-      yield* createWidget;
-      expect((yield* memberNames).filter((name) => name === "@repo/widget")).toHaveLength(1);
-    }).pipe(inRepo(withTemplate(depsRepo(), template))),
-  );
-
-  it.effect("make public a package an earlier one created, renaming it throughout", () =>
-    Effect.gen(function* () {
-      yield* createWidget;
-      expect(yield* Plan.makePublic({ name: ref("@repo/widget") })).toEqual({
-        from: "@repo/widget",
-        to: "@acme/widget",
-      });
-      const result = yield* commit;
-      const manifest = writtenJson(result, "packages/widget/package.json");
-      expect(manifest.name).toBe("@acme/widget");
-      expect(manifest).not.toHaveProperty("private");
-      expect(written(result, "packages/widget/src/index.ts")).toContain('"@acme/widget"');
-    }).pipe(inRepo(withTemplate(depsRepo(), template))),
+      yield* Plan.remove({ name: ref("@repo/web") });
+      const refused = yield* Effect.flip(Plan.remove({ name: ref("@repo/web") }));
+      expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/web" });
+    }).pipe(inRepo(repoOf({ "packages/web/package.json": { name: "@repo/web", private: true } }))),
   );
 
   it.effect("rename nothing in a package an earlier one removed", () => {

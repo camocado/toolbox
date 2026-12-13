@@ -58,22 +58,3 @@ export const textsIn = Effect.fnUntraced(function* (options: Options) {
   }
   return texts;
 });
-
-/**
- * The `/`-separated path, inside `dir`, of each directory named in `names`,
- * but of nothing inside one: `x/**` would include `x`.
- *
- * @internal
- */
-export const directoriesIn = Effect.fnUntraced(function* (options: {
-  readonly dir: string;
-  readonly names: ReadonlySet<string>;
-}) {
-  const { dir, names } = options;
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs
-    .glob(PathFilter.select([`**/${anyOf(names)}`, `!**/${anyOf(names)}/**/*`], { dot: true }), {
-      root: dir,
-    })
-    .pipe(fileSystemFailed("read", dir));
-});

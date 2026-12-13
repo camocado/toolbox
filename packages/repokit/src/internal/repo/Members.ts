@@ -1,22 +1,16 @@
 /**
- * The Repo's members as this run has left them: what the planners read.
- *
- * pnpm lists the members once. From then on the list is pnpm's, plus the
- * packages a planner created and less those whose manifest the Draft removed,
- * and every file is read through the Draft, so each step of a command sees
- * what the steps before it changed.
- *
- * Paths are absolute, under the root's real path.
- *
- * @since 1.0.0
+ * The Repo's packages as repokit sees them: the library's, each told apart as
+ * the root, a template or a package, with its build config.
  */
-import { Context, Effect, FileSystem, Layer, Path, Ref } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
+import { Repo as Packages } from "@camocado/clikit-repo";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import type * as PackageManager from "@camocado/clikit-repo/PackageManager";
 import * as Manifest from "./Manifest.ts";
-import type * as RepoError from "./RepoError.ts";
+import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
-import * as Toolchain from "./Toolchain.ts";
 import { BUILD_CONFIG } from "./build-config.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
@@ -24,277 +18,160 @@ import * as Rename from "./rename.ts";
 import * as SettingsBlock from "./settings-block.ts";
 import * as SourceFiles from "./source-files.ts";
 
-/**
- * One package in the pnpm workspace: the root, a template or a package.
- *
- * @category models
- * @since 1.0.0
- */
+/** @internal */
 export interface Member {
   /** Absolute; the Repo's `root` for the root itself. */
   readonly dir: string;
   /** Whether it is the repo root, a template `pkg add` copies, or a package. */
   readonly kind: "root" | "template" | "package";
   /** The manifest's exact contents. */
-  readonly json: Manifest.JsonObject;
-  /** The fields of `json` the CLI reads. */
+  readonly json: Schema.JsonObject;
+  /** The fields of `json` repokit reads. */
   readonly manifest: Manifest.Manifest;
-  /** Raw `tsconfig.build.json` text, when the file exists. */
-  readonly buildConfig: string | undefined;
+  /** Whether it has a `tsconfig.build.json`. */
+  readonly hasBuildConfig: boolean;
 }
 
 /**
  * The files every public package's own are merged with.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Fragments {
   /** Raw text of `fragments/tsconfig.build.json`. */
   readonly buildConfig: string;
   /** Parsed `fragments/package.public.json`. */
-  readonly manifest: Manifest.JsonObject;
+  readonly manifest: Schema.JsonObject;
 }
 
 /**
  * Failures reading the Repo.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export type LoadError =
   | RepoError.FileSystemFailed
   | RepoError.InvalidManifest
   | CliKitError.ProcessFailed
-  | RepoError.UnexpectedOutput;
+  | PackageJson.InvalidPackageJson
+  | PackageManager.InvalidWorkspace
+  | PackageManager.UnexpectedOutput
+  // What `RepoError.draftFailed` can't name a path for.
+  | PlatformError.PlatformError;
 
-/**
- * The shape of the `Members` service.
- *
- * @category models
- * @since 1.0.0
- */
+/** @internal */
 export interface Service {
-  /** Absolute path of the repo root, with symlinks resolved, as pnpm reports member paths. */
+  /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** The files every public package's own are merged with. */
   readonly fragments: Fragments;
-  /** Every member as this run has left it, the root included, read through the Draft. */
+  /** Every member as this run has left it, the root included. */
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
-  /**
-   * Every source file a Repo-wide rename may touch, absolute, as this run has
-   * left them: those on the disk and in the packages it created, less those it removed.
-   */
+  /** The package in `dir`, such as one this run created, which isn't listed yet. */
+  readonly at: (dir: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
+  /** Every source file a Repo-wide rename may touch, absolute, less those this run removed. */
   readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed, Draft.Draft>;
-  /** Counts the package a planner is creating as a member from here on. */
-  readonly add: (created: Created) => Effect.Effect<void>;
 }
 
 /**
- * A package a planner is creating.
+ * What `Members` adds to the library's packages.
  *
- * @category models
- * @since 1.0.0
- */
-export interface Created {
-  /** Its directory, absolute. */
-  readonly dir: string;
-  /** Its source files, absolute. */
-  readonly sources: ReadonlyArray<string>;
-}
-
-/**
- * What `Members` is built over: the Repo as it is on the disk.
- *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Options {
-  /** Absolute, with symlinks resolved. */
-  readonly root: string;
-  /**
-   * Where the templates are: a member in it is a template. Absolute, with
-   * symlinks resolved; none for a CLI without templates.
-   */
+  /** Where the templates are: a package in it is a template. */
   readonly templatesDir?: string | undefined;
-  /** The files every public package's own are merged with. */
   readonly fragments: Fragments;
-  /** The directory of every member, as pnpm lists them. */
-  readonly listed: Effect.Effect<ReadonlyArray<string>, LoadError>;
   /** Every source file on the disk a Repo-wide rename may touch, absolute. */
   readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
 }
 
 /**
- * The Repo's members as this run has left them.
- *
- * **Example** (The names of every package)
- *
- * ```ts
- * import { Effect } from "effect"
- * import * as Members from "@camocado/repokit/Members"
- *
- * const names = Effect.gen(function* () {
- *   const members = yield* Members.Members
- *   return (yield* members.all).map((member) => member.manifest.name)
- * })
- * ```
- *
- * @category services
- * @since 1.0.0
+ * @effect-expect-leaking Draft
+ * @internal
  */
-export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
+export class Members extends Context.Service<Members, Service>()(
+  "@camocado/repokit/internal/repo/Members",
+) {}
 
-/**
- * Builds `Members` over the directories pnpm lists.
- *
- * **Details**
- *
- * `listed` runs at most once, the first time the members are read, so a
- * command that never reads them never runs pnpm.
- *
- * @category constructors
- * @since 1.0.0
- */
+/** @internal */
 export const make = Effect.fnUntraced(function* (options: Options) {
-  const { root, templatesDir, fragments } = options;
+  const { templatesDir, fragments } = options;
   const path = yield* Path.Path;
-  const listed = yield* Effect.cached(options.listed);
-  const created = yield* Ref.make<ReadonlyArray<Created>>([]);
+  const repo = yield* Packages.Repo;
+  const { root } = repo;
 
-  const kindOf = (dir: string): Member["kind"] =>
-    dir === root
-      ? "root"
-      : templatesDir === undefined || path.relative(templatesDir, dir).startsWith("..")
-        ? "package"
-        : "template";
-
-  const all = Effect.gen(function* () {
+  const memberOf = Effect.fnUntraced(function* (one: {
+    readonly dir: string;
+    readonly json: Schema.JsonObject;
+  }) {
+    const { dir, json } = one;
     const draft = yield* Draft.Draft;
-    const readIfExists = Effect.fnUntraced(function* (file: string) {
-      return (yield* draft.exists(file).pipe(fileSystemFailed("stat", file)))
-        ? yield* draft.readFileString(file).pipe(fileSystemFailed("read", file))
-        : undefined;
-    });
-    const members: Array<Member> = [];
-    const createdDirs = (yield* Ref.get(created)).map(({ dir }) => dir);
-    for (const dir of new Set([...(yield* listed), ...createdDirs])) {
-      const file = path.join(dir, "package.json");
-      const text = yield* readIfExists(file);
-      if (text !== undefined) {
-        members.push({
-          dir,
-          kind: kindOf(dir),
-          ...(yield* Manifest.decodeText(text, file)),
-          buildConfig: yield* readIfExists(path.join(dir, BUILD_CONFIG)),
-        });
-      }
-    }
-    return members;
-  }).pipe(Effect.withSpan("Members.all"));
-
-  const sources = Effect.gen(function* () {
-    const draft = yield* Draft.Draft;
-    const inCreated = (yield* Ref.get(created)).flatMap((one) => one.sources);
-    return yield* Effect.filter(new Set([...(yield* options.sources), ...inCreated]), (file) =>
-      draft.exists(file).pipe(fileSystemFailed("stat", file)),
-    );
-  }).pipe(Effect.withSpan("Members.sources"));
+    const buildConfig = path.join(dir, BUILD_CONFIG);
+    return {
+      dir,
+      kind:
+        dir === root
+          ? "root"
+          : templatesDir === undefined || path.relative(templatesDir, dir).startsWith("..")
+            ? "package"
+            : "template",
+      json,
+      manifest: yield* Manifest.decode(json, path.join(dir, "package.json")),
+      hasBuildConfig: yield* draft.exists(buildConfig).pipe(fileSystemFailed("stat", buildConfig)),
+    } satisfies Member;
+  });
 
   return Members.of({
     root,
     fragments,
-    all,
-    sources,
-    add: (one) => Ref.update(created, (all) => [...all, one]),
+    all: repo.packages.pipe(
+      Effect.flatMap((packages) => Effect.forEach(packages, memberOf)),
+      RepoError.draftFailed,
+      Effect.withSpan("Members.all"),
+    ),
+    at: Effect.fn("Members.at")(function* (dir) {
+      const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
+      return yield* memberOf({ dir, json });
+    }, RepoError.draftFailed),
+    sources: Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      return yield* Effect.filter(yield* options.sources, (file) =>
+        draft.exists(file).pipe(fileSystemFailed("stat", file)),
+      );
+    }).pipe(Effect.withSpan("Members.sources")),
   });
 });
 
-/**
- * `Members` over a member list and files read some other way than from the disk.
- *
- * **When to use**
- *
- * Use in a test, over a Repo in memory. A CLI uses `layerFileSystem`.
- *
- * @category layers
- * @since 1.0.0
- */
+/** @internal */
 export const layer = (options: Options) => Layer.effect(Members, make(options));
 
 /**
- * Where a Repo on the disk is.
+ * `Members` with repokit's fragments, over the source files on the disk.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
-export interface FileSystemOptions {
-  /** The Repo's root. A symlink is resolved, since pnpm reports real paths. */
-  readonly root: string;
-  /**
-   * The directory of the templates the CLI ships, absolute, each a directory
-   * with a `package.json`; none for a CLI that adds no packages.
-   */
-  readonly templatesDir?: string | undefined;
-}
-
-/**
- * `Members` over the Repo on the disk: pnpm lists its packages, and every file
- * is read through the Draft.
- *
- * **When to use**
- *
- * Use in a CLI that only reads the Repo. `Repo.layer` provides `Members` too,
- * beside the planners, and finds the root.
- *
- * **Example** (The public scope of a Repo)
- *
- * ```ts
- * import { Effect, Layer } from "effect"
- * import * as Draft from "@camocado/clikit/Draft"
- * import * as Members from "@camocado/repokit/Members"
- * import * as Toolchain from "@camocado/repokit/Toolchain"
- *
- * const publicScope = Effect.gen(function* () {
- *   const members = yield* Members.Members
- *   return Members.settingsOf(yield* members.all).publicScope
- * }).pipe(
- *   Effect.provide(
- *     Layer.merge(
- *       Members.layerFileSystem({ root: "." }).pipe(Layer.provide(Toolchain.layer)),
- *       Draft.layerFileSystem
- *     )
- *   )
- * )
- * ```
- *
- * @category layers
- * @since 1.0.0
- */
-export const layerFileSystem = (options: FileSystemOptions) =>
+export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
   Layer.effect(
     Members,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const toolchain = yield* Toolchain.Toolchain;
+      const { root } = yield* Packages.Repo;
       const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
-      const readFragment = Effect.fnUntraced(function* (name: string) {
+      const read = (name: string) => {
         const file = fragmentPath({ path, name });
-        return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
-      });
-
-      const root = yield* resolved(options.root);
-      const publicManifest = yield* readFragment("package.public.json");
+        return fs.readFileString(file).pipe(fileSystemFailed("read", file));
+      };
       return yield* make({
-        root,
         templatesDir:
           options.templatesDir === undefined ? undefined : yield* resolved(options.templatesDir),
         fragments: {
-          buildConfig: (yield* readFragment(BUILD_CONFIG)).text,
-          manifest: (yield* Manifest.decodeText(publicManifest.text, publicManifest.file)).json,
+          buildConfig: yield* read(BUILD_CONFIG),
+          manifest: yield* RepoError.decodeManifestText(
+            yield* read("package.public.json"),
+            fragmentPath({ path, name: "package.public.json" }),
+          ),
         },
-        listed: toolchain.listMembers(root),
         sources: SourceFiles.filesIn({
           dir: root,
           prune: Rename.REPO_PRUNE,
@@ -309,11 +186,9 @@ export const layerFileSystem = (options: FileSystemOptions) =>
   );
 
 /**
- * The Repo's settings, from its root's manifest; no setting is set when it has
- * no settings block.
+ * The Repo's settings, from its root's manifest; none set when it has no block.
  *
- * @category getters
- * @since 1.0.0
+ * @internal
  */
 export const settingsOf = (members: ReadonlyArray<Member>): Settings.Settings =>
   members.find((member) => member.kind === "root")?.manifest[Settings.KEY] ?? SettingsBlock.empty;

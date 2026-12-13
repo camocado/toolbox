@@ -10,13 +10,28 @@ import * as PackageJson from "./PackageJson.ts";
 import type * as Repo from "./Repo.ts";
 
 /**
+ * What a package needs to be in a graph: a `Repo.Package`, or a CLI's own type
+ * that holds its manifest.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Node {
+  /** The fields read from its `package.json`. */
+  readonly manifest: PackageJson.PackageJson;
+}
+
+/**
  * The packages of a Repo, with an edge from each to every one it depends on,
  * carrying the dependency it was listed as.
  *
  * @category models
  * @since 1.0.0
  */
-export type DependencyGraph = Graph.DirectedGraph<Repo.Package, PackageJson.Dependency>;
+export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph<
+  P,
+  PackageJson.Dependency
+>;
 
 /**
  * The graph of `packages`, through the dependencies listed in `fields`, or in
@@ -39,11 +54,11 @@ export type DependencyGraph = Graph.DirectedGraph<Repo.Package, PackageJson.Depe
  * @category constructors
  * @since 1.0.0
  */
-export const make = (
-  packages: ReadonlyArray<Repo.Package>,
+export const make = <P extends Node>(
+  packages: ReadonlyArray<P>,
   options: { readonly fields?: ReadonlyArray<PackageJson.DependencyField> } = {},
-): DependencyGraph =>
-  Graph.directed<Repo.Package, PackageJson.Dependency>((graph) => {
+): DependencyGraph<P> =>
+  Graph.directed<P, PackageJson.Dependency>((graph) => {
     const nodes = packages.map((one) => ({ one, index: Graph.addNode(graph, one) }));
     const byName = new Map(nodes.map(({ one, index }) => [one.manifest.name, index]));
     for (const { one, index } of nodes) {
@@ -62,9 +77,9 @@ export const make = (
  * @category models
  * @since 1.0.0
  */
-export interface Dependent {
+export interface Dependent<P extends Node = Repo.Package> {
   /** The package that lists it. */
-  readonly package: Repo.Package;
+  readonly package: P;
   /** The dependency as it is listed. */
   readonly dependency: PackageJson.Dependency;
 }
@@ -76,7 +91,10 @@ export interface Dependent {
  * @category getters
  * @since 1.0.0
  */
-export const dependents = (graph: DependencyGraph, name: string): ReadonlyArray<Dependent> =>
+export const dependents = <P extends Node>(
+  graph: DependencyGraph<P>,
+  name: string,
+): ReadonlyArray<Dependent<P>> =>
   Option.toArray(Graph.findNode(graph, ({ manifest }) => manifest.name === name))
     .flatMap((index) => Graph.incomingEdges(graph, index))
     .flatMap((index) => Option.toArray(Graph.getEdge(graph, index)))

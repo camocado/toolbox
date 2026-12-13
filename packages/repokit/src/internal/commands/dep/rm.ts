@@ -5,7 +5,7 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Manifest from "../../repo/Manifest.ts";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 import * as Plan from "../../repo/Plan.ts";
 import * as Repo from "../../repo/Repo.ts";
 import * as RepoError from "../../repo/RepoError.ts";
@@ -23,7 +23,7 @@ export const DepRmResult = Schema.Union([
     /** The dependency's name. */
     dependency: Schema.String,
     /** Every field it was removed from. */
-    fields: Schema.NonEmptyArray(Manifest.DependencyField),
+    fields: Schema.NonEmptyArray(PackageJson.DependencyField),
   }),
   /** The target doesn't list it: nothing to remove, so nothing was asked. */
   Schema.TaggedStruct("Unchanged", { target: Plan.PackageTarget, dependency: Schema.String }),

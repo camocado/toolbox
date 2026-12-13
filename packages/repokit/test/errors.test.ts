@@ -21,7 +21,6 @@ const samples: Record<string, Error> = {
     template: "nope",
     available: ["pkg-effect"],
   }),
-  PackageNotFound: new RepoError.PackageNotFound({ dir: "/repo/packages/x" }),
   AlreadyExists: new RepoError.AlreadyExists({ dir: "/repo/packages/x" }),
   HasDependents: new RepoError.HasDependents({
     packageName: "@repo/x",
@@ -42,7 +41,6 @@ const samples: Record<string, Error> = {
     path: "/repo/x",
     cause: new Error("denied"),
   }),
-  UnexpectedOutput: new RepoError.UnexpectedOutput({ command: "pnpm ls", output: "?" }),
   UnknownPackage: new RepoError.UnknownPackage({
     packageName: "@repo/x",
     where: "packages/",

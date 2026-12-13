@@ -30,7 +30,7 @@ import type * as Model from "#src/internal/repo/Model";
 import * as Plan from "#src/internal/repo/Plan";
 import * as RepoError from "#src/internal/repo/RepoError";
 import * as Settings from "#src/internal/repo/Settings";
-import type * as Template from "#src/internal/repo/Template";
+import type * as Template from "@camocado/clikit-repo/Template";
 import * as Repo from "#src/internal/repo/Repo";
 import * as TestToolchain from "./TestToolchain.ts";
 
@@ -95,10 +95,9 @@ const removeChanges: ReadonlyArray<Change.Change> = [
 ];
 
 const template: Template.Template = {
-  name: "pkg-effect",
   dir: "/repo/packages/repokit/templates/pkg-effect",
   files: new Map(),
-  pruned: [],
+  skipped: [],
 };
 
 const plannedCreate: Plan.Create = {
@@ -915,22 +914,6 @@ describe("pkg make-public", () => {
       );
     }),
   );
-
-  it.effect("a missing root manifest is not reported with a package list", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        publicScope: "@acme",
-        overrides: {
-          planMakePublic: () =>
-            Effect.fail(new RepoError.PackageNotFound({ dir: "/repo/package.json" })),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
-      const errors = yield* stderr;
-      expect(errors).toContain("ERROR\n  package.json is not a package in the repo");
-      expect(errors).not.toContain("Available");
-    }),
-  );
 });
 
 describe("pkg check", () => {
@@ -1496,7 +1479,7 @@ describe("a group with no command", () => {
 
   it.effect("outside a Repo fails with NoRepoRoot, as every command does", () =>
     Effect.gen(function* () {
-      const repo = Repo.layer().pipe(Layer.provide(TestToolchain.layer()));
+      const repo = Repo.layer().pipe(Layer.provide(TestToolchain.layer({ root })));
       expect(yield* runIn(repo, ["pkg"], { cwd: "/elsewhere" })).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(

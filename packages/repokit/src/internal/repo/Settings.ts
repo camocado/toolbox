@@ -1,27 +1,13 @@
 /**
  * The Repo's settings, in the `repokit` block of the root manifest: the scopes
  * packages are named under.
- *
- * **Example** (The block in the root `package.json`)
- *
- * ```json
- * {
- *   "repokit": {
- *     "privateScope": "@repo",
- *     "publicScope": "@acme"
- *   }
- * }
- * ```
- *
- * @since 1.0.0
  */
 import { Schema } from "effect";
 
 /**
  * The root manifest's key the settings live under.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
 export const KEY = "repokit";
 
@@ -33,8 +19,7 @@ export const KEY = "repokit";
  * Decode a scope a person typed with `Model.decodeScope`, which adds a missing
  * `@` first.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const Scope = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^@[a-z0-9][a-z0-9._~-]*$/)),
@@ -43,16 +28,14 @@ export const Scope = Schema.String.pipe(
 /**
  * An npm scope, `@` included, such as `@acme`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type Scope = typeof Scope.Type;
 
 /**
  * The private scope of a Repo whose settings name none.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
 export const DEFAULT_PRIVATE_SCOPE = Scope.make("@repo");
 
@@ -64,8 +47,7 @@ export const DEFAULT_PRIVATE_SCOPE = Scope.make("@repo");
  * A Struct, so unknown keys are dropped from this view and stay in the file. A
  * value of the wrong shape fails the manifest's decode.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const Settings = Schema.Struct({
   /** The scope private packages are named under; `DEFAULT_PRIVATE_SCOPE` when unset. */
@@ -76,8 +58,7 @@ export const Settings = Schema.Struct({
 /**
  * The decoded settings block.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
 
@@ -88,8 +69,7 @@ export interface Settings extends Schema.Schema.Type<typeof Settings> {}
  *
  * Use in a message that tells a person which setting to change.
  *
- * @category formatting
- * @since 1.0.0
+ * @internal
  */
 export const asWritten = (key: keyof Settings, value?: string): string => {
   const shown = value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`;

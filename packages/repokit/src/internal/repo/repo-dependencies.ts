@@ -4,13 +4,13 @@
  * side, the entries a manifest lists, editing them, and the cycles builds
  * can't follow.
  */
-import { Effect, Schema } from "effect";
-import * as Manifest from "./Manifest.ts";
+import { Effect, Graph, Option } from "effect";
+import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 import type * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Dependencies from "./dependencies.ts";
-import * as Json from "./json.ts";
 import * as Packages from "./packages.ts";
 
 /**
@@ -21,15 +21,8 @@ import * as Packages from "./packages.ts";
  *
  * @internal
  */
-export const specifierFor = (field: Dependencies.DependencyField) =>
+export const specifierFor = (field: PackageJson.DependencyField) =>
   field === "peerDependencies" ? "workspace:^" : "workspace:*";
-
-/**
- * Whether a specifier resolves inside the Repo.
- *
- * @internal
- */
-export const isRepoSpecifier = (specifier: string) => specifier.startsWith("workspace:");
 
 /**
  * A package that can be named on one side of a Repo dependency, with its name.
@@ -109,60 +102,9 @@ export const find = Effect.fnUntraced(function* (
  * @internal
  */
 export const entriesFor = (options: {
-  readonly manifest: Manifest.Manifest;
+  readonly manifest: PackageJson.PackageJson;
   readonly name: string;
-}): ReadonlyArray<{ readonly field: Dependencies.DependencyField; readonly specifier: string }> =>
-  Dependencies.ALL_DEPENDENCY_FIELDS.flatMap((field) => {
-    const specifier = options.manifest[field]?.[options.name];
-    return specifier === undefined ? [] : [{ field, specifier }];
-  });
-
-const isDependencyField = Schema.is(Manifest.DependencyField);
-
-/**
- * `json` without `name` in any dependency field. A field left empty is
- * dropped, so the manifest reads as if it never had one.
- *
- * @internal
- */
-export const withoutEntry = (options: {
-  readonly json: Manifest.JsonObject;
-  readonly name: string;
-}): Manifest.JsonObject => {
-  const { name } = options;
-  const result: Record<string, Schema.Json> = {};
-  for (const [key, value] of Object.entries(options.json)) {
-    if (!isDependencyField(key) || !Json.isObject(value) || !(name in value)) {
-      result[key] = value;
-      continue;
-    }
-    const { [name]: _removed, ...rest } = value;
-    if (Object.keys(rest).length > 0) {
-      result[key] = rest;
-    }
-  }
-  return result;
-};
-
-/**
- * `json` with `name` at `specifier` in `field` alone, its entries sorted by
- * name as package managers write them.
- *
- * @internal
- */
-export const withEntry = (options: {
-  readonly json: Manifest.JsonObject;
-  readonly name: string;
-  readonly field: Dependencies.DependencyField;
-  readonly specifier: string;
-}): Manifest.JsonObject => {
-  const { name, field, specifier } = options;
-  const json = withoutEntry(options);
-  const current = json[field];
-  const entries = { ...(Json.isObject(current) ? current : {}), [name]: specifier };
-  const sorted = Object.fromEntries(Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)));
-  return { ...json, [field]: sorted };
-};
+}) => PackageJson.dependencies(options.manifest).filter(({ name }) => name === options.name);
 
 /**
  * The cycle that a new Repo dependency from `target` on `dependency` would
@@ -177,40 +119,21 @@ export const cycleThrough = (options: {
   readonly dependency: string;
 }): ReadonlyArray<string> | undefined => {
   const { members, target, dependency } = options;
-  const edges = new Map(
-    members.flatMap((member) =>
-      member.manifest.name === undefined
-        ? []
-        : [
-            [
-              member.manifest.name,
-              Dependencies.workspaceEntries(member.manifest)
-                .filter(({ field }) => Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field))
-                .map(({ name }) => name),
-            ] as const,
-          ],
+  const graph = DependencyGraph.make(members, { fields: Dependencies.BUILD_DEPENDENCY_FIELDS });
+  const indexOf = (name: string) => Graph.findNode(graph, ({ manifest }) => manifest.name === name);
+  // The shortest way back from the dependency, so the cycle reported is a shortest one.
+  return Option.all([indexOf(dependency), indexOf(target)]).pipe(
+    Option.flatMap(([from, to]) =>
+      Graph.dijkstra(graph, { source: from, target: to, cost: () => 1 }),
     ),
+    Option.map(({ path }) => [
+      target,
+      ...path.flatMap((index) =>
+        Option.toArray(Graph.getNode(graph, index)).flatMap(({ manifest }) => manifest.name ?? []),
+      ),
+    ]),
+    Option.getOrUndefined,
   );
-  // Breadth first from the dependency, so the cycle reported is a shortest one.
-  const cameFrom = new Map<string, string>([[dependency, target]]);
-  const queue = [dependency];
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-    if (next === target) {
-      const back: Array<string> = [target];
-      for (let at = cameFrom.get(target); at !== undefined && at !== target;) {
-        back.push(at);
-        at = cameFrom.get(at);
-      }
-      return [target, ...back.slice(1).reverse(), target];
-    }
-    for (const onward of edges.get(next) ?? []) {
-      if (!cameFrom.has(onward)) {
-        cameFrom.set(onward, next);
-        queue.push(onward);
-      }
-    }
-  }
-  return undefined;
 };
 
 /**
@@ -222,7 +145,7 @@ export const cycleThrough = (options: {
  */
 export const addChoices = Effect.fnUntraced(function* (options: {
   readonly target: string;
-  readonly field: Dependencies.DependencyField;
+  readonly field: PackageJson.DependencyField;
 }) {
   const { field } = options;
   const repo = yield* Packages.current;

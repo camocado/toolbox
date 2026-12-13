@@ -1,17 +1,22 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
+import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Toolchain from "#src/internal/repo/Toolchain";
 import * as Repo from "#src/internal/repo/Repo";
 
 /**
- * The one test on the real toolchain: `pnpm ls` resolving the repo
+ * The one test on the real toolchain: `vp ls` resolving the repo
  * globs, and `vp fmt` over what a check writes. The root is reached through a
- * symlink, since macOS's /tmp is one and pnpm ls reports real paths.
+ * symlink, since macOS's /tmp is one and vp ls reports real paths.
  */
+
+const realRepo = (root: string) =>
+  Repo.layerAt({ root }).pipe(
+    Layer.provide(Repo.toolchain.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))),
+  );
 
 layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("fixes a repo opened through a symlink, then finds nothing to do", () =>
@@ -39,7 +44,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       yield* fs.symlink(real, link);
       yield* Effect.addFinalizer(() => fs.remove(link).pipe(Effect.ignore));
 
-      const repo = Repo.layerAt({ root: link }).pipe(Layer.provide(Toolchain.layer));
+      const repo = realRepo(link);
       yield* Effect.gen(function* () {
         const service = yield* Repo.Repo;
         expect((yield* service.removablePackages).map((listed) => listed.packageName)).toEqual([
@@ -145,14 +150,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
 
       const checked = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["effect-tsgo", "tsrs"] }),
-      ).pipe(
-        Effect.provide(
-          Layer.merge(
-            Repo.layerAt({ root }).pipe(Layer.provide(Toolchain.layer)),
-            Draft.layerFileSystem,
-          ),
-        ),
-      );
+      ).pipe(Effect.provide(Layer.merge(realRepo(root), Draft.layerFileSystem)));
       expect(checked.packages).toEqual([
         { packageName: "@acme/a", packagePath: path.join(root, "packages/a"), examples: 3 },
       ]);
@@ -192,15 +190,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       // A compiler no Repo has, wherever the tests run: pnpm exec fails before any check.
       const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["no-such-compiler"] }),
-      ).pipe(
-        Effect.provide(
-          Layer.merge(
-            Repo.layerAt({ root }).pipe(Layer.provide(Toolchain.layer)),
-            Draft.layerFileSystem,
-          ),
-        ),
-        Effect.flip,
-      );
+      ).pipe(Effect.provide(Layer.merge(realRepo(root), Draft.layerFileSystem)), Effect.flip);
       expect(error).toMatchObject({ _tag: "CompilerFailed", compiler: "no-such-compiler" });
       expect(error.message).toMatch(/^no-such-compiler exited [1-9]\d* .*is it installed\?/);
       const left = yield* fs.readDirectory(path.join(root, "packages/a"));

@@ -5,8 +5,8 @@
  * @since 1.0.0
  */
 import type * as CliKitError from "@camocado/clikit/CliKitError";
-import { Context, Data, Effect, Layer, Path, Ref } from "effect";
-import * as Toolchain from "#src/internal/repo/Toolchain";
+import { Context, Data, Effect, Layer, Option, Path, Ref } from "effect";
+import * as Toolchain from "@camocado/clikit-repo/Toolchain";
 
 /**
  * A tool that changes the Repo, as a test sees it was run.
@@ -58,6 +58,8 @@ export class TestToolchain extends Context.Service<TestToolchain, TestService>()
  * @since 1.0.0
  */
 export interface Options {
+  /** The Repo's root, absolute. */
+  readonly root: string;
   /** Each member's directory, relative to the root, which is `.`; the root alone unless given. */
   readonly members?: ReadonlyArray<string>;
   /** What a format ends with; it succeeds unless given. */
@@ -83,22 +85,26 @@ export interface Options {
  * @category layers
  * @since 1.0.0
  */
-export const layer = (options: Options = {}) =>
+export const layer = (options: Options) =>
   Layer.effectContext(
     Effect.gen(function* () {
-      const { members = ["."], format = Effect.void } = options;
+      const { root, members = ["."], format = Effect.void } = options;
       const path = yield* Path.Path;
       const ran = yield* Ref.make<ReadonlyArray<ToolCall>>([]);
       const timesListed = yield* Ref.make(0);
       const record = (call: ToolCall) => Ref.update(ran, (calls) => [...calls, call]);
       const service = TestToolchain.of({
-        listMembers: (root) =>
-          Ref.update(timesListed, (count) => count + 1).pipe(
-            Effect.as(members.map((dir) => path.join(root, dir))),
-          ),
-        install: () => record(ToolCall.Install()),
-        format: (_root, files) => Effect.andThen(record(ToolCall.Format({ files })), format),
-        typecheck: () => Effect.succeed({ output: "", exitCode: 0, command: "tsc" }),
+        packageManager: "pnpm",
+        patterns: Effect.succeed(["apps/*", "packages/*"]),
+        packages: Ref.update(timesListed, (count) => count + 1).pipe(
+          Effect.as(members.map((dir) => path.join(root, dir))),
+        ),
+        install: record(ToolCall.Install()),
+        exec: () => Effect.succeed({ output: "", exitCode: 0, command: "tsc" }),
+        formatter: Option.some({
+          name: "vp fmt",
+          format: (files) => Effect.andThen(record(ToolCall.Format({ files })), format),
+        }),
         ran: Ref.get(ran),
         timesListed: Ref.get(timesListed),
       });

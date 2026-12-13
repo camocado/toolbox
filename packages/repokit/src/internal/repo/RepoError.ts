@@ -5,8 +5,6 @@
  * Each is a plain `Schema.TaggedError` with a plain-text `message` built from
  * its fields, which it also gives as Effect's `userMessage`, so `Command.run`
  * prints it under its `ERROR` heading. All exit 1, Effect's default.
- *
- * @since 1.0.0
  */
 import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
@@ -16,8 +14,7 @@ import * as SettingsBlock from "./settings-block.ts";
  * How to write a valid package name, shown wherever a name is rejected:
  * at the prompt as well as after it.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
 export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-package";
 
@@ -28,17 +25,7 @@ export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-p
  *
  * `Model.decodePackageName` fails with it.
  *
- * **Example** (The printed message)
- *
- * ```ts
- * import * as RepoError from "@camocado/repokit/RepoError"
- *
- * new RepoError.InvalidName({ input: "My_Package" }).message
- * // => "My_Package is not a valid package name — use lowercase kebab-case, e.g. my-package"
- * ```
- *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class InvalidName extends Schema.TaggedError<
   InvalidName,
@@ -62,8 +49,7 @@ export class InvalidName extends Schema.TaggedError<
  *
  * `Model.decodeScope` fails with it.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class InvalidScope extends Schema.TaggedError<
   InvalidScope,
@@ -83,8 +69,7 @@ export class InvalidScope extends Schema.TaggedError<
 /**
  * No directory at or above the start holds the file that marks a Repo root.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand: unique symbol }>()(
   "NoRepoRoot",
@@ -110,8 +95,7 @@ export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand:
  *
  * Its message lists the templates there are.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class UnknownTemplate extends Schema.TaggedError<
   UnknownTemplate,
@@ -131,39 +115,9 @@ export class UnknownTemplate extends Schema.TaggedError<
 }
 
 /**
- * A directory that isn't a package in the Repo.
- *
- * @category errors
- * @since 1.0.0
- */
-export class PackageNotFound extends Schema.TaggedError<
-  PackageNotFound,
-  { readonly brand: unique symbol }
->()("PackageNotFound", {
-  /** The directory given. */
-  dir: Schema.String,
-  /** The packages the command could have acted on, when it knows them. */
-  available: Schema.optional(Schema.Array(Schema.String)),
-}) {
-  override get message() {
-    const missing = `${this.dir} is not a package in the repo`;
-    if (this.available === undefined) {
-      return missing;
-    }
-    return this.available.length === 0
-      ? `${missing}, and there are none to choose from`
-      : `${missing}. Available: ${this.available.join(", ")}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A package directory that is already there, so `pkg add` won't overwrite it.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class AlreadyExists extends Schema.TaggedError<
   AlreadyExists,
@@ -184,8 +138,7 @@ export class AlreadyExists extends Schema.TaggedError<
  * A package that other manifests still list as a dependency, so `pkg rm`
  * refuses it.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class HasDependents extends Schema.TaggedError<
   HasDependents,
@@ -209,8 +162,7 @@ export class HasDependents extends Schema.TaggedError<
  * A public package needs the public scope, and neither the settings nor
  * `--public-scope` gives one.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand: unique symbol }>()(
   "ScopeUnset",
@@ -228,8 +180,7 @@ export class ScopeUnset extends Schema.TaggedError<ScopeUnset, { readonly brand:
  * `--public-scope` names a different scope from the one the Repo already
  * has.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class ScopeMismatch extends Schema.TaggedError<
   ScopeMismatch,
@@ -256,8 +207,7 @@ export class ScopeMismatch extends Schema.TaggedError<
  * The planner raises it, and `pkg make-public` reports it as a success that
  * changes nothing.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class RefusedAlreadyPublic extends Schema.TaggedError<
   RefusedAlreadyPublic,
@@ -277,8 +227,7 @@ export class RefusedAlreadyPublic extends Schema.TaggedError<
 /**
  * A package can't be made public while it depends on private packages.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class DependsOnPrivate extends Schema.TaggedError<
   DependsOnPrivate,
@@ -300,8 +249,7 @@ export class DependsOnPrivate extends Schema.TaggedError<
 /**
  * A manifest with no `name` field, where the plan needs one.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class MissingName extends Schema.TaggedError<
   MissingName,
@@ -321,8 +269,7 @@ export class MissingName extends Schema.TaggedError<
 /**
  * A manifest that isn't JSON, or whose known fields have the wrong shape.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class InvalidManifest extends Schema.TaggedError<
   InvalidManifest,
@@ -341,6 +288,17 @@ export class InvalidManifest extends Schema.TaggedError<
   }
 }
 
+/**
+ * A manifest's contents from its text, failing with `InvalidManifest`, naming
+ * `path`, when it isn't a JSON object.
+ *
+ * @internal
+ */
+export const decodeManifestText = (text: string, path: string) =>
+  Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(text).pipe(
+    Effect.mapError((error) => new InvalidManifest({ path, issue: error.message })),
+  );
+
 const messageOf = (cause: unknown): string =>
   Predicate.isError(cause) ? cause.message : String(cause);
 
@@ -351,8 +309,7 @@ const messageOf = (cause: unknown): string =>
  *
  * Its message names what was being done, and to which path.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class FileSystemFailed extends Schema.TaggedError<
   FileSystemFailed,
@@ -390,8 +347,7 @@ const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFi
  * Any other failure passes through, as does one that names no path, such as a
  * rejected argument.
  *
- * @category combinators
- * @since 1.0.0
+ * @internal
  */
 export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.mapError(effect, (error) => {
@@ -409,35 +365,10 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   });
 
 /**
- * A process the Repo's `Toolchain` runs printed output it can't read, such as `pnpm ls`
- * printing something other than its JSON.
- *
- * @category errors
- * @since 1.0.0
- */
-export class UnexpectedOutput extends Schema.TaggedError<
-  UnexpectedOutput,
-  { readonly brand: unique symbol }
->()("UnexpectedOutput", {
-  /** The command as its label names it, such as `pnpm ls`. */
-  command: Schema.String,
-  /** What it printed. */
-  output: Schema.String,
-}) {
-  override get message() {
-    return `${this.command} printed unexpected output: ${this.output}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * An error the compiler found in an example in a doc comment, at the line and
  * column of the source it came from.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface ExampleFailure {
   /** Absolute path of the source file. */
@@ -456,8 +387,7 @@ export interface ExampleFailure {
  * The compiler `jsdoc typecheck` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class CompilerFailed extends Schema.TaggedError<
   CompilerFailed,
@@ -481,8 +411,7 @@ export class CompilerFailed extends Schema.TaggedError<
  * A name that no package in the places a command looks has as its
  * `package.json` name.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class UnknownPackage extends Schema.TaggedError<
   UnknownPackage,
@@ -509,8 +438,7 @@ export class UnknownPackage extends Schema.TaggedError<
 /**
  * An app named as a dependency: only a package in `packages/` can be one.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class AppAsDependency extends Schema.TaggedError<
   AppAsDependency,
@@ -530,8 +458,7 @@ export class AppAsDependency extends Schema.TaggedError<
 /**
  * A package named as its own dependency.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class SelfDependency extends Schema.TaggedError<
   SelfDependency,
@@ -552,8 +479,7 @@ export class SelfDependency extends Schema.TaggedError<
  * A public package would depend on a private one in a field its consumers
  * install, which they can't, since a private package is never on npm.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class PrivateDependency extends Schema.TaggedError<
   PrivateDependency,
@@ -576,8 +502,7 @@ export class PrivateDependency extends Schema.TaggedError<
  * A dependency that would close a cycle through the fields builds follow,
  * which build references can't form.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class DependencyCycle extends Schema.TaggedError<
   DependencyCycle,
@@ -598,8 +523,7 @@ export class DependencyCycle extends Schema.TaggedError<
  * A dependency a package installs from npm rather than from the Repo, which
  * `dep add` and `dep rm` leave to the package manager.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class InstalledFromNpm extends Schema.TaggedError<
   InstalledFromNpm,
@@ -629,8 +553,7 @@ export class InstalledFromNpm extends Schema.TaggedError<
  * A new public package named in a scope other than the Repo's public scope,
  * which every public package is named in: `pkg check` reports any other.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export class OutsidePublicScope extends Schema.TaggedError<
   OutsidePublicScope,

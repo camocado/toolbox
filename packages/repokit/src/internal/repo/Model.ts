@@ -1,8 +1,6 @@
 /**
  * The names a person gives a command: package names, scopes and visibility, and
  * decoding them from what was typed.
- *
- * @since 1.0.0
  */
 import { Effect, type Path, Schema } from "effect";
 import * as RepoError from "./RepoError.ts";
@@ -17,8 +15,7 @@ import * as Settings from "./Settings.ts";
  * Decode a name a person typed with `decodePackageName`, which trims it first
  * and fails with `RepoError.InvalidName`.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const PackageName = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)),
@@ -28,8 +25,7 @@ export const PackageName = Schema.String.pipe(
  * A package's directory name under `packages/`: lowercase kebab-case, no
  * scope.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type PackageName = typeof PackageName.Type;
 
@@ -41,16 +37,7 @@ export type PackageName = typeof PackageName.Type;
  * The input is trimmed first, so an argument and a prompt answer accept the same
  * input. Fails with `RepoError.InvalidName`, which names the input as given.
  *
- * **Example** (Decoding a typed name)
- *
- * ```ts
- * import * as Model from "@camocado/repokit/Model"
- *
- * const name = Model.decodePackageName("  widget ") // succeeds with "widget"
- * ```
- *
- * @category decoding
- * @since 1.0.0
+ * @internal
  */
 export const decodePackageName = (
   input: string,
@@ -69,8 +56,7 @@ export const decodePackageName = (
  * Decode what was typed with `decodePackageRef`, which trims it first and
  * fails with `RepoError.InvalidName`.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const PackageRef = Schema.String.pipe(
   Schema.check(Schema.isTrimmed(), Schema.isNonEmpty()),
@@ -79,8 +65,7 @@ export const PackageRef = Schema.String.pipe(
 /**
  * An existing package as a person names it: its `package.json` name.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type PackageRef = typeof PackageRef.Type;
 
@@ -92,16 +77,7 @@ export type PackageRef = typeof PackageRef.Type;
  * The input is trimmed first. Fails with `RepoError.InvalidName`, which names
  * the input as given, when nothing is left.
  *
- * **Example** (Naming a package by its package.json name)
- *
- * ```ts
- * import * as Model from "@camocado/repokit/Model"
- *
- * const ref = Model.decodePackageRef(" @acme/widget ") // succeeds with "@acme/widget"
- * ```
- *
- * @category decoding
- * @since 1.0.0
+ * @internal
  */
 export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoError.InvalidName> =>
   Schema.decodeEffect(PackageRef)(input.trim()).pipe(
@@ -112,8 +88,7 @@ export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoE
  * A new package's name as a person gives it: bare, such as `widget`, or in a
  * scope, such as `@repo/widget`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface NewPackageName {
   /**
@@ -135,19 +110,7 @@ export interface NewPackageName {
  * `RepoError.InvalidScope`, naming the scope as given; a name that isn't
  * lowercase kebab-case fails with `RepoError.InvalidName`, naming the input.
  *
- * **Example** (A bare name, and one in a scope)
- *
- * ```ts
- * import * as Model from "@camocado/repokit/Model"
- *
- * const bare = Model.decodeNewPackageName("widget")
- * // succeeds with { scope: undefined, name: "widget" }
- * const scoped = Model.decodeNewPackageName("@repo/widget")
- * // succeeds with { scope: "@repo", name: "widget" }
- * ```
- *
- * @category decoding
- * @since 1.0.0
+ * @internal
  */
 export const decodeNewPackageName = (
   input: string,
@@ -177,16 +140,7 @@ export const decodeNewPackageName = (
  * The input is trimmed, and the `@` is added when it was left off, before it is
  * validated. Fails with `RepoError.InvalidScope`, which names the input as given.
  *
- * **Example** (A scope without its `@`)
- *
- * ```ts
- * import * as Model from "@camocado/repokit/Model"
- *
- * const scope = Model.decodeScope("acme") // succeeds with "@acme"
- * ```
- *
- * @category decoding
- * @since 1.0.0
+ * @internal
  */
 export const decodeScope = (
   input: string,
@@ -201,16 +155,14 @@ export const decodeScope = (
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const Visibility = Schema.Literals(["public", "private"]);
 /**
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type Visibility = typeof Visibility.Type;
 
@@ -218,8 +170,7 @@ export type Visibility = typeof Visibility.Type;
  * A package as a command offers it to pick: by the name naming it gives back,
  * with where it is beside it.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface ListedPackage {
   /** What naming it gives back: its `package.json` name, or its folder without one. */
@@ -232,8 +183,7 @@ export interface ListedPackage {
  * A package as errors and prompts show it: `<name> (<path from the root>)`,
  * or its name alone when no package has it.
  *
- * @category formatting
- * @since 1.0.0
+ * @internal
  */
 export const showListed = (options: {
   /** The platform's path service. */

@@ -12,17 +12,12 @@ import * as TestToolchain from "./TestToolchain.ts";
  */
 
 const thisRepo = Layer.unwrap(
-  Effect.map(Path.Path, (path) =>
-    Repo.layerAt({
-      root: path.resolve(import.meta.dirname, "../../.."),
-      templatesDir: path.resolve(import.meta.dirname, "../templates"),
-    }),
-  ),
-).pipe(
-  Layer.provide(TestToolchain.layer()),
-  Layer.merge(Draft.layerFileSystem),
-  Layer.provideMerge(NodeServices.layer),
-);
+  Effect.map(Path.Path, (path) => {
+    const root = path.resolve(import.meta.dirname, "../../..");
+    const templatesDir = path.resolve(import.meta.dirname, "../templates");
+    return Repo.layerAt({ root, templatesDir }).pipe(Layer.provide(TestToolchain.layer({ root })));
+  }),
+).pipe(Layer.merge(Draft.layerFileSystem), Layer.provideMerge(NodeServices.layer));
 
 const extendsOf = (tsconfig: string) => /"extends"\s*:\s*"([^"]+)"/.exec(tsconfig)?.[1] ?? "";
 

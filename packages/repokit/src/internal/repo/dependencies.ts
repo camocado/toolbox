@@ -1,4 +1,4 @@
-import * as Manifest from "./Manifest.ts";
+import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only
@@ -6,30 +6,17 @@ import * as Manifest from "./Manifest.ts";
  *
  * @internal
  */
-export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<DependencyField> = [
+export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<PackageJson.DependencyField> = [
   "dependencies",
   "peerDependencies",
 ];
 
 /**
- * Every field that lists dependencies, in the order manifests list them.
+ * Whether a specifier resolves inside the Repo.
  *
  * @internal
  */
-export const ALL_DEPENDENCY_FIELDS = Manifest.DependencyField.literals;
-
-/** @internal */
-export type DependencyField = Manifest.DependencyField;
-
-/**
- * The names of the dependencies a manifest lists in `fields`.
- *
- * @internal
- */
-export const dependencyNames = (
-  manifest: Manifest.Manifest,
-  fields: ReadonlyArray<DependencyField>,
-) => fields.flatMap((field) => Object.keys(manifest[field] ?? {}));
+export const isRepoSpecifier = (specifier: string) => specifier.startsWith("workspace:");
 
 /**
  * The entries a manifest resolves inside the Repo: every one, in any field,
@@ -37,15 +24,5 @@ export const dependencyNames = (
  *
  * @internal
  */
-export const workspaceEntries = (
-  manifest: Manifest.Manifest,
-): ReadonlyArray<{
-  readonly field: DependencyField;
-  readonly name: string;
-  readonly specifier: string;
-}> =>
-  ALL_DEPENDENCY_FIELDS.flatMap((field) =>
-    Object.entries(manifest[field] ?? {}).flatMap(([name, specifier]) =>
-      specifier.startsWith("workspace:") ? [{ field, name, specifier }] : [],
-    ),
-  );
+export const workspaceEntries = (manifest: PackageJson.PackageJson) =>
+  PackageJson.dependencies(manifest).filter(({ specifier }) => isRepoSpecifier(specifier));

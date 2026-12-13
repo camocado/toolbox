@@ -13,6 +13,7 @@
           "@effect/vitest",
           "effect/cli",
           "effect/FileSystem",
+          "effect/Graph",
           "effect/Path",
           "effect/PathFilter",
           "effect/PlatformError",

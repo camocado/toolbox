@@ -1,8 +1,5 @@
-/**
- * Text edits to a build config. Each is a splice rather than a JSON round-trip,
- * so JSONC comments elsewhere in the file survive.
- */
-import type { Path } from "effect";
+import { Effect, Path } from "effect";
+import * as TsConfig from "@camocado/clikit-repo/TsConfig";
 
 /**
  * The file name of a package's build config.
@@ -20,61 +17,55 @@ export const BUILD_CONFIG = "tsconfig.build.json";
 export const toPosix = (path: Pick<Path.Path, "sep">, relative: string) =>
   relative.split(path.sep).join("/");
 
-/** @internal */
-const REFERENCES = /"references"\s*:\s*\[[^\]]*\]/;
-
 /**
  * The `path` of each entry in a build config's `references`, or `undefined`
- * when it has no `references` array.
+ * when it has none.
  *
  * @internal
  */
-export const referencesIn = (buildConfig: string): ReadonlyArray<string> | undefined => {
-  const match = REFERENCES.exec(buildConfig);
-  return match === null
-    ? undefined
-    : [...match[0].matchAll(/"path"\s*:\s*"([^"]+)"/g)].map((entry) => entry[1] ?? "");
+export const referencesIn = (file: string) =>
+  Effect.map(TsConfig.read(file), ({ references }) => references?.map(({ path }) => path));
+
+/**
+ * What a tsconfig in `toDir` extends to reach the file that `from` names in
+ * one in `fromDir`. A package it extends by name stays as it is.
+ *
+ * @internal
+ */
+export const retargeted = (options: {
+  readonly from: string;
+  readonly fromDir: string;
+  readonly toDir: string;
+  readonly path: Pick<Path.Path, "relative" | "resolve" | "sep">;
+}): string => {
+  const { from, fromDir, toDir, path } = options;
+  if (!/^\.{1,2}\//.test(from)) {
+    return from;
+  }
+  const relative = toPosix(path, path.relative(toDir, path.resolve(fromDir, from)));
+  return relative.startsWith(".") ? relative : `./${relative}`;
 };
 
-/** @internal */
-const renderReferences = (paths: ReadonlyArray<string>) =>
-  paths.length === 0
-    ? `"references": []`
-    : `"references": [\n${paths.map((p) => `    { "path": "${p}" }`).join(",\n")}\n  ]`;
-
 /**
- * Replaces only the `references` array of a build config.
- *
- * **Details**
- *
- * A config without one gets it as its first property.
+ * Repoints what the tsconfig at `file`, copied from `fromDir`, extends. A
+ * template is a package in the Repo, so its `extends` resolves from where the
+ * template sits, and its copy lands at a different depth.
  *
  * @internal
  */
-export const spliceReferences = (buildConfig: string, paths: ReadonlyArray<string>) =>
-  REFERENCES.test(buildConfig)
-    ? buildConfig.replace(REFERENCES, renderReferences(paths))
-    : buildConfig.replace("{", `{\n  ${renderReferences(paths)},`);
-
-/**
- * Repoints a tsconfig's relative `extends` after moving it from `fromDir` to
- * `toDir`.
- *
- * **When to use**
- *
- * Use when copying a template. A template is a package in the Repo, so its
- * `extends` resolves from where the template sits, and its copy lands at a
- * different depth.
- *
- * @internal
- */
-export const retargetExtends = (
-  contents: string,
-  fromDir: string,
-  toDir: string,
-  path: Pick<Path.Path, "relative" | "resolve" | "sep">,
-): string =>
-  contents.replace(/("extends"\s*:\s*")(\.{1,2}\/[^"]*)"/, (_, prefix: string, from: string) => {
-    const relative = toPosix(path, path.relative(toDir, path.resolve(fromDir, from)));
-    return `${prefix}${relative.startsWith(".") ? relative : `./${relative}`}"`;
-  });
+export const retargetExtends = Effect.fnUntraced(function* (options: {
+  readonly file: string;
+  readonly fromDir: string;
+}) {
+  const { file, fromDir } = options;
+  const path = yield* Path.Path;
+  const { extends: current } = yield* TsConfig.read(file);
+  if (current !== undefined) {
+    const retarget = (from: string) =>
+      retargeted({ from, fromDir, toDir: path.dirname(file), path });
+    yield* TsConfig.setExtends(
+      file,
+      typeof current === "string" ? retarget(current) : current.map(retarget),
+    );
+  }
+});

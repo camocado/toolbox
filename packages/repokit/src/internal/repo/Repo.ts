@@ -6,21 +6,34 @@
  * them queued as after-commit actions, for the command to commit; commands
  * decide in between whether to confirm. Every read goes through the Draft too,
  * so a later step of a run sees what an earlier one changed.
- *
- * @since 1.0.0
  */
-import { Context, Effect, FileSystem, Layer, Path, type PlatformError, Ref, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  type PlatformError,
+  Ref,
+  Schema,
+  Option,
+} from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
+import type * as Json from "@camocado/clikit/Json";
+import type * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as Members from "./Members.ts";
 import * as Rename from "./rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
-import type * as Template from "./Template.ts";
-import * as Toolchain from "./Toolchain.ts";
+import * as Template from "@camocado/clikit-repo/Template";
+import * as Pnpm from "@camocado/clikit-repo/Pnpm";
+import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import * as VitePlus from "@camocado/clikit-repo/VitePlus";
+import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import { fragmentPath } from "./fragments.ts";
@@ -33,24 +46,29 @@ import * as SettingsBlock from "./settings-block.ts";
 /**
  * Failures reading the Repo from disk.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export type LoadError = Members.LoadError;
 
 /**
  * Failures finding a package named on one side of a Repo dependency.
  *
- * @category errors
- * @since 1.0.0
+ * @internal
  */
 export type LookupError = RepoError.UnknownPackage | RepoError.AppAsDependency;
 
 /**
+ * A tsc-compatible compiler as a command: it takes `-p <tsconfig>` and
+ * `--pretty false`, and prints `file(line,col): error TS…: message`.
+ *
+ * @internal
+ */
+export type Compiler = readonly [string, ...Array<string>];
+
+/**
  * Whether a command may install once its changes are written.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface InstallOption {
   /** `false` under `--no-install`: the install, and the format that needs it, are left to the user. */
@@ -60,8 +78,7 @@ export interface InstallOption {
 /**
  * The shape of the `Repo` service.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
@@ -71,7 +88,10 @@ export interface Service {
   /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
     name: string,
-  ) => Effect.Effect<Template.Template, RepoError.UnknownTemplate | RepoError.FileSystemFailed>;
+  ) => Effect.Effect<
+    Template.Template,
+    RepoError.UnknownTemplate | RepoError.FileSystemFailed | PlatformError.PlatformError
+  >;
   /** The Repo's public scope, when one is set. */
   readonly publicScope: Effect.Effect<Settings.Scope | undefined, LoadError, Draft.Draft>;
   /** Private `packages/<name>` members `pkg make-public` may convert. */
@@ -129,7 +149,7 @@ export interface Service {
    */
   readonly check: Effect.Effect<
     void,
-    LoadError | PlatformError.PlatformError,
+    LoadError | Json.InvalidJson | TsConfig.InvalidTsConfig,
     Draft.Draft | Findings.Findings
   >;
   /**
@@ -165,15 +185,14 @@ export interface Service {
    */
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
-    readonly compiler: Toolchain.Compiler;
+    readonly compiler: Compiler;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
 }
 
 /**
  * A package whose `src/` has examples in its doc comments, with how many.
  *
- * @category schemas
- * @since 1.0.0
+ * @internal
  */
 export const PackageExamples = Schema.Struct({
   packageName: Schema.String,
@@ -184,8 +203,7 @@ export const PackageExamples = Schema.Struct({
 /**
  * A package whose `src/` has examples in its doc comments, with how many.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface PackageExamples extends Schema.Schema.Type<typeof PackageExamples> {}
 
@@ -193,8 +211,7 @@ export interface PackageExamples extends Schema.Schema.Type<typeof PackageExampl
  * What `checkExamples` found: each package with examples, and every error in
  * them, in file and line order. No errors means every example typechecks.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface ExamplesChecked {
   readonly packages: ReadonlyArray<PackageExamples>;
@@ -207,35 +224,16 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
 /**
  * The Repo the CLI is working in.
  *
- * **Example** (Adding a package)
- *
- * ```ts
- * import { Effect } from "effect"
- * import * as Draft from "@camocado/clikit/Draft"
- * import * as Model from "@camocado/repokit/Model"
- * import * as Repo from "@camocado/repokit/Repo"
- *
- * const add = Effect.gen(function* () {
- *   const repo = yield* Repo.Repo
- *   const template = yield* repo.template("pkg-effect")
- *   const name = yield* Model.decodeNewPackageName("widget")
- *   yield* repo.planCreate({ template, name, visibility: "private", install: true })
- *   return yield* (yield* Draft.Draft).commit
- * })
- * ```
- *
- * @category services
- * @since 1.0.0
+ * @internal
  */
 export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
 
 /**
  * What a CLI brings to `Repo`.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
-export interface Options extends Pick<Members.FileSystemOptions, "templatesDir"> {}
+export interface Options extends Pick<Members.Options, "templatesDir"> {}
 
 /**
  * Builds the `Repo` service over the Repo's `Members`.
@@ -245,8 +243,7 @@ export interface Options extends Pick<Members.FileSystemOptions, "templatesDir">
  * `Members` tells templates from packages by its own `templatesDir`, so give
  * both the same one. `layerAt` and `layer` do.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const make = Effect.fnUntraced(function* (options: Options) {
   const fs = yield* FileSystem.FileSystem;
@@ -291,13 +288,9 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       return yield* new RepoError.UnknownTemplate({ template: name, available });
     }
     const dir = path.join(templatesDir, name);
-    const files = yield* SourceFiles.textsIn({
-      dir,
-      prune: Rename.TEMPLATE_PRUNE,
-      extensions: Rename.TEMPLATE_EXTENSIONS,
-    });
-    const pruned = yield* SourceFiles.directoriesIn({ dir, names: Rename.TEMPLATE_PRUNE });
-    return { name, dir, files, pruned } satisfies Template.Template;
+    return yield* Template.read({ dir, skip: [...Rename.TEMPLATE_PRUNE] }).pipe(
+      RepoError.draftFailed,
+    );
   }, Effect.provideContext(context));
 
   /**
@@ -329,11 +322,11 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     const queue = (tool: Plan.Tool, run: Effect.Effect<void, CliKitError.ProcessFailed>) =>
       draft.afterCommitAction(tool, run, { leaveToUser });
     if (relinks) {
-      yield* queue("vp install", toolchain.install(root));
+      yield* queue("vp install", toolchain.install);
     }
     const files = [...(yield* Ref.get(written))];
-    if (files.length > 0) {
-      yield* queue("vp fmt", toolchain.format(root, files));
+    if (files.length > 0 && Option.isSome(toolchain.formatter)) {
+      yield* queue("vp fmt", toolchain.formatter.value.format(files));
     }
     return plan;
   });
@@ -348,7 +341,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
     dir: string,
-    compiler: Toolchain.Compiler,
+    compiler: Compiler,
   ) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
@@ -397,7 +390,13 @@ export const make = Effect.fnUntraced(function* (options: Options) {
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed("write", project));
-        const { output, exitCode } = yield* toolchain.typecheck({ root, project, compiler });
+        const { output, exitCode } = yield* toolchain.exec([
+          ...compiler,
+          "-p",
+          project,
+          "--pretty",
+          "false",
+        ]);
         const failures = DocExamples.failuresIn({
           output,
           resolve: (file) => path.resolve(root, file),
@@ -414,7 +413,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   });
 
   const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
-    readonly compiler: Toolchain.Compiler;
+    readonly compiler: Compiler;
   }) {
     const checked = yield* Effect.forEach(
       yield* members.all,
@@ -475,24 +474,35 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   });
 });
 
+/** Where a Repo is, and what repokit brings to it. */
+export interface RootOptions extends Options {
+  /** The Repo's root, absolute. */
+  readonly root: string;
+}
+
 /**
- * The Repo rooted at `root`, which must already be its root, and its `Members`.
+ * The Repo rooted at `root`, which must already be its root, on the
+ * `Toolchain` given.
  *
- * **When to use**
- *
- * Use in a test, or anywhere the root is already known. A CLI uses `layer`.
- *
- * **Details**
- *
- * Every path inside is absolute under the root's real path. pnpm reports real
- * paths, and on macOS `/tmp` is a symlink to `/private/tmp`, so a root reached
- * through a symlink is resolved once.
- *
- * @category layers
- * @since 1.0.0
+ * @internal
  */
-export const layerAt = (options: Members.FileSystemOptions) =>
-  Layer.effect(Repo, make(options)).pipe(Layer.provideMerge(Members.layerFileSystem(options)));
+export const layerAt = ({ root, ...options }: RootOptions) =>
+  Layer.effect(Repo, make(options)).pipe(
+    Layer.provideMerge(Members.layerFileSystem(options)),
+    Layer.provide(LibraryRepo.layer),
+    Layer.provide(Layer.succeed(CliKit.Root, root)),
+  );
+
+/**
+ * The tools repokit works with. Vite+ is its own choice of formatter, so it is
+ * run whether or not the Repo has it installed yet.
+ *
+ * @internal
+ */
+export const toolchain = Toolchain.layer({
+  packageManagers: [Pnpm.packageManager],
+  formatters: [{ ...VitePlus.formatter, detect: () => Effect.succeed(true) }],
+});
 
 /**
  * The file that marks a Repo root, and so what a Repo is: a pnpm workspace,
@@ -503,8 +513,7 @@ export const layerAt = (options: Members.FileSystemOptions) =>
  * Only a monorepo is a Repo. CliKit's `Root` is found from it, and `layer`
  * checks the root holds it.
  *
- * @category constants
- * @since 1.0.0
+ * @internal
  */
 export const ROOT_MARKER = "pnpm-workspace.yaml";
 
@@ -519,8 +528,7 @@ export const ROOT_MARKER = "pnpm-workspace.yaml";
  * current directory, which holds no marker, so this fails with
  * `RepoError.NoRepoRoot`.
  *
- * @category layers
- * @since 1.0.0
+ * @internal
  */
 export const layer = (options: Options = {}) =>
   Layer.unwrap(

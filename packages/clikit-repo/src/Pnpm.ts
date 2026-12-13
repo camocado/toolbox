@@ -14,7 +14,7 @@ const Workspace = Schema.Struct({ packages: Schema.optional(Schema.Array(Schema.
 const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
 
 /**
- * pnpm, run through Vite+: packages are listed by `vp ls`, installed by
+ * pnpm, run through Vite+: packages are listed by `vp pm ls`, installed by
  * `vp install`, and their patterns are those in `pnpm-workspace.yaml`.
  *
  * @category models
@@ -39,7 +39,8 @@ export const packageManager: PackageManager.PackageManager = {
     return packages;
   }),
   packages: Effect.fn("Pnpm.packages")(function* (root) {
-    const args = ["ls", "-r", "--only-projects", "--json"];
+    // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
+    const args = ["pm", "ls", "-r", "--only-projects", "--json"];
     const label = `vp ${args.join(" ")}`;
     const output = yield* Subprocess.output({
       command: ChildProcess.make("vp", args, { cwd: root }),

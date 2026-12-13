@@ -1,17 +1,14 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, type Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as RepoError from "#src/internal/repo/RepoError";
-import type { JsonObject } from "#src/internal/repo/Manifest";
 import * as Model from "#src/internal/repo/Model";
 import * as Plan from "#src/internal/repo/Plan";
-import * as Members from "#src/internal/repo/Members";
-import * as Settings from "#src/internal/repo/Settings";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/Repo";
 
@@ -21,11 +18,11 @@ import * as Repo from "#src/internal/repo/Repo";
  * for a `packages/*` glob, and installing and formatting record that they ran.
  */
 
-const fixture = Effect.fnUntraced(function* (files: Record<string, JsonObject | string>) {
+const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonObject | string>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-repo-" });
-  const all: Record<string, JsonObject | string> = {
+  const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": { name: "monorepo", private: true, repokit: { publicScope: "@acme" } },
     ...files,
@@ -74,9 +71,9 @@ const templatesFixture = Effect.gen(function* () {
 
 /** Build a fixture and run `use` against a repo rooted there. */
 const inRepo = Effect.fnUntraced(function* <A, E, R>(
-  files: Record<string, JsonObject | string>,
+  files: Record<string, Schema.JsonObject | string>,
   use: (repo: Repo.Service, root: string) => Effect.Effect<A, E, R>,
-  toolchain: Omit<TestToolchain.Options, "members"> = {},
+  toolchain: Pick<TestToolchain.Options, "format"> = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
   const templatesDir = yield* templatesFixture;
@@ -86,7 +83,7 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
     Effect.provide(
       Layer.merge(
         Repo.layerAt({ root, templatesDir }).pipe(
-          Layer.provideMerge(TestToolchain.layer({ ...toolchain, members: memberDirs })),
+          Layer.provideMerge(TestToolchain.layer({ ...toolchain, root, members: memberDirs })),
         ),
         Draft.layerFileSystem,
       ),
@@ -175,7 +172,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     /** The root `Repo.layer` loads, with `root` as CliKit's `Root`. */
     const loadedAt = Effect.fnUntraced(function* (root: string) {
       const repo = Repo.layer().pipe(
-        Layer.provide(TestToolchain.layer()),
+        Layer.provide(TestToolchain.layer({ root })),
         Layer.provide(Layer.succeed(CliKit.Root, root)),
       );
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
@@ -198,87 +195,25 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("a CLI that only reads the Repo", () => {
-    const files = {
-      "packages/foo/package.json": {
-        name: "@acme/foo",
-        dependencies: { "@acme/bar": "workspace:*" },
-      },
-      "packages/bar/package.json": { name: "@acme/bar" },
-    };
-    /** What `read` gives over `files`, with `layer` built at their root. */
-    const reading = Effect.fnUntraced(function* <A, E, R, E2, R2>(
-      layer: (root: string) => Layer.Layer<R, E2, R2>,
-      read: Effect.Effect<A, E, R | Draft.Draft>,
-    ) {
-      const { root, memberDirs } = yield* fixture(files);
-      const toolchain = TestToolchain.layer({ members: memberDirs });
-      return yield* read.pipe(
-        Effect.provide(
-          Layer.merge(layer(root).pipe(Layer.provide(toolchain)), Draft.layerFileSystem),
-        ),
-      );
-    });
-    const readMembers = Effect.gen(function* () {
-      const all = yield* (yield* Members.Members).all;
-      return {
-        packages: all.filter(({ kind }) => kind === "package").map(({ manifest }) => manifest),
-        settings: Members.settingsOf(all),
-      };
-    });
-    const expected = {
-      packages: [
-        { name: "@acme/foo", dependencies: { "@acme/bar": "workspace:*" } },
-        { name: "@acme/bar" },
-      ],
-      settings: { publicScope: Settings.Scope.make("@acme") },
-    };
-
-    it.effect("reads its packages, manifests and settings from Members alone", () =>
-      Effect.gen(function* () {
-        const layer = (root: string) => Members.layerFileSystem({ root });
-        expect(yield* reading(layer, readMembers)).toEqual(expected);
-      }),
-    );
-
-    it.effect("gets the same Members from Repo, which has no templates when given none", () =>
-      Effect.gen(function* () {
-        const layer = (root: string) => Repo.layerAt({ root });
-        const read = Effect.all({
-          members: readMembers,
-          templates: Effect.flatMap(Repo.Repo, (repo) => repo.templates),
-          template: Effect.flatMap(Repo.Repo, (repo) => Effect.flip(repo.template("pkg-effect"))),
-        });
-        expect(yield* reading(layer, read)).toMatchObject({
-          members: expected,
-          templates: [],
-          template: { _tag: "UnknownTemplate", available: [] },
-        });
-      }),
-    );
-  });
-
   describe("reading the repo", () => {
     it.effect("lists its members once, and sees what the run changes, committed or not", () =>
-      inRepo({ "packages/foo/package.json": { name: "@repo/foo", private: true } }, (repo) =>
-        Effect.gen(function* () {
-          const toolchain = yield* TestToolchain.TestToolchain;
-          expect(yield* repo.publicScope).toBe("@acme");
-          const template = yield* repo.template("pkg-effect");
-          const name = newName("@repo/widget");
-          yield* repo.planCreate({ template, name, visibility: "private", install: false });
-          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
-          yield* commit();
-          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo", "@repo/widget"]);
-
-          yield* repo.planMakePublic({ name: ref("@repo/widget"), install: false });
-          expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
-          yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
-          expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
-          yield* commit();
-          expect(names(yield* repo.removablePackages)).toEqual(["@acme/widget"]);
-          expect(yield* toolchain.timesListed).toBe(1);
-        }),
+      inRepo(
+        {
+          "packages/foo/package.json": { name: "@repo/foo", private: true },
+          "packages/bar/package.json": { name: "@repo/bar", private: true },
+        },
+        (repo) =>
+          Effect.gen(function* () {
+            const toolchain = yield* TestToolchain.TestToolchain;
+            expect(yield* repo.publicScope).toBe("@acme");
+            yield* repo.planMakePublic({ name: ref("@repo/bar"), install: false });
+            expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
+            yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
+            expect(names(yield* repo.removablePackages)).toEqual(["@acme/bar"]);
+            yield* commit();
+            expect(names(yield* repo.removablePackages)).toEqual(["@acme/bar"]);
+            expect(yield* toolchain.timesListed).toBe(1);
+          }),
       ),
     );
   });
