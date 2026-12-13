@@ -9,7 +9,7 @@ The CLI that manages a Repo, built on CliKit and invoked as `rk`.
 _Avoid_: dev CLI, repo CLI
 
 **CliKit**:
-The base a command-line tool is built on: how a run starts, prints, prompts and fails, whatever its commands do.
+The base a command-line tool is built on: how a run starts, prints, prompts, changes files and fails, whatever its commands do.
 _Avoid_: CLI core, framework, CLI base
 
 **Extension**:

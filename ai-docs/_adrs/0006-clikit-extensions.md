@@ -8,5 +8,5 @@ Amended in #113: the `FileSystem` layer and JSON editing were first an extension
 
 - A program that runs a planner without providing a `Draft` layer doesn't compile: the missing service is in its type.
 - Extensions list what they build on as peer dependencies, so a CLI gets one copy of each; programs list them as dependencies.
-- An error lives with the code that raises it. Core owns the failure a check raises and `Subprocess`'s errors; extensions and programs own theirs.
+- An error lives with the code that raises it. Core owns the failure a check raises, `Subprocess`'s errors and `Json.InvalidJson`; extensions and programs own theirs.
 - Spawning a process stays Effect's. CliKit's `Subprocess` only keeps a tool's output off stdout, which carries the Result.
