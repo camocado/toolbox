@@ -17,8 +17,13 @@ const commands = [add, makePublic, check, rm];
 export const pkg = Command.make("pkg").pipe(
   Command.withDescription("Manage packages in packages/"),
   Options.examples([
-    { args: "add --help", description: "How to stub a new package" },
-    { args: "check", description: "Check every package against the Repo" },
+    { args: "add @repo/widget --template pkg-effect", description: "Add a private package" },
+    { args: "make-public @repo/widget", description: "Make it publishable to npm" },
+    {
+      args: "check --fix",
+      description: "Fix what can be derived in every package, and list what needs a decision",
+    },
+    { args: "rm @repo/widget --dry-run", description: "Show what deleting it would remove" },
   ]),
   Command.withSubcommands(commands),
 );

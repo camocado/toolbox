@@ -13,8 +13,12 @@ import * as Options from "./options.ts";
 export const dep = Command.make("dep").pipe(
   Command.withDescription("Manage Repo dependencies: packages that depend on each other"),
   Options.examples([
-    { args: "add --help", description: "How to make one package depend on another" },
-    { args: "rm --help", description: "How to remove one" },
+    {
+      args: "add @repo/app @repo/core",
+      description: "Depend on it at run time, and build against it",
+    },
+    { args: "add @repo/app @repo/fixtures --dev", description: "Depend on it in tests only" },
+    { args: "rm @repo/app @repo/core", description: "Stop depending on it, after confirming" },
   ]),
   Command.withSubcommands([add, rm]),
 );

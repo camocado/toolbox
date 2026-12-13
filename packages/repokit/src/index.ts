@@ -27,12 +27,9 @@ import { pkg } from "./internal/commands/pkg.ts";
 export const rk = Command.make("rk").pipe(
   Command.withDescription("Manage this repo"),
   Options.examples([
-    { args: "pkg --help", description: "The commands for packages in packages/" },
-    { args: "dep --help", description: "The commands for packages that depend on each other" },
-    {
-      args: "jsdoc --help",
-      description: "The commands for the JSDoc comments in each package's src/",
-    },
+    { args: "pkg add @repo/widget --template pkg-effect", description: "Add a private package" },
+    { args: "dep add @repo/app @repo/widget", description: "Make one package depend on another" },
+    { args: "pkg check --fix", description: "Bring every package in line with the Repo" },
   ]),
   Command.withSubcommands([pkg, dep, jsdoc]),
 );

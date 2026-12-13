@@ -1804,13 +1804,13 @@ describe("advice", () => {
 
 describe("--help", () => {
   it.effect.each([
-    { args: [], example: "vpr rk pkg --help" },
-    { args: ["pkg"], example: "vpr rk pkg add --help" },
+    { args: [], example: "vpr rk pkg add @repo/widget" },
+    { args: ["pkg"], example: "vpr rk pkg make-public @repo/widget" },
     {
       args: ["pkg", "add"],
       example: "vpr rk pkg add @acme/widget --template pkg-effect --visibility public",
     },
-    { args: ["dep"], example: "vpr rk dep add --help" },
+    { args: ["dep"], example: "vpr rk dep rm @repo/app @repo/core" },
     { args: ["dep", "add"], example: "vpr rk dep add @repo/app @repo/core" },
     { args: ["dep", "rm"], example: "vpr rk dep rm @repo/app @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "vpr rk pkg make-public @repo/widget" },
