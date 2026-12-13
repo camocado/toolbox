@@ -235,16 +235,15 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit-rep
  * @category models
  * @since 1.0.0
  */
-export interface Options {
-  /**
-   * The directory of the templates the CLI ships, absolute, each a directory
-   * with a `package.json`; none for a CLI that adds no packages.
-   */
-  readonly templatesDir?: string | undefined;
-}
+export interface Options extends Pick<Members.FileSystemOptions, "templatesDir"> {}
 
 /**
  * Builds the `Repo` service over the Repo's `Members`.
+ *
+ * **Gotchas**
+ *
+ * `Members` tells templates from packages by its own `templatesDir`, so give
+ * both the same one. `layerAt` and `layer` do.
  *
  * @category constructors
  * @since 1.0.0
@@ -344,7 +343,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
     change._tag !== "Unchanged";
 
-  const examplesFragment = fragmentPath(path, "tsconfig.examples.json");
+  const examplesFragment = fragmentPath({ path, name: "tsconfig.examples.json" });
 
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (

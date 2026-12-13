@@ -211,7 +211,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 });
 
 /**
- * `Members` over what it is given.
+ * `Members` over a member list and files read some other way than from the disk.
  *
  * **When to use**
  *
@@ -231,7 +231,10 @@ export const layer = (options: Options) => Layer.effect(Members, make(options));
 export interface FileSystemOptions {
   /** The Repo's root. A symlink is resolved, since pnpm reports real paths. */
   readonly root: string;
-  /** The directory of the templates the CLI ships; none for a CLI without templates. */
+  /**
+   * The directory of the templates the CLI ships, absolute, each a directory
+   * with a `package.json`; none for a CLI that adds no packages.
+   */
   readonly templatesDir?: string | undefined;
 }
 
@@ -272,13 +275,12 @@ export const layerFileSystem = (options: FileSystemOptions) =>
   Layer.effect(
     Members,
     Effect.gen(function* () {
-      const context = yield* Effect.context<FileSystem.FileSystem>();
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const toolchain = yield* Toolchain.Toolchain;
       const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
       const readFragment = Effect.fnUntraced(function* (name: string) {
-        const file = fragmentPath(path, name);
+        const file = fragmentPath({ path, name });
         return { file, text: yield* fs.readFileString(file).pipe(fileSystemFailed("read", file)) };
       });
 
@@ -299,7 +301,7 @@ export const layerFileSystem = (options: FileSystemOptions) =>
           extensions: Rename.REPO_EXTENSIONS,
         }).pipe(
           Effect.map((files) => files.map((file) => path.join(root, file))),
-          Effect.provideContext(context),
+          Effect.provideService(FileSystem.FileSystem, fs),
           Effect.withSpan("Members.filesOnDisk"),
         ),
       });

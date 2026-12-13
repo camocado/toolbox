@@ -77,6 +77,49 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    // Before `pkg add`, whose package has examples of its own and isn't installed.
+    it.effect("jsdoc typecheck checks examples with the packed fragment", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk } = yield* Consumer.Consumer;
+        const dir = path.join(root, "packages/documented");
+        yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "package.json"),
+          JSON.stringify({ name: "@acme/documented", private: true, type: "module" }),
+        );
+        // The example's unused constant is an error here, unless the fragment allows it.
+        yield* fs.writeFileString(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              strict: true,
+              noEmit: true,
+              noUnusedLocals: true,
+              moduleDetection: "force",
+              types: [],
+            },
+          }),
+        );
+        yield* fs.writeFileString(
+          path.join(dir, "src/one.ts"),
+          "/**\n * ```ts\n * const shown = 1\n * ```\n */\nexport const one = 1;\n",
+        );
+        // The throwaway Repo installs no compiler, so it borrows this Repo's.
+        const compiler = path.resolve(
+          import.meta.dirname,
+          "../../../node_modules/.bin/effect-tsgo",
+        );
+        const result = yield* rk(["jsdoc", "typecheck", "--json", "--", compiler, "tsrs"]);
+        expect(result).toMatchObject({ exitCode: 0 });
+        expect(JSON.parse(result.stdout)).toMatchObject({
+          checked: 1,
+          packages: [{ packageName: "@acme/documented", examples: 1 }],
+        });
+      }),
+    );
+
     it.effect("pkg add creates a package in the Repo", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

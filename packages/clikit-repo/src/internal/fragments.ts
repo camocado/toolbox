@@ -6,5 +6,8 @@ import type { Path } from "effect";
  *
  * @internal
  */
-export const fragmentPath = (path: Pick<Path.Path, "resolve">, name: string) =>
-  path.resolve(import.meta.dirname, "../../fragments", name);
+export const fragmentPath = (options: {
+  readonly path: Pick<Path.Path, "resolve">;
+  /** Its file name, such as `tsconfig.build.json`. */
+  readonly name: string;
+}) => options.path.resolve(import.meta.dirname, "../../fragments", options.name);
