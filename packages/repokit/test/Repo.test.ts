@@ -5,7 +5,6 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as RepoError from "@camocado/repokit/RepoError";
 import type { JsonObject } from "@camocado/repokit/Manifest";
@@ -110,7 +109,7 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
         Repo.layerAt(root).pipe(
           Layer.provide(fakeToolchain({ memberDirs, observed, formatFails })),
         ),
-        DraftDisk.layer,
+        Draft.layerFileSystem,
       ),
     ),
   );

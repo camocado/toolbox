@@ -13,7 +13,7 @@ The base a command-line tool is built on: how a run starts, prints, prompts and 
 _Avoid_: CLI core, framework, CLI base
 
 **Extension**:
-A package that builds on CliKit for one kind of work, such as changing files or working in a Repo, which a CLI adds alongside it.
+A package that builds on CliKit for one kind of work, such as working in a Repo, which a CLI adds alongside it.
 _Avoid_: plugin, add-on, module
 
 **Draft**:

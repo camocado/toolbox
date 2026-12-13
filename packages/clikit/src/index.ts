@@ -54,7 +54,7 @@ export * as Confirmation from "./Confirmation.ts";
 /**
  * The Draft: the changes a command has made to files but not yet written,
  * committed or shown by a dry run, and printed as a Result. The contract
- * every Draft layer meets.
+ * every Draft layer meets, and the layer over Effect's `FileSystem`.
  *
  * @since 1.0.0
  */
@@ -81,6 +81,13 @@ export * as Findings from "./Findings.ts";
  * @since 1.0.0
  */
 export * as HeldChanges from "./HeldChanges.ts";
+
+/**
+ * Editing a JSON file through the Draft, keeping its key order and layout.
+ *
+ * @since 1.0.0
+ */
+export * as Json from "./Json.ts";
 
 /**
  * Printing a command's Result, as JSON under `--json` and as text otherwise.

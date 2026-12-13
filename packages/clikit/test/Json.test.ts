@@ -1,7 +1,7 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as Json from "@camocado/clikit/Json";
 import { TestDraft } from "@camocado/clikit/testing";
-import * as Json from "@camocado/clikit-fs/Json";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 

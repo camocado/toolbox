@@ -4,7 +4,6 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as DraftDisk from "@camocado/clikit-fs/DraftDisk";
 import * as Toolchain from "@camocado/repokit/Toolchain";
 import * as Repo from "@camocado/repokit/Repo";
 
@@ -67,7 +66,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }).pipe(
         Effect.provideServiceEffect(Findings.Findings, Findings.make),
         Effect.provideService(DryRun.DryRun, false),
-        Effect.provide(Layer.merge(repo, DraftDisk.layer)),
+        Effect.provide(Layer.merge(repo, Draft.layerFileSystem)),
       );
     }),
   );
@@ -148,7 +147,10 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         repo.checkExamples({ compiler: ["effect-tsgo", "tsrs"] }),
       ).pipe(
         Effect.provide(
-          Layer.merge(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)), DraftDisk.layer),
+          Layer.merge(
+            Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)),
+            Draft.layerFileSystem,
+          ),
         ),
       );
       expect(checked.packages).toEqual([
@@ -192,7 +194,10 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         repo.checkExamples({ compiler: ["no-such-compiler"] }),
       ).pipe(
         Effect.provide(
-          Layer.merge(Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)), DraftDisk.layer),
+          Layer.merge(
+            Repo.layerAt(root).pipe(Layer.provide(Toolchain.layer)),
+            Draft.layerFileSystem,
+          ),
         ),
         Effect.flip,
       );

@@ -27,12 +27,11 @@ const installedHas = Effect.fnUntraced(function* (options: {
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
-    it.effect("are the four Public packages under @camocado", () =>
+    it.effect("are the three Public packages under @camocado", () =>
       Effect.gen(function* () {
         const { packages } = yield* Consumer.Consumer;
         expect(packages.toSorted()).toEqual([
           "@camocado/clikit",
-          "@camocado/clikit-fs",
           "@camocado/oxlint",
           "@camocado/repokit",
         ]);
@@ -121,8 +120,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
-  describe("clikit-fs from node_modules", () => {
-    it.effect("edits a JSON file through the disk Draft, without repokit", () =>
+  describe("a file-changing CLI on clikit alone, from node_modules", () => {
+    it.effect("edits a JSON file on the disk through the Draft", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -149,13 +148,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 });
 
 /**
- * A script of a CLI built on CliKit and clikit-fs: turns `debug` off in the
+ * A script of a CLI built on CliKit alone: turns `debug` off in the
  * JSON file it is given, commits, and prints the Result as JSON.
  */
 const EDIT_CONFIG = `
 import { NodeServices } from "@effect/platform-node";
-import { Draft, DryRun } from "@camocado/clikit";
-import { DraftDisk, Json } from "@camocado/clikit-fs";
+import { Draft, DryRun, Json } from "@camocado/clikit";
 import { Effect, Layer } from "effect";
 
 const [file] = process.argv.slice(2);
@@ -165,7 +163,7 @@ const program = Effect.gen(function* () {
   return yield* draft.commit;
 }).pipe(
   Effect.provideService(DryRun.DryRun, false),
-  Effect.provide(DraftDisk.layer.pipe(Layer.provide(NodeServices.layer))),
+  Effect.provide(Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer))),
 );
 console.log(JSON.stringify(await Effect.runPromise(program)));
 `;

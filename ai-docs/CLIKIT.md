@@ -6,7 +6,7 @@ Designed in issue #12; built by its sub-issues #13–#20. Made a package of its 
 
 ## Where it lives
 
-`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `Check`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `Findings`, `HeldChanges`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`, and test support under `src/testing/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
+`packages/clikit`, the Public package `@camocado/clikit`: `Ask`, `Change`, `Check`, `CliKit`, `CliKitError`, `Confirmation`, `Draft`, `DryRun`, `Findings`, `HeldChanges`, `Json`, `Output`, `Spacing`, `Style` and `Subprocess`, with its internals under `src/internal/`, and test support under `src/testing/`. It runs from `src/` in this Repo and ships `dist/` beside `src/` from npm (ADR-0002).
 
 - **Imports** follow Effect: the root re-exports each module as a namespace (`import { CliKit, Style } from "@camocado/clikit"`), and each is also its own path (`@camocado/clikit/Style`). `"sideEffects": false` lets a bundler drop what a CLI doesn't use. `@camocado/clikit/internal/*` is blocked. **Test support** follows `effect/testing`: `@camocado/clikit/testing` re-exports each testing module (`TestDraft`), which the root leaves out.
 - **Dependencies**: `effect` is a peer at `~` the catalog's version (`~4.2.1` now), so a CLI and CliKit share one Effect. The range is one minor version, the one the tests run against: `effect/cli` is marked unstable, even its public API, so a later minor may break CliKit before any test of ours ran on it. A catalog bump raises the peer in the same change, once the tests and the release check pass on the new version, and the Release notes it. A wider range needs CI to run the tests at both ends of it. It is not `catalog:`, which pins an exact version and would publish an exact peer. `effect`, `@effect/platform-node` and `@effect/vitest` are devDependencies at `catalog:` for CliKit's own tests.
@@ -17,7 +17,7 @@ repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on it: the `r
 
 repokit reads a Repo's settings from the `"repokit"` block of the root `package.json`, owned by its `Settings` module: `privateScope` (the **private scope**, `@repo` unless set) and `publicScope` (the **public scope**, recorded the first time one is given). A command that uses an unset scope records the value it used. The lint plugin reads neither.
 
-`CliKitError` holds CliKit's own errors. repokit's filesystem errors and failures interpreting a tool's report live in `RepoError`.
+`CliKitError` holds CliKit's own errors, except `Json.InvalidJson`, which is in `Json`. repokit's filesystem errors and failures interpreting a tool's report live in `RepoError`.
 
 ## Starting a CLI
 
@@ -84,12 +84,12 @@ Commands that can preview changes declare `dryRun: DryRun.flag` in their config 
 
 ## The Draft
 
-A command changes files through the `Draft` service (ADR-0006), never by writing them itself. CliKit defines it and does no I/O of its own; the disk layer is `clikit-fs`'s (see [clikit-fs](#clikit-fs)). `Draft` has no default, so a program that requires it without providing a layer doesn't compile.
+A command changes files through the `Draft` service (ADR-0006), never by writing them itself. CliKit defines it and its layer over Effect's `FileSystem`, importing no platform package: the program provides the `FileSystem`, as with `KeyValueStore.layerFileSystem` in `effect`. `Draft` has no default, so a program that requires it without providing a layer doesn't compile.
 
-Three modules, split along what the layers share (#90):
+Three modules, split along what the layers share (#90, #113):
 
-- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`, with `outputText` and `outputAdvice` to print it.
-- **`HeldChanges`**, what every layer shares. A layer supplies only its `Files`: how it reads the files as they are (`readFileString`, `exists`, `readDirectory`, failing as `FileSystem` does) and how it `apply`s one `HeldChange` (`Write`, `Copy` or `Remove`). `HeldChanges.make(files)` builds the rest, the same for every layer: the ordered list of held changes, reads that see them, merged rewrites, the after-commit actions and `commit`.
+- **`Draft`**, the contract: the `Draft` service, its `Service` shape and its Result, `Committed`, with `outputText` and `outputAdvice` to print it; and **`Draft.layerFileSystem`**, the layer on the disk, needing a `FileSystem` and a `Path` (`NodeServices.layer`). Its `Files` are Effect's `FileSystem`, and its `apply` makes the directories a write or copy needs, copies with `overwrite: true` (Effect's copy otherwise skips files already there, where the Draft's reads replace them), and removes recursively.
+- **`HeldChanges`**, what every layer shares. A layer supplies only its `Files`: how it reads the files as they are (`readFileString`, `exists`, `readDirectory`, failing as `FileSystem` does) and how it `apply`s one `HeldChange` (`Write`, `Copy` or `Remove`). `HeldChanges.make(files)` builds the rest, the same for every layer: the ordered list of held changes, reads that see them, merged rewrites, the after-commit actions and `commit`. `Draft` imports it to build `layerFileSystem`, so it imports `Draft` for types alone.
 - **`TestDraft`**, test support: `TestDraft.layer({ files })`, the in-memory layer.
 
 What every layer does, because `HeldChanges` does it:
@@ -99,6 +99,12 @@ What every layer does, because `HeldChanges` does it:
 - **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued. With `{ leaveToUser: true }`, such as for an install `--no-install` turned off, it doesn't run, and the Result names it for the user to run.
 - **`commit`** applies the changes in order through the layer's `apply`, then runs the actions in order, and empties the Draft. When a change fails, it removes the directories its copies made, the highest missing one above each copy target included, and runs no action. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A command that needs no action when nothing changed queues none. A removal of what isn't there, and a write that leaves a file as it is, hold nothing.
 - **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.outputText` and `Draft.outputAdvice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
+
+`test/Draft.test.ts` covers this over the in-memory layer, and `test/DraftFileSystem.test.ts` the disk layer over a real temporary folder. A file-changing CLI needs CliKit alone; the release check runs a script on it from `node_modules` to prove that.
+
+## Editing JSON
+
+`Json.edit(path, f)` edits a JSON file through the Draft: it parses the file as the run has left it, and holds `f`'s result written in the file's own layout: its indent, learnt from its first indented line, its line endings and whether it ends in a newline. A file on one line stays on one; an empty `{}` gets two spaces. Keys keep their order because `JSON.parse` and object spread keep it: an untouched key stays where it was and a new one goes last. Formatting inside a value, such as a short array on one line, becomes the indent's once the file changes, and an edit that leaves the value as it was holds nothing. A file that isn't JSON fails with `Json.InvalidJson`, naming it.
 
 ## Checks
 
@@ -135,14 +141,6 @@ const outcome = yield* draft.commit;
 - **`Repo`** runs a planner and queues the tools after it, in one place (`withTools`): `vp install` when the plan relinks, then `vp fmt` over each file it wrote. Under `--no-install` both are left to the user, since the format loads config only the install links.
 - **The Result** is `Draft.Committed` plus the command's own fields. A dry run prints `Draft.outputText`; a real run prints the command's one line (`PlanOutput.planText`), and its advice says why to run each tool.
 - **`draftFailed`** goes on every handler that commits: it names a file the Draft couldn't read or write as `RepoError.FileSystemFailed`, so Effect prints it.
-
-## clikit-fs
-
-`packages/clikit-fs`, the Public package `@camocado/clikit-fs`, the extension for changing files (ADR-0006, built in #90). It lists `@camocado/clikit` and `effect` as peer dependencies, ships compiled modules (ADR-0002) and releases on the shared version (ADR-0003). A file-changing CLI builds on CliKit and it, without repokit; the release check runs a script on it from `node_modules` to prove that.
-
-- **`DraftDisk.layer`** (built from `DraftDisk.make`), the Draft on the disk, needing a `FileSystem` and a `Path` (`NodeServices.layer`). Its `Files` are Effect's `FileSystem`, and its `apply` makes the directories a write or copy needs, copies with `overwrite: true` (Effect's copy otherwise skips files already there, where the Draft's reads replace them), and removes recursively. Everything else is `HeldChanges`, so it behaves as the in-memory layer does.
-- **`Json.edit(path, f)`** edits a JSON file through the Draft: it parses the file as the run has left it, and holds `f`'s result written in the file's own layout: its indent, learnt from its first indented line, its line endings and whether it ends in a newline. A file on one line stays on one; an empty `{}` gets two spaces. Keys keep their order because `JSON.parse` and object spread keep it: an untouched key stays where it was and a new one goes last. Formatting inside a value, such as a short array on one line, becomes the indent's once the file changes, and an edit that leaves the value as it was holds nothing. A file that isn't JSON fails with `Json.InvalidJson`, naming it.
-- **Tests** run the disk Draft over a real temporary folder (`test/DraftDisk.test.ts`), and JSON editing alone over the in-memory Draft (`test/Json.test.ts`).
 
 ## Prompting
 

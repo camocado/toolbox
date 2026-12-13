@@ -8,14 +8,15 @@
  * between touches it, the after-commit actions, and `commit`, which applies
  * the changes in order and removes the directories it copied when one fails.
  *
- * `TestDraft.layer`, in `@camocado/clikit/testing`, is the layer whose files
- * are held in memory.
+ * `Draft.layerFileSystem` is the layer over Effect's `FileSystem`, and
+ * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
+ * held in memory.
  *
  * @since 1.0.0
  */
 import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
 import type * as Change from "./Change.ts";
-import * as Draft from "./Draft.ts";
+import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
 import {
   isChild,
@@ -227,7 +228,7 @@ const empty: State = { held: [], actions: [] };
  * @category constructors
  * @since 1.0.0
  */
-export const make = Effect.fnUntraced(function* (files: Files) {
+export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return<Draft.Service> {
   const state = yield* Ref.make<State>(empty);
   /** The files as this run has left them. */
   const view = Effect.map(Ref.get(state), (s) => s.held.reduce(overlay, files));
@@ -272,7 +273,7 @@ export const make = Effect.fnUntraced(function* (files: Files) {
     yield* Effect.forEach(held, applyOne, { discard: true }).pipe(Effect.onError(() => undoCopies));
   });
 
-  return Draft.Draft.of({
+  return {
     readFileString: Effect.fn("Draft.readFileString")(function* (path: string) {
       return yield* (yield* view).readFileString(withoutTrailingSeparator(path));
     }),
@@ -336,5 +337,5 @@ export const make = Effect.fnUntraced(function* (files: Files) {
         userRuns: actions.filter(Action.$is("LeftToUser")).map((action) => action.label),
       } satisfies Draft.Committed;
     }).pipe(Effect.withSpan("Draft.commit")),
-  });
+  };
 });
