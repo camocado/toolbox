@@ -92,10 +92,10 @@ export const init = Command.make(
       });
       const settings: Settings.Settings = { privateScope, publicScope };
       const path = yield* SettingsFile.hold(repo.root, settings);
-      return { ...(yield* draft.commit), path, settings } satisfies SettingsOutput.SettingsResult;
+      return { ...(yield* draft.commit), path, settings } satisfies SettingsOutput.Result;
     }).pipe(
       RepoError.draftFailed,
-      Output.command({ result: SettingsOutput.SettingsResult, text: SettingsOutput.text }),
+      Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),
     ),
 ).pipe(
   DryRun.provide,

@@ -1,6 +1,6 @@
 /**
  * How the commands that set the Repo's settings show them: one Result and one
- * text, whichever command wrote the file.
+ * text, whichever command ran.
  */
 import { Effect, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
@@ -8,7 +8,7 @@ import * as Settings from "../repo/Settings.ts";
 import * as PlanOutput from "./plan-output.ts";
 
 /** @internal */
-export const SettingsResult = Schema.Struct({
+export const Result = Schema.Struct({
   ...Draft.Committed.fields,
   /** The settings file, absolute. */
   path: Schema.String,
@@ -16,14 +16,14 @@ export const SettingsResult = Schema.Struct({
   settings: Settings.Settings,
 });
 /** @internal */
-export interface SettingsResult extends Schema.Schema.Type<typeof SettingsResult> {}
+export interface Result extends Schema.Schema.Type<typeof Result> {}
 
 /**
  * What happened to the settings file, then every setting.
  *
  * @internal
  */
-export const text = Effect.fnUntraced(function* (result: SettingsResult) {
+export const text = Effect.fnUntraced(function* (result: Result) {
   const show = yield* PlanOutput.show;
   const { privateScope, publicScope } = result.settings;
   return [

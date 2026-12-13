@@ -15,7 +15,7 @@ import * as SettingsFile from "../repo/settings-file.ts";
 import * as Options from "./options.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
-/** The scope given, decoded as `init` decodes it, or else the current one. */
+/** Decodes as `init` does, so a malformed scope fails the same in both. */
 const scopeOr = (given: Option.Option<string>, current: Settings.Scope) =>
   Option.match(given, {
     onNone: () => Effect.succeed(current),
@@ -52,10 +52,10 @@ export const config = Command.make(
         ...(yield* draft.commit),
         path,
         settings,
-      } satisfies SettingsOutput.SettingsResult;
+      } satisfies SettingsOutput.Result;
     }).pipe(
       RepoError.draftFailed,
-      Output.command({ result: SettingsOutput.SettingsResult, text: SettingsOutput.text }),
+      Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),
     ),
 ).pipe(
   DryRun.provide,
