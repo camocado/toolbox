@@ -73,7 +73,7 @@ export interface InstallOption {
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** Template names `pkg add` offers, from the templates directory the CLI gave; none without one. */
+  /** Template names `pkg add` offers, from the templates directory the CLI gave. */
   readonly templates: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
   /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
@@ -298,20 +298,19 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.provideService(Path.Path, path),
     );
 
+  const packageTemplates = path.join(templatesDir, "pkg");
+
   /**
    * Every template directory that looks like a package. Read from disk so
    * adding a directory is all it takes to offer a new choice.
    */
   const templates = Effect.gen(function* () {
-    if (templatesDir === undefined) {
-      return [];
-    }
     const entries = yield* fs
-      .readDirectory(templatesDir)
-      .pipe(fileSystemFailed("read", templatesDir));
+      .readDirectory(packageTemplates)
+      .pipe(fileSystemFailed("read", packageTemplates));
     const found: Array<string> = [];
     for (const entry of [...entries].sort()) {
-      const manifest = path.join(templatesDir, entry, "package.json");
+      const manifest = path.join(packageTemplates, entry, "package.json");
       if (yield* fs.exists(manifest).pipe(fileSystemFailed("stat", manifest))) {
         found.push(entry);
       }
@@ -321,10 +320,10 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
 
   const template = Effect.fn("Repo.template")(function* (name: string) {
     const available = yield* templates;
-    if (templatesDir === undefined || !available.includes(name)) {
+    if (!available.includes(name)) {
       return yield* new RepoError.UnknownTemplate({ template: name, available });
     }
-    const dir = path.join(templatesDir, name);
+    const dir = path.join(packageTemplates, name);
     return yield* Template.read({ dir, skip: [...Rename.TEMPLATE_PRUNE] }).pipe(
       RepoError.draftFailed,
     );
@@ -574,7 +573,7 @@ export const ROOT_MARKER = "pnpm-workspace.yaml";
  *
  * @internal
  */
-export const layer = (options: Options = {}) =>
+export const layer = (options: Options) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

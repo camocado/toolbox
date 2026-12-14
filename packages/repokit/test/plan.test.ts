@@ -769,10 +769,10 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 
 layer(Path.layer)("Plan.create", (it) => {
   const template: Template.Template = {
-    dir: "/repo/packages/repokit/templates/pkg-lib",
+    dir: "/repo/packages/repokit/templates/pkg/pkg-lib",
     files: new Map([
       ["package.json", '{\n  "name": "@repo/template",\n  "private": true\n}\n'],
-      ["tsconfig.json", '{\n  // keep me\n  "extends": "../../../../tsconfig.base.json"\n}\n'],
+      ["tsconfig.json", '{\n  // keep me\n  "extends": "../../../../../tsconfig.base.json"\n}\n'],
       ["test/index.test.ts", 'import { greet } from "@repo/template";\n'],
       ["src/index.ts", "export const greet = 1;\n"],
     ]),
@@ -967,7 +967,7 @@ layer(Path.layer)("the scopes in the settings", (it) => {
     publicScope: Settings.Scope.make("@given"),
   });
   const template: Template.Template = {
-    dir: "/repo/packages/repokit/templates/pkg-lib",
+    dir: "/repo/packages/repokit/templates/pkg/pkg-lib",
     files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
     skipped: [],
   };
@@ -1160,7 +1160,10 @@ layer(Path.layer)("Plan.addDependency", (it) => {
     Effect.gen(function* () {
       const repo = depsRepo({
         "package.json": { ...ROOT_MANIFEST, exports: EXPORTS },
-        "packages/repokit/templates/pkg/package.json": { name: "@repo/pkg", exports: EXPORTS },
+        "packages/repokit/templates/pkg/pkg-lib/package.json": {
+          name: "@repo/pkg",
+          exports: EXPORTS,
+        },
       });
       for (const name of ["@repo/pkg", "monorepo"]) {
         const refused = yield* Effect.flip(add(repo, "@repo/priv", name));

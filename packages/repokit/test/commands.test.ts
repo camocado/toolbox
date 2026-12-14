@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -45,6 +46,9 @@ import * as TestToolchain from "./TestToolchain.ts";
 const root = TestRepo.ROOT;
 
 const SETTINGS_FILE = "/repo/.rk/settings.json";
+
+/** The templates repokit ships, on the real disk. */
+const TEMPLATES_DIR = fileURLToPath(new URL("../templates", import.meta.url));
 
 /** The settings file of a Repo that is set up. */
 const SET_UP = {
@@ -1162,7 +1166,7 @@ describe("pkg rm", () => {
 
 describe("pkg add", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
-  const template = "/repo/packages/repokit/templates/pkg-effect";
+  const template = "/repo/packages/repokit/templates/pkg/pkg-effect";
   const created = [
     { _tag: "Copy", from: template, to: "/repo/packages/widget" },
     { _tag: "Create", path: "/repo/packages/widget/package.json" },
@@ -1250,7 +1254,7 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
       expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
       expect(yield* stdoutLines).toEqual([
-        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
       ]);
       expect(yield* stderrLines).toEqual([
         "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -1385,7 +1389,7 @@ describe("pkg add --visibility public", () => {
       expect(created).not.toHaveProperty("private");
       expect(yield* exists("/repo/packages/widget/tsconfig.build.json")).toBe(true);
       expect(yield* stdoutLines).toEqual([
-        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
       ]);
     }),
   );
@@ -2446,7 +2450,7 @@ describe("ai-doc clean", () => {
     yield* write("package.json", "{}");
     yield* write(".rk/settings.json", SET_UP[SETTINGS_FILE]);
     yield* Effect.forEach(files, (file) => write(file, "text"));
-    const layer = Repo.layerAt({ root: dir }).pipe(
+    const layer = Repo.layerAt({ root: dir, templatesDir: TEMPLATES_DIR }).pipe(
       Layer.provide(TestToolchain.layer({ root: dir })),
       Layer.provide(NodeServices.layer),
     );
@@ -2927,7 +2931,7 @@ describe("a group with no command", () => {
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.ChildProcessSpawner,
         ).pipe(Layer.provide(NodeServices.layer));
-        const repo = Repo.layer().pipe(Layer.provide(spawner));
+        const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(spawner));
         const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: {} }));
         expect(yield* runIn(repo, args, { cwd: "/elsewhere", draft })).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
@@ -2984,7 +2988,7 @@ describe("colour", () => {
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
-        `  ${green("copy")}   ${code("packages/repokit/templates/pkg-effect")} -> ${code("packages/widget")}`,
+        `  ${green("copy")}   ${code("packages/repokit/templates/pkg/pkg-effect")} -> ${code("packages/widget")}`,
         `  ${green("create")} ${code("packages/widget/package.json")}`,
         ...tools,
         heading,

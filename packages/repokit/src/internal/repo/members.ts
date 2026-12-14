@@ -83,8 +83,11 @@ export interface Service {
  * @internal
  */
 export interface Options {
-  /** Where the templates are: a package in it is a template. */
-  readonly templatesDir?: string | undefined;
+  /**
+   * Where repokit's templates are, in a folder for each command group that
+   * copies them, such as `pkg`: a package anywhere in it is a template.
+   */
+  readonly templatesDir: string;
   readonly fragments: Fragments;
   /** Every source file on the disk a Repo-wide rename may touch, absolute. */
   readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
@@ -105,8 +108,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const repo = yield* LibraryRepo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
   const { root } = repo;
-  const inTemplates = (dir: string) =>
-    templatesDir !== undefined && !path.relative(templatesDir, dir).startsWith("..");
+  const inTemplates = (dir: string) => !path.relative(templatesDir, dir).startsWith("..");
 
   const memberOf = Effect.fnUntraced(function* (one: {
     readonly dir: string;
@@ -173,8 +175,7 @@ export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
         return fs.readFileString(file).pipe(fileSystemFailed("read", file));
       };
       return yield* make({
-        templatesDir:
-          options.templatesDir === undefined ? undefined : yield* resolved(options.templatesDir),
+        templatesDir: yield* resolved(options.templatesDir),
         fragments: {
           buildConfig: yield* read(BUILD_CONFIG),
           manifest: yield* RepoError.decodeManifestText(
