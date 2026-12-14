@@ -114,7 +114,7 @@ const watch = (findings: Findings.Service): DraftWatch.Service => ({
   beforeCommit: Effect.fnUntraced(function* ({ before, after }) {
     for (const { fix, location } of yield* findings.reported) {
       if (
-        fix._tag === "Automatic" &&
+        Findings.Fix.guards.Automatic(fix) &&
         DraftWatch.isUnchanged(
           yield* DraftWatch.entryAt(before, location),
           yield* DraftWatch.entryAt(after, location),
@@ -213,7 +213,7 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   );
   const { dryRun, changes = [] } = result;
   const reported = yield* collected.reported;
-  const isFixable = ({ fix }: Findings.Finding) => fix._tag === "Automatic";
+  const isFixable = ({ fix }: Findings.Finding) => Findings.Fix.guards.Automatic(fix);
   // Committed, so fixed.
   const toFix = dryRun === false ? [] : reported.filter(isFixable);
   const findings = [...toFix, ...reported.filter((finding) => !isFixable(finding))];

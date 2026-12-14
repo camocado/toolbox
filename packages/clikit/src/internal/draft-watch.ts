@@ -14,6 +14,9 @@ import { Context, Data, Effect, type PlatformError } from "effect";
 export interface Reads {
   readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly readFileString: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
+  readonly readDirectory: (
+    path: string,
+  ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
 }
 
 /** @internal */
@@ -57,10 +60,15 @@ export const entryAt = Effect.fnUntraced(function* (reads: Reads, path: string) 
   if (!(yield* reads.exists(path))) {
     return Entry.Nothing();
   }
-  // Something is there that doesn't read as a file.
   return yield* reads.readFileString(path).pipe(
     Effect.map((text) => Entry.File({ text })),
-    Effect.orElseSucceed(() => Entry.Directory()),
+    // Not a file, unless it doesn't read as a directory either: then why it didn't read stands.
+    Effect.catch((error) =>
+      reads.readDirectory(path).pipe(
+        Effect.as(Entry.Directory()),
+        Effect.mapError(() => error),
+      ),
+    ),
   );
 });
 

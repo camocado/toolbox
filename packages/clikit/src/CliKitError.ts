@@ -268,7 +268,7 @@ export class CheckFailed extends Schema.TaggedError<
 
   override get message() {
     const count = this.findings.length;
-    const fixable = this.findings.filter(({ fix }) => fix._tag === "Automatic").length;
+    const fixable = this.findings.filter(({ fix }) => Findings.Fix.guards.Automatic(fix)).length;
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [
       ...this.changes.map((change) => changed(change)),

@@ -519,6 +519,18 @@ describe("a check whose rules are wrong", () => {
     );
   });
 
+  it.effect("gives a Finding for what a fix changed before it failed, when the rule recovers", () =>
+    Effect.gen(function* () {
+      const rules = Effect.flatMap(Findings.Findings, (findings) =>
+        findings
+          .fix("is wrong", Effect.andThen(writes("half"), Effect.fail("stopped")))
+          .pipe(Effect.ignore),
+      );
+      expect(exitCodeOf(yield* runRules(rules, []))).toBe(1);
+      expect(yield* stderr).toContain("a.txt]: is wrong\n    --fix rewrites it");
+    }).pipe(Effect.provide(inMemory)),
+  );
+
   it.effect("allows a write outside a fix of what the file already holds", () =>
     Effect.gen(function* () {
       expect(exitCodeOf(yield* runRules(writes("wrong"), []))).toBe(0);

@@ -21,7 +21,7 @@ import * as JsonText from "./internal/json-text.ts";
  * @since 1.0.0
  */
 export const Fix = Schema.TaggedUnion({
-  /** The command's `--fix` fixes it. Only `fix` gives one. */
+  /** The command's `--fix` fixes it, as only `Findings.fix` can say. */
   Automatic: {
     /** What `--fix` changes, a line each. */
     lines: Schema.NonEmptyArray(Schema.String),
@@ -71,7 +71,7 @@ export const Finding = Schema.Struct({
    * `CliKit.Root`.
    */
   location: Schema.String,
-  /** Plain text: only what is wrong. What to do about it is the fix's to say. */
+  /** Plain text: only what is wrong, since what to do about it is the fix's to say. */
   problem: Schema.String,
   /** How it is fixed. */
   fix: Fix,
@@ -105,10 +105,8 @@ export interface Reported extends Pick<Finding, "location" | "problem"> {
  */
 export interface Service {
   /**
-   * Runs `fix`, which brings the Draft to what a rule asks for, and gives a
-   * Finding with `problem` for each file that changes. One that changes nothing
-   * gives none, so the fix is the check. Without `--fix` the Draft is never
-   * written.
+   * Runs a rule's fix against the Draft, and gives a Finding with `problem` for
+   * each file that changes.
    */
   readonly fix: <A, E, R>(
     problem: string,
@@ -127,6 +125,10 @@ export interface Service {
  *
  * `Check.failOnFindings` provides it to a command's handler, so one that
  * gives a Finding nothing would print doesn't compile.
+ *
+ * `fix` is the check too: one that changes nothing gives no Finding. One that
+ * fails still gives a Finding for each file it changed first, since the Draft
+ * holds those changes. Without `--fix`, the Draft is never written.
  *
  * **Example** (A rule that fixes, and one a person has to)
  *
@@ -151,11 +153,11 @@ export interface Service {
  */
 export class Findings extends Context.Service<Findings, Service>()("@camocado/clikit/Findings") {}
 
-/** How to read the files as the run has left them by then. */
-type Now = Effect.Effect<DraftWatch.Reads>;
+/** Reads the files as the run has left them when it runs. */
+type ReadNow = Effect.Effect<DraftWatch.Reads>;
 
 /** What `--fix` does to a file a fix changed, a line each. */
-const fixLines = (options: {
+const changeLines = (options: {
   readonly before: DraftWatch.Entry;
   readonly after: DraftWatch.Entry;
   /** Whether `Json.edit` changed it, so its differences say what the fix does. */
@@ -205,13 +207,13 @@ export const make = Effect.gen(function* () {
       const watch = yield* DraftWatch.Watch;
       /** Each file the fix changes: what was there first, and how to read it now. */
       const touched = yield* Ref.make<
-        ReadonlyMap<string, { readonly before: DraftWatch.Entry; readonly now: Now }>
+        ReadonlyMap<string, { readonly before: DraftWatch.Entry; readonly now: ReadNow }>
       >(new Map());
       const editedAsJson = yield* Ref.make<ReadonlySet<string>>(new Set());
-      yield* fix.pipe(
+      const exit = yield* fix.pipe(
         Effect.provideService(DraftWatch.Watch, {
           ...watch,
-          beforeChange: Effect.fnUntraced(function* (path: string, now: Now) {
+          beforeChange: Effect.fnUntraced(function* (path: string, now: ReadNow) {
             if (!(yield* Ref.get(touched)).has(path)) {
               const before = yield* DraftWatch.entryAt(yield* now, path);
               yield* Ref.update(touched, (all) => new Map([...all, [path, { before, now }]]));
@@ -221,17 +223,22 @@ export const make = Effect.gen(function* () {
         Effect.provideService(JsonEdits.RecordEdit, (path) =>
           Ref.update(editedAsJson, (all) => new Set([...all, path])),
         ),
+        // What it changed before failing stays in the Draft, so it has Findings too.
+        Effect.exit,
       );
       const jsonFiles = yield* Ref.get(editedAsJson);
       for (const [path, { before, now }] of yield* Ref.get(touched)) {
         const after = yield* DraftWatch.entryAt(yield* now, path);
         if (!DraftWatch.isUnchanged(before, after)) {
-          const lines = fixLines({ before, after, isJson: jsonFiles.has(path) });
+          const lines = changeLines({ before, after, isJson: jsonFiles.has(path) });
           yield* add({ location: path, problem, fix: Fix.cases.Automatic.make({ lines }) });
         }
       }
+      yield* exit;
     }),
-    report: add,
+    report: Effect.fn("Findings.report")(function* (finding: Reported) {
+      yield* add(finding);
+    }),
     reported: Ref.get(reported),
   });
 });

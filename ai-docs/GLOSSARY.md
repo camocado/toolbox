@@ -33,7 +33,7 @@ One thing a check looks for, with the message its Findings give.
 _Avoid_: condition, validation
 
 **Check**:
-A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what needs a decision.
+A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what is left.
 _Avoid_: lint, verify
 
 **Result**:
