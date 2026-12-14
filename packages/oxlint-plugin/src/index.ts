@@ -14,6 +14,14 @@ import * as NoRelativePackageImports from "./internal/rules/no-relative-package-
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 
+/** Every rule, under its name. */
+const rules = {
+  "module-file-names": ModuleFileNames.rule,
+  "no-extraneous-dependencies": NoExtraneousDependencies.rule,
+  "no-private-imports": NoPrivateImports.rule,
+  "no-relative-package-imports": NoRelativePackageImports.rule,
+};
+
 /**
  * The `camocado` plugin, with its rules under their names.
  *
@@ -25,15 +33,7 @@ import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
  * @category utils
  * @since 1.0.0
  */
-export default definePlugin({
-  meta: { name: "camocado" },
-  rules: {
-    "module-file-names": ModuleFileNames.rule,
-    "no-extraneous-dependencies": NoExtraneousDependencies.rule,
-    "no-private-imports": NoPrivateImports.rule,
-    "no-relative-package-imports": NoRelativePackageImports.rule,
-  },
-});
+export default definePlugin({ meta: { name: "camocado" }, rules });
 
 /**
  * An oxlint config that loads this package as the `camocado` plugin and turns
@@ -66,5 +66,6 @@ export const recommended = {
     "camocado/no-private-imports": "error",
     // Public modules are PascalCase files, and internal ones kebab-case.
     "camocado/module-file-names": "error",
-  },
+    // Every rule, so one added above doesn't compile until it is turned on here.
+  } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
 } satisfies OxlintConfig;

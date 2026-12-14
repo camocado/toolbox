@@ -14,3 +14,7 @@ A module that moves into or out of `internal/` is renamed to match. Its test tak
 Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
 `camocado/module-file-names` in `@camocado/oxlint` enforces the two cases, not the test names.
+
+## The package boundary
+
+`rk pkg check` keeps internal modules unreachable: a package that exports `./*` must block `./internal/*`, and `--fix` adds the block. So don't write the `BoundaryGuard` type the skill's `references/PACKAGES.md` describes: it stops guarding, silently, once the module it names is renamed.

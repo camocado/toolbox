@@ -4,11 +4,10 @@ import { inPackage, inPackages, tester } from "./tester.ts";
 
 const appFile = inPackages("app", "src", "index.ts");
 
-/** A package whose package.json has no name, and a directory in no package, beside it. */
+/** A package whose package.json has no name, and a file in no package, beside it. */
 const nameless = inPackage({})("src", "index.ts");
 const outside = inPackage(undefined)("outside.ts");
 const relativeTo = (file: string) => path.relative(path.dirname(nameless), file);
-const fromApp = (file: string) => path.relative(path.dirname(appFile), file);
 
 tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
   valid: [
@@ -42,11 +41,12 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
       ],
     },
     {
-      code: `import * as Nameless from "${fromApp(nameless)}";`,
+      code: `import * as Nameless from "../../nameless/src/index.ts";`,
       filename: appFile,
       errors: [
         {
-          message: `'${fromApp(nameless)}' leaves this package for ${path.relative(inPackages("app"), path.dirname(path.dirname(nameless)))}: import it by its package name instead.`,
+          message:
+            "'../../nameless/src/index.ts' leaves this package for ../nameless: import it by its package name instead.",
         },
       ],
     },

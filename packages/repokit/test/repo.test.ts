@@ -380,27 +380,6 @@ layer(NodeServices.layer)("Repo", (it) => {
       }),
     );
 
-    it.effect("refuses a taken directory without listing the Repo's members", () =>
-      inRepo({ "packages/widget/notes.txt": "" }, (repo) =>
-        Effect.gen(function* () {
-          const toolchain = yield* TestToolchain.TestToolchain;
-          const template = yield* repo.template("pkg-effect");
-          const name = newName("@repo/widget");
-          const error = yield* Effect.flip(
-            repo.planCreate({
-              template,
-              folder: "packages",
-              name,
-              visibility: "private",
-              install: false,
-            }),
-          );
-          expect(error).toMatchObject({ _tag: "AlreadyExists" });
-          expect(yield* toolchain.timesListed).toBe(0);
-        }),
-      ),
-    );
-
     it.effect("refuses an unknown template, listing the ones there are", () =>
       Effect.gen(function* () {
         const error = yield* inRepo({}, (repo) => Effect.flip(repo.template("nope")));

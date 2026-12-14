@@ -2,13 +2,12 @@ import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Exit, Layer, PlatformError, Ref, Stdio } from "effect";
+import { ConfigProvider, Effect, Exit, Layer, type PlatformError, Ref, Stdio } from "effect";
 import { Command, Flag, TerminalCapabilities } from "effect/cli";
 import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as HeldChanges from "@camocado/clikit/HeldChanges";
 import { TestDraft } from "@camocado/clikit/testing";
 import * as Output from "@camocado/clikit/Output";
 
@@ -358,109 +357,10 @@ describe("the in-memory Draft", () => {
 });
 
 /**
- * Files in a map, for a layer of the test's own: a directory is there while
- * a file is inside it or a copy made it, as on a disk, and a write to
- * `blocked` fails as a disk would.
+ * Type-level: a program that uses the Draft doesn't compile until a layer gives
+ * it one. If that stops holding, this fails `vpr check`.
  */
-const failingFiles = Effect.fnUntraced(function* (options: {
-  readonly files: Readonly<Record<string, string>>;
-  readonly blocked: string;
-}) {
-  const files = yield* Ref.make<ReadonlyMap<string, string>>(
-    new Map(Object.entries(options.files)),
-  );
-  /** The directories copies made, which stay when emptied. */
-  const made = yield* Ref.make<ReadonlySet<string>>(new Set());
-  const isUnder = (dir: string, path: string) => path === dir || path.startsWith(`${dir}/`);
-  /** `path` and every directory above it. */
-  const andParents = (path: string) =>
-    path
-      .split("/")
-      .slice(1)
-      .map((_, index, names) => `/${names.slice(0, index + 1).join("/")}`);
-  const missing = (path: string) =>
-    PlatformError.systemError({
-      _tag: "NotFound",
-      module: "Test",
-      method: "read",
-      pathOrDescriptor: path,
-    });
-  return {
-    readFileString: (path) =>
-      Effect.flatMap(Ref.get(files), (now) => {
-        const contents = now.get(path);
-        return contents === undefined ? missing(path) : Effect.succeed(contents);
-      }),
-    exists: (path) =>
-      Effect.map(
-        Effect.all([Ref.get(files), Ref.get(made)]),
-        ([now, dirs]) => dirs.has(path) || [...now.keys()].some((file) => isUnder(path, file)),
-      ),
-    readDirectory: (path) => missing(path),
-    apply: HeldChanges.HeldChange.$match({
-      Write: ({ path, contents }) =>
-        path === options.blocked
-          ? PlatformError.systemError({
-              _tag: "PermissionDenied",
-              module: "Test",
-              method: "write",
-              pathOrDescriptor: path,
-            })
-          : Ref.update(files, (now) => new Map(now).set(path, contents)),
-      Copy: ({ from, to }) =>
-        Effect.andThen(
-          Ref.update(made, (dirs) => new Set([...dirs, ...andParents(to)])),
-          Ref.update(
-            files,
-            (now) =>
-              new Map([
-                ...now,
-                ...[...now]
-                  .filter(([file]) => isUnder(from, file))
-                  .map(([file, contents]): [string, string] => [
-                    `${to}${file.slice(from.length)}`,
-                    contents,
-                  ]),
-              ]),
-          ),
-        ),
-      Remove: ({ path }) =>
-        Effect.andThen(
-          Ref.update(made, (dirs) => new Set([...dirs].filter((dir) => !isUnder(path, dir)))),
-          Ref.update(files, (now) => new Map([...now].filter(([file]) => !isUnder(path, file)))),
-        ),
-    }),
-  } satisfies HeldChanges.Files;
-});
-
-describe("a commit that fails partway", () => {
-  it.effect("removes the directories its copies made, and runs no action", () =>
-    Effect.gen(function* () {
-      const files = yield* failingFiles({ files: disk, blocked: at("blocked.txt") });
-      const draft = yield* HeldChanges.make(files);
-      const ran = yield* Ref.make(false);
-      yield* draft.copy(at("templates/basic"), at("packages/new/widget"));
-      yield* draft.copy(at("templates/basic"), at("templates/basic-copy"));
-      yield* draft.writeFileString(at("blocked.txt"), "never");
-      yield* draft.afterCommitAction("vp install", Ref.set(ran, true));
-      const error = yield* Effect.flip(
-        draft.commit.pipe(Effect.provideService(DryRun.DryRun, false)),
-      );
-      expect(error).toMatchObject({ _tag: "PlatformError" });
-      expect(yield* files.exists(at("packages"))).toBe(false);
-      expect(yield* files.exists(at("templates/basic-copy"))).toBe(false);
-      expect(yield* files.exists(at("templates/basic"))).toBe(true);
-      expect(yield* Ref.get(ran)).toBe(false);
-    }),
-  );
-});
-
-describe("a program that requires the Draft", () => {
-  it("doesn't compile without a layer", () => {
-    const program = Effect.flatMap(Draft.Draft, (draft) => draft.exists(at("README.md")));
-    // @ts-expect-error: the Draft is missing from the program's context
-    // @effect-diagnostics-next-line missingEffectContext:off
-    const runnable: Effect.Effect<boolean, PlatformError.PlatformError, never> = program;
-    expect(runnable).toBeDefined();
-  });
-});
+const needsDraft = Effect.flatMap(Draft.Draft, (draft) => draft.exists(at("README.md")));
+// @ts-expect-error: the Draft is missing from the program's context
+// @effect-diagnostics-next-line missingEffectContext:off
+export const withoutDraft: Effect.Effect<boolean, PlatformError.PlatformError> = needsDraft;

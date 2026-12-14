@@ -86,7 +86,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    // Before `pkg add`, whose package has examples of its own and isn't installed.
     it.effect("jsdoc typecheck checks examples with the packed fragment", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -134,6 +133,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const { root, rk } = yield* Consumer.Consumer;
+        // Every test shares the Repo, and this package's examples can't typecheck uninstalled.
+        yield* Effect.addFinalizer(() =>
+          fs.remove(path.join(root, "packages/widget"), { recursive: true }).pipe(Effect.ignore),
+        );
         const result = yield* rk([
           "pkg",
           "add",

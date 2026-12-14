@@ -1,0 +1,136 @@
+/**
+ * A Repo held in memory, for testing the commands that work in one: the real
+ * `Repo`, planners and refusals included, so what a command asks for is what
+ * changes. Only what reaches past the Draft is given: the Toolchain, and the
+ * templates read from disk.
+ */
+import * as CliKit from "@camocado/clikit/CliKit";
+import { Repo as LibraryRepo } from "@camocado/clikit-repo";
+import type * as Template from "@camocado/clikit-repo/Template";
+import { Effect, FileSystem, Layer, Path } from "effect";
+import * as Members from "#src/internal/repo/members";
+import * as Repo from "#src/internal/repo/repo";
+import * as RepoError from "#src/internal/repo/repo-error";
+import * as TestToolchain from "./TestToolchain.ts";
+
+export const ROOT = "/repo";
+const TEMPLATES = `${ROOT}/packages/repokit/templates`;
+
+/** The build config every public package starts with. */
+const BUILD_CONFIG = '{\n  "references": []\n}\n';
+
+/** A public package's files in `packages/<folder>`, already as `pkg check` wants them. */
+export const publicPackage = (
+  folder: string,
+  options: {
+    /** More of its `package.json`. */
+    readonly json?: object;
+    /** The folders of the packages its build config references. */
+    readonly references?: ReadonlyArray<string>;
+  } = {},
+) => ({
+  [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+    name: `@acme/${folder}`,
+    exports: { "./package.json": "./package.json", ".": "./src/index.ts" },
+    imports: { "#src/*": "./src/*.ts" },
+    publishConfig: {
+      access: "public",
+      exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
+    },
+    ...options.json,
+  }),
+  [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
+    references: (options.references ?? []).map((to) => ({ path: `../${to}/tsconfig.build.json` })),
+  }),
+});
+
+/** A private package's `package.json` in `packages/<folder>`. */
+export const privatePackage = (folder: string, json: object = {}) => ({
+  [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+    name: `@repo/${folder}`,
+    private: true,
+    ...json,
+  }),
+});
+
+/** The root, and two templates, each with a file of its own. */
+export const EMPTY: Readonly<Record<string, string>> = {
+  [`${ROOT}/package.json`]: JSON.stringify({ name: "monorepo", private: true }),
+  [`${TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({ name: "@repo/pkg-bare", private: true }),
+  [`${TEMPLATES}/pkg-bare/bare.ts`]: "export {};\n",
+  [`${TEMPLATES}/pkg-effect/package.json`]: JSON.stringify({
+    name: "@repo/pkg-effect",
+    private: true,
+  }),
+  [`${TEMPLATES}/pkg-effect/src/index.ts`]: "export {};\n",
+};
+
+/** `@acme/a` and `@acme/b`, public, and `@repo/foo`, private: none depends on another. */
+export const PACKAGES: Readonly<Record<string, string>> = {
+  ...EMPTY,
+  ...publicPackage("a"),
+  ...publicPackage("b"),
+  ...privatePackage("foo"),
+};
+
+/** The templates in `files`, by name. */
+const templatesIn = (files: Readonly<Record<string, string>>) => {
+  const found = new Map<string, Map<string, string>>();
+  for (const [file, text] of Object.entries(files)) {
+    if (file.startsWith(`${TEMPLATES}/`)) {
+      const [name = "", ...inside] = file.slice(TEMPLATES.length + 1).split("/");
+      found.set(name, (found.get(name) ?? new Map<string, string>()).set(inside.join("/"), text));
+    }
+  }
+  return found;
+};
+
+export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
+  /** Each file, absolute: the same ones the run's Draft holds. */
+  readonly files: Readonly<Record<string, string>>;
+}
+
+/** The `Repo` of `files`, at `/repo`. */
+export const make = Effect.fnUntraced(function* (options: Options) {
+  const { files, ...toolchain } = options;
+  const members = Object.keys(files)
+    .filter((file) => file.endsWith("/package.json") && !file.startsWith(TEMPLATES))
+    .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
+  const templates = templatesIn(files);
+  const service = yield* Repo.make({ templatesDir: TEMPLATES }).pipe(
+    Effect.provide(
+      Members.layer({
+        templatesDir: TEMPLATES,
+        fragments: { buildConfig: BUILD_CONFIG, manifest: { publishConfig: { access: "public" } } },
+        sources: Effect.succeed(Object.keys(files)),
+      }).pipe(
+        Layer.provide(LibraryRepo.layer),
+        Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
+        Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
+        Layer.provideMerge(
+          FileSystem.layerNoop({
+            realPath: Effect.succeed,
+            exists: (file) => Effect.succeed(file in files),
+          }),
+        ),
+        Layer.provideMerge(Path.layer),
+      ),
+    ),
+  );
+  return Repo.Repo.of({
+    ...service,
+    templates: Effect.succeed([...templates.keys()].sort()),
+    template: (name) => {
+      const found = templates.get(name);
+      return found === undefined
+        ? Effect.fail(
+            new RepoError.UnknownTemplate({ template: name, available: [...templates.keys()] }),
+          )
+        : Effect.succeed({
+            dir: `${TEMPLATES}/${name}`,
+            files: found,
+            skipped: [],
+          } satisfies Template.Template);
+    },
+  });
+});

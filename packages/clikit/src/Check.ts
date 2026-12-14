@@ -19,6 +19,7 @@ import { DryRun } from "./DryRun.ts";
 import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as BuiltIns from "./internal/built-ins.ts";
+import * as JsonEdits from "./internal/json-edits.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import { withoutTrailingSeparator } from "./internal/paths.ts";
 
@@ -175,7 +176,8 @@ const commands = Effect.gen(function* () {
  * **Details**
  *
  * Without `--fix`, each change the handler's Result reports is a fixable
- * Finding, listed ahead of those reported to `Findings`. With it, those changes
+ * Finding, listed ahead of those reported to `Findings`. A file changed with
+ * `Json.edit` also says what in it is out of date. With `--fix`, those changes
  * are made, and only what was reported is left. It fails with
  * `CliKitError.CheckFailed`.
  *
@@ -216,18 +218,35 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
 ) {
   const collected = yield* Findings.make;
   const checksByPath = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
+  const jsonEdits = yield* Ref.make<ReadonlyMap<string, JsonEdits.Edit>>(new Map());
   const result = yield* handler.pipe(
     Effect.provideService(Findings.Findings, collected),
     Effect.provideService(RecordFix, ({ path, check }) =>
       Ref.update(checksByPath, (all) => new Map([...all, [path, check]])),
     ),
+    // Several edits are one, so what a later one puts back isn't listed.
+    Effect.provideService(JsonEdits.RecordEdit, (edit) =>
+      Ref.update(jsonEdits, (all) => {
+        const path = withoutTrailingSeparator(edit.path);
+        const before = all.get(path)?.before ?? edit.before;
+        return new Map([...all, [path, { path, before, after: edit.after }]]);
+      }),
+    ),
   );
   const { dryRun = false, changes = [] } = result;
   const fixedBy = yield* Ref.get(checksByPath);
+  const edits = yield* Ref.get(jsonEdits);
   const toFix = dryRun
-    ? changes.map(fixable).map((finding): Findings.Finding => {
+    ? changes.map((change): Findings.Finding => {
+        const finding = fixable(change);
         const check = fixedBy.get(finding.location);
-        return check === undefined ? finding : { ...finding, check };
+        const edit = change._tag === "Update" ? edits.get(change.path) : undefined;
+        const lines = edit === undefined ? [] : JsonEdits.differences(edit);
+        return {
+          ...finding,
+          problem: [finding.problem, ...lines].join("\n"),
+          ...(check === undefined ? {} : { check }),
+        };
       })
     : [];
   const findings = [...toFix, ...(yield* collected.reported)];

@@ -10,6 +10,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
+import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import { TestDraft } from "@camocado/clikit/testing";
 
@@ -301,6 +302,89 @@ describe("a check whose Result has no file changes", () => {
   );
 });
 
+describe("a check that edits JSON", () => {
+  /** `toy json`: brings `config.json`, which holds `before`, to `after`, one edit for each. */
+  const runJson = (before: Schema.Json, ...after: ReadonlyArray<Schema.Json>) => {
+    const check = Command.make("json", { fix: Check.flag }, () =>
+      Effect.gen(function* () {
+        yield* Effect.forEach(after, (next) => Json.edit(at("config.json"), () => next));
+        return yield* (yield* Draft.Draft).commit;
+      }).pipe(
+        Check.failOnFindings,
+        Output.command({ result: Draft.Committed, text: Draft.outputText }),
+      ),
+    ).pipe(Check.provide);
+    return Command.run(
+      Command.make("toy").pipe(Command.withSubcommands([check]), CliKit.withRunMode),
+      { version: "1.0.0" },
+    ).pipe(
+      Effect.provide(
+        Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(["json"])),
+      ),
+      Effect.exit,
+      Effect.map(exitCodeOf),
+      Effect.provide(TestDraft.layer({ files: { [at("config.json")]: JSON.stringify(before) } })),
+    );
+  };
+
+  it.effect.each([
+    {
+      name: "a missing key",
+      before: { exports: { "./*": "x" } },
+      after: { exports: { "./*": "x", "./internal/*": null } },
+      says: ['exports["./internal/*"] is missing; it should be null'],
+    },
+    {
+      name: "a wrong value",
+      before: { scripts: { build: "echo" } },
+      after: { scripts: { build: "tsrs" } },
+      says: ['scripts.build is "echo"; it should be "tsrs"'],
+    },
+    {
+      name: "a key to drop",
+      before: { publishConfig: { bin: "x", access: "public" } },
+      after: { publishConfig: { access: "public" } },
+      says: ["publishConfig.bin shouldn't be there"],
+    },
+    {
+      name: "a list's items",
+      before: { files: ["a", "b"] },
+      after: { files: ["b", "c", "d"] },
+      says: ['files is missing "c"', 'files is missing "d"', 'files shouldn\'t have "a"'],
+    },
+    {
+      name: "a list's order",
+      before: { files: ["a", "b"] },
+      after: { files: ["b", "a"] },
+      says: ['files is ["a","b"]; it should be ["b","a"]'],
+    },
+    {
+      name: "a missing value too long to show",
+      before: {},
+      after: { long: { text: "x".repeat(200) } },
+      says: ["long is missing"],
+    },
+  ])("says what is out of date in the file: $name", ({ before, after, says }) =>
+    Effect.gen(function* () {
+      expect(yield* runJson(before, after)).toBe(1);
+      expect(yield* stderr).toContain(
+        ["  [config.json]: out of date", ...says.map((line) => `    ${line}`), "  toy json:"].join(
+          "\n",
+        ),
+      );
+    }),
+  );
+
+  it.effect("lists what each of several edits to a file changed", () =>
+    Effect.gen(function* () {
+      expect(yield* runJson({ a: 1, b: 1 }, { a: 2, b: 1 }, { a: 2, b: 2 })).toBe(1);
+      expect(yield* stderr).toContain(
+        "[config.json]: out of date\n    a is 1; it should be 2\n    b is 1; it should be 2\n  toy json: 1 problem found",
+      );
+    }),
+  );
+});
+
 describe("a command that runs several checks", () => {
   /** `toy doctor`: a check that fixes a file and reports another, then one that only reports. */
   const runDoctor = (flags: ReadonlyArray<string> = []) => {
@@ -374,23 +458,17 @@ describe("a command that runs several checks", () => {
   );
 });
 
-describe("a check whose Result has changes but no dryRun", () => {
-  it("doesn't compile, since nothing says whether they were made", () => {
-    const handler = Effect.succeed({ changes: [] });
-    // @ts-expect-error: dryRun is missing from the Result
-    const checked = Check.failOnFindings(handler);
-    expect(checked).toBeDefined();
-  });
-});
+/**
+ * Type-level: what must not compile. If either starts to, its line fails
+ * `vpr check`.
+ */
+const changesAlone = Effect.succeed({ changes: [] });
+// @ts-expect-error: dryRun is missing, so nothing says whether the changes were made
+export const changesWithoutDryRun = Check.failOnFindings(changesAlone);
 
-describe("a command that reports Findings", () => {
-  it("doesn't compile without failOnFindings", () => {
-    const handler = Effect.flatMap(Findings.Findings, (findings) =>
-      findings.report({ location: "a.txt", problem: "wrong" }),
-    );
-    // @ts-expect-error: Findings is missing from the handler's context
-    // @effect-diagnostics-next-line missingEffectContext:off
-    const runnable: Effect.Effect<void> = handler;
-    expect(runnable).toBeDefined();
-  });
-});
+const reports = Effect.flatMap(Findings.Findings, (findings) =>
+  findings.report({ location: "a.txt", problem: "wrong" }),
+);
+// @ts-expect-error: without failOnFindings, Findings is missing from the handler's context
+// @effect-diagnostics-next-line missingEffectContext:off
+export const withoutFailOnFindings: Effect.Effect<void> = reports;

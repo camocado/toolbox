@@ -17,6 +17,7 @@ import { Effect, Equal, Option, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Jsonc from "effect/encoding/Jsonc";
 import * as Draft from "./Draft.ts";
+import * as JsonEdits from "./internal/json-edits.ts";
 import * as JsonText from "./internal/json-text.ts";
 
 /**
@@ -100,5 +101,6 @@ export const edit = Effect.fn("Json.edit")(function* (
     const held = yield* Effect.option(parse(path, changed));
     const asAsked = Option.exists(held, (value) => Equal.equals(value, next));
     yield* draft.writeFileString(path, asAsked ? changed : JsonText.replaced(text, next));
+    yield* (yield* JsonEdits.RecordEdit)({ path, before: json, after: next });
   }
 });
