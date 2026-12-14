@@ -3,8 +3,8 @@
  * decoding them from what was typed.
  */
 import { Effect, type Path, Schema } from "effect";
-import * as RepoError from "./RepoError.ts";
-import * as Settings from "./Settings.ts";
+import * as RepoError from "./repo-error.ts";
+import * as Settings from "./settings.ts";
 
 /**
  * A package's directory name in its folder: lowercase kebab-case, no scope.

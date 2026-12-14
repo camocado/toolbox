@@ -1,5 +1,5 @@
 import { Effect, FileSystem, Option, Path } from "effect";
-import type * as Settings from "./Settings.ts";
+import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 
 /**

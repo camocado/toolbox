@@ -2,9 +2,9 @@ import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Model from "#src/internal/repo/Model";
-import * as Repo from "#src/internal/repo/Repo";
-import * as Settings from "#src/internal/repo/Settings";
+import * as Model from "#src/internal/repo/model";
+import * as Repo from "#src/internal/repo/repo";
+import * as Settings from "#src/internal/repo/settings";
 import { SETTINGS } from "./settings.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 

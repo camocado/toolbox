@@ -5,10 +5,10 @@
 import { Effect, Path, Schema } from "effect";
 import { Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Model from "../repo/Model.ts";
-import * as Repo from "../repo/Repo.ts";
-import * as RepoError from "../repo/RepoError.ts";
-import * as Settings from "../repo/Settings.ts";
+import * as Model from "../repo/model.ts";
+import * as Repo from "../repo/repo.ts";
+import * as RepoError from "../repo/repo-error.ts";
+import * as Settings from "../repo/settings.ts";
 
 /**
  * Packages as `Ask.Select` offers them.

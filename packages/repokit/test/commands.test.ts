@@ -28,12 +28,12 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import type * as Model from "#src/internal/repo/Model";
-import * as Plan from "#src/internal/repo/Plan";
-import * as RepoError from "#src/internal/repo/RepoError";
-import * as Settings from "#src/internal/repo/Settings";
+import type * as Model from "#src/internal/repo/model";
+import * as Plan from "#src/internal/repo/plan";
+import * as RepoError from "#src/internal/repo/repo-error";
+import * as Settings from "#src/internal/repo/settings";
 import type * as Template from "@camocado/clikit-repo/Template";
-import * as Repo from "#src/internal/repo/Repo";
+import * as Repo from "#src/internal/repo/repo";
 
 /**
  * The CLI as `bin.ts` runs it, over a stub repo, so these test its own

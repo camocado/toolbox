@@ -1,7 +1,7 @@
 import { type Option } from "effect";
 import { Argument, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../repo/Repo.ts";
+import * as Repo from "../../repo/repo.ts";
 import * as Choices from "../choices.ts";
 import { Effect } from "effect";
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import * as Model from "#src/internal/repo/Model";
+import * as Model from "#src/internal/repo/model";
 
 describe("Model.decodePackageName", () => {
   it.effect("rejects a name that is not kebab-case, keeping the input as given", () =>

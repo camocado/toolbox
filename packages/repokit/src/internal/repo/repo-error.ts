@@ -8,7 +8,7 @@
  */
 import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as Settings from "./Settings.ts";
+import * as Settings from "./settings.ts";
 
 /**
  * How to write a valid package name, shown wherever a name is rejected:

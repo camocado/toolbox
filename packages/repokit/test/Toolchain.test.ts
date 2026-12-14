@@ -5,8 +5,8 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Repo from "#src/internal/repo/Repo";
-import * as Settings from "#src/internal/repo/Settings";
+import * as Repo from "#src/internal/repo/repo";
+import * as Settings from "#src/internal/repo/settings";
 import { SETTINGS } from "./settings.ts";
 
 /**

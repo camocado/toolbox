@@ -2,7 +2,7 @@
  * The Workspace patterns `rk` can manage, and the folder each puts a package in.
  */
 import { Effect, Path } from "effect";
-import * as Members from "./Members.ts";
+import * as Members from "./members.ts";
 
 /** What makes a pattern match more than the folders it spells out. */
 const WILDCARD = /[*?[]/;

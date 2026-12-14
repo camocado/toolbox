@@ -1,4 +1,4 @@
-import * as Settings from "#src/internal/repo/Settings";
+import * as Settings from "#src/internal/repo/settings";
 
 /** The settings of a test's Repo, unless the test is about other ones. */
 export const SETTINGS = Settings.Settings.make({
