@@ -33,6 +33,7 @@ import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
 import * as HeldChanges from "./HeldChanges.ts";
+import { madeLine } from "./internal/change-text.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -230,7 +231,7 @@ const show = Effect.gen(function* () {
  * @since 1.0.0
  */
 export const outputText = (result: Committed) =>
-  Effect.map(show, (s): ReadonlyArray<string> => {
+  Effect.map(Effect.all([show, madeLine]), ([s, made]): ReadonlyArray<string> => {
     if (result.changes.length === 0 && result.runs.length === 0) {
       return [];
     }
@@ -250,14 +251,7 @@ export const outputText = (result: Committed) =>
             (label) => `  ${s.label("run", Function.identity)} ${s.style.code(label)}`,
           ),
         ]
-      : result.changes.flatMap(
-          Change.Change.match({
-            Copy: () => [],
-            Create: ({ path }) => [`${s.tag("created", s.style.addition)} ${s.path(path)}`],
-            Update: ({ path }) => [`${s.tag("updated", s.style.alteration)} ${s.path(path)}`],
-            Remove: ({ path }) => [`${s.tag("removed", s.style.danger)} ${s.path(path)}`],
-          }),
-        );
+      : result.changes.filter((change) => change._tag !== "Copy").map(made);
   });
 
 /**
