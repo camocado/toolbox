@@ -106,8 +106,8 @@
       "sourceType": "github"
     },
     "mode-base": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "7131ba93b116b32c752b7992dce73b84f1ba59e2554626070da3070470782f3c",
+      "commit": "5616e07b6a3f5d45a701a3876f382f5de2912c77",
+      "computedHash": "08d5b54ba35a98cb146599753edc8cfe8574980a0c0077cfde11c753cd6b361e",
       "skillPath": "skills/core/mode-base/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

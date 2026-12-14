@@ -25,7 +25,7 @@ Your **temp folder** is the `_tmp/` your mode names: throwaway files for this se
 
 Your **outbox** is the `_outbox/` your mode names: finished artifacts that leave the workflow for a person, the operator or someone they pass it to. The test: will a person take this file out of the workflow to act on it (key it in, send it, sign it, have someone fill it in)? Yes → the outbox. Files the workflow's own steps read or keep stay where your mode puts them, even when the operator reads them too. A file that comes back, such as a filled-in questionnaire, comes back through the inbox, where your mode has one. Draft in the temp folder and move the file once it's finished. Whenever you put a file in the outbox, name its path in your reply. The operator deletes it once acted on; agents leave the outbox to them.
 
-Where your mode says more about what goes in either folder, your mode wins. No router lists them. If one doesn't exist, create it with an empty `.gitkeep`, and add `<folder>/*` and `!<folder>/.gitkeep` to `.gitignore` if they're missing.
+If `_tmp/` or `_outbox/` is missing, create them with an empty `.gitkeep`, and add `<folder>/*` and `!<folder>/.gitkeep` to `.gitignore` if they're missing.
 
 ## Triggers
 
