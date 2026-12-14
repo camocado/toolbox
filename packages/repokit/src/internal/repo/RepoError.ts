@@ -472,7 +472,7 @@ export class CompilerFailed extends Schema.TaggedError<
   exitCode: Schema.Int,
 }) {
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one for this run after --`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc typecheck after --`;
   }
 
   override get [CliError.userMessage]() {

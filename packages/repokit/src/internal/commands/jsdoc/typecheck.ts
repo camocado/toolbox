@@ -18,13 +18,39 @@ export const JsdocTypecheckResult = Schema.Struct({
 /** @internal */
 export interface JsdocTypecheckResult extends Schema.Schema.Type<typeof JsdocTypecheckResult> {}
 
-const text = (result: JsdocTypecheckResult) =>
+/** @internal */
+export const text = (result: JsdocTypecheckResult) =>
   Effect.map(PlanOutput.show, (show) =>
     result.packages.map(
       ({ packageName, examples }) =>
         `${show.tag("Checked", "info")} ${examples} example${examples === 1 ? "" : "s"} in ${show.style.code(packageName)}`,
     ),
   );
+
+/**
+ * Typechecks the Repo's examples with `compiler`, or the Repo's own when it
+ * is empty, and reports each error in them to `Findings`.
+ *
+ * @internal
+ */
+export const checkExamples = Effect.fn("JsdocTypecheck.checkExamples")(function* (
+  compiler: ReadonlyArray<string> = [],
+) {
+  const repo = yield* Repo.Repo;
+  const findings = yield* Findings.Findings;
+  const { tsCompilerCommand } = yield* Settings.Current;
+  const { packages, failures } = yield* repo.checkExamples({
+    compiler: Array.isReadonlyArrayNonEmpty(compiler) ? compiler : tsCompilerCommand,
+  });
+  yield* Effect.forEach(
+    failures,
+    ({ path, line, column, code, message }) =>
+      findings.report({ location: `${path}:${line}:${column}`, problem: `${code} ${message}` }),
+    { discard: true },
+  );
+  const checked = packages.reduce((sum, one) => sum + one.examples, 0);
+  return { checked, packages } satisfies JsdocTypecheckResult;
+});
 
 /** @internal */
 export const typecheck = Command.make(
@@ -37,25 +63,11 @@ export const typecheck = Command.make(
       Argument.variadic(),
     ),
   },
-  (options) =>
-    Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
-      const findings = yield* Findings.Findings;
-      const { tsCompilerCommand } = yield* Settings.Current;
-      const { packages, failures } = yield* repo.checkExamples({
-        compiler: Array.isReadonlyArrayNonEmpty(options.compiler)
-          ? options.compiler
-          : tsCompilerCommand,
-      });
-      yield* Effect.forEach(
-        failures,
-        ({ path, line, column, code, message }) =>
-          findings.report({ location: `${path}:${line}:${column}`, problem: `${code} ${message}` }),
-        { discard: true },
-      );
-      const checked = packages.reduce((sum, one) => sum + one.examples, 0);
-      return { checked, packages } satisfies JsdocTypecheckResult;
-    }).pipe(Check.failOnFindings, Output.command({ result: JsdocTypecheckResult, text })),
+  ({ compiler }) =>
+    checkExamples(compiler).pipe(
+      Check.failOnFindings,
+      Output.command({ result: JsdocTypecheckResult, text }),
+    ),
 ).pipe(
   Command.withDescription(
     "Typecheck the ts examples in JSDoc comments, each in its own package; writes nothing that stays",

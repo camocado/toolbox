@@ -14,12 +14,13 @@ import { Command, Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import * as Change from "./Change.ts";
 import * as CliKitError from "./CliKitError.ts";
-import type * as Draft from "./Draft.ts";
+import * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
 import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as BuiltIns from "./internal/built-ins.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
+import { withoutTrailingSeparator } from "./internal/paths.ts";
 
 const FIX = "fix";
 
@@ -77,6 +78,68 @@ const fixable = Change.Change.match({
     fixable: true,
   }),
 });
+
+/**
+ * Names a check run by a command that runs several, so each of its Findings
+ * says which check it came from: `(pkg check)[package.json]: out of date`.
+ *
+ * **When to use**
+ *
+ * Use on each check inside a handler under `failOnFindings`. A command that is
+ * a single check needs no name: the closing line has the command's.
+ *
+ * **Details**
+ *
+ * It names what the check reports to `Findings` and what it changes in the
+ * Draft. The checks share one Draft, so commit it once, after the last of them:
+ * one that can't run then leaves nothing written.
+ *
+ * **Gotchas**
+ *
+ * The Draft holds one change per file, and its Finding names the last check to
+ * write that file, even one that wrote what was already there.
+ *
+ * **Example** (A command that runs two checks)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Check, Draft, Findings } from "@camocado/clikit"
+ *
+ * declare const manifests: Effect.Effect<void, never, Draft.Draft | Findings.Findings>
+ * declare const examples: Effect.Effect<void, never, Findings.Findings>
+ *
+ * const handler = Effect.gen(function* () {
+ *   yield* manifests.pipe(Check.named("manifests"))
+ *   yield* examples.pipe(Check.named("examples"))
+ *   const draft = yield* Draft.Draft
+ *   return yield* draft.commit
+ * }).pipe(Check.failOnFindings)
+ * ```
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export const named = (name: string) =>
+  Effect.fn("Check.named")(function* <A, E, R>(check: Effect.Effect<A, E, R>) {
+    const draft = yield* Draft.Draft;
+    const findings = yield* Findings.Findings;
+    // The path as the Draft reports it.
+    const fixAt = (path: string) =>
+      Effect.andThen(findings.recordFix({ path: withoutTrailingSeparator(path), check: name }));
+    return yield* check.pipe(
+      Effect.provideService(Draft.Draft, {
+        ...draft,
+        writeFileString: (path, contents) =>
+          draft.writeFileString(path, contents).pipe(fixAt(path)),
+        copy: (from, to) => draft.copy(from, to).pipe(fixAt(to)),
+        remove: (path) => draft.remove(path).pipe(fixAt(path)),
+      }),
+      Effect.provideService(Findings.Findings, {
+        ...findings,
+        report: (finding) => findings.report({ ...finding, check: name }),
+      }),
+    );
+  });
 
 /** The command being run, by its path, and the one to run to fix what it found. */
 const commands = Effect.gen(function* () {
@@ -145,7 +208,13 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   const collected = yield* Findings.make;
   const result = yield* Effect.provideService(handler, Findings.Findings, collected);
   const { dryRun = false, changes = [] } = result;
-  const toFix = dryRun ? changes.map(fixable) : [];
+  const fixedBy = yield* collected.fixedBy;
+  const toFix = dryRun
+    ? changes.map(fixable).map((finding): Findings.Finding => {
+        const check = fixedBy.get(finding.location);
+        return check === undefined ? finding : { ...finding, check };
+      })
+    : [];
   const findings = [...toFix, ...(yield* collected.reported)];
   if (findings.length === 0) {
     return result;
