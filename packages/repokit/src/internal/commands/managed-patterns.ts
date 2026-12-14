@@ -2,9 +2,9 @@
  * The managed patterns as the commands that set them take them.
  */
 import { Effect, Option } from "effect";
-import * as Repo from "../repo/Repo.ts";
-import * as RepoError from "../repo/RepoError.ts";
-import type * as Settings from "../repo/Settings.ts";
+import * as Repo from "../repo/repo.ts";
+import * as RepoError from "../repo/repo-error.ts";
+import type * as Settings from "../repo/settings.ts";
 
 /**
  * The managed patterns given by flag, each once; none when the flag wasn't

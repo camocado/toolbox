@@ -5,8 +5,8 @@
 import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Style from "@camocado/clikit/Style";
-import * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as Plan from "../repo/plan.ts";
+import * as Repo from "../repo/repo.ts";
 
 /**
  * How text shows a Result: styled by meaning, with paths relative to the Repo root.

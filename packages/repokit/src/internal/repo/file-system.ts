@@ -1,5 +1,5 @@
 import { Effect, type PlatformError } from "effect";
-import * as RepoError from "./RepoError.ts";
+import * as RepoError from "./repo-error.ts";
 
 /**
  * Names a filesystem failure by what was being done, and to which path.

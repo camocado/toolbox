@@ -1,8 +1,8 @@
 import { Effect, Option, Path, Schema } from "effect";
-import * as Members from "./Members.ts";
-import * as Model from "./Model.ts";
-import * as RepoError from "./RepoError.ts";
-import * as Settings from "./Settings.ts";
+import * as Members from "./members.ts";
+import * as Model from "./model.ts";
+import * as RepoError from "./repo-error.ts";
+import * as Settings from "./settings.ts";
 
 /**
  * The Repo's members at one point of the run, and what their paths are read with.

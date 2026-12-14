@@ -4,9 +4,9 @@
  */
 import { Effect, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Model from "../repo/Model.ts";
-import * as Repo from "../repo/Repo.ts";
-import * as Settings from "../repo/Settings.ts";
+import * as Model from "../repo/model.ts";
+import * as Repo from "../repo/repo.ts";
+import * as Settings from "../repo/settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
 import * as PlanOutput from "./plan-output.ts";
 

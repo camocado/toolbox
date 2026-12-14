@@ -1,4 +1,4 @@
-import * as NoExtraneousDependencies from "@camocado/oxlint/rules/no-extraneous-dependencies";
+import * as NoExtraneousDependencies from "#src/internal/rules/no-extraneous-dependencies";
 import { inPackage, tester } from "./tester.ts";
 
 /** A package listing one package in each field. */

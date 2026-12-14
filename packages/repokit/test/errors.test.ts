@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Predicate, Runtime } from "effect";
 import { CliError } from "effect/cli";
-import * as RepoError from "#src/internal/repo/RepoError";
+import * as RepoError from "#src/internal/repo/repo-error";
 
 /**
  * These errors are the contract for every failure about the Repo:

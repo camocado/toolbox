@@ -76,7 +76,7 @@ export interface Options {
  *
  * ```ts
  * import { Layer } from "effect"
- * import * as Repo from "#src/internal/repo/Repo"
+ * import * as Repo from "#src/internal/repo/repo"
  * import * as TestToolchain from "./TestToolchain.ts"
  *
  * const repo = Repo.layerAt({ root: "/repo" }).pipe(

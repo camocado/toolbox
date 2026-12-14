@@ -1,4 +1,4 @@
-import * as NoPrivateImports from "@camocado/oxlint/rules/no-private-imports";
+import * as NoPrivateImports from "#src/internal/rules/no-private-imports";
 import { inPackage, tester } from "./tester.ts";
 
 /** What pnpm links into a package's node_modules: private and public Repo packages, and one from npm. */

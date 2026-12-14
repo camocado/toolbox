@@ -3,8 +3,8 @@ import { Argument, Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../../repo/Repo.ts";
-import * as Settings from "../../repo/Settings.ts";
+import * as Repo from "../../repo/repo.ts";
+import * as Settings from "../../repo/settings.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 

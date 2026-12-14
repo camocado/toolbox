@@ -11,10 +11,10 @@ import { Repo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
-import * as Members from "#src/internal/repo/Members";
-import * as Model from "#src/internal/repo/Model";
-import * as Plan from "#src/internal/repo/Plan";
-import * as Settings from "#src/internal/repo/Settings";
+import * as Members from "#src/internal/repo/members";
+import * as Model from "#src/internal/repo/model";
+import * as Plan from "#src/internal/repo/plan";
+import * as Settings from "#src/internal/repo/settings";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them

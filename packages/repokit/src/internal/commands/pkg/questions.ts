@@ -3,10 +3,10 @@
  */
 import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
-import * as Model from "../../repo/Model.ts";
-import * as Repo from "../../repo/Repo.ts";
-import * as RepoError from "../../repo/RepoError.ts";
-import * as Settings from "../../repo/Settings.ts";
+import * as Model from "../../repo/model.ts";
+import * as Repo from "../../repo/repo.ts";
+import * as RepoError from "../../repo/repo-error.ts";
+import * as Settings from "../../repo/settings.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";

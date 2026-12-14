@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { Schema } from "effect";
-import * as Settings from "#src/internal/repo/Settings";
+import * as Settings from "#src/internal/repo/settings";
 import shipped from "../settings.schema.json" with { type: "json" };
 
 it("the JSON Schema repokit ships is the settings file's Effect Schema", () => {
