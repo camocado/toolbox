@@ -88,6 +88,33 @@ export class EmptyCompilerCommand extends Schema.TaggedError<
 }
 
 /**
+ * A Workspace pattern given for `rk` to manage that isn't one it can: the
+ * workspace doesn't have it, or it has no wildcard, or it holds only repokit's
+ * own templates.
+ *
+ * @internal
+ */
+export class UnmanageablePattern extends Schema.TaggedError<
+  UnmanageablePattern,
+  { readonly brand: unique symbol }
+>()("UnmanageablePattern", {
+  /** The pattern as it was given. */
+  pattern: Schema.String,
+  /** The Workspace patterns `rk` can manage. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    const problem = `${this.pattern} is not a pattern rk can manage: it takes those in pnpm-workspace.yaml with a wildcard, but not repokit's own templates`;
+    return this.available.length === 0
+      ? `${problem}, and there are none to choose from`
+      : `${problem}. Available: ${this.available.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * No directory at or above the start holds the file that marks a Repo root.
  *
  * @internal
@@ -129,6 +156,28 @@ export class UnknownTemplate extends Schema.TaggedError<
 }) {
   override get message() {
     return `Unknown template ${this.template}. Available: ${this.available.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A folder given for a new package that no managed pattern puts one in.
+ *
+ * @internal
+ */
+export class UnmanagedFolder extends Schema.TaggedError<
+  UnmanagedFolder,
+  { readonly brand: unique symbol }
+>()("UnmanagedFolder", {
+  /** The folder as it was given. */
+  folder: Schema.String,
+  /** The folders a new package can go in, from the root. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    return `${this.folder} is not a folder a new package can go in, by ${Settings.asWritten("workspaces")}. Available: ${this.available.join(", ")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -443,7 +492,7 @@ export class UnknownPackage extends Schema.TaggedError<
 >()("UnknownPackage", {
   /** The name given. */
   packageName: Schema.String,
-  /** Where the command looked, such as `packages/`. */
+  /** Where the command looked, such as `packages/*`. */
   where: Schema.String,
   /** The packages it could have been, each as `<name> (<path from the root>)`. */
   available: Schema.Array(Schema.String),

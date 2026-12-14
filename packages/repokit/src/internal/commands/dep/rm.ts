@@ -113,7 +113,7 @@ export const rm = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "Remove a Repo dependency from a package in apps/ or packages/, even one on a name no package has",
+    "Remove a Repo dependency from a package, even one on a name no package has",
   ),
   Options.examples([
     { args: "@repo/app @repo/core", description: "Stop depending on it, after confirming" },

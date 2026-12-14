@@ -62,6 +62,8 @@ export interface Options {
   readonly root: string;
   /** Each member's directory, relative to the root, which is `.`; the root alone unless given. */
   readonly members?: ReadonlyArray<string>;
+  /** The Workspace patterns the Repo has; `apps/*` and `packages/*` unless given. */
+  readonly patterns?: ReadonlyArray<string>;
   /** What a format ends with; it succeeds unless given. */
   readonly format?: Effect.Effect<void, CliKitError.ProcessFailed>;
 }
@@ -89,13 +91,14 @@ export const layer = (options: Options) =>
   Layer.effectContext(
     Effect.gen(function* () {
       const { root, members = ["."], format = Effect.void } = options;
+      const { patterns = ["apps/*", "packages/*"] } = options;
       const path = yield* Path.Path;
       const ran = yield* Ref.make<ReadonlyArray<ToolCall>>([]);
       const timesListed = yield* Ref.make(0);
       const record = (call: ToolCall) => Ref.update(ran, (calls) => [...calls, call]);
       const service = TestToolchain.of({
         packageManager: "pnpm",
-        patterns: Effect.succeed(["apps/*", "packages/*"]),
+        patterns: Effect.succeed(patterns),
         packages: Ref.update(timesListed, (count) => count + 1).pipe(
           Effect.as(members.map((dir) => path.join(root, dir))),
         ),

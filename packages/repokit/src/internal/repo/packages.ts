@@ -5,20 +5,6 @@ import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 
 /**
- * The directory under the root that packages live in.
- *
- * @internal
- */
-export const PACKAGES_DIR = "packages";
-
-/**
- * The directory under the root that apps live in.
- *
- * @internal
- */
-export const APPS_DIR = "apps";
-
-/**
  * The Repo's members at one point of the run, and what their paths are read with.
  *
  * @internal
@@ -48,18 +34,20 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
   members.filter(({ kind }) => kind === "package");
 
 /**
- * The packages directly inside one of `dirs`, which are directories under the
- * root: never the root itself, a template, or a package nested deeper.
+ * The packages a command may change, which a managed pattern matches, and how
+ * an error says where they are: never the root itself or a template.
  *
  * @internal
  */
-export const inDirs = (
-  options: Current & { readonly dirs: ReadonlyArray<string> },
-): ReadonlyArray<Members.Member> => {
-  const { root, path } = options;
-  const parents = options.dirs.map((dir) => path.join(root, dir));
-  return everywhere(options).filter((member) => parents.includes(path.dirname(member.dir)));
-};
+export const managed = Effect.fnUntraced(function* (repo: Pick<Current, "members">) {
+  const { workspaces } = yield* Settings.Current;
+  return {
+    among: everywhere(repo).filter(({ patterns }) =>
+      patterns.some((pattern) => workspaces.includes(pattern)),
+    ),
+    where: Settings.showWorkspaces(workspaces),
+  };
+});
 
 /**
  * A member's `package.json`, joined with the platform's `path` service.
@@ -118,7 +106,8 @@ export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
 
 const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
   const repo = yield* current;
-  return inDirs({ ...repo, dirs: [PACKAGES_DIR] })
+  const { among } = yield* managed(repo);
+  return among
     .filter(keep)
     .flatMap((member) => {
       const one = listed({ path: repo.path, member });
@@ -128,20 +117,19 @@ const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member
 });
 
 /**
- * The `packages/<name>` members that `pkg make-public` may convert, sorted by
- * name.
+ * The managed packages that `pkg make-public` may convert, sorted by name.
  *
  * @internal
  */
 export const privatePackages = packagesWhere(isPrivate);
 
 /**
- * The `packages/<name>` members that `pkg rm` may delete, sorted by name:
- * every one.
+ * Every managed package with a name, sorted by it: what `pkg rm` may delete,
+ * and `dep add` and `dep rm` may change.
  *
  * @internal
  */
-export const removablePackages = packagesWhere(() => true);
+export const managedPackages = packagesWhere(() => true);
 
 /**
  * A package found by its `package.json` name, with its folder.
@@ -181,7 +169,7 @@ export const find = (
     readonly among: ReadonlyArray<Members.Member>;
     /** Whether an error suggests a package: every one of `among` when left out. */
     readonly isAvailable?: (member: Members.Member) => boolean;
-    /** How errors name where `among` are, such as `packages/`. */
+    /** How errors name where `among` are, such as `packages/*`. */
     readonly where: string;
     readonly input: string;
   },

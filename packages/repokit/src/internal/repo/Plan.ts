@@ -31,6 +31,7 @@ import * as BuildConfig from "./build-config.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
+import * as SettingsFile from "./settings-file.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 
@@ -254,6 +255,20 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
   return findings;
 });
 
+/** Each managed pattern that is no longer one of the Repo's Workspace patterns. */
+const patternsGone = Effect.gen(function* () {
+  const { root, patterns } = yield* Members.Members;
+  const { workspaces } = yield* Settings.Current;
+  const location = yield* SettingsFile.pathIn(root);
+  const listed = yield* patterns;
+  return workspaces
+    .filter((pattern) => !listed.includes(pattern))
+    .map((pattern): Finding => ({
+      location,
+      problem: `"workspaces" has ${pattern}, which pnpm-workspace.yaml no longer has; remove it, or add it back there`,
+    }));
+});
+
 /**
  * Checks every package's manifest and build config against the Repo: holds
  * what can be derived in the Draft, and reports the rest to `Findings`.
@@ -264,23 +279,20 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
  * package also carries the publish fields, and a build config referencing
  * each public package in the Repo it builds against. What needs a decision,
  * such as a private package that still carries publish fields, is reported,
- * since a check never deletes.
+ * since a check never deletes. So is a managed pattern the workspace no longer
+ * has.
  *
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
-  yield* Effect.forEach(yield* sync(), report, { discard: true });
+  yield* Effect.forEach([...(yield* patternsGone), ...(yield* sync())], report, { discard: true });
 });
 
-/** The package in `packages/` a person named by its `package.json` name. */
-const findInPackages = (repo: Packages.Current, input: Model.PackageRef) =>
-  Packages.find({
-    ...repo,
-    input,
-    among: Packages.inDirs({ ...repo, dirs: [Packages.PACKAGES_DIR] }),
-    where: `${Packages.PACKAGES_DIR}/`,
-  });
+/** The managed package a person named by its `package.json` name. */
+const findManaged = Effect.fnUntraced(function* (repo: Packages.Current, input: Model.PackageRef) {
+  return yield* Packages.find({ ...repo, ...(yield* Packages.managed(repo)), input });
+});
 
 /** Refuse a member that would publish against a private package. */
 const ensurePublishable = (
@@ -326,21 +338,21 @@ export interface MakePublicInput {
 }
 
 /**
- * Plans making `packages/<name>` public.
+ * Plans making a package public.
  *
  * **Details**
  *
  * It renames the package into the Repo's public scope in every source file and
- * manifest, drops `private`, and syncs. It refuses a name no package in
- * `packages/` has, a package that is already public, and one that depends on
- * private packages.
+ * manifest, drops `private`, and syncs. It refuses a name no managed package
+ * has, a package that is already public, and one that depends on private
+ * packages.
  *
  * @internal
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const draft = yield* Draft.Draft;
   const repo = yield* Packages.current;
-  const { member: target, folder } = yield* findInPackages(repo, input.name);
+  const { member: target, folder } = yield* findManaged(repo, input.name);
   const dir = target.dir;
   if (!Packages.isPrivate(target)) {
     return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
@@ -371,14 +383,16 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 export interface CreateInput {
   /** The template to copy. */
   readonly template: Template.Template;
-  /** The new package's name: its directory under `packages/`, and the scope it was given in, if any. */
+  /** The folder to create it in, from the root, such as `packages`. */
+  readonly folder: string;
+  /** The new package's name: its directory in `folder`, and the scope it was given in, if any. */
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
 }
 
 /**
- * Plans copying a template to `packages/<name>`.
+ * Plans copying a template to a new package, in a folder.
  *
  * **Details**
  *
@@ -396,7 +410,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const draft = yield* Draft.Draft;
   const members = yield* Members.Members;
   const path = yield* Path.Path;
-  const packagePath = path.join(members.root, Packages.PACKAGES_DIR, name);
+  const packagePath = path.join(members.root, input.folder, name);
   // A directory that is not a package in the Repo still blocks the copy.
   if (yield* draft.exists(packagePath)) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
@@ -462,19 +476,19 @@ export interface RemoveInput {
 }
 
 /**
- * Plans deleting `packages/<name>`, then syncing.
+ * Plans deleting a package, then syncing.
  *
  * **Details**
  *
- * It refuses a name no package in `packages/` has, and a package any member
- * still depends on.
+ * It refuses a name no managed package has, and a package any member still
+ * depends on, managed or not.
  *
  * @internal
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;
   const repo = yield* Packages.current;
-  const { member: target } = yield* findInPackages(repo, input.name);
+  const { member: target } = yield* findManaged(repo, input.name);
   const packagePath = target.dir;
   const packageName: string = input.name;
   const dependents = dependentsOf(repo, packageName);
@@ -584,7 +598,7 @@ export interface RemoveDependency extends DependencyParties {
  * @internal
  */
 export interface AddDependencyInput {
-  /** The package in `apps/` or `packages/` that gains the dependency. */
+  /** The managed package that gains the dependency. */
   readonly target: Model.PackageRef;
   /** The package it depends on, in any folder, with `exports` or `bin`. */
   readonly dependency: Model.PackageRef;
@@ -621,7 +635,7 @@ const partiesOf = (options: {
  * field moves to `field`. One already in `field`, and only there, holds
  * nothing. It refuses:
  *
- * - a target that isn't a package in `apps/` or `packages/`, and a dependency
+ * - a target that isn't a managed package, and a dependency
  *   that isn't a package in the Repo, with `UnknownPackage`;
  * - a package depending on itself, with `SelfDependency`;
  * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
@@ -715,7 +729,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
  * @internal
  */
 export interface RemoveDependencyInput {
-  /** The package in `apps/` or `packages/` that loses the dependency. */
+  /** The managed package that loses the dependency. */
   readonly target: Model.PackageRef;
   /** The dependency's name, which no package in the Repo need have. */
   readonly dependency: Model.PackageRef;
@@ -730,8 +744,7 @@ export interface RemoveDependencyInput {
  * Only the target is looked up: a dependency on a name no package in the Repo
  * has is removed like any other, which is how to act on the `check` finding
  * for one. One the target doesn't list holds nothing. It
- * refuses a target that isn't a package in `apps/` or `packages/`, with
- * `UnknownPackage`, and a dependency the target installs from npm, with
+ * refuses a target that isn't a managed package, with `UnknownPackage`, and a dependency the target installs from npm, with
  * `InstalledFromNpm`.
  *
  * @internal

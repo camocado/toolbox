@@ -85,12 +85,14 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         expect(settings).toMatchObject({
           privateScope: "@acme",
           publicScope: "@acme-public",
+          workspaces: ["packages/*"],
           tsCompilerCommand: ["effect-tsgo", "tsrs"],
         });
         const schema = path.resolve(path.dirname(file), settings.$schema);
         expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
           "privateScope",
           "publicScope",
+          "workspaces",
           "tsCompilerCommand",
         ]);
       }),
@@ -281,13 +283,13 @@ const READ_REPO = `
 import { NodeServices } from "@effect/platform-node";
 import { CliKit, Draft } from "@camocado/clikit";
 import { Repo, Toolchain, VitePlus } from "@camocado/clikit-repo";
-import { Effect, Layer, Option } from "effect";
+import { Effect, Layer } from "effect";
 
 const [root] = process.argv.slice(2);
 const program = Effect.gen(function* () {
   const { packageManager } = yield* Toolchain.Toolchain;
   const packages = yield* (yield* Repo.Repo).packages;
-  const { name } = packages.find(({ pattern }) => Option.isNone(pattern)).manifest;
+  const { name } = packages.find(({ patterns }) => patterns.length === 0).manifest;
   return { packageManager, root: { name } };
 }).pipe(
   Effect.provide(

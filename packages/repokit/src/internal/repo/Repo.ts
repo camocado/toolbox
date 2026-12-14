@@ -41,6 +41,7 @@ import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
+import * as Workspaces from "./workspaces.ts";
 
 /**
  * Failures reading the Repo from disk.
@@ -78,28 +79,30 @@ export interface Service {
   >;
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
+  /** The Workspace patterns `rk` can manage, which `init` offers. */
+  readonly manageablePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** A TypeScript compiler the Repo has installed, which `init` suggests; none when it finds none. */
   readonly installedCompiler: Effect.Effect<
     Option.Option<Settings.CompilerCommand>,
     RepoError.FileSystemFailed
   >;
-  /** Private `packages/<name>` members `pkg make-public` may convert. */
+  /** The private managed packages, which `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
-  /** `packages/<name>` members `pkg rm` may delete. */
+  /** The managed packages, which `pkg rm` may delete. */
   readonly removablePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
-  /** The packages `dep add` and `dep rm` may change: those in `apps/` and `packages/`. */
+  /** The managed packages, which `dep add` and `dep rm` may change. */
   readonly dependencyTargets: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /** What `dep add` offers as a dependency of `target` in `field`, by name. */
   readonly addableDependencies: (input: {
@@ -108,7 +111,7 @@ export interface Service {
   }) => Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError | RepoError.UnknownPackage,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /** The Repo dependencies `dep rm` offers to remove from `target`, by name. */
   readonly removableDependencies: (input: {
@@ -116,7 +119,7 @@ export interface Service {
   }) => Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError | RepoError.UnknownPackage,
-    Draft.Draft
+    Draft.Draft | Settings.Current
   >;
   /**
    * `Plan.addDependency`, with `vp install` and `vp fmt` queued to run once the
@@ -453,14 +456,11 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     templates,
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
+    manageablePatterns: inRepo(Workspaces.manageable),
     installedCompiler: installedCompiler(root).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
-    removablePackages: inRepo(Packages.removablePackages),
-    dependencyTargets: Effect.map(inRepo(Packages.current), (repo) =>
-      RepoDependencies.candidates({ ...repo, side: "target" }).map(
-        ({ member, name }): Model.ListedPackage => ({ packageName: name, packagePath: member.dir }),
-      ),
-    ),
+    removablePackages: inRepo(Packages.managedPackages),
+    dependencyTargets: inRepo(Packages.managedPackages),
     addableDependencies: (input) => inRepo(RepoDependencies.addChoices(input)),
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
     check: withTools(Plan.check(), { install: true, relinks: () => false }),

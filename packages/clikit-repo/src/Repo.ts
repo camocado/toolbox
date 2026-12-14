@@ -31,8 +31,8 @@ import * as Toolchain from "./Toolchain.ts";
 export interface Package extends PackageJson.Decoded {
   /** Its folder, absolute. */
   readonly dir: string;
-  /** The Workspace pattern that matched it, such as `packages/*`; none for the root. */
-  readonly pattern: Option.Option<string>;
+  /** Every Workspace pattern that matches it, such as `packages/*`, in order; none for the root. */
+  readonly patterns: ReadonlyArray<string>;
 }
 
 /**
@@ -100,12 +100,12 @@ export interface Service {
  * **Example** (The apps in a Repo that keeps them in `apps/`)
  *
  * ```ts
- * import { Effect, Option } from "effect"
+ * import { Effect } from "effect"
  * import * as Repo from "@camocado/clikit-repo/Repo"
  *
  * const apps = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
- *   return (yield* repo.packages).filter(({ pattern }) => Option.contains(pattern, "apps/*"))
+ *   return (yield* repo.packages).filter(({ patterns }) => patterns.includes("apps/*"))
  * })
  * ```
  *
@@ -132,14 +132,12 @@ export const make = Effect.gen(function* () {
   const packages = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
     const patterns = (yield* toolchain.patterns).filter((pattern) => !pattern.startsWith("!"));
-    const patternOf = (dir: string) => {
+    const patternsOf = (dir: string) => {
       const relative = path.relative(root, dir).split(path.sep).join("/");
       return dir === root
-        ? Option.none()
-        : Option.fromUndefinedOr(
-            patterns.find((pattern) =>
-              Glob.match(Glob.make(pattern.replace(/^\.\/|\/$/g, "")), relative),
-            ),
+        ? []
+        : patterns.filter((pattern) =>
+            Glob.match(Glob.make(pattern.replace(/^\.\/|\/$/g, "")), relative),
           );
     };
     const dirs = yield* listed;
@@ -147,7 +145,13 @@ export const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const file = path.join(dir, "package.json");
         return (yield* draft.exists(file))
-          ? [{ dir, pattern: patternOf(dir), ...(yield* PackageJson.read(file)) } satisfies Package]
+          ? [
+              {
+                dir,
+                patterns: patternsOf(dir),
+                ...(yield* PackageJson.read(file)),
+              } satisfies Package,
+            ]
           : [];
       }),
     );

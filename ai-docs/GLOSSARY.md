@@ -45,8 +45,12 @@ One package of a Repo depending on another package of the same Repo, declared wi
 _Avoid_: workspace dependency, local dependency, internal dependency
 
 **Workspace pattern**:
-One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one.
+One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one or more.
 _Avoid_: glob, workspace glob, package folder
+
+**Managed pattern**:
+A Workspace pattern whose packages `rk` may change, and where it may create one. Picked by `rk init` from those with a wildcard, and changed with `rk config`. A package one matches is a managed package.
+_Avoid_: managed folder, managed workspace, package root
 
 **Toolchain**:
 The tools a Repo uses, found from the Repo itself: its package manager, and others such as a formatter.
@@ -61,7 +65,7 @@ The npm scope a Repo's public packages publish under. Always set, by `rk init`, 
 _Avoid_: npm scope, publish scope
 
 **Public package**:
-A package in `packages/` published to npm under the Public scope, so other Repos can install it.
+A package published to npm under the Public scope, so other Repos can install it.
 _Avoid_: published package, external package
 
 **Release**:

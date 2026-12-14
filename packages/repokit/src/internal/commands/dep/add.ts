@@ -129,7 +129,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "List a package with exports or bin as a Repo dependency of a package in apps/ or packages/",
+    "List a package with exports or bin as a Repo dependency of another package",
   ),
   Options.examples([
     { args: "@repo/app @repo/core", description: "Depend on it at run time, and build against it" },
