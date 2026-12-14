@@ -9,7 +9,7 @@ questions, trade-offs and tickets.
 
 | Path | Holds |
 | --- | --- |
-| `ai-docs/` | agent docs: routers, glossaries, ADRs, and overrides to the shared skills |
+| `ai-docs/` | AI docs: routers, glossaries, ADRs, and overrides to the shared skills |
 | `apps/*` | deployable applications |
 | `packages/*` | libraries: private ones under `@repo/*`, Public packages under `@camocado/*` |
 | `packages/clikit` | `@camocado/clikit`, CliKit, the base this repo's CLIs are built on, changing files through the Draft included |
@@ -20,9 +20,9 @@ questions, trade-offs and tickets.
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
 | `scratchpad/` | throwaway playground, outside the conventions |
 
-## Agent docs
+## AI docs
 
-Agent docs live in `ai-docs/`. Start every session at [ai-docs/ROUTER.md](./ai-docs/ROUTER.md).
+AI docs live in `ai-docs/`. Start every session at [ai-docs/ROUTER.md](./ai-docs/ROUTER.md).
 
 ## Running rk
 

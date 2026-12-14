@@ -729,7 +729,7 @@ describe("config", () => {
     }),
   );
 
-  it.effect.each(["../docs", "/docs", "!docs"])(
+  it.effect.each(["../docs", "/docs", "!docs", "{..,a}/*", "\\..", ".", "./"])(
     "an --ai-docs pattern that reaches no folder in the Repo, %s, fails, and writes nothing",
     (pattern) =>
       Effect.gen(function* () {
@@ -2254,6 +2254,18 @@ describe("ai-doc check", () => {
         { ignored: ["ai-docs/_tmp/draft.md"] },
       );
       expect(yield* findingsIn(repo)).toEqual([]);
+    }),
+  );
+
+  it.effect("finds a link that leads out of the Repo, whether or not it leads to a file", () =>
+    Effect.gen(function* () {
+      const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/etc/hosts) [x](../)" });
+      yield* repo.draft.writeFileString("/out.md", "");
+      yield* repo.draft.writeFileString("/etc/hosts", "");
+      expect(yield* findingsIn(repo)).toEqual([
+        "[ai-docs/A.md]: links to ../../out.md, which is outside the repo",
+        "[ai-docs/A.md]: links to /etc/hosts, which is outside the repo",
+      ]);
     }),
   );
 

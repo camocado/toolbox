@@ -333,6 +333,22 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
+  describe("checkAiDocs with no AI docs", () => {
+    it.effect("needs no git", () =>
+      inRepo(
+        { "README.md": "[x](./gone.md)\n" },
+        (repo) =>
+          Effect.gen(function* () {
+            const { checked } = yield* repo.checkAiDocs.pipe(
+              Effect.provideServiceEffect(Findings.Findings, Findings.make),
+            );
+            expect(checked).toBe(0);
+          }),
+        { settings: { ...SETTINGS, aiDocs: [] } },
+      ),
+    );
+  });
+
   describe("planMakePublic", () => {
     it.effect("renames in dotfiles and dot-directories, never inside pruned directories", () =>
       inRepo(

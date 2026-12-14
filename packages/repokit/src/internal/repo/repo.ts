@@ -495,7 +495,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
-    checkAiDocs: Effect.flatMap(keptFiles, (kept) => inRepo(AiDocs.check({ root, kept }))),
+    checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
   });
 });
 

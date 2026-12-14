@@ -89,7 +89,7 @@ export class EmptyCompilerCommand extends Schema.TaggedError<
 
 /**
  * A pattern for folders of AI docs that can't reach one in the Repo: it is
- * absolute, has a `..`, or starts with `!`.
+ * absolute, has a `..`, starts with `!`, or names only the root.
  *
  * **Details**
  *

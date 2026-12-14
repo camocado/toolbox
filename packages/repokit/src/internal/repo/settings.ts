@@ -4,7 +4,7 @@
  * it uses, and where the AI docs are. `rk init` writes them, `rk config` changes them, and every
  * command but `init` needs them.
  */
-import { Context, Schema } from "effect";
+import { Context, PathFilter, Result, Schema } from "effect";
 
 /**
  * The settings file, from the Repo's root.
@@ -88,6 +88,11 @@ export type Workspaces = typeof Workspaces.Type;
  */
 export const showWorkspaces = (workspaces: Workspaces) => workspaces.join(" or ");
 
+/** Whether `PathFilter` takes `pattern`, and it names more than the root itself, which would match nothing. */
+const reachesBelowRoot = (pattern: string) =>
+  pattern.split("/").some((segment) => segment !== "" && segment !== ".") &&
+  Result.isSuccess(Result.try(() => PathFilter.include(pattern)));
+
 /**
  * A pattern for folders of AI docs, from the Repo's root, such as `ai-docs/*`.
  * It covers what it matches and everything under it.
@@ -103,6 +108,10 @@ export const AiDocsPattern = Schema.String.pipe(
     // What `PathFilter` takes: it dies on a pattern that is absolute or has a `..`.
     // A leading `!` would match nothing, since each pattern only adds folders.
     Schema.isPattern(/^(?![!/])(?!(?:.*\/)?\.\.(?:\/|$)).+$/u, {
+      expected: "a glob pattern from the Repo's root such as ai-docs/*",
+    }),
+    // The rest of what it dies on, such as a `..` in braces, which an editor can't tell.
+    Schema.makeFilter(reachesBelowRoot, {
       expected: "a glob pattern from the Repo's root such as ai-docs/*",
     }),
   ),
