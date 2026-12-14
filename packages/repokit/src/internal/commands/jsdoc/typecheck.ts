@@ -45,7 +45,11 @@ export const checkExamples = Effect.fn("JsdocTypecheck.checkExamples")(function*
   yield* Effect.forEach(
     failures,
     ({ path, line, column, code, message }) =>
-      findings.report({ location: `${path}:${line}:${column}`, problem: `${code} ${message}` }),
+      findings.report({
+        location: `${path}:${line}:${column}`,
+        problem: `${code} ${message}`,
+        fix: Findings.unknown,
+      }),
     { discard: true },
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);

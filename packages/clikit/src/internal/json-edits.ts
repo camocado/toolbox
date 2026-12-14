@@ -1,30 +1,24 @@
 /**
- * What edits to a JSON file changed, said for a person: how a check explains a
- * file it found out of date. `Json.edit` records each edit, and
- * `Check.failOnFindings` gives the recorder that keeps them.
+ * What edits to a JSON file changed, said for a person: how a Finding says what
+ * its fix does. `Json.edit` records each file it edits, and `Findings.fix` gives
+ * the recorder that keeps them.
  */
 import { Context, Effect, Equal, type Schema } from "effect";
 import { isObject } from "./json-text.ts";
 
-/**
- * One edit to the file at `path`, or several as one: its value before the
- * first, and after the last.
- *
- * @internal
- */
-export interface Edit {
-  readonly path: string;
+/** A value before the edits to it, and after. */
+interface Edit {
   readonly before: Schema.Json;
   readonly after: Schema.Json;
 }
 
 /**
- * Records an edit. Outside `Check.failOnFindings` nothing reads it, so it
- * records nothing.
+ * Records that the file at a path was edited as JSON. Outside `Findings.fix`
+ * nothing reads it, so it records nothing.
  *
  * @internal
  */
-export const RecordEdit = Context.Reference<(edit: Edit) => Effect.Effect<void>>(
+export const RecordEdit = Context.Reference<(path: string) => Effect.Effect<void>>(
   "@camocado/clikit/internal/json-edits/RecordEdit",
   { defaultValue: () => () => Effect.void },
 );
@@ -63,7 +57,7 @@ const listDifferences = (options: {
   return lines.length > 0 ? lines : wrong(options);
 };
 
-const wrong = ({ at, before, after }: Omit<Edit, "path"> & { readonly at: string }) => {
+const wrong = ({ at, before, after }: Edit & { readonly at: string }) => {
   const [is, shouldBe] = [shown(before), shown(after)];
   return [
     is === undefined || shouldBe === undefined
@@ -82,7 +76,7 @@ export const differences = ({
   at = "",
   before,
   after,
-}: Omit<Edit, "path"> & {
+}: Edit & {
   /** Where the values are in the file; its root when left out. */
   readonly at?: string;
 }): ReadonlyArray<string> => {

@@ -17,7 +17,13 @@ const processNotStarted = new CliKitError.ProcessNotStarted({
 });
 const processExited = new CliKitError.ProcessExited({ command: "vp install", exitCode: 1 });
 const checkFailed = new CliKitError.CheckFailed({
-  findings: [{ location: "a.txt", problem: "out of date", fixable: true }],
+  findings: [
+    {
+      location: "a.txt",
+      problem: "is wrong",
+      fix: { _tag: "Automatic", lines: ["--fix rewrites it"] },
+    },
+  ],
   changes: [],
   command: "tool check",
   fixCommand: "npx tool check --fix",

@@ -305,6 +305,41 @@ describe("a read", () => {
     }).pipe(Effect.provide(inMemory)),
   );
 
+  it.effect("a write that puts a file back as it was leaves no change to it", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.writeFileString(at("README.md"), "half");
+      yield* draft.writeFileString(at("old.txt"), "fresh");
+      yield* draft.writeFileString(at("README.md"), "# Toy");
+      expect(yield* contentsAt("README.md")).toBe("# Toy");
+      const { changes } = yield* draft.commit;
+      expect(changes).toEqual([{ _tag: "Update", path: at("old.txt") }]);
+      expect(yield* contentsAt("README.md")).toBe("# Toy");
+    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+  );
+
+  it.effect("a write that puts a file back is kept when a copy used what was there between", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.writeFileString(at("README.md"), "half");
+      yield* draft.copy(at("README.md"), at("copy.md"));
+      yield* draft.writeFileString(at("README.md"), "# Toy");
+      yield* draft.commit;
+      expect(yield* contentsAt("README.md")).toBe("# Toy");
+      expect(yield* contentsAt("copy.md")).toBe("half");
+    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+  );
+
+  it.effect("a file can take the place of a directory the run removed", () =>
+    Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      yield* draft.remove(at("templates"));
+      yield* draft.writeFileString(at("templates"), "none");
+      yield* draft.commit;
+      expect(yield* contentsAt("templates")).toBe("none");
+    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+  );
+
   it.effect("a rewrite of a file is one change, with the last contents", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;

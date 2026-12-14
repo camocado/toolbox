@@ -841,7 +841,11 @@ describe("a Repo's settings file", () => {
           check: Effect.gen(function* () {
             const { privateScope, publicScope } = yield* Settings.Current;
             const { report } = yield* Findings.Findings;
-            yield* report({ location: "settings", problem: `${privateScope} ${publicScope}` });
+            yield* report({
+              location: "settings",
+              problem: `${privateScope} ${publicScope}`,
+              fix: Findings.unknown,
+            });
             return { packages: 1 };
           }),
         },
@@ -1391,14 +1395,19 @@ describe("pkg check", () => {
   /** A Repo whose check holds an update, a new file and the format after them. */
   const fixes = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
-    yield* draft.writeFileString(manifest, "{}");
-    yield* draft.writeFileString(buildConfig, "{}");
+    const findings = yield* Findings.Findings;
+    yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
+    yield* findings.fix("has no build config", draft.writeFileString(buildConfig, "{}"));
     yield* draft.afterCommitAction("vp fmt", Effect.void);
     return { packages: 1 };
   });
   /** A Repo whose check finds something only a person can settle. */
   const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
-    findings.report({ location: manifest, problem: "needs a decision; do this, or do that" }),
+    findings.report({
+      location: manifest,
+      problem: "needs a decision",
+      fix: Findings.manual("do this, or do that"),
+    }),
   );
 
   const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
@@ -1428,9 +1437,12 @@ describe("pkg check", () => {
       expect(yield* stderr).toContain(
         [
           "ERROR",
-          "  [packages/foo/package.json]: out of date",
-          "  [packages/foo/tsconfig.build.json]: missing",
-          "  [packages/foo/package.json]: needs a decision; do this, or do that",
+          "  [packages/foo/package.json]: has stale fields",
+          "    --fix rewrites it",
+          "  [packages/foo/tsconfig.build.json]: has no build config",
+          "    --fix creates it",
+          "  [packages/foo/package.json]: needs a decision",
+          "    do this, or do that",
           "  rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix",
         ].join("\n"),
       );
@@ -1438,21 +1450,110 @@ describe("pkg check", () => {
     }).pipe(Effect.provide(draft)),
   );
 
-  it.effect("says what is out of date in a manifest", () =>
+  const EXPORTS = { "./package.json": "./package.json", ".": "./src/index.ts" };
+  const IMPORTS = { "#src/*": "./src/*.ts" };
+  /** The files of `@acme/c`, a public package as `pkg check` wants it, less its build config. */
+  const withoutBuildConfig = (json: object = {}) =>
+    Object.fromEntries(
+      Object.entries(TestRepo.publicPackage("c", { json })).filter(([file]) =>
+        file.endsWith("package.json"),
+      ),
+    );
+
+  it.effect.each([
+    {
+      rule: "blocked internals",
+      files: TestRepo.privatePackage("foo", {
+        exports: { ...EXPORTS, "./*": "./src/*.ts" },
+        imports: IMPORTS,
+      }),
+      finds: [
+        '  [packages/foo/package.json]: exports "./*" opens every internal module',
+        '    exports["./internal/*"] is missing; it should be null',
+      ],
+    },
+    {
+      rule: "source imports",
+      files: TestRepo.privatePackage("foo", { exports: EXPORTS }),
+      finds: [
+        "  [packages/foo/package.json]: tests can't import its modules as #src/*",
+        '    imports is missing; it should be {"#src/*":"./src/*.ts"}',
+      ],
+    },
+    {
+      rule: "publish fields",
+      files: TestRepo.publicPackage("c", { json: { publishConfig: { access: "public" } } }),
+      finds: [
+        "  [packages/c/package.json]: publish fields don't match its exports and bin, or repokit's defaults",
+        '    publishConfig.exports is missing; it should be {"./package.json":"./package.json",".":"./dist/index.js"}',
+      ],
+    },
+    {
+      rule: "missing build config, whose references are no Finding of their own",
+      files: withoutBuildConfig({ dependencies: { "@acme/a": "workspace:*" } }),
+      finds: [
+        "  [packages/c/tsconfig.build.json]: public package has no build config",
+        "    --fix creates it",
+      ],
+    },
+    {
+      rule: "build references",
+      files: TestRepo.publicPackage("c", {
+        json: { dependencies: { "@acme/a": "workspace:*" } },
+      }),
+      finds: [
+        "  [packages/c/tsconfig.build.json]: build references don't match its dependencies",
+        '    references is missing {"path":"../a/tsconfig.build.json"}',
+      ],
+    },
+  ])("gives one Finding for the rule: $rule", ({ files, finds }) =>
     Effect.gen(function* () {
-      const exports = { ".": "./src/index.ts", "./*": "./src/*.ts" };
+      const { repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...files } });
+      expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          ...finds,
+          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+        ].join("\n"),
+      );
+    }),
+  );
+
+  it.effect("gives a public package's exports a Finding for each rule they break, in order", () =>
+    Effect.gen(function* () {
+      const exports = { ...EXPORTS, "./*": "./src/*.ts" };
+      const json = { exports, imports: {}, publishConfig: { access: "public", exports: {} } };
+      const { repo } = yield* inMemory({
+        files: { ...TestRepo.PACKAGES, ...TestRepo.publicPackage("c", { json }) },
+      });
+      expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+      const problems = (yield* stderrLines)
+        .join("\n")
+        .split("\n")
+        .filter((line) => line.startsWith("  ["));
+      expect(problems).toEqual([
+        '  [packages/c/package.json]: exports "./*" opens every internal module',
+        "  [packages/c/package.json]: publish fields don't match its exports and bin, or repokit's defaults",
+        "  [packages/c/package.json]: tests can't import its modules as #src/*",
+      ]);
+    }),
+  );
+
+  it.effect("says what to do about a Finding that needs a decision", () =>
+    Effect.gen(function* () {
       const { repo } = yield* inMemory({
         files: {
           ...TestRepo.PACKAGES,
-          ...TestRepo.privatePackage("foo", { exports, imports: { "#src/*": "./src/*.ts" } }),
+          ...TestRepo.privatePackage("foo", { publishConfig: { access: "public" } }),
         },
       });
       expect(yield* run(repo, ["pkg", "check"])).toBe(1);
       expect(yield* stderr).toContain(
         [
-          "  [packages/foo/package.json]: out of date",
-          '    exports["./internal/*"] is missing; it should be null',
-          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+          "  [packages/foo/package.json]: private package has publishConfig",
+          "    delete it, or make the package public",
+          "  rk pkg check: 1 problem found",
         ].join("\n"),
       );
     }),
@@ -1498,7 +1599,8 @@ describe("pkg check", () => {
           "ERROR",
           "  Updated packages/foo/package.json",
           "  Created packages/foo/tsconfig.build.json",
-          "  [packages/foo/package.json]: needs a decision; do this, or do that",
+          "  [packages/foo/package.json]: needs a decision",
+          "    do this, or do that",
           "  rk pkg check: 1 problem found",
         ].join("\n"),
       );
@@ -1935,14 +2037,19 @@ describe("doctor", () => {
   /** A package check that holds a fix, with the format after it. */
   const fixes = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
-    yield* draft.writeFileString(manifest, "{}");
+    const findings = yield* Findings.Findings;
+    yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
     yield* draft.afterCommitAction("vp fmt", Effect.void);
     return { packages: 1 };
   });
   /** A package check that also finds something only a person can settle. */
   const fixesAndReports = Effect.gen(function* () {
     const { report } = yield* Findings.Findings;
-    yield* report({ location: manifest, problem: "needs a decision; do this, or do that" });
+    yield* report({
+      location: manifest,
+      problem: "needs a decision",
+      fix: Findings.manual("do this, or do that"),
+    });
     return yield* fixes;
   });
   /** An examples check that finds one error. */
@@ -2008,8 +2115,10 @@ describe("doctor", () => {
       expect(yield* stderr).toContain(
         [
           "ERROR",
-          "  (pkg check)[packages/foo/package.json]: out of date",
-          "  (pkg check)[packages/foo/package.json]: needs a decision; do this, or do that",
+          "  (pkg check)[packages/foo/package.json]: has stale fields",
+          "    --fix rewrites it",
+          "  (pkg check)[packages/foo/package.json]: needs a decision",
+          "    do this, or do that",
           "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
         ].join("\n"),
@@ -2028,7 +2137,8 @@ describe("doctor", () => {
         [
           "ERROR",
           "  Updated packages/foo/package.json",
-          "  (pkg check)[packages/foo/package.json]: needs a decision; do this, or do that",
+          "  (pkg check)[packages/foo/package.json]: needs a decision",
+          "    do this, or do that",
           "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 2 problems found",
         ].join("\n"),

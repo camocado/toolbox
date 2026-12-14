@@ -132,6 +132,10 @@ const publicPackage = (dir: string, json: Schema.JsonObject = {}): Package => ({
   buildConfig: buildConfigFragment,
 });
 
+/** The Findings of `repo` that need a decision. */
+const decisionsIn = (repo: RepoFiles) =>
+  findingsOf(repo).filter(({ fix }) => fix._tag !== "Automatic");
+
 /** A file a check would write: whether it creates or updates it, and its text. */
 interface Written {
   readonly _tag: "Create" | "Update";
@@ -206,9 +210,8 @@ describe("Plan.check", () => {
     expect(findings).toEqual([
       {
         location: at(".rk/settings.json"),
-        problem:
-          '"workspaces" has lib/*, which pnpm-workspace.yaml no longer has; remove it, or add it back there',
-        fixable: false,
+        problem: '"workspaces" has lib/*, which pnpm-workspace.yaml no longer has',
+        fix: Findings.manual("remove it, or add it back there"),
       },
     ]);
   });
@@ -310,7 +313,7 @@ describe("Plan.check", () => {
       publicPackage("packages/foo", { exports: { ".": "./src/index.ts" } }),
     );
     expect(writes(stale)).toMatchObject([{ _tag: "Update", path: "packages/foo/package.json" }]);
-    expect(findingsOf(stale)).toEqual([]);
+    expect(decisionsIn(stale)).toEqual([]);
 
     const synced = withPackages(
       publicPackage("packages/foo", editedManifest(stale, "packages/foo")),
@@ -400,9 +403,8 @@ describe("Plan.check", () => {
     );
     expect(findingsOf(repo)).toContainEqual({
       location: "packages/foo/package.json",
-      problem:
-        "depends on private package @repo/secret; make @repo/secret public, or drop the dependency",
-      fixable: false,
+      problem: "depends on private package @repo/secret",
+      fix: Findings.manual("make @repo/secret public, or drop the dependency"),
     });
     expect(writes(repo).map((e) => e.path)).not.toContain("packages/foo/tsconfig.build.json");
   });
@@ -421,8 +423,8 @@ describe("Plan.check", () => {
         {
           location: "packages/pkg-b/package.json",
           problem:
-            "devDependencies has @camocado/pkg-a (workspace:*), but no package in the Repo is named that; did you mean @acme/pkg-a?",
-          fixable: false,
+            "devDependencies has @camocado/pkg-a (workspace:*), but no package in the Repo is named that",
+          fix: Findings.manual("did you mean @acme/pkg-a?"),
         },
       ]);
     });
@@ -433,8 +435,8 @@ describe("Plan.check", () => {
         privatePackage("apps/pkg-a", { name: "@apps/pkg-a" }),
         publicPackage("packages/pkg-b", { dependencies: { "@camocado/pkg-a": "workspace:*" } }),
       );
-      expect(unresolved(repo).map((finding) => finding.problem)).toEqual([
-        "dependencies has @camocado/pkg-a (workspace:*), but no package in the Repo is named that; did you mean @acme/pkg-a or @apps/pkg-a?",
+      expect(unresolved(repo).map((finding) => finding.fix)).toEqual([
+        Findings.manual("did you mean @acme/pkg-a or @apps/pkg-a?"),
       ]);
     });
 
@@ -446,8 +448,8 @@ describe("Plan.check", () => {
         {
           location: "packages/pkg-b/package.json",
           problem:
-            "dependencies has @repo/gone (workspace:^), but no package in the Repo is named that; rename it or remove it",
-          fixable: false,
+            "dependencies has @repo/gone (workspace:^), but no package in the Repo is named that",
+          fix: Findings.manual("rename it or remove it"),
         },
       ]);
     });
@@ -461,12 +463,12 @@ describe("Plan.check", () => {
           optionalDependencies: { "@repo/four": "workspace:*" },
         }),
       );
-      const advice = "but no package in the Repo is named that; rename it or remove it";
+      const missing = "but no package in the Repo is named that";
       expect(unresolved(repo).map((finding) => finding.problem)).toEqual([
-        `dependencies has @repo/one (workspace:*), ${advice}`,
-        `peerDependencies has @repo/three (workspace:*), ${advice}`,
-        `devDependencies has @repo/two (workspace:*), ${advice}`,
-        `optionalDependencies has @repo/four (workspace:*), ${advice}`,
+        `dependencies has @repo/one (workspace:*), ${missing}`,
+        `peerDependencies has @repo/three (workspace:*), ${missing}`,
+        `devDependencies has @repo/two (workspace:*), ${missing}`,
+        `optionalDependencies has @repo/four (workspace:*), ${missing}`,
       ]);
     });
 
@@ -565,16 +567,17 @@ describe("Plan.check", () => {
       privatePackage("packages/old", { publishConfig: { access: "public" } }, buildConfigFragment),
     );
     expect(writes(repo)).toEqual([]);
+    const fix = Findings.manual("delete it, or make the package public");
     expect(findingsOf(repo)).toEqual([
       {
         location: "packages/old/tsconfig.build.json",
-        problem: "private package has a build config; delete it or make the package public",
-        fixable: false,
+        problem: "private package has a build config",
+        fix,
       },
       {
         location: "packages/old/package.json",
-        problem: "private package has publishConfig; delete it or make the package public",
-        fixable: false,
+        problem: "private package has publishConfig",
+        fix,
       },
     ]);
   });
@@ -592,13 +595,17 @@ describe("Plan.check", () => {
       {
         location: "packages/foo/package.json",
         problem:
-          'public package @acm/foo has scope @acm, which does not match "publicScope": "@acme" in .rk/settings.json; rename it to @acme/foo',
-        fixable: false,
+          'public package @acm/foo has scope @acm, which does not match "publicScope": "@acme" in .rk/settings.json',
+        fix: Findings.manual("rename it to @acme/foo"),
       },
     ]);
-    expect(findingFor("foo")[0]?.problem).toBe(
-      'public package foo has no scope, but "publicScope": "@acme" in .rk/settings.json sets one; rename it to @acme/foo',
-    );
+    expect(findingFor("foo")).toMatchObject([
+      {
+        problem:
+          'public package foo has no scope, but "publicScope": "@acme" in .rk/settings.json sets one',
+        fix: Findings.manual("rename it to @acme/foo"),
+      },
+    ]);
   });
 });
 

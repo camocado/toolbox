@@ -114,7 +114,7 @@ Three modules, split along what the layers share (#90, #113):
 What every layer does, because `HeldChanges` does it:
 
 - **Reads** (`readFileString`, `exists`, `readDirectory`) see the run's earlier changes, layered over the files as they are, one held change at a time. They fail with Effect's `PlatformError`, as `FileSystem` does. A directory stays when what it held is removed, as on a disk, the in-memory layer included.
-- **Changes** (`writeFileString`, `copy`, `remove`) are held, in order. Each reads the files to decide what to hold, so each fails as a read does. A write is reported as `Update` when the file was there before the command and `Create` otherwise, inside a copy too. A second write to a file nothing has touched since takes the first's place, so it is one change. A copy onto a directory merges into it, its files replacing those of the same name.
+- **Changes** (`writeFileString`, `copy`, `remove`) are held, in order. Each reads the files to decide what to hold, so each fails as a read does. A write is reported as `Update` when the file was there before the command and `Create` otherwise, inside a copy too. A second write to a file nothing has touched since takes the first's place, so it is one change; one that puts the file back as it was drops it, so the Result never lists a file those writes left alone. A copy onto a directory merges into it, its files replacing those of the same name.
 - **After-commit actions**: `afterCommitAction(label, effect)` queues one, taking its requirements from where it is queued. With `{ leaveToUser: true }`, such as for an install `--no-install` turned off, it doesn't run, and the Result names it for the user to run.
 - **`commit`** applies the changes in order through the layer's `apply`, then runs the actions in order, and empties the Draft. When a change fails, it removes the directories its copies made, the highest missing one above each copy target included, and runs no action. It requires `DryRun`: under a dry run it applies and runs nothing, and reports the same. A command that needs no action when nothing changed queues none. A removal of what isn't there, and a write that leaves a file as it is, hold nothing.
 - **Its Result** is `Draft.Committed`, `{ dryRun, changes, runs, userRuns }`, each change a `Change.Change` (its own module, since other Results report changes too), the shape repokit's commands report. Pass `Draft.outputText` and `Draft.outputAdvice` to `Output.command`: a dry run lists what it would `copy`, `create`, `update` and `remove` and each action it would `run`; a real run prints `[Created]`, `[Updated]` and `[Removed]` lines, paths relative to `CliKit.Root`; and the actions left for the user are one `[Next] run …` line on stderr, under a dry run too.
@@ -132,19 +132,29 @@ A command that checks changes nothing and fails listing what it found; `--fix` h
 ```ts
 Command.make("check", { fix: Check.flag }, () =>
   Effect.gen(function* () {
-    // hold what can be fixed in the Draft, report what needs a decision to Findings
+    // --fix can do it
+    yield* findings.fix('exports "./*" opens every internal module', blockInternals);
+    // a person has to
+    yield* findings.report({
+      location,
+      problem: "private package has publishConfig",
+      fix: Findings.manual("delete it, or make the package public"),
+    });
     return yield* draft.commit;
   }).pipe(Check.failOnFindings, Output.command({ result: Draft.Committed, text: Draft.outputText })),
 ).pipe(Check.provide);
 ```
 
 - **`Check.provide`** provides `DryRun`: a check is a dry run unless given `--fix`. A checking command takes no `--dry-run`, since its Findings name each file `--fix` would write.
-- **`Findings.Findings`** collects what needs a decision, each `{ location, problem }`. `location` is what a person reads in brackets, and a path in it is absolute. A command doesn't report what it can fix: each change the Draft held becomes a fixable Finding (`missing`, `out of date` or `shouldn't be there`), so the list and what `--fix` writes can't disagree. One that `Json.edit` changed has a line under it for each difference, such as `exports["./internal/*"] is missing; it should be null`, worked out from the edit itself (`internal/json-edits.ts`).
-- **`Check.failOnFindings`** provides `Findings` to the handler, so one that reports without it doesn't compile, and fails with `CliKitError.CheckFailed` when anything was found. Its message lists what `--fix` changed before failing, then `[location]: problem` per Finding, fixable ones first, a problem's later lines indented under it, then a closing line: `rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix`. Finding something fixable in a command without `Check.flag` is a defect.
-- **A command that runs several checks**, such as repokit's `doctor` (#106), pipes each through `Check.named("pkg check")`, so its Findings say which check they came from: `(pkg check)[location]: problem`. `doctor` labels its text the same way, `(pkg check)[Checked] 5 packages`, with a line for every check, so a healthy run shows each one ran. The checks share one Draft, committed after the last, so one that can't run fails with its own error and leaves nothing written. A new check in repokit is its own command, and is added to `doctor`.
-- **A check that changes no files**, such as repokit's `jsdoc typecheck`, returns a Result of its own without `dryRun` and `changes`, takes neither `Check.flag` nor `Check.provide`, and fails only on what it reported to `Findings`.
+- **A Finding** is `{ location, problem, fix }` (#133). `problem` says only what is wrong; what to do about it is the fix's to say. `location` is what a person reads in brackets, and a path in it is absolute. `fix` is `Automatic`, with the lines saying what `--fix` changes; `Manual`, with advice (`Findings.manual`); or `Unknown` (`Findings.unknown`), for a problem nobody can say how to fix, such as another tool's error.
+- **`findings.fix(problem, fix)`** runs a rule's fix against the Draft and gives a Finding for each file that changes, so the fix is the check and no separate condition can disagree with it. The location is the file. A file it edits with `Json.edit`, or a wrapper such as `PackageJson.edit`, lists its differences, such as `exports["./internal/*"] is missing; it should be null`, each rule's from its own edits (`internal/json-edits.ts`); any other says `--fix creates it`, `--fix removes it` or `--fix rewrites it`.
+- **`findings.report(finding)`** gives one `--fix` can't fix. Only `findings.fix` gives an automatic one, so passing one to `report` doesn't compile.
+- **Two mistakes in a rule are defects naming the file**, caught before anything is written: changing a file outside a fix, and a file a fix changed that ends up as it was, because another rule put it back. `HeldChanges` tells `internal/draft-watch.ts` of each change as it is held, so a fix is followed even when it uses a `draft` read before it.
+- **`Check.failOnFindings`** provides `Findings` to the handler, so one that reports without it doesn't compile, and fails with `CliKitError.CheckFailed` when anything was found. Its message lists what `--fix` changed before failing, then `[location]: problem` per Finding, fixable ones first, its fix indented under it, then a closing line: `rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix`. Finding something fixable in a command without `Check.flag` is a defect.
+- **A command that runs several checks**, such as repokit's `doctor` (#106), pipes each through `Check.named("pkg check")`, so its Findings, fixed or reported, say which check they came from: `(pkg check)[location]: problem`. `doctor` labels its text the same way, `(pkg check)[Checked] 5 packages`, with a line for every check, so a healthy run shows each one ran. The checks share one Draft, committed after the last, so one that can't run fails with its own error and leaves nothing written. A new check in repokit is its own command, and is added to `doctor`.
+- **A check that changes no files**, such as repokit's `jsdoc typecheck`, returns a Result of its own without `dryRun` and `changes`, takes neither `Check.flag` nor `Check.provide`, and fails only on what it reported.
 - **A check on the Draft that finds nothing prints nothing** as text, with `--fix` or without, as linters do: `Draft.outputText` has no lines for an empty Result. Under `--json` it prints the Result.
-- **repokit's `pkg check`** is the first: `Plan.check` holds and reports (see [repokit's planners](#repokits-planners)).
+- **repokit's `pkg check`** is the first: `Plan.check` runs its rules over every package (see [repokit's planners](#repokits-planners)).
 
 ## repokit's planners
 
@@ -157,6 +167,7 @@ const outcome = yield* draft.commit;
 ```
 
 - **`Plan`'s planners** hold their changes in the Draft and return only what they decided, such as the new package's name. Each refuses before it holds anything.
+- **`runRules`** is the rules of `pkg check`, each a `findings.fix` or a `findings.report`, in an order that matters. Publish fields are derived from `exports`, so internals are blocked first. They can also add the `exports` that call for source imports, so those come after. A planner that changes a package ends with the same rules through `sync`, which applies the fixes and drops the Findings.
 - **`Members`** is what they read: clikit-repo's packages, each told apart as the root, a template or a package, with its build config. Every file is read through the Draft, so a step sees what the steps before it changed, committed or not. A package this run created isn't listed; `Members.at` reads it where a planner needs it. `Members.sources` is the files a rename reads.
 - **`Repo`** runs a planner and queues the tools after it, in one place (`withTools`): `vp install` when the plan relinks, then `vp fmt` over each file it wrote. Under `--no-install` both are left to the user, since the format loads config only the install links.
 - **The Result** is `Draft.Committed` plus the command's own fields. A dry run prints `Draft.outputText`; a real run prints the command's one line (`PlanOutput.planText`), and its advice says why to run each tool.

@@ -63,9 +63,11 @@ layer(NodeServices.layer)("Toolchain", (it) => {
           },
         ]);
         expect(service.root).toBe(yield* fs.realPath(real));
+        const found = yield* (yield* Findings.Findings).reported;
+        expect(new Set(found.map(({ fix }) => fix._tag))).toEqual(new Set(["Automatic"]));
         yield* service.check;
         expect((yield* draft.commit).changes).toEqual([]);
-        expect(yield* (yield* Findings.Findings).reported).toEqual([]);
+        expect(yield* (yield* Findings.Findings).reported).toEqual(found);
       }).pipe(
         Effect.provideServiceEffect(Findings.Findings, Findings.make),
         Effect.provideService(DryRun.DryRun, false),

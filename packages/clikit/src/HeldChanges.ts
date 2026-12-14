@@ -18,6 +18,7 @@ import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
 import type * as Change from "./Change.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
+import * as DraftWatch from "./internal/draft-watch.ts";
 import {
   isChild,
   isInside,
@@ -188,6 +189,18 @@ const placed = (held: ReadonlyArray<HeldChange>, change: HeldChange): ReadonlyAr
   return held[last]?._tag === "Write" ? held.with(last, change) : [...held, change];
 };
 
+/**
+ * `held` without its write to `path`, when that is all it does there: for a
+ * write that puts the file back as it was. Nothing when another change touches
+ * `path`, which may need the earlier contents.
+ */
+const withoutWrite = (held: ReadonlyArray<HeldChange>, path: string) => {
+  const [only, ...others] = held.filter((change) => touches(change, path));
+  return only?._tag === "Write" && others.length === 0
+    ? Option.some(held.filter((change) => change !== only))
+    : Option.none();
+};
+
 const changeOf = HeldChange.$match({
   Write: ({ path, created }): Change.Change => ({ _tag: created ? "Create" : "Update", path }),
   Copy: ({ from, to }): Change.Change => ({ _tag: "Copy", from, to }),
@@ -233,8 +246,24 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
   /** The files as this run has left them. */
   const view = Effect.map(Ref.get(state), (s) => s.held.reduce(overlay, files));
 
-  const hold = (change: HeldChange) =>
-    Ref.update(state, (s) => ({ ...s, held: placed(s.held, change) }));
+  /** Holds `change`, or drops the write it undoes when it puts a file back as it was. */
+  const hold = Effect.fnUntraced(function* (change: HeldChange) {
+    const { beforeChange } = yield* DraftWatch.Watch;
+    yield* beforeChange(change._tag === "Copy" ? change.to : change.path, view);
+    const { held } = yield* Ref.get(state);
+    // Read only with a write to undo: what is on the disk may be a directory this run removed.
+    const putsBack =
+      change._tag === "Write" &&
+      !change.created &&
+      Option.isSome(withoutWrite(held, change.path)) &&
+      (yield* files.readFileString(change.path)) === change.contents;
+    yield* Ref.update(state, (s) => ({
+      ...s,
+      held: putsBack
+        ? Option.getOrElse(withoutWrite(s.held, change.path), () => placed(s.held, change))
+        : placed(s.held, change),
+    }));
+  });
 
   const queue = (action: Action) =>
     Ref.update(state, (s) => ({ ...s, actions: [...s.actions, action] }));
@@ -324,6 +353,8 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     }),
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
+      const { beforeCommit } = yield* DraftWatch.Watch;
+      yield* beforeCommit({ before: files, after: yield* view });
       const { held, actions } = yield* Ref.getAndSet(state, empty);
       const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {
