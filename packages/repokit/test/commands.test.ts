@@ -2040,8 +2040,8 @@ describe("jsdoc check", () => {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Checked] 3 examples in @acme/a",
-        "[Checked] 1 example in @acme/b",
+        "[Passed] All 3 examples in @acme/a typecheck",
+        "[Passed] 1 example in @acme/b typechecks",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }),
@@ -2161,7 +2161,9 @@ describe("ai-doc check", () => {
     Effect.gen(function* () {
       const repo = yield* withDocs({ "A.md": "# A\n", "deep/er/B.md": "[a](../../A.md)\n" });
       expect(yield* run(repo, ["ai-doc", "check"])).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Checked] 2 Markdown files"]);
+      expect(yield* stdoutLines).toEqual([
+        "[Passed] All 2 Markdown files have no broken links, skill names or routers",
+      ]);
       expect(yield* stderrLines).toEqual([]);
     }),
   );
@@ -2454,10 +2456,10 @@ describe("doctor", () => {
       const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 2 }) } });
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "(pkg check)[Checked] 2 packages",
-        "(jsdoc check)[Checked] 3 examples in @acme/a",
-        "(jsdoc check)[Checked] 1 example in @acme/b",
-        "(ai-doc check)[Checked] 0 Markdown files",
+        "(pkg check)[Passed] All 2 packages are set up correctly in package.json and tsconfig.build.json",
+        "(jsdoc check)[Passed] All 3 examples in @acme/a typecheck",
+        "(jsdoc check)[Passed] 1 example in @acme/b typechecks",
+        "(ai-doc check)[Passed] No Markdown files to check",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }).pipe(Effect.provide(draft)),
@@ -2548,10 +2550,10 @@ describe("doctor", () => {
       expect(yield* doctor(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "(pkg check)[Updated] packages/foo/package.json",
-        "(pkg check)[Checked] 1 package",
-        "(jsdoc check)[Checked] 3 examples in @acme/a",
-        "(jsdoc check)[Checked] 1 example in @acme/b",
-        "(ai-doc check)[Checked] 0 Markdown files",
+        "(pkg check)[Passed] 1 package is set up correctly in package.json and tsconfig.build.json",
+        "(jsdoc check)[Passed] All 3 examples in @acme/a typecheck",
+        "(jsdoc check)[Passed] 1 example in @acme/b typechecks",
+        "(ai-doc check)[Passed] No Markdown files to check",
       ]);
     }).pipe(Effect.provide(draft)),
   );
@@ -2624,6 +2626,16 @@ describe("colour", () => {
       // What to do next is light blue, apart from the cyan of a name or path.
       expect(yield* stderrLines).toEqual([
         "[\x1b[1m\x1b[38;5;117mNext\x1b[39m\x1b[22m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
+      ]);
+    }),
+  );
+
+  it.effect("a check that passed is green", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory();
+      expect(yield* run(repo, ["ai-doc", "check"], { colors: true })).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[\x1b[1m\x1b[32mPassed\x1b[39m\x1b[22m] No Markdown files to check",
       ]);
     }),
   );

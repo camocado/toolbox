@@ -6,6 +6,7 @@ import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../../repo/repo.ts";
 import * as Settings from "../../repo/settings.ts";
 import * as Options from "../options.ts";
+import * as Passed from "../passed.ts";
 import * as PlanOutput from "../plan-output.ts";
 
 /** @internal */
@@ -19,13 +20,22 @@ export const JsdocCheckResult = Schema.Struct({
 export interface JsdocCheckResult extends Schema.Schema.Type<typeof JsdocCheckResult> {}
 
 /** @internal */
-export const text = (result: JsdocCheckResult) =>
-  Effect.map(PlanOutput.show, (show) =>
-    result.packages.map(
-      ({ packageName, examples }) =>
-        `${show.tag("Checked", "info")} ${examples} example${examples === 1 ? "" : "s"} in ${show.style.code(packageName)}`,
-    ),
-  );
+export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult) {
+  const { style } = yield* PlanOutput.show;
+  if (packages.length === 0) {
+    const none = "No examples to check";
+    return [yield* Passed.line({ count: 0, none, one: none, many: none })];
+  }
+  return yield* Effect.forEach(packages, ({ packageName, examples }) => {
+    const name = style.code(packageName);
+    return Passed.line({
+      count: examples,
+      none: `No examples to check in ${name}`,
+      one: `1 example in ${name} typechecks`,
+      many: `All ${examples} examples in ${name} typecheck`,
+    });
+  });
+});
 
 /**
  * Typechecks the Repo's examples with `compiler`, or the Repo's own when it

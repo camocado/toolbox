@@ -16,7 +16,7 @@ import * as JsdocCheck from "./jsdoc/check.ts";
 import * as Options from "./options.ts";
 import { pkg } from "./pkg.ts";
 import * as PkgCheck from "./pkg/check.ts";
-import * as PlanOutput from "./plan-output.ts";
+import * as Passed from "./passed.ts";
 
 /** @internal */
 export const DoctorResult = Schema.Struct({
@@ -39,11 +39,15 @@ const from = (check: string, lines: ReadonlyArray<string>) =>
 
 /** What each check did and covered. Only `pkg check` changes files, so the Draft's lines are its own. */
 const text = Effect.fnUntraced(function* (result: DoctorResult, { packages }: Plan.Checked) {
-  const { tag } = yield* PlanOutput.show;
   return [
     ...from(nameOf(pkg, PkgCheck.check), [
       ...(yield* Draft.outputText(result)),
-      `${tag("Checked", "info")} ${packages} package${packages === 1 ? "" : "s"}`,
+      yield* Passed.line({
+        count: packages,
+        none: "No packages to check",
+        one: "1 package is set up correctly in package.json and tsconfig.build.json",
+        many: `All ${packages} packages are set up correctly in package.json and tsconfig.build.json`,
+      }),
     ]),
     ...from(nameOf(jsdoc, JsdocCheck.check), yield* JsdocCheck.text(result.examples)),
     ...from(nameOf(aiDoc, AiDocCheck.check), yield* AiDocCheck.text(result.aiDocs)),

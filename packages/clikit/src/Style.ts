@@ -7,6 +7,7 @@
  * | ------------ | ------------------------------------------- | -------------- |
  * | `code`       | a name, path, flag or setting in a sentence | cyan           |
  * | `label`      | the file a finding is about                 | yellow         |
+ * | `success`    | a check that passed                         | green          |
  * | `addition`   | a change that only adds                     | green          |
  * | `alteration` | a change to what is there                   | yellow         |
  * | `danger`     | a destructive change                        | red            |
@@ -15,7 +16,7 @@
  *
  * `tag` makes a status tag, such as `[Created]`, bold. A tag takes the meaning
  * of what it reports, so a dry run's `remove` and a real run's `[Removed]` are
- * the same red. Colours run by risk: green adds, yellow changes, red
+ * the same red. Colours run by risk: green adds, or says all is well, yellow changes, red
  * destroys; orange keeps a warning apart from a change, and light blue keeps
  * an instruction apart from a name. Orange and light blue are 256-colour
  * codes, which current terminals all show.
@@ -36,7 +37,15 @@ import { TerminalCapabilities } from "effect/cli";
  * @category models
  * @since 1.0.0
  */
-export type Meaning = "code" | "label" | "addition" | "alteration" | "danger" | "caution" | "info";
+export type Meaning =
+  | "code"
+  | "label"
+  | "success"
+  | "addition"
+  | "alteration"
+  | "danger"
+  | "caution"
+  | "info";
 
 /**
  * One function per `Meaning`, each returning its text styled for that meaning.
@@ -71,6 +80,7 @@ const ESC = "\x1b[";
 const SGR: Record<Meaning, readonly [open: string, close: string]> = {
   code: [`${ESC}36m`, `${ESC}39m`],
   label: [`${ESC}33m`, `${ESC}39m`],
+  success: [`${ESC}32m`, `${ESC}39m`],
   addition: [`${ESC}32m`, `${ESC}39m`],
   alteration: [`${ESC}33m`, `${ESC}39m`],
   danger: [`${ESC}31m`, `${ESC}39m`],
@@ -90,6 +100,7 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
   Style.of({
     code: paint("code", colors),
     label: paint("label", colors),
+    success: paint("success", colors),
     addition: paint("addition", colors),
     alteration: paint("alteration", colors),
     danger: paint("danger", colors),
