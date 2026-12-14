@@ -148,7 +148,7 @@ export interface Service {
    * what it wrote to the Draft once that is committed.
    */
   readonly check: Effect.Effect<
-    void,
+    Plan.Checked,
     LoadError | Json.InvalidJson | TsConfig.InvalidTsConfig,
     Draft.Draft | Findings.Findings | Settings.Current
   >;

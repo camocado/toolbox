@@ -945,6 +945,7 @@ describe("a Repo's settings file", () => {
             const { privateScope, publicScope } = yield* Settings.Current;
             const { report } = yield* Findings.Findings;
             yield* report({ location: "settings", problem: `${privateScope} ${publicScope}` });
+            return { packages: 1 };
           }),
         },
       });
@@ -1578,6 +1579,7 @@ describe("pkg check", () => {
     yield* draft.writeFileString(manifest, "{}");
     yield* draft.writeFileString(buildConfig, "{}");
     yield* draft.afterCommitAction("vp fmt", Effect.void);
+    return { packages: 1 };
   });
   /** A Repo whose check finds something only a person can settle. */
   const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
@@ -1592,7 +1594,7 @@ describe("pkg check", () => {
 
   it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* check(repo)).toBe(0);
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([]);
@@ -1688,7 +1690,7 @@ describe("pkg check", () => {
     { args: ["pkg", "check", "--dry-run"], refusal: "Unrecognized flag: --dry-run" },
   ])("$args is gone", ({ args, refusal }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* run(repo, args)).toBe(1);
       expect(yield* stderr).toContain(refusal);
     }),
@@ -2132,12 +2134,13 @@ describe("doctor", () => {
     const draft = yield* Draft.Draft;
     yield* draft.writeFileString(manifest, "{}");
     yield* draft.afterCommitAction("vp fmt", Effect.void);
+    return { packages: 1 };
   });
   /** A package check that also finds something only a person can settle. */
   const fixesAndReports = Effect.gen(function* () {
     const { report } = yield* Findings.Findings;
     yield* report({ location: manifest, problem: "needs a decision; do this, or do that" });
-    yield* fixes;
+    return yield* fixes;
   });
   /** An examples check that finds one error. */
   const failingExamples = () =>
@@ -2159,13 +2162,14 @@ describe("doctor", () => {
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["doctor", ...flags], { draft }));
   const manifestNow = Effect.flatMap(Draft.Draft, (draft) => draft.readFileString(manifest));
 
-  it.effect("finding nothing exits 0 and prints what each check prints", () =>
+  it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 2 }) } });
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Checked] 3 examples in @acme/a",
-        "[Checked] 1 example in @acme/b",
+        "(pkg check)[Checked] 2 packages",
+        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
+        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }).pipe(Effect.provide(draft)),
@@ -2235,9 +2239,10 @@ describe("doctor", () => {
       const { repo } = yield* stub({ overrides: { check: fixes } });
       expect(yield* doctor(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Updated] packages/foo/package.json",
-        "[Checked] 3 examples in @acme/a",
-        "[Checked] 1 example in @acme/b",
+        "(pkg check)[Updated] packages/foo/package.json",
+        "(pkg check)[Checked] 1 package",
+        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
+        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
       ]);
     }).pipe(Effect.provide(draft)),
   );
