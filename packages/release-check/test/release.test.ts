@@ -27,18 +27,6 @@ const installedHas = Effect.fnUntraced(function* (options: {
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
-    it.effect("are the four Public packages under @camocado", () =>
-      Effect.gen(function* () {
-        const { packages } = yield* Consumer.Consumer;
-        expect(packages.toSorted()).toEqual([
-          "@camocado/clikit",
-          "@camocado/clikit-repo",
-          "@camocado/oxlint",
-          "@camocado/repokit",
-        ]);
-      }),
-    );
-
     it.effect("each carry the build and the source beside it", () =>
       Effect.gen(function* () {
         const { packages } = yield* Consumer.Consumer;

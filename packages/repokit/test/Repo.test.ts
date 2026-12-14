@@ -23,7 +23,10 @@ import * as Repo from "#src/internal/repo/Repo";
 const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonObject | string>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-repo-" });
+  // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
+  const root = yield* fs.realPath(
+    yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-repo-" }),
+  );
   const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": { name: "monorepo", private: true },
