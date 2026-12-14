@@ -8,3 +8,5 @@ What agents know about this repo and its code. Each entry says what it holds and
 - [_adrs/](./_adrs/): decisions that are hard to reverse, and why. Read those touching your work.
 - [ISSUE-TRACKER.md](./ISSUE-TRACKER.md): this repo's context for `use-issue-tracker`. Read before touching issues.
 - [PULL-REQUESTS.md](./PULL-REQUESTS.md): how this repo titles pull requests. Read before opening or renaming one.
+- [_tmp/](./_tmp/): throwaway files from agents' sessions, ignored by git. Put drafts and one-off scripts here; nothing in it is knowledge.
+- [_outbox/](./_outbox/): finished files for a person to take and act on, ignored by git. Put one here when it is ready, and leave deleting it to the operator.
