@@ -210,7 +210,53 @@ export class UnmanagedFolder extends Schema.TaggedError<
 }
 
 /**
- * A package directory that is already there, so `pkg add` won't overwrite it.
+ * An area's name that isn't lowercase and hyphenated.
+ *
+ * **Details**
+ *
+ * `Model.decodeAreaName` fails with it.
+ *
+ * @internal
+ */
+export class InvalidAreaName extends Schema.TaggedError<
+  InvalidAreaName,
+  { readonly brand: unique symbol }
+>()("InvalidAreaName", {
+  /** The name as it was given. */
+  input: Schema.String,
+}) {
+  override get message() {
+    return `${JSON.stringify(this.input)} is not a valid area name — use lowercase words joined by hyphens, e.g. client-work`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * An area's purpose that is empty, or more than one line.
+ *
+ * **Details**
+ *
+ * `Model.decodeAreaPurpose` fails with it.
+ *
+ * @internal
+ */
+export class InvalidAreaPurpose extends Schema.TaggedError<
+  InvalidAreaPurpose,
+  { readonly brand: unique symbol }
+>()("InvalidAreaPurpose", {}) {
+  override get message() {
+    return "The purpose must be one line saying what the area holds and when to open it";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A directory that is already there, so `pkg add` or `ai-doc add area` won't
+ * write into it.
  *
  * @internal
  */

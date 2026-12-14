@@ -158,6 +158,33 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
+  describe("rk ai-doc add area from node_modules", () => {
+    it.effect("creates every file of an area, the empty ones included", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk } = yield* Consumer.Consumer;
+        const result = yield* rk([
+          ...["ai-doc", "add", "area", "finance", "--purpose", "invoices and tax."],
+          "--no-input",
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        const created = yield* fs.readDirectory(path.join(root, "work"), { recursive: true });
+        expect(created).toEqual(
+          expect.arrayContaining([
+            "ROUTER.md",
+            "GLOSSARY.md",
+            "finance/_ai-docs/ROUTER.md",
+            "finance/_ai-docs/GLOSSARY.md",
+            "finance/_inbox/.gitkeep",
+            "finance/_outbox/.gitkeep",
+            "finance/_tmp/.gitkeep",
+          ]),
+        );
+      }),
+    );
+  });
+
   describe("clikit's test support from node_modules", () => {
     it.effect("imports from @camocado/clikit/testing, and not from the root", () =>
       Effect.gen(function* () {

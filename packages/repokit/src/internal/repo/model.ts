@@ -1,6 +1,6 @@
 /**
  * The names a person gives a command: package names, scopes and visibility, and
- * decoding them from what was typed.
+ * an area's name and purpose, and decoding them from what was typed.
  */
 import { Effect, type Path, Schema } from "effect";
 import * as RepoError from "./repo-error.ts";
@@ -197,6 +197,63 @@ export const decodeAiDocs = (
  * @internal
  */
 export const showAiDocs = (patterns: Settings.AiDocs): string => patterns.join(" ");
+
+/**
+ * An area's name, which is its folder's in `work/`: lowercase and hyphenated.
+ *
+ * @internal
+ */
+export const AreaName = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)),
+  Schema.brand("AreaName"),
+);
+/**
+ * An area's name, which is its folder's in `work/`: lowercase and hyphenated.
+ *
+ * @internal
+ */
+export type AreaName = typeof AreaName.Type;
+
+/**
+ * Decodes an area's name as a person typed it, trimmed first. Fails with
+ * `RepoError.InvalidAreaName`, which names the input as given.
+ *
+ * @internal
+ */
+export const decodeAreaName = (input: string): Effect.Effect<AreaName, RepoError.InvalidAreaName> =>
+  Schema.decodeEffect(AreaName)(input.trim()).pipe(
+    Effect.mapError(() => new RepoError.InvalidAreaName({ input })),
+  );
+
+/**
+ * What an area holds and when to open it, on one line: the end of a list item
+ * in `work/ROUTER.md`.
+ *
+ * @internal
+ */
+export const AreaPurpose = Schema.String.pipe(
+  Schema.check(Schema.isTrimmed(), Schema.isPattern(/^[^\r\n]+$/)),
+  Schema.brand("AreaPurpose"),
+);
+/**
+ * What an area holds and when to open it, on one line.
+ *
+ * @internal
+ */
+export type AreaPurpose = typeof AreaPurpose.Type;
+
+/**
+ * Decodes an area's purpose as a person typed it, trimmed first. Fails with
+ * `RepoError.InvalidAreaPurpose` when nothing is left, or more than one line.
+ *
+ * @internal
+ */
+export const decodeAreaPurpose = (
+  input: string,
+): Effect.Effect<AreaPurpose, RepoError.InvalidAreaPurpose> =>
+  Schema.decodeEffect(AreaPurpose)(input.trim()).pipe(
+    Effect.mapError(() => new RepoError.InvalidAreaPurpose()),
+  );
 
 /**
  * Whether a package is published to npm (`public`) or used only inside the

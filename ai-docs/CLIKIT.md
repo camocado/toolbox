@@ -22,7 +22,7 @@ clikit-repo (`packages/clikit-repo`, `@camocado/clikit-repo`) is the Extension f
 - **`Template`** reads a folder the CLI gives and holds a copy of it, each file's text changed by the CLI's function.
 - **Filesystem failures** are Effect's `PlatformError`, which has no `userMessage`: a CLI names them its own way, as repokit's `RepoError.draftFailed` does.
 
-repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both, and where this Repo's conventions live: the `rk` bin, the handlers of `init`, `config`, `pkg`, `dep`, `jsdoc check`, which typechecks the examples in JSDoc comments, `ai-doc check`, which checks the AI docs, `ai-doc clean`, which clears their inbox, outbox and temp folders, and `doctor`, which runs every check, the templates `pkg add` copies, and, under `src/internal/repo/`, the planners, settings, scopes, publish fields, fragments and errors. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
+repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both, and where this Repo's conventions live: the `rk` bin, the handlers of `init`, `config`, `pkg`, `dep`, `jsdoc check`, which typechecks the examples in JSDoc comments, `ai-doc check`, which checks the AI docs, `ai-doc add area`, which adds an area of work, `ai-doc clean`, which clears their inbox, outbox and temp folders, and `doctor`, which runs every check, the templates its commands copy, in `templates/<group>/` for the group that copies them (`templates/pkg/pkg-effect`, `templates/ai-doc/area`), and, under `src/internal/repo/`, the planners, settings, scopes, publish fields, fragments and errors. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
 
 repokit reads a Repo's settings from `.rk/settings.json` at its root, committed, one file for everyone (#120): `privateScope` (the **private scope**), `publicScope` (the **public scope**), `workspaces` (the **managed patterns**), `tsCompilerCommand` (the TypeScript compiler and its arguments, as a list, which `jsdoc check` runs unless given another after `--`) and `aiDocs` (glob patterns for the folders of **AI docs**, which `ai-doc check` scans), all required. Nothing falls back to `tsc`. The lint plugin reads none of them.
 
@@ -175,6 +175,16 @@ const outcome = yield* draft.commit;
 - **The Result** is `Draft.Committed` plus the command's own fields. A dry run prints `Draft.outputText`; a real run prints the command's one line (`PlanOutput.planText`), and its advice says why to run each tool.
 - **`RepoError.draftFailed`** goes on every handler that commits: it names a file the Draft couldn't read or write as `RepoError.FileSystemFailed`, so Effect prints it.
 
+## Adding an area
+
+repokit's `ai-doc add area <name> --purpose <purpose>` (#137) creates `work/<name>/` with its AI docs, inbox, outbox and temp folder. `add` is a group, with `area` its first command.
+
+- **It asks for the name and the purpose** when they are left out. The name is lowercase and hyphenated. `Repo.newArea` refuses a malformed or taken one before the purpose is asked, and `planAddArea` takes only what it gave.
+- **Its files are templates**, `templates/ai-doc/area`, and `templates/ai-doc/work` for `work/`'s own router and glossary, with `{{name}}` and `{{title}}` filled in. They are written one by one rather than copied as a folder, so a dry run lists each.
+- **What is already there only gains lines** (`internal/repo/areas.ts`): the area's line goes last under `## Areas` in `work/ROUTER.md`, a heading added when it is missing; `.gitignore` gains the lines it lacks for the folders `ai-doc clean` clears; and `aiDocs` gains `work/*.md`, `work/_adrs/*` and `work/*/_ai-docs/*`, so `ai-doc check` covers areas but not what agents produce in one. `work/GLOSSARY.md` comes only with a new `work/ROUTER.md`, which links to it.
+- **It runs no tool**: a format could change lines of a router that were already there.
+- **Its tests run on a real temporary folder** (`repoOnRealDisk`, in `commands.test.ts`), with the templates repokit ships.
+
 ## Clearing the AI docs' folders
 
 repokit's `ai-doc clean` (#138) deletes what is in the `_inbox/` (`--inbox`), `_outbox/` (`--outbox`) and `_tmp/` (`--tmp`) folders, or all three (`--all`), of `ai-docs/` and of each area, `work/<area>/`. Those two places are fixed: the `aiDocs` setting doesn't change them.
@@ -184,7 +194,7 @@ repokit's `ai-doc clean` (#138) deletes what is in the `_inbox/` (`--inbox`), `_
 - **What goes is read from the disk** (`internal/repo/clean.ts`), not through the Draft, which can't tell a symlink from what it leads to. A symlink is deleted, never followed, and a folder or an area that is itself a symlink is left alone.
 - **The Draft holds one removal for each thing directly in a folder**, since each read of the Draft goes through every change it holds, and a temp folder can hold thousands of files. So the Result's `changes` name a subfolder once, and its `files` and `emptyFolders` name everything in it. The text prints those.
 - **It reads the folders again before it commits**, and fails with `FoldersChanged`, deleting nothing, when they no longer hold what it listed: a subfolder goes whole, so a file an agent added to it while the question waited would go without being listed.
-- **Its tests run on a real temporary folder** (`repoInTempFolder`, in `commands.test.ts`): the in-memory Draft has no symlinks.
+- **Its tests run on a real temporary folder** (`repoOnRealDisk`, in `commands.test.ts`): the in-memory Draft has no symlinks.
 
 ## Prompting
 

@@ -27,6 +27,7 @@ import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./ai-docs.ts";
+import * as Areas from "./areas.ts";
 import * as Clean from "./clean.ts";
 import * as GitFiles from "./git-files.ts";
 import * as Members from "./members.ts";
@@ -205,6 +206,23 @@ export interface Service {
     AiDocs.Checked,
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
+  >;
+  /** `Areas.find` for the area a person named `input`. */
+  readonly newArea: (
+    input: string,
+  ) => Effect.Effect<
+    Areas.NewArea,
+    RepoError.InvalidAreaName | RepoError.AlreadyExists | PlatformError.PlatformError,
+    Draft.Draft
+  >;
+  /** `Areas.plan`, from the templates this CLI ships. */
+  readonly planAddArea: (input: {
+    readonly area: Areas.NewArea;
+    readonly purpose: Model.AreaPurpose;
+  }) => Effect.Effect<
+    void,
+    Effect.Error<ReturnType<typeof Areas.plan>>,
+    Draft.Draft | Settings.Current
   >;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
@@ -504,6 +522,11 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
+    newArea: (input) => inRepo(Areas.find({ root, input })),
+    planAddArea: (input) =>
+      Areas.plan({ root, templatesDir: path.join(templatesDir, "ai-doc"), ...input }).pipe(
+        Effect.provideContext(context),
+      ),
     planClean: ({ folders }) => Clean.plan({ root, folders }).pipe(Effect.provideContext(context)),
   });
 });
