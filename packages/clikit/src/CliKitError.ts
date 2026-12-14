@@ -209,15 +209,23 @@ const changed = Change.Change.match({
   Remove: ({ path }) => `Removed ${path}`,
 });
 
+/** What to print under a Finding's problem about its fix, a line each. */
+const fixLines = Findings.Fix.match({
+  Automatic: ({ lines }) => lines,
+  Manual: ({ advice }) => [advice],
+  Unknown: () => [],
+});
+
 /**
  * A check found something out of place.
  *
  * **Details**
  *
  * `Check.failOnFindings` fails with it. Its message is enough to act on: what
- * `--fix` changed before failing, every Finding left as `[location]: problem`,
- * led by `(check)` when it names the check it came from, with a problem's later lines indented under it, then how many there are and
- * the command that fixes those it can.
+ * `--fix` changed before failing, every Finding left, then how many there are
+ * and the command that fixes those it can. A Finding is `[location]: problem`,
+ * led by `(check)` when it names the check it came from, with the problem's
+ * later lines and then its fix indented under it.
  *
  * **Example** (The printed message)
  *
@@ -225,13 +233,19 @@ const changed = Change.Change.match({
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
  * const error = new CliKitError.CheckFailed({
- *   findings: [{ location: "a.txt", problem: "out of date", fixable: true }],
+ *   findings: [
+ *     {
+ *       location: "a.txt",
+ *       problem: "doesn't match its source",
+ *       fix: { _tag: "Automatic", lines: ["--fix rewrites it"] }
+ *     }
+ *   ],
  *   changes: [],
  *   command: "rk pkg check",
  *   fixCommand: "rk pkg check --fix"
  * })
  * error.message
- * // => "[a.txt]: out of date\n  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix"
+ * // => "[a.txt]: doesn't match its source\n    --fix rewrites it\n  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix"
  * ```
  *
  * @category errors
@@ -254,14 +268,14 @@ export class CheckFailed extends Schema.TaggedError<
 
   override get message() {
     const count = this.findings.length;
-    const fixable = this.findings.filter((finding) => finding.fixable).length;
+    const fixable = this.findings.filter(({ fix }) => fix._tag === "Automatic").length;
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [
       ...this.changes.map((change) => changed(change)),
       ...this.findings.map(
-        ({ check, location, problem }) =>
-          // Continuation lines sit deeper than the next Finding, so each reads as one.
-          `${check === undefined ? "" : `(${check})`}[${location}]: ${problem.replaceAll("\n", "\n    ")}`,
+        ({ check, location, problem, fix }) =>
+          // Later lines sit deeper than the next Finding, so each reads as one.
+          `${check === undefined ? "" : `(${check})`}[${location}]: ${[problem, ...fixLines(fix)].join("\n").replaceAll("\n", "\n    ")}`,
       ),
       `${this.command}: ${count} problem${count === 1 ? "" : "s"} found${fix}`,
     ].join("\n  ");

@@ -36,9 +36,6 @@ import * as SettingsFile from "./settings-file.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 
-/** Something that needs a decision, as a check reports it to `Findings`. */
-type Finding = Omit<Findings.Finding, "fixable">;
-
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
  *
@@ -105,20 +102,25 @@ const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
     field: dependent.dependency.field,
   }));
 
-/** Sync never deletes, so what a private package should not carry is reported instead. */
-const privateLeftovers = (member: Members.Member, path: Path.Path): ReadonlyArray<Finding> => {
-  const leftovers: Array<Finding> = [];
-  const advice = "delete it or make the package public";
+/** A check never deletes, so what a private package should not carry is reported instead. */
+const privateLeftovers = (
+  member: Members.Member,
+  path: Path.Path,
+): ReadonlyArray<Findings.Reported> => {
+  const leftovers: Array<Findings.Reported> = [];
+  const fix = Findings.manual("delete it, or make the package public");
   if (member.hasBuildConfig) {
     leftovers.push({
       location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
-      problem: `private package has a build config; ${advice}`,
+      problem: "private package has a build config",
+      fix,
     });
   }
   if (member.manifest.publishConfig !== undefined) {
     leftovers.push({
       location: Packages.manifestPath({ path, member }),
-      problem: `private package has publishConfig; ${advice}`,
+      problem: "private package has publishConfig",
+      fix,
     });
   }
   return leftovers;
@@ -142,7 +144,7 @@ const unresolvedWorkspaceDependencies = (options: {
   readonly member: Members.Member;
   readonly names: ReadonlySet<string>;
   readonly path: Path.Path;
-}): ReadonlyArray<Finding> => {
+}): ReadonlyArray<Findings.Reported> => {
   const { member, names, path } = options;
   return Dependencies.workspaceEntries(member.manifest)
     .filter(({ name }) => !names.has(name))
@@ -157,26 +159,41 @@ const unresolvedWorkspaceDependencies = (options: {
           : `did you mean ${candidates.sort().join(" or ")}?`;
       return {
         location: Packages.manifestPath({ path, member }),
-        problem: `${field} has ${name} (${specifier}), but no package in the Repo is named that; ${advice}`,
+        problem: `${field} has ${name} (${specifier}), but no package in the Repo is named that`,
+        fix: Findings.manual(advice),
       };
     });
 };
 
-const outsideScope = (name: string, scope: string): string => {
+/** What is wrong with the name of a public package in `manifest`, which isn't in `scope`. */
+const outsideScope = (options: {
+  readonly manifest: string;
+  readonly name: string;
+  readonly scope: string;
+}): Findings.Reported => {
+  const { manifest, name, scope } = options;
   const { scope: own, unscoped } = splitName(name);
   const setting = Settings.asWritten("publicScope", scope);
-  const renamed = `${scope}/${unscoped}`;
-  return own !== undefined
-    ? `public package ${name} has scope ${own}, which does not match ${setting}; rename it to ${renamed}`
-    : `public package ${name} has no scope, but ${setting} sets one; rename it to ${renamed}`;
+  return {
+    location: manifest,
+    problem:
+      own !== undefined
+        ? `public package ${name} has scope ${own}, which does not match ${setting}`
+        : `public package ${name} has no scope, but ${setting} sets one`,
+    fix: Findings.manual(`rename it to ${scope}/${unscoped}`),
+  };
 };
 
 /**
- * Brings every package in line with the Repo: holds what can be derived, and
- * returns what needs a decision. `created` is a package this run created, which
- * the Repo doesn't list yet.
+ * The rules every package is held to, run on each in turn. `created` is a
+ * package this run created, which the Repo doesn't list yet.
+ *
+ * Their order matters. What npm gets is derived from `exports`, so internals are
+ * blocked before the publish fields, and those may add the `exports` that call
+ * for source imports.
  */
-const sync = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
+const runRules = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
+  const findings = yield* Findings.Findings;
   const draft = yield* Draft.Draft;
   const { fragments, at } = yield* Members.Members;
   const { members: listed, path } = yield* Packages.current;
@@ -191,35 +208,42 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
     ),
   );
   const { publicScope: scope } = yield* Settings.Current;
-  const findings: Array<Finding> = [];
   const names = new Set(byName.keys());
   for (const member of members) {
-    findings.push(...unresolvedWorkspaceDependencies({ member, names, path }));
+    yield* Effect.forEach(
+      unresolvedWorkspaceDependencies({ member, names, path }),
+      findings.report,
+    );
     if (member.kind === "root") {
       continue;
     }
     const manifest = Packages.manifestPath({ path, member });
+    const blockedInternals = findings.fix(
+      'exports "./*" opens every internal module',
+      PackageJson.edit(manifest, InternalExports.withInternalsBlocked),
+    );
+    const sourceImports = findings.fix(
+      "tests can't import its modules as #src/*",
+      PackageJson.edit(manifest, SourceImports.withSourceImports),
+    );
     if (Packages.isPrivate(member)) {
-      findings.push(...privateLeftovers(member, path));
-      yield* PackageJson.edit(manifest, (json) =>
-        SourceImports.withSourceImports(InternalExports.withInternalsBlocked(json)),
-      );
+      yield* Effect.forEach(privateLeftovers(member, path), findings.report);
+      yield* blockedInternals;
+      yield* sourceImports;
       continue;
     }
-    // Imports after the merge, which may add the `exports` that call for them. The block
-    // before it, since what npm gets is derived from `exports`.
-    yield* PackageJson.edit(manifest, (json) =>
-      SourceImports.withSourceImports(
-        PublishFields.withPublishFields(
-          InternalExports.withInternalsBlocked(json),
-          fragments.manifest,
-        ),
+    yield* blockedInternals;
+    yield* findings.fix(
+      "publish fields don't match its exports and bin, or repokit's defaults",
+      PackageJson.edit(manifest, (json) =>
+        PublishFields.withPublishFields(json, fragments.manifest),
       ),
     );
+    yield* sourceImports;
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
-      findings.push({ location: manifest, problem: outsideScope(name, scope) });
+      yield* findings.report(outsideScope({ manifest, name, scope }));
     }
 
     const inRepoDeps = PackageJson.dependencies(
@@ -231,9 +255,10 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
     });
     for (const { name, dependency } of inRepoDeps) {
       if (Packages.isPrivate(dependency)) {
-        findings.push({
+        yield* findings.report({
           location: manifest,
-          problem: `depends on private package ${name}; make ${name} public, or drop the dependency`,
+          problem: `depends on private package ${name}`,
+          fix: Findings.manual(`make ${name} public, or drop the dependency`),
         });
       }
     }
@@ -248,21 +273,36 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
       )
       .sort();
     const buildConfig = path.join(member.dir, BuildConfig.BUILD_CONFIG);
-    if (!member.hasBuildConfig) {
-      yield* draft.writeFileString(buildConfig, fragments.buildConfig);
-    }
-    // One that can't be read is a person's to mend, and no reason to stop checking the rest.
-    yield* TsConfig.setReferences(buildConfig, references).pipe(
+    const setReferences = TsConfig.setReferences(buildConfig, references);
+    const unreadable = (problem: string) =>
+      findings.report({ location: buildConfig, problem, fix: Findings.unknown });
+    yield* (
+      member.hasBuildConfig
+        ? findings.fix("build references don't match its dependencies", setReferences)
+        : findings.fix(
+            "public package has no build config",
+            // With its references already, so one that is missing is one Finding.
+            Effect.andThen(
+              draft.writeFileString(buildConfig, fragments.buildConfig),
+              setReferences,
+            ),
+          )
+    ).pipe(
+      // One that can't be read is a person's to mend, and no reason to stop checking the rest.
       Effect.catchTags({
-        InvalidJson: ({ problem }) =>
-          Effect.sync(() => findings.push({ location: buildConfig, problem })),
-        InvalidTsConfig: ({ issue }) =>
-          Effect.sync(() => findings.push({ location: buildConfig, problem: issue })),
+        InvalidJson: ({ problem }) => unreadable(problem),
+        InvalidTsConfig: ({ issue }) => unreadable(issue),
       }),
     );
   }
-  return findings;
 });
+
+/**
+ * Applies what the rules fix, for a planner to end with. Their Findings go
+ * unread: each planner already refuses what would need a decision.
+ */
+const sync = (options: { readonly created?: string } = {}) =>
+  runRules(options).pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
 
 /** Each managed pattern that is no longer one of the Repo's Workspace patterns. */
 const patternsGone = Effect.gen(function* () {
@@ -272,9 +312,10 @@ const patternsGone = Effect.gen(function* () {
   const listed = yield* patterns;
   return workspaces
     .filter((pattern) => !listed.includes(pattern))
-    .map((pattern): Finding => ({
+    .map((pattern): Findings.Reported => ({
       location,
-      problem: `"workspaces" has ${pattern}, which pnpm-workspace.yaml no longer has; remove it, or add it back there`,
+      problem: `"workspaces" has ${pattern}, which pnpm-workspace.yaml no longer has`,
+      fix: Findings.manual("remove it, or add it back there"),
     }));
 });
 
@@ -289,8 +330,8 @@ export interface Checked {
 }
 
 /**
- * Checks every package's manifest and build config against the Repo: holds
- * what can be derived in the Draft, and reports the rest to `Findings`.
+ * Checks every package's manifest and build config against the Repo: fixes what
+ * can be derived, in the Draft, and reports the rest, all through `Findings`.
  *
  * **Details**
  *
@@ -306,7 +347,8 @@ export interface Checked {
  */
 export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
-  yield* Effect.forEach([...(yield* patternsGone), ...(yield* sync())], report, { discard: true });
+  yield* Effect.forEach(yield* patternsGone, report, { discard: true });
+  yield* runRules();
   return { packages: Packages.everywhere(yield* Packages.current).length } satisfies Checked;
 });
 

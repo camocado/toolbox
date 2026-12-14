@@ -15,10 +15,10 @@
  */
 import { Effect, Equal, Option, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as Jsonc from "effect/encoding/Jsonc";
 import * as Draft from "./Draft.ts";
 import * as JsonEdits from "./internal/json-edits.ts";
 import * as JsonText from "./internal/json-text.ts";
+import { withoutTrailingSeparator } from "./internal/paths.ts";
 
 /**
  * A file read as JSON that isn't.
@@ -44,13 +44,10 @@ export class InvalidJson extends Schema.TaggedError<
 }
 
 /** The value in `text`, which is JSON, with or without comments. */
-const parse = Effect.fnUntraced(function* (path: string, text: string) {
-  const value = yield* Effect.fromResult(Jsonc.parse(JsonText.withoutTrailingCommas(text))).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Schema.Json)),
+const parse = (path: string, text: string) =>
+  Effect.fromResult(JsonText.parse(text)).pipe(
     Effect.mapError((error) => new InvalidJson({ path, problem: error.message })),
   );
-  return value;
-});
 
 /**
  * The value in the JSON file at `path`, as the run has left it.
@@ -101,6 +98,6 @@ export const edit = Effect.fn("Json.edit")(function* (
     const held = yield* Effect.option(parse(path, changed));
     const asAsked = Option.exists(held, (value) => Equal.equals(value, next));
     yield* draft.writeFileString(path, asAsked ? changed : JsonText.replaced(text, next));
-    yield* (yield* JsonEdits.RecordEdit)({ path, before: json, after: next });
+    yield* (yield* JsonEdits.RecordEdit)(withoutTrailingSeparator(path));
   }
 });

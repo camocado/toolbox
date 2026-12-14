@@ -1,9 +1,11 @@
 /**
  * Changing a value in JSON text by replacing only the text of what changed, so
- * comments, layout and the place of every other key stay. The text is already
- * known to parse; this finds where each value is in it.
+ * comments, layout and the place of every other key stay. `parse` reads the
+ * value; the rest takes text that is known to parse, and finds where each value
+ * is in it.
  */
-import type { Schema } from "effect";
+import { Result, Schema } from "effect";
+import * as Jsonc from "effect/encoding/Jsonc";
 
 interface Span {
   readonly start: number;
@@ -293,13 +295,19 @@ const TOKENS = /"(?:[^"\\]|\\.)*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|,/g;
 /**
  * `text` with a space for each trailing comma: TypeScript allows them in a
  * tsconfig, and Effect's `Jsonc` doesn't.
- *
- * @internal
  */
-export const withoutTrailingCommas = (text: string) =>
+const withoutTrailingCommas = (text: string) =>
   text.replace(TOKENS, (token, at: number) =>
     token === "," && /^[}\]]/.test(text.slice(endOf(TRIVIA, text, at + 1))) ? " " : token,
   );
+
+/**
+ * The value in `text`, which is JSON, with or without comments.
+ *
+ * @internal
+ */
+export const parse = (text: string) =>
+  Result.flatMap(Jsonc.parse(withoutTrailingCommas(text)), Schema.decodeUnknownResult(Schema.Json));
 
 /**
  * `text` with its value replaced whole, keeping only what is around it.

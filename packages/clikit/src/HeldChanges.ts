@@ -18,6 +18,7 @@ import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
 import type * as Change from "./Change.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
+import * as DraftWatch from "./internal/draft-watch.ts";
 import {
   isChild,
   isInside,
@@ -233,8 +234,11 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
   /** The files as this run has left them. */
   const view = Effect.map(Ref.get(state), (s) => s.held.reduce(overlay, files));
 
-  const hold = (change: HeldChange) =>
-    Ref.update(state, (s) => ({ ...s, held: placed(s.held, change) }));
+  const hold = Effect.fnUntraced(function* (change: HeldChange) {
+    const { beforeChange } = yield* DraftWatch.Watch;
+    yield* beforeChange(change._tag === "Copy" ? change.to : change.path, view);
+    yield* Ref.update(state, (s) => ({ ...s, held: placed(s.held, change) }));
+  });
 
   const queue = (action: Action) =>
     Ref.update(state, (s) => ({ ...s, actions: [...s.actions, action] }));
@@ -324,6 +328,8 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     }),
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
+      const { beforeCommit } = yield* DraftWatch.Watch;
+      yield* beforeCommit({ before: files, after: yield* view });
       const { held, actions } = yield* Ref.getAndSet(state, empty);
       const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {

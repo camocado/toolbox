@@ -25,8 +25,12 @@ A step a command runs once its Draft is committed, such as an install or a forma
 _Avoid_: follow-up, hook, post-hook
 
 **Finding**:
-Something a check found out of place, at a location: one the command can fix itself, or one that needs a decision.
+What is wrong at a location, and its fix: one `--fix` makes, one a person has to, or unknown.
 _Avoid_: issue, diagnostic
+
+**Rule**:
+One thing a check looks for, with the message its Findings give.
+_Avoid_: condition, validation
 
 **Check**:
 A run that changes nothing and fails listing every Finding, so CI can run it. Given `--fix`, it fixes what it can and fails only on what needs a decision.
