@@ -17,13 +17,17 @@ import {
   Ref,
   Schema,
   Option,
+  type Stdio,
 } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
+import * as AiDocs from "./ai-docs.ts";
+import * as GitFiles from "./git-files.ts";
 import * as Members from "./members.ts";
 import * as Rename from "./rename.ts";
 import type * as Model from "./model.ts";
@@ -195,6 +199,12 @@ export interface Service {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: Settings.CompilerCommand;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
+  /** `AiDocs.check` over the files git doesn't ignore. */
+  readonly checkAiDocs: Effect.Effect<
+    AiDocs.Checked,
+    CliKitError.ProcessFailed | PlatformError.PlatformError,
+    Draft.Draft | Findings.Findings | Settings.Current
+  >;
 }
 
 /**
@@ -244,6 +254,16 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Re
 export interface Options extends Pick<Members.Options, "templatesDir"> {}
 
 /**
+ * What `make` works from.
+ *
+ * @internal
+ */
+export interface MakeOptions extends Options {
+  /** Every file in the Repo git doesn't ignore, from the root. */
+  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, CliKitError.ProcessFailed>;
+}
+
+/**
  * Builds the `Repo` service over the Repo's `Members`.
  *
  * **Gotchas**
@@ -253,13 +273,13 @@ export interface Options extends Pick<Members.Options, "templatesDir"> {}
  *
  * @internal
  */
-export const make = Effect.fnUntraced(function* (options: Options) {
+export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
   const members = yield* Members.Members;
   const { root } = members;
-  const { templatesDir } = options;
+  const { templatesDir, keptFiles } = options;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   /** Planners read this Repo's members, with the same platform path service the disk work uses. */
@@ -475,6 +495,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
+    checkAiDocs: Effect.flatMap(keptFiles, (kept) => inRepo(AiDocs.check({ root, kept }))),
   });
 });
 
@@ -491,7 +512,16 @@ export interface RootOptions extends Options {
  * @internal
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
-  Layer.effect(Repo, make(options)).pipe(
+  Layer.effect(
+    Repo,
+    Effect.gen(function* () {
+      const context = yield* Effect.context<
+        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio
+      >();
+      const keptFiles = Effect.provideContext(GitFiles.keptIn(root), context);
+      return yield* make({ ...options, keptFiles });
+    }),
+  ).pipe(
     Layer.provideMerge(Members.layerFileSystem(options)),
     Layer.provide(LibraryRepo.layer),
     Layer.provide(Layer.succeed(CliKit.Root, root)),

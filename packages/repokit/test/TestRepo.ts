@@ -88,16 +88,25 @@ const templatesIn = (files: Readonly<Record<string, string>>) => {
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
   /** Each file, absolute: the same ones the run's Draft holds. */
   readonly files: Readonly<Record<string, string>>;
+  /** Those of `files` git ignores, each absolute. */
+  readonly ignored?: ReadonlyArray<string>;
 }
 
 /** The `Repo` of `files`, at `/repo`. */
 export const make = Effect.fnUntraced(function* (options: Options) {
-  const { files, ...toolchain } = options;
+  const { files, ignored = [], ...toolchain } = options;
   const members = Object.keys(files)
     .filter((file) => file.endsWith("/package.json") && !file.startsWith(TEMPLATES))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
   const templates = templatesIn(files);
-  const service = yield* Repo.make({ templatesDir: TEMPLATES }).pipe(
+  const service = yield* Repo.make({
+    templatesDir: TEMPLATES,
+    keptFiles: Effect.succeed(
+      Object.keys(files)
+        .filter((file) => !ignored.includes(file))
+        .map((file) => file.slice(ROOT.length + 1)),
+    ),
+  }).pipe(
     Effect.provide(
       Members.layer({
         templatesDir: TEMPLATES,

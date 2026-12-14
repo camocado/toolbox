@@ -29,8 +29,16 @@
       "minItems": 1,
       "items": { "type": "string", "minLength": 1 },
       "description": "The tsc-compatible TypeScript compiler and its arguments, such as [\"effect-tsgo\", \"tsrs\"]."
+    },
+    "aiDocs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(?![!/])(?!(?:.*\\/)?\\.\\.(?:\\/|$)).+$"
+      },
+      "description": "Glob patterns, from the root, for the folders of AI docs, such as ai-docs/*. Each covers what it matches and everything under it."
     }
   },
-  "required": ["privateScope", "publicScope", "workspaces", "tsCompilerCommand"],
+  "required": ["privateScope", "publicScope", "workspaces", "tsCompilerCommand", "aiDocs"],
   "additionalProperties": true
 }

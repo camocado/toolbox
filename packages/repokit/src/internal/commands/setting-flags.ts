@@ -43,5 +43,11 @@ export const make = (whenOmitted: string) => {
       metavar: "command",
       description: "TypeScript compiler and its arguments, quoted as one and split on spaces",
     }),
+    aiDocs: flag({
+      name: "ai-docs",
+      metavar: "patterns",
+      description:
+        'Glob patterns for the folders of AI docs, quoted as one and split on spaces, or "" for none',
+    }),
   };
 };

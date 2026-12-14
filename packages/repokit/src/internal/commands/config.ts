@@ -40,10 +40,14 @@ export const config = Command.make(
       const compiler = yield* Effect.all({
         tsCompilerCommand: decodeGiven(options.tsCompilerCommand, Model.decodeCompilerCommand),
       });
+      const docs = yield* Effect.all({
+        aiDocs: decodeGiven(options.aiDocs, Model.decodeAiDocs),
+      });
       const settings = yield* RepoSettings.read({
         ...Record.getSomes(scopes),
         ...Record.getSomes(patterns),
         ...Record.getSomes(compiler),
+        ...Record.getSomes(docs),
       });
       return yield* SettingsOutput.commit(settings);
     }).pipe(

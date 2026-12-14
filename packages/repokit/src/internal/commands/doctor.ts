@@ -9,6 +9,7 @@ import * as Output from "@camocado/clikit/Output";
 import type * as Plan from "../repo/plan.ts";
 import * as Repo from "../repo/repo.ts";
 import * as RepoError from "../repo/repo-error.ts";
+import * as AiDocCheck from "./ai-doc/check.ts";
 import * as JsdocTypecheck from "./jsdoc/typecheck.ts";
 import * as Options from "./options.ts";
 import * as PlanOutput from "./plan-output.ts";
@@ -18,6 +19,8 @@ export const DoctorResult = Schema.Struct({
   ...Draft.Committed.fields,
   /** What `jsdoc typecheck` checked. */
   examples: JsdocTypecheck.JsdocTypecheckResult,
+  /** What `ai-doc check` checked. */
+  aiDocs: AiDocCheck.AiDocCheckResult,
 });
 /** @internal */
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
@@ -25,6 +28,7 @@ export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 /** Each check, as its lines and Findings name it. */
 const PKG_CHECK = "pkg check";
 const JSDOC_TYPECHECK = "jsdoc typecheck";
+const AI_DOC_CHECK = "ai-doc check";
 
 /** Lines labelled with the check they came from, as `Check.named` labels its Findings. */
 const from = (check: string, lines: ReadonlyArray<string>) =>
@@ -39,6 +43,7 @@ const text = Effect.fnUntraced(function* (result: DoctorResult, { packages }: Pl
       `${tag("Checked", "info")} ${packages} package${packages === 1 ? "" : "s"}`,
     ]),
     ...from(JSDOC_TYPECHECK, yield* JsdocTypecheck.text(result.examples)),
+    ...from(AI_DOC_CHECK, yield* AiDocCheck.text(result.aiDocs)),
   ];
 });
 
@@ -49,9 +54,10 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     const draft = yield* Draft.Draft;
     const checked = yield* repo.check.pipe(Check.named(PKG_CHECK));
     const examples = yield* JsdocTypecheck.checkExamples().pipe(Check.named(JSDOC_TYPECHECK));
+    const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(AI_DOC_CHECK));
     // Last, so a check that can't run leaves nothing written.
     const committed = yield* draft.commit;
-    return { ...committed, examples, checked };
+    return { ...committed, examples, aiDocs, checked };
   }).pipe(
     RepoError.draftFailed,
     Check.failOnFindings,
@@ -65,7 +71,7 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
 ).pipe(
   Check.provide,
   Command.withDescription(
-    "Run every check on the Repo, pkg check and jsdoc typecheck, and list everything they find. --fix writes what can be derived; the rest needs a decision",
+    "Run every check on the Repo, pkg check, jsdoc typecheck and ai-doc check, and list everything they find. --fix writes what can be derived; the rest needs a decision",
   ),
   Options.examples([
     { args: "", description: "List what is out of place, and change nothing (CI)" },

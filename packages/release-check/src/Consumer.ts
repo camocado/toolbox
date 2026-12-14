@@ -110,6 +110,7 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 const SETTINGS = [
   ...["--private-scope", "@acme", "--public-scope", "@acme-public"],
   ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+  ...["--ai-docs", "ai-docs/*"],
 ];
 
 const Manifest = Schema.Struct({

@@ -6,6 +6,8 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
+import * as Subprocess from "@camocado/clikit/Subprocess";
+import { ChildProcess } from "effect/process";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
@@ -283,6 +285,49 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo) =>
           Effect.gen(function* () {
             expect(Option.getOrUndefined(yield* repo.installedCompiler)).toEqual(found);
+          }),
+      ),
+    );
+  });
+
+  describe("checkAiDocs", () => {
+    /** Runs git in `root`, as a person would have before `rk`. */
+    const git = Effect.fnUntraced(function* (root: string, ...args: ReadonlyArray<string>) {
+      yield* Subprocess.output({ command: ChildProcess.make("git", args, { cwd: root }) });
+    });
+    const broken = "[x](./gone.md)\n";
+
+    it.effect("scans files git has and new ones, but none it ignores or has only a record of", () =>
+      inRepo(
+        {
+          ".gitignore": "ai-docs/_tmp/*\n!ai-docs/_tmp/.gitkeep\n",
+          "ai-docs/added.md": broken,
+          "ai-docs/deleted.md": broken,
+          "ai-docs/new é.md": broken,
+          "ai-docs/_tmp/.gitkeep": "",
+          "ai-docs/_tmp/draft.md": broken,
+          "ai-docs/ROUTER.md": "[added](./added.md) [new](<./new é.md>)\n",
+        },
+        (repo, root) =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            yield* git(root, "init", "--quiet");
+            yield* git(root, "add", "ai-docs/added.md", "ai-docs/deleted.md");
+            yield* fs.remove(`${root}/ai-docs/deleted.md`);
+            const findings = yield* Findings.make;
+            const { checked } = yield* repo.checkAiDocs.pipe(
+              Effect.provideService(Findings.Findings, findings),
+            );
+            expect(checked).toBe(3);
+            const found = (yield* findings.reported).map(({ location, problem }) => [
+              location.slice(root.length + 1),
+              problem,
+            ]);
+            expect(found).toEqual([
+              ["ai-docs/ROUTER.md", "has no link to ./_tmp/"],
+              ["ai-docs/added.md", "links to ./gone.md, which doesn't exist"],
+              ["ai-docs/new é.md", "links to ./gone.md, which doesn't exist"],
+            ]);
           }),
       ),
     );

@@ -75,6 +75,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           publicScope: "@acme-public",
           workspaces: ["packages/*"],
           tsCompilerCommand: ["effect-tsgo", "tsrs"],
+          aiDocs: ["ai-docs/*"],
         });
         const schema = path.resolve(path.dirname(file), settings.$schema);
         expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
@@ -82,6 +83,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           "publicScope",
           "workspaces",
           "tsCompilerCommand",
+          "aiDocs",
         ]);
       }),
     );

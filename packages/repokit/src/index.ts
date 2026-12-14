@@ -1,11 +1,12 @@
 /**
  * repokit's CLI, `rk`, which manages a Repo: its packages, their manifests and
- * build configs, its settings in `.rk/settings.json`, and the examples in its
- * doc comments.
+ * build configs, its settings in `.rk/settings.json`, the examples in its doc
+ * comments, and its AI docs.
  *
  * @since 1.0.0
  */
 import { Command } from "effect/cli";
+import { aiDoc } from "./internal/commands/ai-doc.ts";
 import { config } from "./internal/commands/config.ts";
 import { dep } from "./internal/commands/dep.ts";
 import { doctor } from "./internal/commands/doctor.ts";
@@ -38,5 +39,6 @@ export const rk = Command.make("rk").pipe(
     Settings.provide(pkg),
     Settings.provide(dep),
     Settings.provide(jsdoc),
+    Settings.provide(aiDoc),
   ]),
 );

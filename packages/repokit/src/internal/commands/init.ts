@@ -2,10 +2,11 @@
  * `init`, which sets a Repo up: it asks for each setting and writes the
  * settings file every other command reads.
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/model.ts";
@@ -32,6 +33,7 @@ const flags = {
   publicScope: Ask.ifMissing(settingFlags.publicScope),
   workspaces: Ask.ifMissing(settingFlags.workspaces),
   tsCompilerCommand: Ask.ifMissing(settingFlags.tsCompilerCommand),
+  aiDocs: Ask.ifMissing(settingFlags.aiDocs),
 };
 
 /** When nobody can answer, the `current` setting stays; without one, the question's failure does. */
@@ -133,6 +135,15 @@ const askWorkspaces = Effect.fnUntraced(function* (options: {
   );
 });
 
+/** Where AI docs are by convention, in a Repo that has that folder. */
+const conventionalAiDocs = Effect.fnUntraced(function* (root: string) {
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  return (yield* draft.exists(path.join(root, "ai-docs")))
+    ? Option.some<Settings.AiDocs>(["ai-docs/*"])
+    : Option.none<Settings.AiDocs>();
+});
+
 /** @internal */
 export const init = Command.make(
   INIT,
@@ -174,11 +185,21 @@ export const init = Command.make(
         current: current.tsCompilerCommand,
         found: repo.installedCompiler,
       });
+      const aiDocs = yield* ask({
+        decode: Model.decodeAiDocs,
+        show: Model.showAiDocs,
+        provided: options.aiDocs,
+        param: flags.aiDocs,
+        message: "Folders of AI docs, as patterns such as ai-docs/*, or empty for none?",
+        current: current.aiDocs,
+        found: conventionalAiDocs(repo.root),
+      });
       return yield* SettingsOutput.commit({
         privateScope,
         publicScope,
         workspaces,
         tsCompilerCommand,
+        aiDocs,
       });
     }).pipe(
       RepoError.draftFailed,
@@ -192,7 +213,7 @@ export const init = Command.make(
   Options.examples([
     { args: "", description: "Answer each question, starting at what is set, in use or installed" },
     {
-      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs"',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --ai-docs "ai-docs/*"',
       description: "Set the repo up without being asked",
     },
     {
@@ -200,7 +221,7 @@ export const init = Command.make(
       description: "Set one by flag, and answer the other questions",
     },
     {
-      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --dry-run',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --ai-docs "ai-docs/*" --dry-run',
       description: "Show what would be written, and write nothing",
     },
   ]),

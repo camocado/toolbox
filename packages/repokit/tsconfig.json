@@ -9,6 +9,7 @@
     "plugins": [
       {
         "name": "@effect/language-service",
+        "allowedExperimentalApis": ["effect/ui/html/Markdown", "effect/ui/html/MarkdownParser"],
         "allowedUnstableApis": [
           "@effect/vitest",
           "effect/cli",
