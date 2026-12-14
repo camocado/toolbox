@@ -1698,9 +1698,10 @@ describe("pkg check", () => {
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
         [
+          "[updated] packages/foo/package.json",
+          "[created] packages/foo/tsconfig.build.json",
+          "",
           "ERROR",
-          "  Updated packages/foo/package.json",
-          "  Created packages/foo/tsconfig.build.json",
           "  [packages/foo/package.json]: needs a decision",
           "    do this, or do that",
           "  rk pkg check: 1 problem found",
@@ -2540,8 +2541,9 @@ describe("doctor", () => {
       expect(yield* doctor(repo, "--fix")).toBe(1);
       expect(yield* stderr).toContain(
         [
+          "(pkg) [updated] packages/foo/package.json",
+          "",
           "ERROR",
-          "  Updated packages/foo/package.json",
           "  (pkg)   [packages/foo/package.json]: needs a decision",
           "    do this, or do that",
           "  (jsdoc) [packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",

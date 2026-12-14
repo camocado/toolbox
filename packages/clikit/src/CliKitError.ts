@@ -14,7 +14,6 @@
  */
 import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
-import * as Change from "./Change.ts";
 import * as Findings from "./Findings.ts";
 import { labels } from "./internal/check-name.ts";
 import { spell } from "./internal/command-to-run.ts";
@@ -203,13 +202,6 @@ export class ProcessExited extends Schema.TaggedError<
   }
 }
 
-const changed = Change.Change.match({
-  Copy: ({ to }) => `Copied ${to}`,
-  Create: ({ path }) => `Created ${path}`,
-  Update: ({ path }) => `Updated ${path}`,
-  Remove: ({ path }) => `Removed ${path}`,
-});
-
 /** What to print under a Finding's problem about its fix, a line each. */
 const fixLines = Findings.Fix.match({
   Automatic: ({ lines }) => lines,
@@ -222,8 +214,8 @@ const fixLines = Findings.Fix.match({
  *
  * **Details**
  *
- * `Check.failOnFindings` fails with it. Its message is enough to act on: what
- * `--fix` changed before failing, every Finding left, then how many there are
+ * `Check.failOnFindings` fails with it. Its message is enough to act on:
+ * every Finding left, then how many there are
  * and the command that fixes those it can. A Finding is `[location]: problem`,
  * led by `(check)` when it names the check it came from, padded so locations line
  * up, with the problem's later lines and then its fix indented under it.
@@ -241,7 +233,6 @@ const fixLines = Findings.Fix.match({
  *       fix: { _tag: "Automatic", lines: ["--fix rewrites it"] }
  *     }
  *   ],
- *   changes: [],
  *   command: "rk pkg check",
  *   fixCommand: "rk pkg check --fix"
  * })
@@ -258,8 +249,6 @@ export class CheckFailed extends Schema.TaggedError<
 >()("CheckFailed", {
   /** Every Finding left, the fixable ones first. */
   findings: Schema.Array(Findings.Finding),
-  /** What `--fix` changed before it failed; empty without it. */
-  changes: Schema.Array(Change.Change),
   /** The command that checked, by its path, such as `rk pkg check`. */
   command: Schema.String,
   /** The whole command that fixes the fixable Findings, when there are any. */
@@ -273,7 +262,6 @@ export class CheckFailed extends Schema.TaggedError<
     const label = labels(this.findings.flatMap(({ check }) => check ?? []));
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [
-      ...this.changes.map((change) => changed(change)),
       ...this.findings.map(
         ({ check, location, problem, fix }) =>
           // Later lines sit deeper than the next Finding, so each reads as one.

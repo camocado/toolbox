@@ -9,7 +9,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Option, Ref, Stdio } from "effect";
+import { Console, Effect, Option, Ref, Stdio } from "effect";
 import { Command, Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import * as CliKitError from "./CliKitError.ts";
@@ -19,8 +19,10 @@ import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as BuiltIns from "./internal/built-ins.ts";
 import { CheckName, labels } from "./internal/check-name.ts";
+import { madeLine } from "./internal/change-text.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as DraftWatch from "./internal/draft-watch.ts";
+import * as Spacer from "./internal/spacing.ts";
 
 const FIX = "fix";
 
@@ -185,14 +187,35 @@ const commands = Effect.gen(function* () {
 });
 
 /**
+ * Lists on stderr what `--fix` changed in a run that fails, since a failure
+ * prints no Result: each change led by the check that asked for it, when named.
+ */
+const printFixed = Effect.fnUntraced(function* (options: {
+  readonly changes: Draft.Committed["changes"];
+  readonly reported: ReadonlyArray<Findings.Finding>;
+}) {
+  const line = yield* madeLine;
+  const checkOf = new Map(options.reported.map(({ location, check }) => [location, check]));
+  const made = options.changes.map((change) => ({
+    check: checkOf.get("to" in change ? change.to : change.path),
+    text: line(change),
+  }));
+  const label = labels(made.flatMap(({ check }) => check ?? []));
+  yield* (yield* Spacer.Spacer).close;
+  for (const { check, text } of made) {
+    yield* Console.error(check === undefined ? text : `${label(check)}${text}`);
+  }
+});
+
+/**
  * Fails a checking command's handler when it found anything, and otherwise
  * passes its Result on.
  *
  * **Details**
  *
  * Without `--fix`, it lists every Finding, those `--fix` can fix first. With
- * it, those are fixed, and only the rest are left. It fails with
- * `CliKitError.CheckFailed`.
+ * it, those are fixed, and only the rest are left: what was fixed is listed on
+ * stderr first, apart from the error. It fails with `CliKitError.CheckFailed`.
  *
  * A command that changes no files returns a Result without `dryRun` and
  * `changes`, and needs neither `flag` nor `provide`.
@@ -260,12 +283,15 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   }
   const { command, toFix: fixCommand } = yield* commands;
   if (toFix.length === 0) {
-    return yield* new CliKitError.CheckFailed({ findings, changes, command });
+    if (dryRun === false) {
+      yield* printFixed({ changes, reported });
+    }
+    return yield* new CliKitError.CheckFailed({ findings, command });
   }
   if (fixCommand === undefined) {
     return yield* Effect.die(
       new Error(`${command} found something fixable, but doesn't declare --${FIX}`),
     );
   }
-  return yield* new CliKitError.CheckFailed({ findings, changes: [], command, fixCommand });
+  return yield* new CliKitError.CheckFailed({ findings, command, fixCommand });
 });

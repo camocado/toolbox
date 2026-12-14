@@ -24,7 +24,6 @@ const checkFailed = new CliKitError.CheckFailed({
       fix: { _tag: "Automatic", lines: ["--fix rewrites it"] },
     },
   ],
-  changes: [],
   command: "tool check",
   fixCommand: "npx tool check --fix",
 });

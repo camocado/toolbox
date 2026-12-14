@@ -228,10 +228,11 @@ describe("a check with --fix", () => {
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
         [
+          "[updated] a.txt",
+          "[created] new.txt",
+          "[removed] old.txt",
+          "",
           "ERROR",
-          "  Updated a.txt",
-          "  Created new.txt",
-          "  Removed old.txt",
           "  [owners.txt]: has no owner",
           "    name one",
           "  toy files check: 1 problem found",
@@ -643,7 +644,11 @@ describe("a command that runs several checks", () => {
       expect(yield* runDoctor(["--fix"])).toBe(1);
       expect(yield* stderr).toContain(
         [
-          "  Removed old.txt",
+          "(files check) [updated] a.txt",
+          "(files check) [copied] a.txt -> copy.txt",
+          "(files check) [removed] old.txt",
+          "",
+          "ERROR",
           "  (files check) [owners.txt]: has no owner",
           "    name one",
           "  (lint)        [a.ts:3:1]: is wrong",
