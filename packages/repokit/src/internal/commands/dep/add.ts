@@ -41,15 +41,15 @@ const text = (result: DepAddResult) =>
     return Plan.AddChange.match(result.change, {
       Unchanged: () =>
         Effect.succeed([
-          `${show.tag("Unchanged", "info")} ${show.style.code(target.packageName)} already has ${dep} in ${field}`,
+          `${show.tag("unchanged", "info")} ${show.style.code(target.packageName)} already has ${dep} in ${field}`,
         ]),
       Added: () =>
         PlanOutput.planText(result, () => [
-          `${show.tag("Added", "addition")} ${dep} to ${field} ${of}`,
+          `${show.tag("added", "addition")} ${dep} to ${field} ${of}`,
         ]),
       Moved: ({ from }) =>
         PlanOutput.planText(result, () => [
-          `${show.tag("Moved", "alteration")} ${dep} to ${field} ${of}, from ${from.join(" and ")}`,
+          `${show.tag("moved", "alteration")} ${dep} to ${field} ${of}, from ${from.join(" and ")}`,
         ]),
     });
   });
@@ -64,7 +64,7 @@ const advice = Effect.fnUntraced(function* (result: DepAddResult) {
     result.dependencyVisibility === "private";
   const note = privateInPublic
     ? [
-        `${show.tag("Note", "caution")} ${show.style.code(result.dependency)} is private: import it only from tests; public code that imports it fails once installed from npm`,
+        `${show.tag("note", "caution")} ${show.style.code(result.dependency)} is private: import it only from tests; public code that imports it fails once installed from npm`,
       ]
     : [];
   return [...(yield* PlanOutput.advice(result)), ...note];

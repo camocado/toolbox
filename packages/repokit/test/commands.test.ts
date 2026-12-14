@@ -337,7 +337,7 @@ describe("init", () => {
       expect(yield* run(repo, ["init", ...flags], { draft })).toBe(0);
       expect(yield* settings).toBe(created);
       expect(yield* stdoutLines).toEqual([
-        "[Created] .rk/settings.json",
+        "[created] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
         "    workspaces        packages/*",
@@ -409,7 +409,7 @@ describe("init", () => {
       );
       expect(yield* settings).toBe(SET_UP[SETTINGS_FILE]);
       expect(yield* stdoutLines).toEqual([
-        "[Unchanged] .rk/settings.json",
+        "[unchanged] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
         "    workspaces        packages/*",
@@ -529,7 +529,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       expect(yield* run(repo, ["init", "--public-scope", "@other"], { draft })).toBe(0);
       expect(yield* settings).toBe(handWritten("@other"));
-      expect(yield* stdoutLines).toContain("[Updated] .rk/settings.json");
+      expect(yield* stdoutLines).toContain("[updated] .rk/settings.json");
     }),
   );
 
@@ -628,7 +628,7 @@ describe("init", () => {
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init", ...flags, "--dry-run"], { draft })).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
+        "[dry run] nothing written. Would:",
         "  create .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
@@ -648,7 +648,7 @@ describe("config", () => {
       expect(yield* run(repo, ["config", "--public-scope", "@other"], { draft })).toBe(0);
       expect(yield* settings).toBe(handWritten("@other"));
       expect(yield* stdoutLines).toEqual([
-        "[Updated] .rk/settings.json",
+        "[updated] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @other",
         "    workspaces        packages/*",
@@ -687,7 +687,7 @@ describe("config", () => {
       expect(yield* run(repo, ["config"], machine)).toBe(0);
       expect(yield* settings).toBe(handWritten("@acme"));
       expect(yield* stdoutLines).toEqual([
-        "[Unchanged] .rk/settings.json",
+        "[unchanged] .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @acme",
         "    workspaces        packages/*",
@@ -810,7 +810,7 @@ describe("config", () => {
       const args = ["config", "--public-scope", "@other", "--dry-run"];
       expect(yield* run(repo, args, { draft })).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
+        "[dry run] nothing written. Would:",
         "  update .rk/settings.json",
         "    privateScope      @repo",
         "    publicScope       @other",
@@ -992,7 +992,7 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { exists, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo"], { keys: [type("y")] })).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
+      expect(yield* stdoutLines).toEqual(["[removed] @repo/foo at packages/foo"]);
       expect(yield* exists("/repo/packages/foo")).toBe(false);
       expect(yield* exists("/repo/packages/a")).toBe(true);
     }),
@@ -1005,7 +1005,7 @@ describe("pkg rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo"], { keys: [pressed] })).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Aborted] nothing deleted"]);
+      expect(yield* stdoutLines).toEqual(["[aborted] nothing deleted"]);
       // Planned before asking, so the Draft still holds the removal: what counts is no commit.
       expect(yield* commits).toEqual([]);
     }),
@@ -1016,7 +1016,7 @@ describe("pkg rm", () => {
       const { exists, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
+        "[dry run] nothing written. Would:",
         "  remove packages/foo",
         "  run    vp install",
       ]);
@@ -1031,10 +1031,10 @@ describe("pkg rm", () => {
         const { repo } = yield* inMemory();
         expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--no-install"])).toBe(0);
         expect(yield* stdoutLines).toEqual([
-          "[Dry run] nothing written. Would:",
+          "[dry run] nothing written. Would:",
           "  remove packages/foo",
         ]);
-        expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+        expect(yield* stderrLines).toEqual(["[next] run vp install to relink the repo's packages"]);
       }),
   );
 
@@ -1063,7 +1063,7 @@ describe("pkg rm", () => {
       expect(yield* commits).toMatchObject([
         { changes: removed, runs: ["vp install"], userRuns: [] },
       ]);
-      expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
+      expect(yield* stdoutLines).toEqual(["[removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([]);
     }),
   );
@@ -1082,7 +1082,7 @@ describe("pkg rm", () => {
           runs: [],
           userRuns: ["vp install"],
         });
-        expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
+        expect(yield* stderrLines).toEqual(["[next] run vp install to relink the repo's packages"]);
       }),
   );
 
@@ -1094,7 +1094,7 @@ describe("pkg rm", () => {
         expect(yield* run(repo, ["pkg", "rm", "@acme/b", "--auto-confirm", "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ _tag: "Removed", wasPublic: true });
         expect(yield* stderrLines).toEqual([
-          "[Note] any release already on npm is untouched; deprecate it there if needed",
+          "[note] any release already on npm is untouched; deprecate it there if needed",
         ]);
       }),
   );
@@ -1241,10 +1241,10 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
       expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
       expect(yield* stdoutLines).toEqual([
-        "[Created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
       expect(yield* stderrLines).toEqual([
-        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+        "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
       ]);
     }),
   );
@@ -1376,7 +1376,7 @@ describe("pkg add --visibility public", () => {
       expect(created).not.toHaveProperty("private");
       expect(yield* exists("/repo/packages/widget/tsconfig.build.json")).toBe(true);
       expect(yield* stdoutLines).toEqual([
-        "[Created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
     }),
   );
@@ -1406,7 +1406,7 @@ describe("pkg make-public", () => {
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(0);
       expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
       expect(yield* manifest("packages/foo")).not.toHaveProperty("private");
-      expect(yield* stdoutLines).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
+      expect(yield* stdoutLines).toEqual(["[made public] @repo/foo is now @acme/foo"]);
       expect(yield* commits).toMatchObject([{ runs: ["vp install", "vp fmt"], userRuns: [] }]);
     }),
   );
@@ -1419,7 +1419,7 @@ describe("pkg make-public", () => {
         expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install"])).toBe(0);
         expect(yield* commits).toMatchObject([{ runs: [], userRuns: ["vp install", "vp fmt"] }]);
         expect(yield* stderrLines).toEqual([
-          "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+          "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
         ]);
       }),
   );
@@ -1458,7 +1458,7 @@ describe("pkg make-public", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "make-public", "@acme/a"])).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Already public] packages/a; nothing to change"]);
+      expect(yield* stdoutLines).toEqual(["[already public] packages/a; nothing to change"]);
       expect(yield* commits).toEqual([]);
     }),
   );
@@ -1665,8 +1665,8 @@ describe("pkg check", () => {
       const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Updated] packages/foo/package.json",
-        "[Created] packages/foo/tsconfig.build.json",
+        "[updated] packages/foo/package.json",
+        "[created] packages/foo/tsconfig.build.json",
         "[pass] 1 package is set up correctly in package.json and tsconfig.build.json",
       ]);
       expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("{}");
@@ -1741,7 +1741,7 @@ describe("dep add", () => {
       expect(yield* run(repo, args)).toBe(0);
       expect((yield* manifest("packages/a")).dependencies).toEqual({ "@acme/b": "workspace:*" });
       expect((yield* commits).map((commit) => commit.runs)).toEqual([["vp install", "vp fmt"]]);
-      expect(yield* stdoutLines).toEqual(["[Added] @acme/b to dependencies of @acme/a"]);
+      expect(yield* stdoutLines).toEqual(["[added] @acme/b to dependencies of @acme/a"]);
     }),
   );
 
@@ -1753,7 +1753,7 @@ describe("dep add", () => {
       const { manifest, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, flag])).toBe(0);
       expect(yield* manifest("packages/a")).toMatchObject({ [field]: { "@acme/b": specifier } });
-      expect(yield* stdoutLines).toEqual([`[Added] @acme/b to ${field} of @acme/a`]);
+      expect(yield* stdoutLines).toEqual([`[added] @acme/b to ${field} of @acme/a`]);
     }),
   );
 
@@ -1774,7 +1774,7 @@ describe("dep add", () => {
       const { repo } = yield* inMemory({ files: LINKED });
       expect(yield* run(repo, [...args, "--dev"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Moved] @acme/b to devDependencies of @acme/a, from dependencies",
+        "[moved] @acme/b to devDependencies of @acme/a, from dependencies",
       ]);
     }),
   );
@@ -1785,7 +1785,7 @@ describe("dep add", () => {
       expect(yield* run(repo, args)).toBe(0);
       expect(yield* commits).toEqual([]);
       expect(yield* stdoutLines).toEqual([
-        "[Unchanged] @acme/a already has @acme/b in dependencies",
+        "[unchanged] @acme/a already has @acme/b in dependencies",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }),
@@ -1798,7 +1798,7 @@ describe("dep add", () => {
         const { repo } = yield* inMemory({ files: withTooling });
         expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/tooling", ...flags])).toBe(0);
         expect(yield* stderrLines).toEqual([
-          "[Note] @repo/tooling is private: import it only from tests; public code that imports it fails once installed from npm",
+          "[note] @repo/tooling is private: import it only from tests; public code that imports it fails once installed from npm",
         ]);
       }),
   );
@@ -1808,7 +1808,7 @@ describe("dep add", () => {
       const { manifest, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
+        "[dry run] nothing written. Would:",
         "  update packages/a/package.json",
         "  update packages/a/tsconfig.build.json",
         "  run    vp install",
@@ -1878,8 +1878,8 @@ describe("dep rm", () => {
       expect(value).toBe(0);
       expect(yield* manifest("packages/a")).not.toHaveProperty("dependencies");
       expect(written).toEqual([
-        "stdout [Removed] @acme/b from dependencies of @acme/a",
-        "stderr [Next] run vpr check: @acme/a may still import @acme/b",
+        "stdout [removed] @acme/b from dependencies of @acme/a",
+        "stderr [next] run vpr check: @acme/a may still import @acme/b",
       ]);
     }),
   );
@@ -1889,8 +1889,8 @@ describe("dep rm", () => {
       const { repo } = yield* linked;
       expect(yield* run(repo, [...args, "--auto-confirm", "--no-install"])).toBe(0);
       expect(yield* stderrLines).toEqual([
-        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
-        "[Next] run vpr check: @acme/a may still import @acme/b",
+        "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
+        "[next] run vpr check: @acme/a may still import @acme/b",
       ]);
     }),
   );
@@ -1910,7 +1910,7 @@ describe("dep rm", () => {
       const { manifest, repo } = yield* linked;
       expect(yield* run(repo, args, { keys: [type("y")] })).toBe(0);
       expect(yield* manifest("packages/a")).not.toHaveProperty("dependencies");
-      expect(yield* stdoutLines).toEqual(["[Removed] @acme/b from dependencies of @acme/a"]);
+      expect(yield* stdoutLines).toEqual(["[removed] @acme/b from dependencies of @acme/a"]);
     }),
   );
 
@@ -1921,7 +1921,7 @@ describe("dep rm", () => {
     Effect.gen(function* () {
       const { commits, repo } = yield* linked;
       expect(yield* run(repo, args, { keys: [pressed] })).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Aborted] nothing removed"]);
+      expect(yield* stdoutLines).toEqual(["[aborted] nothing removed"]);
       expect(yield* commits).toEqual([]);
     }),
   );
@@ -1966,7 +1966,7 @@ describe("dep rm", () => {
       const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, args)).toBe(0);
       expect(yield* commits).toEqual([]);
-      expect(yield* stdoutLines).toEqual(["[Unchanged] @acme/a doesn't list @acme/b"]);
+      expect(yield* stdoutLines).toEqual(["[unchanged] @acme/a doesn't list @acme/b"]);
       expect(yield* stderrLines).toEqual([]);
     }),
   );
@@ -2557,7 +2557,7 @@ describe("doctor", () => {
       const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* doctor(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "(pkg)    [Updated] packages/foo/package.json",
+        "(pkg)    [updated] packages/foo/package.json",
         "(pkg)    [pass] 1 package is set up correctly in package.json and tsconfig.build.json",
         "(jsdoc)  [pass] All 3 examples in @acme/a typecheck",
         "(jsdoc)  [pass] 1 example in @acme/b typechecks",
@@ -2629,11 +2629,11 @@ describe("colour", () => {
       ).toBe(0);
       // A tag is in the colour of the change it reports: a removal is red.
       expect(yield* stdoutLines).toEqual([
-        "[\x1b[31mRemoved\x1b[39m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
+        "[\x1b[31mremoved\x1b[39m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
       ]);
       // What to do next is light blue, apart from the cyan of a name or path.
       expect(yield* stderrLines).toEqual([
-        "[\x1b[38;5;117mNext\x1b[39m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
+        "[\x1b[38;5;117mnext\x1b[39m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
       ]);
     }),
   );
@@ -2660,7 +2660,7 @@ describe("colour", () => {
       const green = (text: string) => `\x1b[32m${text}\x1b[39m`;
       const yellow = (text: string) => `\x1b[33m${text}\x1b[39m`;
       const red = (text: string) => `\x1b[31m${text}\x1b[39m`;
-      const heading = "[\x1b[38;5;208mDry run\x1b[39m] nothing written. Would:";
+      const heading = "[\x1b[38;5;208mdry run\x1b[39m] nothing written. Would:";
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
@@ -2685,8 +2685,8 @@ describe("colour", () => {
         0,
       );
       const output = [...(yield* stdoutLines), ...(yield* stderrLines)].join("\n");
-      expect(output).toContain("[Removed]");
-      expect(output).toContain("[Next]");
+      expect(output).toContain("[removed]");
+      expect(output).toContain("[next]");
       expect(output).not.toContain("\x1b[");
     }),
   );

@@ -15,8 +15,8 @@
  * | `info`       | what to do next                             | light blue     |
  *
  * `bold` makes text bold, styled for a meaning or not. A status tag, such as
- * `[Created]`, isn't bold: it takes the meaning of what it reports, so a dry
- * run's `remove` and a real run's `[Removed]` are the same red. Colours run by
+ * `[created]`, isn't bold: it takes the meaning of what it reports, so a dry
+ * run's `remove` and a real run's `[removed]` are the same red. Colours run by
  * risk: green adds, or says all is well, yellow changes, red destroys; orange
  * keeps a warning apart from a change, and light blue keeps an instruction apart
  * from a name. Orange and light blue are 256-colour codes, which current

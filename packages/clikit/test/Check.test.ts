@@ -210,9 +210,9 @@ describe("a check with --fix", () => {
       const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
       expect(run).toEqual({ exitCode: 0, ran: ["format"] });
       expect(yield* stdoutLines).toEqual([
-        "[Updated] a.txt",
-        "[Created] new.txt",
-        "[Removed] old.txt",
+        "[updated] a.txt",
+        "[created] new.txt",
+        "[removed] old.txt",
       ]);
       expect(yield* contentsAt("a.txt")).toBe("fixed");
       expect(yield* contentsAt("new.txt")).toBe("made");

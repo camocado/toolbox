@@ -19,7 +19,7 @@ export interface Show {
   /** An absolute path, relative to the Repo root, styled as `code`. */
   readonly path: (absolute: string) => string;
   /**
-   * A status tag that leads a line, such as `[Created]`, in the meaning of
+   * A status tag that leads a line, such as `[created]`, in the meaning of
    * what it reports. Only the word is styled.
    */
   readonly tag: (word: string, meaning: Exclude<Style.Meaning, "code" | "label">) => string;
@@ -74,6 +74,6 @@ export const advice = (result: Pick<Draft.Committed, "userRuns">) =>
     result.userRuns.length === 0
       ? []
       : [
-          `${s.tag("Next", "info")} run ${inOrder(result.userRuns.map((tool) => (isTool(tool) ? `${s.style.code(tool)} ${purpose[tool]}` : s.style.code(tool))))}`,
+          `${s.tag("next", "info")} run ${inOrder(result.userRuns.map((tool) => (isTool(tool) ? `${s.style.code(tool)} ${purpose[tool]}` : s.style.code(tool))))}`,
         ],
   );

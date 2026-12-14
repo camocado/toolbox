@@ -208,7 +208,7 @@ const show = Effect.gen(function* () {
 /**
  * A Draft's Result as text, paths relative to `CliKit.Root`. A dry run lists
  * what it would change and the actions it would run; a real run has a
- * `[Created]`, `[Updated]` or `[Removed]` line per change. Either has no lines
+ * `[created]`, `[updated]` or `[removed]` line per change. Either has no lines
  * when there is nothing to list.
  *
  * **Example** (Printing a commit)
@@ -236,7 +236,7 @@ export const outputText = (result: Committed) =>
     }
     return result.dryRun
       ? [
-          `${s.tag("Dry run", s.style.caution)} nothing written. Would:`,
+          `${s.tag("dry run", s.style.caution)} nothing written. Would:`,
           ...result.changes.map(
             Change.Change.match({
               Copy: ({ from, to }) =>
@@ -253,9 +253,9 @@ export const outputText = (result: Committed) =>
       : result.changes.flatMap(
           Change.Change.match({
             Copy: () => [],
-            Create: ({ path }) => [`${s.tag("Created", s.style.addition)} ${s.path(path)}`],
-            Update: ({ path }) => [`${s.tag("Updated", s.style.alteration)} ${s.path(path)}`],
-            Remove: ({ path }) => [`${s.tag("Removed", s.style.danger)} ${s.path(path)}`],
+            Create: ({ path }) => [`${s.tag("created", s.style.addition)} ${s.path(path)}`],
+            Update: ({ path }) => [`${s.tag("updated", s.style.alteration)} ${s.path(path)}`],
+            Remove: ({ path }) => [`${s.tag("removed", s.style.danger)} ${s.path(path)}`],
           }),
         );
   });
@@ -272,7 +272,7 @@ export const outputAdvice = (result: Pick<Committed, "userRuns">) =>
     result.userRuns.length === 0
       ? []
       : [
-          `${s.tag("Next", s.style.info)} run ${result.userRuns
+          `${s.tag("next", s.style.info)} run ${result.userRuns
             .map((label) => s.style.code(label))
             .join(", then ")}`,
         ],
