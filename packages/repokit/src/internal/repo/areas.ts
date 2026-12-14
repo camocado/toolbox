@@ -3,7 +3,7 @@
  * the lines of `.gitignore` and the `aiDocs` patterns every area needs.
  *
  * What is there already is kept: a router, `.gitignore` and the settings only
- * gain what they lack.
+ * gain what they lack. The one line replaced is a deleted area's, by a new one of its name.
  */
 import { Effect, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
@@ -14,14 +14,13 @@ import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
 import * as SettingsFile from "./settings-file.ts";
 
-/** Where a Repo keeps its areas, from the root. */
-const WORK = "work";
+const WORK = Clean.AREAS_FOLDER;
 
 /** The patterns that cover the AI docs of `work/` and of every area, but not what agents produce there. */
 const AI_DOCS: Settings.AiDocs = [`${WORK}/*.md`, `${WORK}/_adrs/*`, `${WORK}/*/_ai-docs/*`];
 
 /**
- * An area that isn't there yet, as `find` gives it.
+ * An area that isn't there yet, as `decodeNew` gives it.
  *
  * @internal
  */
@@ -38,7 +37,7 @@ export interface NewArea {
  *
  * @internal
  */
-export const find = Effect.fn("Areas.find")(function* (options: {
+export const decodeNew = Effect.fn("Areas.decodeNew")(function* (options: {
   readonly root: string;
   readonly input: string;
 }) {
@@ -56,14 +55,28 @@ export const find = Effect.fn("Areas.find")(function* (options: {
 const titleOf = (name: Model.AreaName) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
 
-/** `router` with `line` last under its `## Areas`, which it gains at its end when it has none. */
-const withArea = (router: string, line: string) => {
+/**
+ * `router` with the area's line last under its `## Areas`, which it gains at its
+ * end when it has none. A line left by an area of that name, deleted since, is replaced.
+ */
+const withArea = (options: {
+  readonly router: string;
+  readonly name: Model.AreaName;
+  readonly purpose: Model.AreaPurpose;
+}) => {
+  const { router, name, purpose } = options;
+  const link = `- [${name}/](./${name}/_ai-docs/ROUTER.md)`;
+  const line = `${link}: ${purpose}`;
   const lines = router.split("\n");
+  const left = lines.findIndex((one) => one.startsWith(link));
+  if (left !== -1) {
+    return lines.with(left, line).join("\n");
+  }
   const heading = lines.findIndex((one) => /^## Areas\s*$/.test(one));
   if (heading === -1) {
     return `${router.trimEnd()}\n\n## Areas\n\n${line}\n`;
   }
-  const next = lines.findIndex((one, index) => index > heading && /^##? /.test(one));
+  const next = lines.findIndex((one, index) => index > heading && /^#{1,6} /.test(one));
   const section = lines.slice(heading + 1, next === -1 ? lines.length : next);
   const last = section.findLastIndex((one) => one.trim() !== "");
   const added = last === -1 ? ["", line] : [line];
@@ -108,8 +121,12 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   const settings = yield* Settings.Current;
 
   /** Holds each file of a template on its own, so a dry run lists them all, unless `to` has it. */
-  const add = Effect.fnUntraced(function* (name: string, to: string) {
-    const { files } = yield* Template.read({ dir: path.join(templatesDir, name) });
+  const add = Effect.fnUntraced(function* (options: {
+    readonly template: "area" | "work";
+    readonly to: string;
+  }) {
+    const { template, to } = options;
+    const { files } = yield* Template.read({ dir: path.join(templatesDir, template) });
     for (const [file, text] of files) {
       const target = path.join(to, file);
       if (!(yield* draft.exists(target))) {
@@ -124,16 +141,13 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   const router = path.join(root, WORK, "ROUTER.md");
   // A router of the Repo's own may not link to a glossary, so it gets none.
   if (!(yield* draft.exists(router))) {
-    yield* add("work", path.join(root, WORK));
+    yield* add({ template: "work", to: path.join(root, WORK) });
   }
   yield* draft.writeFileString(
     router,
-    withArea(
-      yield* draft.readFileString(router),
-      `- [${area.name}/](./${area.name}/_ai-docs/ROUTER.md): ${purpose}`,
-    ),
+    withArea({ router: yield* draft.readFileString(router), name: area.name, purpose }),
   );
-  yield* add("area", area.dir);
+  yield* add({ template: "area", to: area.dir });
 
   const gitignore = path.join(root, ".gitignore");
   yield* draft.writeFileString(

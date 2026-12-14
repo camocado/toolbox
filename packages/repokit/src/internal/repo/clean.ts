@@ -24,6 +24,13 @@ export const FOLDERS = { inbox: "_inbox", outbox: "_outbox", tmp: "_tmp" } as co
  */
 export type Folder = (typeof FOLDERS)[keyof typeof FOLDERS];
 
+/**
+ * Where a Repo keeps its areas, from the root.
+ *
+ * @internal
+ */
+export const AREAS_FOLDER = "work";
+
 /** The one file that stays in a folder: it keeps the folder in git. */
 const KEPT = ".gitkeep";
 
@@ -103,7 +110,7 @@ export const plan = Effect.fn("Clean.plan")(function* (options: {
   const chosen: ReadonlySet<string> = new Set(options.folders);
   const atRoot = yield* directoriesIn(options.root);
   const named = (name: string) => atRoot.filter((entry) => entry.name === name);
-  const areas = yield* Effect.forEach(named("work"), (work) => directoriesIn(work.path));
+  const areas = yield* Effect.forEach(named(AREAS_FOLDER), (work) => directoriesIn(work.path));
   const holders = [...named("ai-docs"), ...areas.flat()];
 
   const inHolders = yield* Effect.forEach(holders, (holder) => directoriesIn(holder.path));

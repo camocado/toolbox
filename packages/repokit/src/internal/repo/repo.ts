@@ -207,7 +207,7 @@ export interface Service {
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
   >;
-  /** `Areas.find` for the area a person named `input`. */
+  /** `Areas.decodeNew` for the area a person named `input`. */
   readonly newArea: (
     input: string,
   ) => Effect.Effect<
@@ -522,7 +522,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
-    newArea: (input) => inRepo(Areas.find({ root, input })),
+    newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) =>
       Areas.plan({ root, templatesDir: path.join(templatesDir, "ai-doc"), ...input }).pipe(
         Effect.provideContext(context),

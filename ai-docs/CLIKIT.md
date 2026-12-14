@@ -177,11 +177,11 @@ const outcome = yield* draft.commit;
 
 ## Adding an area
 
-repokit's `ai-doc add area <name> --purpose <purpose>` (#137) creates `work/<name>/` with its AI docs, inbox, outbox and temp folder. `add` is a group, with `area` its first command.
+repokit's `ai-doc add area <name> --purpose <purpose>` (#137) creates `work/<name>/` with its AI docs, inbox, outbox and temp folder.
 
-- **It asks for the name and the purpose** when they are left out. The name is lowercase and hyphenated. `Repo.newArea` refuses a malformed or taken one before the purpose is asked, and `planAddArea` takes only what it gave.
+- **It asks for the name and the purpose** when they are left out. The name is lowercase and hyphenated. `Repo.newArea` refuses a malformed or taken one before the purpose is asked.
 - **Its files are templates**, `templates/ai-doc/area`, and `templates/ai-doc/work` for `work/`'s own router and glossary, with `{{name}}` and `{{title}}` filled in. They are written one by one rather than copied as a folder, so a dry run lists each.
-- **What is already there only gains lines** (`internal/repo/areas.ts`): the area's line goes last under `## Areas` in `work/ROUTER.md`, a heading added when it is missing; `.gitignore` gains the lines it lacks for the folders `ai-doc clean` clears; and `aiDocs` gains `work/*.md`, `work/_adrs/*` and `work/*/_ai-docs/*`, so `ai-doc check` covers areas but not what agents produce in one. `work/GLOSSARY.md` comes only with a new `work/ROUTER.md`, which links to it.
+- **What is already there only gains lines** (`internal/repo/areas.ts`): the area's line goes last under `## Areas` in `work/ROUTER.md`, a heading added when it is missing, or replaces the one a deleted area of that name left; `.gitignore` gains the lines it lacks for the folders `ai-doc clean` clears; and `aiDocs` gains `work/*.md`, `work/_adrs/*` and `work/*/_ai-docs/*`, so `ai-doc check` covers areas but not what agents produce in one. `work/GLOSSARY.md` comes only with a new `work/ROUTER.md`, which links to it.
 - **It runs no tool**: a format could change lines of a router that were already there.
 - **Its tests run on a real temporary folder** (`repoOnRealDisk`, in `commands.test.ts`), with the templates repokit ships.
 

@@ -23,7 +23,7 @@ export interface AddAreaResult extends Schema.Schema.Type<typeof AddAreaResult> 
 
 const text = (result: AddAreaResult) =>
   PlanOutput.planText(result, (show) => [
-    `${show.tag("created", "addition")} area ${result.areaName} at ${show.path(result.areaPath)}`,
+    `${show.tag("created", "addition")} area ${show.style.code(result.areaName)} at ${show.path(result.areaPath)}`,
   ]);
 
 const nameArgument = Argument.String("name").pipe(

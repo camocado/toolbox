@@ -2954,12 +2954,31 @@ describe("ai-doc add area", () => {
       before: "# Ours\n\ntext\n",
       after: "# Ours\n\ntext\n\n## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n",
     },
+    {
+      name: "a section inside its areas",
+      before: "## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n\n### Archived\n\n- old\n",
+      after:
+        "## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\n### Archived\n\n- old\n",
+    },
   ])("a work/ROUTER.md with $name only gains the area's line", ({ before, after }) =>
     Effect.gen(function* () {
       const { at, fs, read, run } = yield* repoOnRealDisk({ "work/ROUTER.md": before });
       expect(yield* run(add("finance", "money."))).toBe(0);
       expect(yield* read("work/ROUTER.md")).toBe(after);
       expect(yield* fs.exists(at("work/GLOSSARY.md"))).toBe(false);
+    }),
+  );
+
+  it.effect("the line an area deleted since left in work/ROUTER.md is replaced", () =>
+    Effect.gen(function* () {
+      const { read, run } = yield* repoOnRealDisk({
+        "work/ROUTER.md":
+          "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): old.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+      });
+      expect(yield* run(add("finance", "money."))).toBe(0);
+      expect(yield* read("work/ROUTER.md")).toBe(
+        "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+      );
     }),
   );
 
