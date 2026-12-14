@@ -23,3 +23,20 @@ export class ConflictingFlags extends Schema.TaggedError<
     return this.message;
   }
 }
+
+/**
+ * `ai-doc clean` given no folder to clear.
+ *
+ * @internal
+ */
+export class NoFolderChosen extends Schema.TaggedError<
+  NoFolderChosen,
+  { readonly brand: unique symbol }
+>()("NoFolderChosen", {}) {
+  override get message() {
+    return "No folder to clear: pass --inbox, --outbox, --tmp or --all";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}

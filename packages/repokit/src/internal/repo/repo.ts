@@ -27,6 +27,7 @@ import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./ai-docs.ts";
+import * as Clean from "./clean.ts";
 import * as GitFiles from "./git-files.ts";
 import * as Members from "./members.ts";
 import * as Rename from "./rename.ts";
@@ -204,6 +205,14 @@ export interface Service {
     AiDocs.Checked,
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
+  >;
+  /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
+  readonly planClean: (input: {
+    readonly folders: ReadonlyArray<Clean.Folder>;
+  }) => Effect.Effect<
+    Clean.Contents,
+    RepoError.FileSystemFailed | PlatformError.PlatformError,
+    Draft.Draft
   >;
 }
 
@@ -496,6 +505,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
+    planClean: ({ folders }) => Clean.plan({ root, folders }).pipe(Effect.provideContext(context)),
   });
 });
 

@@ -98,6 +98,17 @@ const listing = (reads: Reads, dir: string) =>
     ifNotFound(() => Effect.succeedNone),
   );
 
+/**
+ * Whether the directory above `path` lists it. A symlink that leads nowhere is
+ * listed, though reading whether it exists follows it, and finds nothing.
+ */
+const isListed = Effect.fnUntraced(function* (reads: Reads, path: string) {
+  const [dir] = parentsOf(path);
+  if (dir === undefined) return false;
+  const names = yield* listing(reads, dir);
+  return Option.exists(names, (all) => all.includes(nameIn({ dir, path })));
+});
+
 /** A directory's names with `name` among them, the directory made when it isn't there. */
 const listingWith = (options: {
   readonly reads: Reads;
@@ -332,7 +343,8 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     }),
     remove: Effect.fn("Draft.remove")(function* (path: string) {
       const target = withoutTrailingSeparator(path);
-      if (yield* (yield* view).exists(target)) {
+      const reads = yield* view;
+      if ((yield* reads.exists(target)) || (yield* isListed(reads, target))) {
         yield* hold(HeldChange.Remove({ path: target }));
       }
     }),

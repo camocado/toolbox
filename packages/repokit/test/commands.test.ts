@@ -30,6 +30,7 @@ import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
 import * as Repo from "#src/internal/repo/repo";
 import * as TestRepo from "./TestRepo.ts";
+import * as TestToolchain from "./TestToolchain.ts";
 
 /**
  * The CLI as `bin.ts` runs it, over a Repo held in memory: when it prompts,
@@ -133,6 +134,8 @@ interface Machine {
   readonly cwd?: string;
   /** The Draft the run works on; the Repo's own unless a test reads what is in it. */
   readonly draft?: Draft.Service;
+  /** The run reads the real disk, where its Repo is, not one that only holds `/repo`. */
+  readonly onDisk?: boolean;
 }
 
 /** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
@@ -212,7 +215,7 @@ const repoOnDisk = FileSystem.layerNoop({
 const platform = (args: ReadonlyArray<string>, machine: Machine) =>
   Layer.mergeAll(
     NodeServices.layer,
-    repoOnDisk,
+    machine.onDisk === true ? Layer.empty : repoOnDisk,
     pathsFrom(machine.cwd ?? root),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
     machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys),
@@ -864,6 +867,7 @@ describe("a Repo's settings file", () => {
     ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
     ["jsdoc", "check"],
     ["ai-doc", "check"],
+    ["ai-doc", "clean", "--tmp"],
     ["doctor"],
   ];
   const draftOfFile = (contents?: string) =>
@@ -2418,6 +2422,276 @@ describe("ai-doc check", () => {
   );
 });
 
+describe("ai-doc clean", () => {
+  /**
+   * A Repo on the real disk, set up, holding `files`, each by its path from the
+   * root: only a disk has symlinks, and folders with nothing in them.
+   */
+  const onDisk = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
+    const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "rk-clean-" }));
+    const at = (file: string) => path.join(dir, file);
+    const write = Effect.fnUntraced(function* (file: string, text: string) {
+      yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
+      yield* fs.writeFileString(at(file), text);
+    });
+    yield* write(Repo.ROOT_MARKER, "packages:\n  - packages/*\n");
+    yield* write("package.json", "{}");
+    yield* write(".rk/settings.json", SET_UP[SETTINGS_FILE]);
+    yield* Effect.forEach(files, (file) => write(file, "text"));
+    const layer = Repo.layerAt({ root: dir }).pipe(
+      Layer.provide(TestToolchain.layer({ root: dir })),
+      Layer.provide(NodeServices.layer),
+    );
+    const draft = yield* Effect.provide(
+      Draft.Draft,
+      Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)),
+    );
+    return {
+      at,
+      fs,
+      /** Run `rk ai-doc clean` in it. */
+      clean: (args: ReadonlyArray<string>, machine: Machine = {}) =>
+        runIn(layer, ["ai-doc", "clean", ...args], { draft, cwd: dir, onDisk: true, ...machine }),
+      /** Every file, folder and symlink in `folder`, from it, sorted. */
+      left: (folder: string) =>
+        Effect.map(fs.readDirectory(at(folder), { recursive: true }), (names) => names.toSorted()),
+    };
+  }, Effect.provide(NodeServices.layer));
+
+  const FILES = [
+    "ai-docs/ROUTER.md",
+    "ai-docs/_inbox/.gitkeep",
+    "ai-docs/_inbox/in.md",
+    "ai-docs/_outbox/.gitkeep",
+    "ai-docs/_outbox/out.md",
+    "ai-docs/_tmp/.gitkeep",
+    "ai-docs/_tmp/tmp.md",
+    "work/ROUTER.md",
+    "work/finance/totals.csv",
+    "work/finance/_tmp/.gitkeep",
+    "work/finance/_tmp/tmp.csv",
+    "work/prose/_inbox/in.txt",
+    "work/prose/_outbox/out.txt",
+  ];
+  const INBOX = ["ai-docs/_inbox/in.md", "work/prose/_inbox/in.txt"];
+  const OUTBOX = ["ai-docs/_outbox/out.md", "work/prose/_outbox/out.txt"];
+  const TMP = ["ai-docs/_tmp/tmp.md", "work/finance/_tmp/tmp.csv"];
+
+  it.effect.each([
+    { flags: ["--inbox"], deletes: INBOX },
+    { flags: ["--outbox"], deletes: OUTBOX },
+    { flags: ["--tmp"], deletes: TMP },
+    { flags: ["--inbox", "--outbox"], deletes: [...INBOX, ...OUTBOX] },
+    { flags: ["--all"], deletes: [...INBOX, ...OUTBOX, ...TMP] },
+    { flags: ["--all", "--no-tmp"], deletes: [...INBOX, ...OUTBOX] },
+  ])(
+    "$flags --auto-confirm clears those folders in ai-docs and each area, and no other file",
+    ({ flags, deletes }) =>
+      Effect.gen(function* () {
+        const { at, clean, fs } = yield* onDisk(FILES);
+        expect(yield* clean([...flags, "--auto-confirm"])).toBe(0);
+        const gone = yield* Effect.filter(FILES, (file) =>
+          Effect.map(fs.exists(at(file)), (exists) => !exists),
+        );
+        expect(gone.toSorted()).toEqual(deletes.toSorted());
+        expect((yield* stdoutLines).toSorted()).toEqual(
+          deletes.map((file) => `[removed] ${file}`).toSorted(),
+        );
+        expect(yield* stderrLines).toEqual([]);
+      }),
+  );
+
+  it.effect("clears subfolders too, and leaves the folder with its own .gitkeep", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs, left } = yield* onDisk([
+        "ai-docs/_tmp/.gitkeep",
+        "ai-docs/_tmp/a/.gitkeep",
+        "ai-docs/_tmp/a/b/c.md",
+        "ai-docs/_outbox/only.md",
+      ]);
+      yield* fs.makeDirectory(at("ai-docs/_tmp/empty"));
+      expect(yield* clean(["--all", "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[removed] ai-docs/_outbox/only.md",
+        "[removed] ai-docs/_tmp/a/.gitkeep",
+        "[removed] ai-docs/_tmp/a/b/c.md",
+        "[removed] ai-docs/_tmp/empty",
+      ]);
+      expect(yield* left("ai-docs")).toEqual(["_outbox", "_tmp", "_tmp/.gitkeep"]);
+    }),
+  );
+
+  it.effect("at a terminal, lists every file, and deletes them once yes is typed", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs, left } = yield* onDisk([
+        "ai-docs/_tmp/a/b.md",
+        "work/finance/_tmp/totals.csv",
+      ]);
+      yield* fs.makeDirectory(at("ai-docs/_tmp/empty"));
+      expect(yield* clean(["--tmp"], { keys: answer("yes") })).toBe(0);
+      expect(yield* stderr).toContain(
+        [
+          "These files will be deleted. Git doesn't track them, so they can't be brought back:",
+          "  ai-docs/_tmp/a/b.md",
+          "  work/finance/_tmp/totals.csv",
+          "  ai-docs/_tmp/empty/",
+        ].join("\n"),
+      );
+      expect(yield* left("ai-docs")).toEqual(["_tmp"]);
+      expect(yield* left("work")).toEqual(["finance", "finance/_tmp"]);
+    }),
+  );
+
+  it.effect("at a terminal, answered no, deletes nothing and says so", () =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      expect(yield* clean(["--tmp"], { keys: answer("no") })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[aborted] nothing deleted"]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
+    }),
+  );
+
+  it.effect.each([
+    { typed: "y", keys: answer("y") },
+    { typed: "YES", keys: answer("YES") },
+    { typed: "nothing", keys: [ENTER] },
+  ])("at a terminal, $typed is not a yes: it asks again, and deletes nothing", ({ keys }) =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      // The input ends while it still asks, which is a quit.
+      expect(yield* clean(["--tmp"], { keys })).toBe(130);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
+    }),
+  );
+
+  it.effect.each([
+    { how: "without a terminal", args: [], machine: {} },
+    { how: "under --no-input", args: ["--no-input"], machine: { terminal: true } },
+  ])("$how, fails with the command to run, and deletes nothing", ({ args, machine }) =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      expect(yield* clean(["--tmp", ...args], machine)).toBe(1);
+      expect(yield* stderr).toContain(
+        ["rk ai-doc clean --tmp", ...args, "--auto-confirm"].join(" "),
+      );
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
+    }),
+  );
+
+  it.effect("--no-input --auto-confirm deletes", () =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      expect(yield* clean(["--tmp", "--no-input", "--auto-confirm"])).toBe(0);
+      expect(yield* left("ai-docs")).toEqual(["_tmp"]);
+    }),
+  );
+
+  it.effect("--dry-run lists the files without a terminal, and deletes nothing", () =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a/b.md", "ai-docs/_tmp/c.md"]);
+      expect(yield* clean(["--all", "--dry-run"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[dry run] nothing written. Would:",
+        "  remove ai-docs/_tmp/a/b.md",
+        "  remove ai-docs/_tmp/c.md",
+      ]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a", "_tmp/a/b.md", "_tmp/c.md"]);
+    }),
+  );
+
+  it.effect("--json gives every file, absolute, beside the changes", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs } = yield* onDisk(["ai-docs/_tmp/a/b.md"]);
+      yield* fs.makeDirectory(at("ai-docs/_tmp/empty"));
+      expect(yield* clean(["--tmp", "--auto-confirm", "--json"])).toBe(0);
+      expect(yield* json).toEqual({
+        _tag: "Cleaned",
+        dryRun: false,
+        changes: [
+          { _tag: "Remove", path: at("ai-docs/_tmp/a") },
+          { _tag: "Remove", path: at("ai-docs/_tmp/empty") },
+        ],
+        runs: [],
+        userRuns: [],
+        files: [at("ai-docs/_tmp/a/b.md")],
+        emptyFolders: [at("ai-docs/_tmp/empty")],
+      });
+    }),
+  );
+
+  it.effect.each([
+    { args: [] },
+    { args: ["--auto-confirm"] },
+    { args: ["--dry-run"] },
+    { args: ["--no-tmp"] },
+  ])("$args choose no folder: fails naming the four flags, and deletes nothing", ({ args }) =>
+    Effect.gen(function* () {
+      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      expect(yield* clean(args)).toBe(1);
+      expect(yield* stderr).toContain("--inbox, --outbox, --tmp or --all");
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
+    }),
+  );
+
+  it.effect.each([
+    { holding: "only .gitkeep files", files: ["ai-docs/_tmp/.gitkeep", "work/a/_tmp/.gitkeep"] },
+    { holding: "no such folder", files: ["ai-docs/ROUTER.md"] },
+    { holding: "no ai-docs and no work", files: [] },
+  ])("with $holding, says there is nothing to delete, asks nothing and exits 0", ({ files }) =>
+    Effect.gen(function* () {
+      const { clean } = yield* onDisk(files);
+      expect(yield* clean(["--all"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[unchanged] nothing to delete"]);
+      expect(yield* stderrLines).toEqual([]);
+    }),
+  );
+
+  it.effect("deletes a symlink, and leaves what it leads to", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs, left } = yield* onDisk([
+        "ai-docs/_tmp/a/b.md",
+        "kept/file.md",
+        "kept/folder/file.md",
+      ]);
+      yield* fs.symlink(at("kept/file.md"), at("ai-docs/_tmp/file-link"));
+      yield* fs.symlink(at("kept/folder"), at("ai-docs/_tmp/folder-link"));
+      yield* fs.symlink(at("kept/folder"), at("ai-docs/_tmp/a/deep-link"));
+      yield* fs.symlink(at("gone"), at("ai-docs/_tmp/broken-link"));
+      expect(yield* clean(["--tmp", "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "[removed] ai-docs/_tmp/a/b.md",
+        "[removed] ai-docs/_tmp/a/deep-link",
+        "[removed] ai-docs/_tmp/broken-link",
+        "[removed] ai-docs/_tmp/file-link",
+        "[removed] ai-docs/_tmp/folder-link",
+      ]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp"]);
+      expect(yield* left("kept")).toEqual(["file.md", "folder", "folder/file.md"]);
+    }),
+  );
+
+  it.effect("looks in no folder or area that is itself a symlink", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs, left } = yield* onDisk([
+        "ai-docs/ROUTER.md",
+        "work/ROUTER.md",
+        "kept/_tmp/file.md",
+      ]);
+      yield* fs.symlink(at("kept/_tmp"), at("ai-docs/_tmp"));
+      yield* fs.symlink(at("kept"), at("work/area"));
+      expect(yield* clean(["--all", "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[unchanged] nothing to delete"]);
+      expect(yield* left("kept")).toEqual(["_tmp", "_tmp/file.md"]);
+      expect(yield* left("ai-docs")).toContain("_tmp");
+    }),
+  );
+});
+
 describe("doctor", () => {
   const manifest = "/repo/packages/foo/package.json";
   const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
@@ -2739,6 +3013,7 @@ describe("--help", () => {
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
     { args: ["ai-doc"], example: "rk ai-doc check" },
     { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
+    { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
     { args: ["doctor"], example: "rk doctor --fix" },
     { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
