@@ -34,7 +34,7 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
     return {
       style,
       path: (absolute) => style.code(path.relative(root, absolute)),
-      tag: (word, meaning) => `[${style.tag(style[meaning](word))}]`,
+      tag: (word, meaning) => `[${style[meaning](word)}]`,
     };
   },
 );

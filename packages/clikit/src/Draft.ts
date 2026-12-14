@@ -199,7 +199,7 @@ const show = Effect.gen(function* () {
   return {
     style,
     path: (absolute: string) => style.code(path.relative(root, absolute)),
-    tag: (word: string, paint: (text: string) => string) => `[${style.tag(paint(word))}]`,
+    tag: (word: string, paint: (text: string) => string) => `[${paint(word)}]`,
     label: (word: string, paint: (text: string) => string) =>
       `${paint(word)}${" ".repeat(LABEL_WIDTH - word.length)}`,
   };

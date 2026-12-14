@@ -14,12 +14,13 @@
  * | `caution`    | nothing done, or a warning                  | orange         |
  * | `info`       | what to do next                             | light blue     |
  *
- * `tag` makes a status tag, such as `[Created]`, bold. A tag takes the meaning
- * of what it reports, so a dry run's `remove` and a real run's `[Removed]` are
- * the same red. Colours run by risk: green adds, or says all is well, yellow changes, red
- * destroys; orange keeps a warning apart from a change, and light blue keeps
- * an instruction apart from a name. Orange and light blue are 256-colour
- * codes, which current terminals all show.
+ * `bold` makes text bold, styled for a meaning or not. A status tag, such as
+ * `[Created]`, isn't bold: it takes the meaning of what it reports, so a dry
+ * run's `remove` and a real run's `[Removed]` are the same red. Colours run by
+ * risk: green adds, or says all is well, yellow changes, red destroys; orange
+ * keeps a warning apart from a change, and light blue keeps an instruction apart
+ * from a name. Orange and light blue are 256-colour codes, which current
+ * terminals all show.
  *
  * Colour is decided once, from Effect's `TerminalCapabilities.canColor`. With
  * colour off, every function returns its input unchanged, so no escape code
@@ -54,8 +55,8 @@ export type Meaning =
  * @since 1.0.0
  */
 export type Service = { readonly [M in Meaning]: (text: string) => string } & {
-  /** Makes styled text a status tag: bold. */
-  readonly tag: (text: string) => string;
+  /** Makes text bold, whatever else it is styled as. */
+  readonly bold: (text: string) => string;
 };
 
 /**
@@ -68,7 +69,7 @@ export type Service = { readonly [M in Meaning]: (text: string) => string } & {
  * import * as Style from "@camocado/clikit/Style"
  *
  * const line = (name: string) =>
- *   Effect.map(Style.Style, (style) => `${style.tag(style.addition("Created"))} ${style.code(name)}`)
+ *   Effect.map(Style.Style, (style) => `[${style.addition("Created")}] ${style.code(name)}`)
  * ```
  *
  * @category services
@@ -106,7 +107,7 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
     danger: paint("danger", colors),
     caution: paint("caution", colors),
     info: paint("info", colors),
-    tag: wrap(BOLD, colors),
+    bold: wrap(BOLD, colors),
   });
 
 /**

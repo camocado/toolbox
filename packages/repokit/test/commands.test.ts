@@ -2619,13 +2619,13 @@ describe("colour", () => {
           colors: true,
         }),
       ).toBe(0);
-      // A tag is bold, in the colour of the change it reports: a removal is red.
+      // A tag is in the colour of the change it reports: a removal is red.
       expect(yield* stdoutLines).toEqual([
-        "[\x1b[1m\x1b[31mRemoved\x1b[39m\x1b[22m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
+        "[\x1b[31mRemoved\x1b[39m] \x1b[36m@repo/foo\x1b[39m at \x1b[36mpackages/foo\x1b[39m",
       ]);
       // What to do next is light blue, apart from the cyan of a name or path.
       expect(yield* stderrLines).toEqual([
-        "[\x1b[1m\x1b[38;5;117mNext\x1b[39m\x1b[22m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
+        "[\x1b[38;5;117mNext\x1b[39m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
       ]);
     }),
   );
@@ -2634,9 +2634,7 @@ describe("colour", () => {
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["ai-doc", "check"], { colors: true })).toBe(0);
-      expect(yield* stdoutLines).toEqual([
-        "[\x1b[1m\x1b[32mpass\x1b[39m\x1b[22m] No Markdown files to check",
-      ]);
+      expect(yield* stdoutLines).toEqual(["[\x1b[32mpass\x1b[39m] No Markdown files to check"]);
     }),
   );
 
@@ -2654,7 +2652,7 @@ describe("colour", () => {
       const green = (text: string) => `\x1b[32m${text}\x1b[39m`;
       const yellow = (text: string) => `\x1b[33m${text}\x1b[39m`;
       const red = (text: string) => `\x1b[31m${text}\x1b[39m`;
-      const heading = "[\x1b[1m\x1b[38;5;208mDry run\x1b[39m\x1b[22m] nothing written. Would:";
+      const heading = "[\x1b[38;5;208mDry run\x1b[39m] nothing written. Would:";
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
