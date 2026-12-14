@@ -39,6 +39,15 @@ export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Pat
   },
 );
 
+/**
+ * The text of a deletion declined at its confirmation.
+ *
+ * @internal
+ */
+export const nothingDeleted = Effect.map(show, ({ tag }): ReadonlyArray<string> => [
+  `${tag("aborted", "caution")} nothing deleted`,
+]);
+
 /** Instructions in the order to follow them, as one phrase: `a, then b`. */
 const inOrder = (instructions: ReadonlyArray<string>) => instructions.join(", then ");
 

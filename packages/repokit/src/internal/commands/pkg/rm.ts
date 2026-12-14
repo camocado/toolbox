@@ -27,8 +27,7 @@ export const RmResult = Schema.Union([
 export type RmResult = typeof RmResult.Type;
 
 const text = RmResult.match({
-  Aborted: () =>
-    Effect.map(PlanOutput.show, (show) => [`${show.tag("aborted", "caution")} nothing deleted`]),
+  Aborted: () => PlanOutput.nothingDeleted,
   Removed: (result) =>
     PlanOutput.planText(result, (show) => [
       `${show.tag("removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,

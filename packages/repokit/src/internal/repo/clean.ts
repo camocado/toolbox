@@ -11,11 +11,18 @@ import { fileSystemFailed } from "./file-system.ts";
 import type * as RepoError from "./repo-error.ts";
 
 /**
+ * The folders `ai-doc clean` empties, each by the name of the flag that chooses it.
+ *
+ * @internal
+ */
+export const FOLDERS = { inbox: "_inbox", outbox: "_outbox", tmp: "_tmp" } as const;
+
+/**
  * A folder `ai-doc clean` empties.
  *
  * @internal
  */
-export type Folder = "_inbox" | "_outbox" | "_tmp";
+export type Folder = (typeof FOLDERS)[keyof typeof FOLDERS];
 
 /** The one file that stays in a folder: it keeps the folder in git. */
 const KEPT = ".gitkeep";

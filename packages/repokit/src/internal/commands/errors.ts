@@ -32,9 +32,12 @@ export class ConflictingFlags extends Schema.TaggedError<
 export class NoFolderChosen extends Schema.TaggedError<
   NoFolderChosen,
   { readonly brand: unique symbol }
->()("NoFolderChosen", {}) {
+>()("NoFolderChosen", {
+  /** The flags that each choose one folder, such as `--tmp`. */
+  flags: Schema.Array(Schema.String),
+}) {
   override get message() {
-    return "No folder to clear: pass --inbox, --outbox, --tmp or --all";
+    return `No folder to clear: pass ${this.flags.join(", ")} or --all`;
   }
   override get [CliError.userMessage]() {
     return this.message;

@@ -1,4 +1,4 @@
-import { Console, Effect, Equal, Option, Schema } from "effect";
+import { Console, Effect, Equal, Option, Record, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import type * as Change from "@camocado/clikit/Change";
@@ -27,8 +27,7 @@ const isNothing = ({ files, emptyFolders }: Clean.Contents) =>
   files.length === 0 && emptyFolders.length === 0;
 
 const text = CleanResult.match({
-  Aborted: () =>
-    Effect.map(PlanOutput.show, (show) => [`${show.tag("aborted", "caution")} nothing deleted`]),
+  Aborted: () => PlanOutput.nothingDeleted,
   Cleaned: (result) =>
     isNothing(result)
       ? Effect.map(PlanOutput.show, (show) => [
@@ -66,20 +65,16 @@ const amount = ({ files, emptyFolders }: Clean.Contents) =>
     .map(({ count, noun }) => `${count} ${noun}${count === 1 ? "" : "s"}`)
     .join(" and ");
 
-/** Whether to clear one folder. Optional, so `--all --no-tmp` can leave one out. */
-const folderFlag = (options: { readonly name: string; readonly folder: Clean.Folder }) =>
-  Flag.Boolean(options.name).pipe(
-    Flag.withDescription(`Clear every ${options.folder}/`),
-    Flag.optional,
-  );
+/** Whether to clear each folder. Optional, so `--all --no-tmp` can leave one out. */
+const folderFlags = Record.map(Clean.FOLDERS, (folder, name) =>
+  Flag.Boolean(name).pipe(Flag.withDescription(`Clear every ${folder}/`), Flag.optional),
+);
 
 /** @internal */
 export const clean = Command.make(
   "clean",
   {
-    inbox: folderFlag({ name: "inbox", folder: "_inbox" }),
-    outbox: folderFlag({ name: "outbox", folder: "_outbox" }),
-    tmp: folderFlag({ name: "tmp", folder: "_tmp" }),
+    ...folderFlags,
     all: Flag.Boolean("all").pipe(
       Flag.withDescription("Clear all three (`--all --no-inbox` leaves one out)"),
       Flag.withDefault(false),
@@ -89,17 +84,12 @@ export const clean = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const ifChosen = (
-        flag: Option.Option<boolean>,
-        folder: Clean.Folder,
-      ): ReadonlyArray<Clean.Folder> => (Option.getOrElse(flag, () => options.all) ? [folder] : []);
-      const folders = [
-        ...ifChosen(options.inbox, "_inbox"),
-        ...ifChosen(options.outbox, "_outbox"),
-        ...ifChosen(options.tmp, "_tmp"),
-      ];
+      const names = Record.keys(Clean.FOLDERS);
+      const folders = names
+        .filter((name) => Option.getOrElse(options[name], () => options.all))
+        .map((name) => Clean.FOLDERS[name]);
       if (folders.length === 0) {
-        return yield* new NoFolderChosen();
+        return yield* new NoFolderChosen({ flags: names.map((name) => `--${name}`) });
       }
       const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
