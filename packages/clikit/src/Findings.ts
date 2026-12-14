@@ -3,8 +3,7 @@
  *
  * A command reports only what needs a decision. What it can fix itself it
  * holds in the Draft instead, and `Check.failOnFindings` lists each held change as
- * a fixable Finding, so the list and what `--fix` writes can't disagree. Under
- * `Check.named`, the service also records which check held each change.
+ * a fixable Finding, so the list and what `--fix` writes can't disagree.
  *
  * @since 1.0.0
  */
@@ -49,17 +48,10 @@ export interface Service {
   readonly report: (finding: Omit<Finding, "fixable">) => Effect.Effect<void>;
   /** Every Finding reported so far, in order. */
   readonly reported: Effect.Effect<ReadonlyArray<Finding>>;
-  /** Records that `check` held the change at `path` in the Draft, for the Finding it becomes. */
-  readonly recordFix: (fix: {
-    readonly path: string;
-    readonly check: string;
-  }) => Effect.Effect<void>;
-  /** The check recorded for each path, for those a named check changed. */
-  readonly fixedBy: Effect.Effect<ReadonlyMap<string, string>>;
 }
 
 /**
- * The run's Findings that need a decision, and which named check held each fix.
+ * The run's Findings that need a decision.
  *
  * **Details**
  *
@@ -95,11 +87,8 @@ export class Findings extends Context.Service<Findings, Service>()("@camocado/cl
  */
 export const make = Effect.gen(function* () {
   const reported = yield* Ref.make<ReadonlyArray<Finding>>([]);
-  const fixedBy = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
   return Findings.of({
     report: (finding) => Ref.update(reported, (all) => [...all, { ...finding, fixable: false }]),
     reported: Ref.get(reported),
-    recordFix: ({ path, check }) => Ref.update(fixedBy, (all) => new Map([...all, [path, check]])),
-    fixedBy: Ref.get(fixedBy),
   });
 });

@@ -9,7 +9,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Option, Stdio } from "effect";
+import { Context, Effect, Option, Ref, Stdio } from "effect";
 import { Command, Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import * as Change from "./Change.ts";
@@ -23,6 +23,14 @@ import * as CommandToRun from "./internal/command-to-run.ts";
 import { withoutTrailingSeparator } from "./internal/paths.ts";
 
 const FIX = "fix";
+
+/**
+ * How `named` tells `failOnFindings` which check held a change, by its path in
+ * the Draft. Outside `failOnFindings` nothing reads it, so it records nothing.
+ */
+const RecordFix = Context.Reference<
+  (fix: { readonly path: string; readonly check: string }) => Effect.Effect<void>
+>("@camocado/clikit/Check/RecordFix", { defaultValue: () => () => Effect.void });
 
 /**
  * What a check's Result may be: one that reports file changes as the Draft's
@@ -123,9 +131,10 @@ export const named = (name: string) =>
   Effect.fn("Check.named")(function* <A, E, R>(check: Effect.Effect<A, E, R>) {
     const draft = yield* Draft.Draft;
     const findings = yield* Findings.Findings;
+    const recordFix = yield* RecordFix;
     // The path as the Draft reports it.
     const fixAt = (path: string) =>
-      Effect.andThen(findings.recordFix({ path: withoutTrailingSeparator(path), check: name }));
+      Effect.andThen(recordFix({ path: withoutTrailingSeparator(path), check: name }));
     return yield* check.pipe(
       Effect.provideService(Draft.Draft, {
         ...draft,
@@ -206,9 +215,15 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   handler: Effect.Effect<A, E, R>,
 ) {
   const collected = yield* Findings.make;
-  const result = yield* Effect.provideService(handler, Findings.Findings, collected);
+  const checksByPath = yield* Ref.make<ReadonlyMap<string, string>>(new Map());
+  const result = yield* handler.pipe(
+    Effect.provideService(Findings.Findings, collected),
+    Effect.provideService(RecordFix, ({ path, check }) =>
+      Ref.update(checksByPath, (all) => new Map([...all, [path, check]])),
+    ),
+  );
   const { dryRun = false, changes = [] } = result;
-  const fixedBy = yield* collected.fixedBy;
+  const fixedBy = yield* Ref.get(checksByPath);
   const toFix = dryRun
     ? changes.map(fixable).map((finding): Findings.Finding => {
         const check = fixedBy.get(finding.location);
