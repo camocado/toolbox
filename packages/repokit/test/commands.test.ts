@@ -2578,7 +2578,7 @@ describe("ai-doc clean", () => {
       expect(yield* clean(["--tmp"], { keys: answer("yes") })).toBe(0);
       expect(yield* stderr).toContain(
         [
-          "These files will be deleted. Git doesn't track them, so they can't be brought back:",
+          "These files will be deleted. Git may not track them, so you may not be able to bring them back:",
           "  ai-docs/_tmp/a/b.md",
           "  work/finance/_tmp/totals.csv",
           "  ai-docs/_tmp/empty/",

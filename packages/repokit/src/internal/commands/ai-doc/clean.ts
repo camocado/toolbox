@@ -49,7 +49,7 @@ const listing = Effect.fnUntraced(function* ({ files, emptyFolders }: Clean.Cont
   const show = yield* PlanOutput.show;
   yield* Console.error(
     [
-      "These files will be deleted. Git doesn't track them, so they can't be brought back:",
+      "These files will be deleted. Git may not track them, so you may not be able to bring them back:",
       ...files.map((file) => `  ${show.path(file)}`),
       ...emptyFolders.map((folder) => `  ${show.path(folder)}/`),
     ].join("\n"),
