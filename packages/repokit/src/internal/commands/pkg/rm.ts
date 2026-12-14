@@ -28,10 +28,10 @@ export type RmResult = typeof RmResult.Type;
 
 const text = RmResult.match({
   Aborted: () =>
-    Effect.map(PlanOutput.show, (show) => [`${show.tag("Aborted", "caution")} nothing deleted`]),
+    Effect.map(PlanOutput.show, (show) => [`${show.tag("aborted", "caution")} nothing deleted`]),
   Removed: (result) =>
     PlanOutput.planText(result, (show) => [
-      `${show.tag("Removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+      `${show.tag("removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
     ]),
 });
 
@@ -43,7 +43,7 @@ const advice = RmResult.match({
     const npm =
       result.wasPublic && !result.dryRun
         ? [
-            `${show.tag("Note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
+            `${show.tag("note", "caution")} any release already on npm is untouched; deprecate it there if needed`,
           ]
         : [];
     return [...(yield* PlanOutput.advice(result)), ...npm];

@@ -40,11 +40,11 @@ const text = (result: DepRmResult) =>
     return DepRmResult.match(result, {
       Removed: (removed) =>
         PlanOutput.planText(removed, () => [
-          `${show.tag("Removed", "danger")} ${dep} from ${removed.fields.join(" and ")} of ${target}`,
+          `${show.tag("removed", "danger")} ${dep} from ${removed.fields.join(" and ")} of ${target}`,
         ]),
       Unchanged: () =>
-        Effect.succeed([`${show.tag("Unchanged", "info")} ${target} doesn't list ${dep}`]),
-      Aborted: () => Effect.succeed([`${show.tag("Aborted", "caution")} nothing removed`]),
+        Effect.succeed([`${show.tag("unchanged", "info")} ${target} doesn't list ${dep}`]),
+      Aborted: () => Effect.succeed([`${show.tag("aborted", "caution")} nothing removed`]),
     });
   });
 
@@ -55,7 +55,7 @@ const advice = DepRmResult.match({
     const check = result.dryRun
       ? []
       : [
-          `${show.tag("Next", "info")} run ${show.style.code("vpr check")}: ${show.style.code(result.target.packageName)} may still import ${show.style.code(result.dependency)}`,
+          `${show.tag("next", "info")} run ${show.style.code("vpr check")}: ${show.style.code(result.target.packageName)} may still import ${show.style.code(result.dependency)}`,
         ];
     return [...(yield* PlanOutput.advice(result)), ...check];
   }),

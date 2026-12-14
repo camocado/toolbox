@@ -25,11 +25,11 @@ export type MakePublicResult = typeof MakePublicResult.Type;
 const text = MakePublicResult.match({
   AlreadyPublic: ({ path }) =>
     Effect.map(PlanOutput.show, (show) => [
-      `${show.tag("Already public", "caution")} ${show.path(path)}; nothing to change`,
+      `${show.tag("already public", "caution")} ${show.path(path)}; nothing to change`,
     ]),
   MadePublic: (result) =>
     PlanOutput.planText(result, (show) => [
-      `${show.tag("Made public", "alteration")} ${show.style.code(result.from)} is now ${show.style.code(result.to)}`,
+      `${show.tag("made public", "alteration")} ${show.style.code(result.from)} is now ${show.style.code(result.to)}`,
     ]),
 });
 

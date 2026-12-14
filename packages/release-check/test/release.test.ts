@@ -75,6 +75,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           publicScope: "@acme-public",
           workspaces: ["packages/*"],
           tsCompilerCommand: ["effect-tsgo", "tsrs"],
+          aiDocs: ["ai-docs/*"],
         });
         const schema = path.resolve(path.dirname(file), settings.$schema);
         expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
@@ -82,11 +83,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           "publicScope",
           "workspaces",
           "tsCompilerCommand",
+          "aiDocs",
         ]);
       }),
     );
 
-    it.effect("jsdoc typecheck checks examples with the packed fragment", () =>
+    it.effect("jsdoc check checks examples with the packed fragment", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -119,7 +121,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           import.meta.dirname,
           "../../../node_modules/.bin/effect-tsgo",
         );
-        const result = yield* rk(["jsdoc", "typecheck", "--json", "--", compiler, "tsrs"]);
+        const result = yield* rk(["jsdoc", "check", "--json", "--", compiler, "tsrs"]);
         expect(result).toMatchObject({ exitCode: 0 });
         expect(JSON.parse(result.stdout)).toMatchObject({
           checked: 1,

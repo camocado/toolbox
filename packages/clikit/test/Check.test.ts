@@ -210,9 +210,9 @@ describe("a check with --fix", () => {
       const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
       expect(run).toEqual({ exitCode: 0, ran: ["format"] });
       expect(yield* stdoutLines).toEqual([
-        "[Updated] a.txt",
-        "[Created] new.txt",
-        "[Removed] old.txt",
+        "[updated] a.txt",
+        "[created] new.txt",
+        "[removed] old.txt",
       ]);
       expect(yield* contentsAt("a.txt")).toBe("fixed");
       expect(yield* contentsAt("new.txt")).toBe("made");
@@ -622,15 +622,15 @@ describe("a command that runs several checks", () => {
       expect(yield* stderr).toContain(
         [
           "ERROR",
-          "  (files check)[a.txt]: is wrong",
+          "  (files check) [a.txt]: is wrong",
           "    --fix rewrites it",
-          "  (files check)[copy.txt]: has no copy",
+          "  (files check) [copy.txt]: has no copy",
           "    --fix creates it",
-          "  (files check)[old.txt]: is stale",
+          "  (files check) [old.txt]: is stale",
           "    --fix removes it",
-          "  (files check)[owners.txt]: has no owner",
+          "  (files check) [owners.txt]: has no owner",
           "    name one",
-          "  (lint)[a.ts:3:1]: is wrong",
+          "  (lint)        [a.ts:3:1]: is wrong",
           "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
         ].join("\n"),
       );
@@ -644,9 +644,9 @@ describe("a command that runs several checks", () => {
       expect(yield* stderr).toContain(
         [
           "  Removed old.txt",
-          "  (files check)[owners.txt]: has no owner",
+          "  (files check) [owners.txt]: has no owner",
           "    name one",
-          "  (lint)[a.ts:3:1]: is wrong",
+          "  (lint)        [a.ts:3:1]: is wrong",
           "  toy doctor: 2 problems found",
         ].join("\n"),
       );

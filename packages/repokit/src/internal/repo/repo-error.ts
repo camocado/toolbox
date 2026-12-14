@@ -88,6 +88,31 @@ export class EmptyCompilerCommand extends Schema.TaggedError<
 }
 
 /**
+ * A pattern for folders of AI docs that can't reach one in the Repo: it is
+ * absolute, has a `..`, starts with `!`, or names only the root.
+ *
+ * **Details**
+ *
+ * `Model.decodeAiDocs` fails with it.
+ *
+ * @internal
+ */
+export class InvalidAiDocsPattern extends Schema.TaggedError<
+  InvalidAiDocsPattern,
+  { readonly brand: unique symbol }
+>()("InvalidAiDocsPattern", {
+  /** The pattern as it was given. */
+  pattern: Schema.String,
+}) {
+  override get message() {
+    return `${this.pattern} is not a pattern for a folder of AI docs — use one from the repo's root, such as ai-docs/*`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A Workspace pattern given for `rk` to manage that isn't one it can: the
  * workspace doesn't have it, or it has no wildcard, or it holds only repokit's
  * own templates.
@@ -457,7 +482,7 @@ export interface ExampleFailure {
 }
 
 /**
- * The compiler `jsdoc typecheck` ran failed without reporting an error it found,
+ * The compiler `jsdoc check` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  *
  * @internal
@@ -472,7 +497,7 @@ export class CompilerFailed extends Schema.TaggedError<
   exitCode: Schema.Int,
 }) {
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc typecheck after --`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc check after --`;
   }
 
   override get [CliError.userMessage]() {

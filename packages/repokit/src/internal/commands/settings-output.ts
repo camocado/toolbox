@@ -41,14 +41,15 @@ export const commit = Effect.fnUntraced(function* (settings: Settings.Settings) 
  */
 export const text = Effect.fnUntraced(function* (result: Result) {
   const show = yield* PlanOutput.show;
-  const { privateScope, publicScope, workspaces, tsCompilerCommand } = result.settings;
+  const { privateScope, publicScope, workspaces, tsCompilerCommand, aiDocs } = result.settings;
   return [
     ...(result.changes.length === 0
-      ? [`${show.tag("Unchanged", "info")} ${show.path(result.path)}`]
+      ? [`${show.tag("unchanged", "info")} ${show.path(result.path)}`]
       : yield* Draft.outputText(result)),
     `    privateScope      ${show.style.code(privateScope)}`,
     `    publicScope       ${show.style.code(publicScope)}`,
     `    workspaces        ${show.style.code(workspaces.join(", "))}`,
     `    tsCompilerCommand ${show.style.code(Model.showCompilerCommand(tsCompilerCommand))}`,
+    `    aiDocs            ${aiDocs.length === 0 ? "none" : show.style.code(Model.showAiDocs(aiDocs))}`,
   ];
 });

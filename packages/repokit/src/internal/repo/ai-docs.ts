@@ -1,0 +1,200 @@
+/**
+ * The rules of `ai-doc check`: what the AI docs point at is there, and each
+ * router links to what is beside it.
+ */
+import { Array, Effect, Option, Path, PathFilter, Result } from "effect";
+import * as Draft from "@camocado/clikit/Draft";
+import * as Findings from "@camocado/clikit/Findings";
+import * as Markdown from "./markdown.ts";
+import * as Settings from "./settings.ts";
+
+const ROUTER = "ROUTER.md";
+
+/** Where a Repo keeps its skills, each in a folder of its name. */
+const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
+
+/**
+ * What `check` covered.
+ *
+ * @internal
+ */
+export interface Checked {
+  /** How many Markdown files it read. */
+  readonly checked: number;
+}
+
+const isMarkdown = (file: string) => file.endsWith(".md");
+
+/** Whether a file, from the root, is in what `patterns` match or under it. */
+const coveredBy = (patterns: Settings.AiDocs) => {
+  const filter = PathFilter.select(
+    patterns.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
+  );
+  return (file: string) => !PathFilter.excludes(filter, file);
+};
+
+/**
+ * The path a URL leads to, from the file it is in; none for one on the web, with
+ * any other scheme, or that is only a `#heading`.
+ */
+const pathOf = (url: string): ReadonlyArray<string> => {
+  const [written = ""] = url.split("#");
+  if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
+    return [];
+  }
+  // A `%` that encodes nothing is part of the name.
+  return [
+    Result.getOrElse(
+      Result.try(() => decodeURIComponent(written)),
+      () => written,
+    ),
+  ];
+};
+
+/** A Markdown file being checked. */
+interface Doc {
+  /** Absolute. */
+  readonly location: string;
+  /** The folder it is in, absolute. */
+  readonly dir: string;
+  readonly pointers: Markdown.Pointers;
+}
+
+/** Links and images lead to a file or folder in the Repo. */
+const checkPaths = Effect.fnUntraced(function* (options: {
+  readonly root: string;
+  readonly doc: Doc;
+}) {
+  const { root, doc } = options;
+  const { location, dir, pointers } = doc;
+  const draft = yield* Draft.Draft;
+  const findings = yield* Findings.Findings;
+  const path = yield* Path.Path;
+  const pointing = [
+    ...pointers.links.map((url) => ({ url, says: "links to" })),
+    ...pointers.images.map((url) => ({ url, says: "shows the image" })),
+  ];
+  for (const { url, says } of pointing) {
+    for (const to of pathOf(url)) {
+      const target = path.resolve(dir, to);
+      // Outside the Repo, what is there differs by machine.
+      const isOutside = target !== root && !target.startsWith(`${root}${path.sep}`);
+      if (isOutside || !(yield* draft.exists(target))) {
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which ${isOutside ? "is outside the repo" : "doesn't exist"}`,
+          fix: Findings.manual("point it at a file that exists, or remove it"),
+        });
+      }
+    }
+  }
+});
+
+/** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
+const checkSkills = Effect.fnUntraced(function* (options: {
+  readonly folders: ReadonlyArray<string>;
+  readonly doc: Doc;
+}) {
+  const { folders, doc } = options;
+  const draft = yield* Draft.Draft;
+  const findings = yield* Findings.Findings;
+  const path = yield* Path.Path;
+  for (const name of folders.length === 0 ? [] : doc.pointers.skills) {
+    const found = yield* Effect.findFirst(folders, (folder) =>
+      draft.exists(path.join(folder, name, "SKILL.md")),
+    );
+    if (Option.isNone(found)) {
+      yield* findings.report({
+        location: doc.location,
+        problem: `names the skill [[${name}]], which doesn't exist`,
+        fix: Findings.manual("name a skill that exists, or remove it"),
+      });
+    }
+  }
+});
+
+/** A router links to every other Markdown file, and every folder, in its folder. */
+const checkRouter = Effect.fnUntraced(function* (options: {
+  readonly doc: Doc;
+  /** Every file that counts, absolute. */
+  readonly files: ReadonlyArray<string>;
+}) {
+  const { doc, files } = options;
+  const { location, dir, pointers } = doc;
+  const findings = yield* Findings.Findings;
+  const path = yield* Path.Path;
+  const linked = pointers.links.flatMap(pathOf).map((to) => path.resolve(dir, to));
+  const inDir = files
+    .filter((file) => file.startsWith(`${dir}${path.sep}`))
+    .map((file) => path.relative(dir, file).split(path.sep));
+  const beside = Array.dedupe(
+    inDir.flatMap(([first = "", ...deeper]) => {
+      const target = path.join(dir, first);
+      if (deeper.length > 0) {
+        const isLinked = linked.some(
+          (to) =>
+            to === target ||
+            (to.startsWith(`${target}${path.sep}`) && path.basename(to) === ROUTER),
+        );
+        return isLinked ? [] : [`./${first}/`];
+      }
+      return !isMarkdown(first) || first === ROUTER || linked.includes(target)
+        ? []
+        : [`./${first}`];
+    }),
+  );
+  for (const missing of beside) {
+    yield* findings.report({
+      location,
+      problem: `has no link to ${missing}`,
+      fix: Findings.manual("add one, saying what it holds and when to open it"),
+    });
+  }
+});
+
+/**
+ * Checks every Markdown file the `aiDocs` setting covers, and reports what is
+ * wrong to `Findings`. `keptFiles` is every file in the Repo git doesn't ignore,
+ * from the root; it isn't run in a Repo with no AI docs, which needs no git.
+ *
+ * @internal
+ */
+export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
+  readonly root: string;
+  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
+}) {
+  const { root, keptFiles } = options;
+  const { aiDocs } = yield* Settings.Current;
+  if (aiDocs.length === 0) {
+    return { checked: 0 } satisfies Checked;
+  }
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  const inRoot = (file: string) => path.join(root, file);
+
+  const files = yield* Effect.filter(
+    (yield* keptFiles)
+      .filter((file) => !file.split("/").includes("node_modules"))
+      // By code point, not locale, so the order is the same on every machine.
+      .toSorted(),
+    (file) => draft.exists(inRoot(file)),
+    { concurrency: 16 },
+  );
+  const docs = files.filter(isMarkdown).filter(coveredBy(aiDocs));
+  const folders = yield* Effect.filter(SKILL_FOLDERS.map(inRoot), (folder) => draft.exists(folder));
+
+  for (const file of docs) {
+    const location = inRoot(file);
+    const doc: Doc = {
+      location,
+      dir: path.dirname(location),
+      pointers: Markdown.pointersIn(yield* draft.readFileString(location)),
+    };
+    yield* checkPaths({ root, doc });
+    yield* checkSkills({ folders, doc });
+    if (path.basename(location) === ROUTER) {
+      yield* checkRouter({ doc, files: files.map(inRoot) });
+    }
+  }
+  return { checked: docs.length } satisfies Checked;
+});

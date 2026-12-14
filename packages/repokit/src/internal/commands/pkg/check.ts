@@ -3,21 +3,48 @@ import { Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
+import type * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Options from "../options.ts";
+import * as Passed from "../passed.ts";
+
+/**
+ * What `--fix` changed, then what holds for every package.
+ *
+ * @internal
+ */
+export const text = Effect.fnUntraced(function* (
+  result: Draft.Committed,
+  { packages }: Plan.Checked,
+) {
+  return [
+    ...(yield* Draft.outputText(result)),
+    yield* Passed.line({
+      count: packages,
+      none: "No packages to check",
+      one: "1 package is set up correctly in package.json and tsconfig.build.json",
+      many: `All ${packages} packages are set up correctly in package.json and tsconfig.build.json`,
+    }),
+  ];
+});
 
 /** @internal */
 export const check = Command.make("check", { fix: Check.flag }, () =>
   Effect.gen(function* () {
     const repo = yield* Repo.Repo;
     const draft = yield* Draft.Draft;
-    yield* repo.check;
-    return yield* draft.commit;
+    const checked = yield* repo.check;
+    return { ...(yield* draft.commit), checked };
   }).pipe(
     RepoError.draftFailed,
     Check.failOnFindings,
-    Output.command({ result: Draft.Committed, text: Draft.outputText }),
+    // `checked` is for the text alone: the Result is what `--json` prints.
+    Effect.flatMap(({ checked, ...result }) =>
+      Effect.succeed(result).pipe(
+        Output.command({ result: Draft.Committed, text: (result) => text(result, checked) }),
+      ),
+    ),
   ),
 ).pipe(
   Check.provide,

@@ -6,4 +6,5 @@ export const SETTINGS = Settings.Settings.make({
   publicScope: Settings.Scope.make("@acme"),
   workspaces: ["apps/*", "packages/*"],
   tsCompilerCommand: ["effect-tsgo", "tsrs"],
+  aiDocs: ["ai-docs/*"],
 });

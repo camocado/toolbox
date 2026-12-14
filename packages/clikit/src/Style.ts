@@ -7,18 +7,20 @@
  * | ------------ | ------------------------------------------- | -------------- |
  * | `code`       | a name, path, flag or setting in a sentence | cyan           |
  * | `label`      | the file a finding is about                 | yellow         |
+ * | `success`    | a check that passed                         | green          |
  * | `addition`   | a change that only adds                     | green          |
  * | `alteration` | a change to what is there                   | yellow         |
  * | `danger`     | a destructive change                        | red            |
  * | `caution`    | nothing done, or a warning                  | orange         |
  * | `info`       | what to do next                             | light blue     |
  *
- * `tag` makes a status tag, such as `[Created]`, bold. A tag takes the meaning
- * of what it reports, so a dry run's `remove` and a real run's `[Removed]` are
- * the same red. Colours run by risk: green adds, yellow changes, red
- * destroys; orange keeps a warning apart from a change, and light blue keeps
- * an instruction apart from a name. Orange and light blue are 256-colour
- * codes, which current terminals all show.
+ * `bold` makes text bold, styled for a meaning or not. A status tag, such as
+ * `[created]`, isn't bold: it takes the meaning of what it reports, so a dry
+ * run's `remove` and a real run's `[removed]` are the same red. Colours run by
+ * risk: green adds, or says all is well, yellow changes, red destroys; orange
+ * keeps a warning apart from a change, and light blue keeps an instruction apart
+ * from a name. Orange and light blue are 256-colour codes, which current
+ * terminals all show.
  *
  * Colour is decided once, from Effect's `TerminalCapabilities.canColor`. With
  * colour off, every function returns its input unchanged, so no escape code
@@ -36,7 +38,15 @@ import { TerminalCapabilities } from "effect/cli";
  * @category models
  * @since 1.0.0
  */
-export type Meaning = "code" | "label" | "addition" | "alteration" | "danger" | "caution" | "info";
+export type Meaning =
+  | "code"
+  | "label"
+  | "success"
+  | "addition"
+  | "alteration"
+  | "danger"
+  | "caution"
+  | "info";
 
 /**
  * One function per `Meaning`, each returning its text styled for that meaning.
@@ -45,8 +55,8 @@ export type Meaning = "code" | "label" | "addition" | "alteration" | "danger" | 
  * @since 1.0.0
  */
 export type Service = { readonly [M in Meaning]: (text: string) => string } & {
-  /** Makes styled text a status tag: bold. */
-  readonly tag: (text: string) => string;
+  /** Makes text bold, whatever else it is styled as. */
+  readonly bold: (text: string) => string;
 };
 
 /**
@@ -59,7 +69,7 @@ export type Service = { readonly [M in Meaning]: (text: string) => string } & {
  * import * as Style from "@camocado/clikit/Style"
  *
  * const line = (name: string) =>
- *   Effect.map(Style.Style, (style) => `${style.tag(style.addition("Created"))} ${style.code(name)}`)
+ *   Effect.map(Style.Style, (style) => `[${style.addition("Created")}] ${style.code(name)}`)
  * ```
  *
  * @category services
@@ -71,6 +81,7 @@ const ESC = "\x1b[";
 const SGR: Record<Meaning, readonly [open: string, close: string]> = {
   code: [`${ESC}36m`, `${ESC}39m`],
   label: [`${ESC}33m`, `${ESC}39m`],
+  success: [`${ESC}32m`, `${ESC}39m`],
   addition: [`${ESC}32m`, `${ESC}39m`],
   alteration: [`${ESC}33m`, `${ESC}39m`],
   danger: [`${ESC}31m`, `${ESC}39m`],
@@ -90,12 +101,13 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
   Style.of({
     code: paint("code", colors),
     label: paint("label", colors),
+    success: paint("success", colors),
     addition: paint("addition", colors),
     alteration: paint("alteration", colors),
     danger: paint("danger", colors),
     caution: paint("caution", colors),
     info: paint("info", colors),
-    tag: wrap(BOLD, colors),
+    bold: wrap(BOLD, colors),
   });
 
 /**

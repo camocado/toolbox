@@ -236,7 +236,7 @@ describe("a Draft's Result as text", () => {
     Effect.gen(function* () {
       yield* runScaffold(["--dry-run"]);
       expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
+        "[dry run] nothing written. Would:",
         "  copy   templates/basic -> widget",
         "  create notes.md",
         "  update README.md",
@@ -253,10 +253,10 @@ describe("a Draft's Result as text", () => {
     Effect.gen(function* () {
       yield* runScaffold([]);
       expect(yield* stdoutLines).toEqual([
-        "[Created] notes.md",
-        "[Updated] README.md",
-        "[Created] widget/package.json",
-        "[Removed] old.txt",
+        "[created] notes.md",
+        "[updated] README.md",
+        "[created] widget/package.json",
+        "[removed] old.txt",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }).pipe(Effect.provide(inMemory)),
@@ -269,7 +269,7 @@ describe("an after-commit action left for the person", () => {
       const { ran } = yield* runScaffold(["--no-install", "--json"]);
       expect(yield* json).toMatchObject({ runs: ["vp fmt"], userRuns: ["vp install"] });
       expect(ran).toEqual(["vp fmt"]);
-      expect(yield* stderrLines).toEqual(["[Next] run vp install"]);
+      expect(yield* stderrLines).toEqual(["[next] run vp install"]);
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -277,7 +277,7 @@ describe("an after-commit action left for the person", () => {
     Effect.gen(function* () {
       yield* runScaffold(["--no-install", "--dry-run"]);
       expect(yield* stdoutLines).not.toContain("  run    vp install");
-      expect(yield* stderrLines).toEqual(["[Next] run vp install"]);
+      expect(yield* stderrLines).toEqual(["[next] run vp install"]);
     }).pipe(Effect.provide(inMemory)),
   );
 });

@@ -1,10 +1,10 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
- * are named under, the Workspace patterns `rk` manages, and the TypeScript
- * compiler it uses. `rk init` writes them, `rk config` changes them, and every
+ * are named under, the Workspace patterns `rk` manages, the TypeScript compiler
+ * it uses, and where the AI docs are. `rk init` writes them, `rk config` changes them, and every
  * command but `init` needs them.
  */
-import { Context, Schema } from "effect";
+import { Context, PathFilter, Result, Schema } from "effect";
 
 /**
  * The settings file, from the Repo's root.
@@ -88,6 +88,48 @@ export type Workspaces = typeof Workspaces.Type;
  */
 export const showWorkspaces = (workspaces: Workspaces) => workspaces.join(" or ");
 
+/** Whether `PathFilter` takes `pattern`, and it names more than the root itself, which would match nothing. */
+const reachesBelowRoot = (pattern: string) =>
+  pattern.split("/").some((segment) => segment !== "" && segment !== ".") &&
+  Result.isSuccess(Result.try(() => PathFilter.include(pattern)));
+
+/**
+ * A pattern for folders of AI docs, from the Repo's root, such as `ai-docs/*`.
+ * It covers what it matches and everything under it.
+ *
+ * **When to use**
+ *
+ * Decode those a person typed with `Model.decodeAiDocs`.
+ *
+ * @internal
+ */
+export const AiDocsPattern = Schema.String.pipe(
+  Schema.check(
+    // What `PathFilter` takes: it dies on a pattern that is absolute or has a `..`.
+    // A leading `!` would match nothing, since each pattern only adds folders.
+    Schema.isPattern(/^(?![!/])(?!(?:.*\/)?\.\.(?:\/|$)).+$/u, {
+      expected: "a glob pattern from the Repo's root such as ai-docs/*",
+    }),
+    // The rest of what it dies on, such as a `..` in braces, which an editor can't tell.
+    Schema.makeFilter(reachesBelowRoot, {
+      expected: "a glob pattern from the Repo's root such as ai-docs/*",
+    }),
+  ),
+);
+
+/**
+ * The patterns for the Repo's folders of AI docs; none when it has none.
+ *
+ * @internal
+ */
+export const AiDocs = Schema.Array(AiDocsPattern);
+/**
+ * The patterns for the Repo's folders of AI docs; none when it has none.
+ *
+ * @internal
+ */
+export type AiDocs = typeof AiDocs.Type;
+
 /**
  * The Repo's settings, all of them set. The descriptions are what an editor
  * shows, through the JSON Schema.
@@ -108,10 +150,15 @@ export const Settings = Schema.Struct({
     description:
       "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*.",
   }),
-  /** The TypeScript compiler, which `jsdoc typecheck` runs. */
+  /** The TypeScript compiler, which `jsdoc check` runs. */
   tsCompilerCommand: CompilerCommand.annotate({
     description:
       'The tsc-compatible TypeScript compiler and its arguments, such as ["effect-tsgo", "tsrs"].',
+  }),
+  /** The folders of AI docs, which `ai-doc check` scans. */
+  aiDocs: AiDocs.annotate({
+    description:
+      "Glob patterns, from the root, for the folders of AI docs, such as ai-docs/*. Each covers what it matches and everything under it.",
   }),
 });
 /**

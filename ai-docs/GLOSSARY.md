@@ -56,6 +56,14 @@ _Avoid_: glob, workspace glob, package folder
 A Workspace pattern whose packages `rk` may change, and where it may create one. Picked by `rk init` from those with a wildcard, and changed with `rk config`. A package one matches is a managed package.
 _Avoid_: managed folder, managed workspace, package root
 
+**AI docs**:
+The Markdown files that tell agents about a Repo, in the folders its `aiDocs` setting names.
+_Avoid_: agent docs, knowledge base
+
+**Router**:
+A `ROUTER.md` in a folder of AI docs: it links to every Markdown file and folder beside it, and says when to open each.
+_Avoid_: index, table of contents
+
 **Toolchain**:
 The tools a Repo uses, found from the Repo itself: its package manager, and others such as a formatter.
 _Avoid_: tooling, environment
