@@ -301,6 +301,79 @@ describe("a check whose Result has no file changes", () => {
   );
 });
 
+describe("a command that runs several checks", () => {
+  /** `toy doctor`: a check that fixes a file and reports another, then one that only reports. */
+  const runDoctor = (flags: ReadonlyArray<string> = []) => {
+    const files = Effect.gen(function* () {
+      const draft = yield* Draft.Draft;
+      const findings = yield* Findings.Findings;
+      yield* findings.report({ location: at("owners.txt"), problem: "has no owner; name one" });
+      yield* draft.writeFileString(at("a.txt"), "fixed");
+      yield* draft.copy(at("a.txt"), at("copy.txt"));
+      yield* draft.remove(`${at("old.txt")}/`);
+    });
+    const lint = Effect.flatMap(Findings.Findings, (findings) =>
+      findings.report({ location: `${at("a.ts")}:3:1`, problem: "is wrong" }),
+    );
+    const doctor = Command.make("doctor", { fix: Check.flag }, () =>
+      Effect.gen(function* () {
+        yield* files.pipe(Check.named("files check"));
+        yield* lint.pipe(Check.named("lint"));
+        return yield* (yield* Draft.Draft).commit;
+      }).pipe(
+        Check.failOnFindings,
+        Output.command({ result: Draft.Committed, text: Draft.outputText }),
+      ),
+    ).pipe(Check.provide);
+    return Command.run(
+      Command.make("toy").pipe(Command.withSubcommands([doctor]), CliKit.withRunMode),
+      { version: "1.0.0" },
+    ).pipe(
+      Effect.provide(
+        Layer.provideMerge(
+          CliKit.layer({ rootMarker: "package.json" }),
+          platform(["doctor", ...flags]),
+        ),
+      ),
+      Effect.exit,
+      Effect.map(exitCodeOf),
+    );
+  };
+
+  it.effect("names the check each Finding came from, fixable ones first", () =>
+    Effect.gen(function* () {
+      expect(yield* runDoctor()).toBe(1);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          "  (files check)[a.txt]: out of date",
+          "  (files check)[copy.txt]: missing",
+          "  (files check)[old.txt]: shouldn't be there",
+          "  (files check)[owners.txt]: has no owner; name one",
+          "  (lint)[a.ts:3:1]: is wrong",
+          "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
+        ].join("\n"),
+      );
+      expect(yield* contentsAt("a.txt")).toBe("wrong");
+    }).pipe(Effect.provide(inMemory)),
+  );
+
+  it.effect("with --fix names the check of each Finding left", () =>
+    Effect.gen(function* () {
+      expect(yield* runDoctor(["--fix"])).toBe(1);
+      expect(yield* stderr).toContain(
+        [
+          "  Removed old.txt",
+          "  (files check)[owners.txt]: has no owner; name one",
+          "  (lint)[a.ts:3:1]: is wrong",
+          "  toy doctor: 2 problems found",
+        ].join("\n"),
+      );
+      expect(yield* contentsAt("a.txt")).toBe("fixed");
+    }).pipe(Effect.provide(inMemory)),
+  );
+});
+
 describe("a check whose Result has changes but no dryRun", () => {
   it("doesn't compile, since nothing says whether they were made", () => {
     const handler = Effect.succeed({ changes: [] });

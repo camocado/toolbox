@@ -26,6 +26,8 @@ export const Finding = Schema.Struct({
   problem: Schema.String,
   /** Whether the command's `--fix` fixes it; otherwise it needs a decision. */
   fixable: Schema.Boolean,
+  /** The check that found it, in a command that runs several; `Check.named` sets it. */
+  check: Schema.optionalKey(Schema.String),
 });
 /**
  * Something a check found out of place.
@@ -86,8 +88,7 @@ export class Findings extends Context.Service<Findings, Service>()("@camocado/cl
 export const make = Effect.gen(function* () {
   const reported = yield* Ref.make<ReadonlyArray<Finding>>([]);
   return Findings.of({
-    report: ({ location, problem }) =>
-      Ref.update(reported, (all) => [...all, { location, problem, fixable: false }]),
+    report: (finding) => Ref.update(reported, (all) => [...all, { ...finding, fixable: false }]),
     reported: Ref.get(reported),
   });
 });

@@ -878,6 +878,7 @@ describe("a Repo's settings file", () => {
     ["dep", "add", "@acme/a", "@acme/b"],
     ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
     ["jsdoc", "typecheck"],
+    ["doctor"],
   ];
   const draftOfFile = (contents?: string) =>
     Effect.provide(
@@ -944,6 +945,7 @@ describe("a Repo's settings file", () => {
             const { privateScope, publicScope } = yield* Settings.Current;
             const { report } = yield* Findings.Findings;
             yield* report({ location: "settings", problem: `${privateScope} ${publicScope}` });
+            return { packages: 1 };
           }),
         },
       });
@@ -1577,6 +1579,7 @@ describe("pkg check", () => {
     yield* draft.writeFileString(manifest, "{}");
     yield* draft.writeFileString(buildConfig, "{}");
     yield* draft.afterCommitAction("vp fmt", Effect.void);
+    return { packages: 1 };
   });
   /** A Repo whose check finds something only a person can settle. */
   const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
@@ -1591,7 +1594,7 @@ describe("pkg check", () => {
 
   it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* check(repo)).toBe(0);
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([]);
@@ -1687,7 +1690,7 @@ describe("pkg check", () => {
     { args: ["pkg", "check", "--dry-run"], refusal: "Unrecognized flag: --dry-run" },
   ])("$args is gone", ({ args, refusal }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.void } });
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* run(repo, args)).toBe(1);
       expect(yield* stderr).toContain(refusal);
     }),
@@ -2030,7 +2033,7 @@ describe("jsdoc typecheck", () => {
       });
       expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(1);
       expect(yield* stderr).toContain(
-        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Set the Repo\'s tsc-compatible compiler as "tsCompilerCommand" in .rk/settings.json, or pass one for this run after --',
+        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Set the Repo\'s tsc-compatible compiler as "tsCompilerCommand" in .rk/settings.json, or pass one to jsdoc typecheck after --',
       );
     }),
   );
@@ -2118,6 +2121,148 @@ describe("jsdoc typecheck", () => {
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("Typecheck the ts examples in JSDoc comments");
       expect(help).toContain("  rk jsdoc typecheck\n");
+    }),
+  );
+});
+
+describe("doctor", () => {
+  const manifest = "/repo/packages/foo/package.json";
+  const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
+
+  /** A package check that holds a fix, with the format after it. */
+  const fixes = Effect.gen(function* () {
+    const draft = yield* Draft.Draft;
+    yield* draft.writeFileString(manifest, "{}");
+    yield* draft.afterCommitAction("vp fmt", Effect.void);
+    return { packages: 1 };
+  });
+  /** A package check that also finds something only a person can settle. */
+  const fixesAndReports = Effect.gen(function* () {
+    const { report } = yield* Findings.Findings;
+    yield* report({ location: manifest, problem: "needs a decision; do this, or do that" });
+    return yield* fixes;
+  });
+  /** An examples check that finds one error. */
+  const failingExamples = () =>
+    Effect.succeed({
+      packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
+      failures: [
+        {
+          path: "/repo/packages/a/src/Greeter.ts",
+          line: 11,
+          column: 12,
+          code: "TS2305",
+          message: "has no exported member 'hello'.",
+        },
+      ],
+    });
+
+  /** Run `doctor` with `flags` over the test's Draft. */
+  const doctor = (repo: Stub, ...flags: ReadonlyArray<string>) =>
+    Effect.flatMap(Draft.Draft, (draft) => run(repo, ["doctor", ...flags], { draft }));
+  const manifestNow = Effect.flatMap(Draft.Draft, (draft) => draft.readFileString(manifest));
+
+  it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 2 }) } });
+      expect(yield* doctor(repo)).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "(pkg check)[Checked] 2 packages",
+        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
+        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
+      ]);
+      expect(yield* stderrLines).toEqual([]);
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("--json gives one Result covering every check", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { check: fixes } });
+      expect(yield* doctor(repo, "--fix", "--json")).toBe(0);
+      expect(yield* json).toEqual({
+        dryRun: false,
+        changes: [{ _tag: "Update", path: manifest }],
+        runs: ["vp fmt"],
+        userRuns: [],
+        examples: {
+          checked: 4,
+          packages: [
+            { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
+            { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
+          ],
+        },
+      });
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("fails once, listing every check's Findings by check, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: { check: fixesAndReports, checkExamples: failingExamples },
+      });
+      expect(yield* doctor(repo)).toBe(1);
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          "  (pkg check)[packages/foo/package.json]: out of date",
+          "  (pkg check)[packages/foo/package.json]: needs a decision; do this, or do that",
+          "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
+        ].join("\n"),
+      );
+      expect(yield* manifestNow).toBe("stale");
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("--fix fixes what it can, then fails on what needs a decision", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({
+        overrides: { check: fixesAndReports, checkExamples: failingExamples },
+      });
+      expect(yield* doctor(repo, "--fix")).toBe(1);
+      expect(yield* stderr).toContain(
+        [
+          "ERROR",
+          "  Updated packages/foo/package.json",
+          "  (pkg check)[packages/foo/package.json]: needs a decision; do this, or do that",
+          "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  rk doctor: 2 problems found",
+        ].join("\n"),
+      );
+      expect(yield* manifestNow).toBe("{}");
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("--fix with nothing left to decide lists what it wrote, then what it checked", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* stub({ overrides: { check: fixes } });
+      expect(yield* doctor(repo, "--fix")).toBe(0);
+      expect(yield* stdoutLines).toEqual([
+        "(pkg check)[Updated] packages/foo/package.json",
+        "(pkg check)[Checked] 1 package",
+        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
+        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
+      ]);
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("a check that can't run fails with its error alone, and --fix writes nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* stub({
+        overrides: {
+          check: fixesAndReports,
+          checkExamples: ({ compiler }) =>
+            Effect.fail(
+              new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
+            ),
+        },
+      });
+      expect(yield* run(repo, ["doctor", "--fix"])).toBe(1);
+      const errors = yield* stderr;
+      expect(errors).toContain("effect-tsgo tsrs exited 254");
+      expect(errors).not.toContain("needs a decision");
+      expect(yield* commits).toEqual([]);
     }),
   );
 });
@@ -2473,6 +2618,7 @@ describe("--help", () => {
     { args: ["init"], example: "rk init --private-scope @repo --public-scope @acme" },
     { args: ["config"], example: "rk config --public-scope @acme" },
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
+    { args: ["doctor"], example: "rk doctor --fix" },
     { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {

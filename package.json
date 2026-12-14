@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "effect-tsgo --tsrs-lint vp check && rk pkg check && rk jsdoc typecheck",
+    "check": "effect-tsgo --tsrs-lint vp check && rk doctor",
     "lint": "effect-tsgo --tsrs-lint vp lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",

@@ -8,6 +8,7 @@
 import { Command } from "effect/cli";
 import { config } from "./internal/commands/config.ts";
 import { dep } from "./internal/commands/dep.ts";
+import { doctor } from "./internal/commands/doctor.ts";
 import { init } from "./internal/commands/init.ts";
 import { jsdoc } from "./internal/commands/jsdoc.ts";
 import { pkg } from "./internal/commands/pkg.ts";
@@ -16,7 +17,7 @@ import * as Settings from "./internal/commands/settings.ts";
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
  * `rk dep add`, `rk jsdoc typecheck` and their siblings). `rk init` sets a Repo
- * up, `rk config` changes its settings, and every command but `rk init` fails
+ * up, `rk config` changes its settings, `rk doctor` runs every check, and every command but `rk init` fails
  * until it is set up.
  *
  * **When to use**
@@ -33,6 +34,7 @@ export const rk = Command.make("rk").pipe(
   Command.withSubcommands([
     init,
     config,
+    Settings.provide(doctor),
     Settings.provide(pkg),
     Settings.provide(dep),
     Settings.provide(jsdoc),

@@ -270,6 +270,16 @@ const patternsGone = Effect.gen(function* () {
 });
 
 /**
+ * What `check` covered.
+ *
+ * @internal
+ */
+export interface Checked {
+  /** How many packages the Repo has. */
+  readonly packages: number;
+}
+
+/**
  * Checks every package's manifest and build config against the Repo: holds
  * what can be derived in the Draft, and reports the rest to `Findings`.
  *
@@ -287,6 +297,7 @@ const patternsGone = Effect.gen(function* () {
 export const check = Effect.fn("Plan.check")(function* () {
   const { report } = yield* Findings.Findings;
   yield* Effect.forEach([...(yield* patternsGone), ...(yield* sync())], report, { discard: true });
+  return { packages: Packages.everywhere(yield* Packages.current).length } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */

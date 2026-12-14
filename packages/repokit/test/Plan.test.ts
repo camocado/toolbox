@@ -186,6 +186,19 @@ describe("Plan.check", () => {
     expect(run(check(repo))).toEqual(NOTHING);
   });
 
+  it("counts every package, managed or not, and not the root", () => {
+    const repo = repoOf({
+      "packages/a/package.json": { name: "@repo/a", private: true },
+      "apps/web/package.json": { name: "@repo/web", private: true },
+    });
+    const checked = Plan.check().pipe(
+      Effect.provideServiceEffect(Findings.Findings, Findings.make),
+      inRepo(repo, { ...SETTINGS, workspaces: ["packages/*"] }),
+      Effect.orDie,
+    );
+    expect(run(checked)).toEqual({ packages: 2 });
+  });
+
   it("reports a managed pattern the workspace no longer has, and no other", () => {
     const repo = repoOf({ "packages/a/package.json": { name: "@repo/a", private: true } });
     const workspaces = ["lib/*", "packages/*"] as const;
