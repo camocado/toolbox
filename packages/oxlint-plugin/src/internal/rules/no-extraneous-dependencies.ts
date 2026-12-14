@@ -28,28 +28,19 @@
  * - A private package in a public package's `src/` is left to
  *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
  *   would only trade this report for that one.
- *
- * @since 1.0.0
  */
 import { builtinModules } from "node:module";
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import {
-  type PackageListing,
-  linksPrivate,
-  listingOf,
-  ownerOf,
-  ships,
-} from "../internal/packages.ts";
-import { everySpecifier, packageNameOf } from "../internal/specifiers.ts";
+import { type PackageListing, linksPrivate, listingOf, ownerOf, ships } from "../packages.ts";
+import { everySpecifier, packageNameOf } from "../specifiers.ts";
 
 const builtins = new Set(builtinModules);
 
 /**
  * The rule, for a plugin's `rules`.
  *
- * @category rules
- * @since 1.0.0
+ * @internal
  */
 export const rule = defineRule({
   meta: {

@@ -1,4 +1,4 @@
-import * as NoRelativePackageImports from "@camocado/oxlint/rules/no-relative-package-imports";
+import * as NoRelativePackageImports from "#src/internal/rules/no-relative-package-imports";
 import * as path from "node:path";
 import { inPackage, inPackages, tester } from "./tester.ts";
 

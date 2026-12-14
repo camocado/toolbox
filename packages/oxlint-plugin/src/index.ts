@@ -1,19 +1,21 @@
 /**
- * repokit's lint rules, as the oxlint plugin `repokit`.
+ * The lint rules of `@camocado` Repos, as the oxlint plugin `camocado`.
  *
  * The rules keep packages apart: packages reach each other only by name, only
- * when declared, and a public package never through a private one.
+ * when declared, and a public package never through a private one. One more
+ * has a module's file name say whether it is public.
  *
  * @since 1.0.0
  */
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
-import * as NoRelativePackageImports from "./rules/no-relative-package-imports.ts";
-import * as NoExtraneousDependencies from "./rules/no-extraneous-dependencies.ts";
-import * as NoPrivateImports from "./rules/no-private-imports.ts";
+import * as ModuleFileNames from "./internal/rules/module-file-names.ts";
+import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
+import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
+import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 
 /**
- * The `repokit` plugin, with its rules under their names.
+ * The `camocado` plugin, with its rules under their names.
  *
  * **When to use**
  *
@@ -24,8 +26,9 @@ import * as NoPrivateImports from "./rules/no-private-imports.ts";
  * @since 1.0.0
  */
 export default definePlugin({
-  meta: { name: "repokit" },
+  meta: { name: "camocado" },
   rules: {
+    "module-file-names": ModuleFileNames.rule,
     "no-extraneous-dependencies": NoExtraneousDependencies.rule,
     "no-private-imports": NoPrivateImports.rule,
     "no-relative-package-imports": NoRelativePackageImports.rule,
@@ -33,7 +36,7 @@ export default definePlugin({
 });
 
 /**
- * An oxlint config that loads this package as the `repokit` plugin and turns
+ * An oxlint config that loads this package as the `camocado` plugin and turns
  * every rule on.
  *
  * **Example** (A Repo's lint config)
@@ -52,14 +55,16 @@ export const recommended = {
   // Without this key, oxlint's extends turns its default plugins back on for a
   // Repo whose own config lists `plugins`. Empty adds none and removes none.
   plugins: [],
-  jsPlugins: [{ name: "repokit", specifier: "@camocado/oxlint" }],
+  jsPlugins: [{ name: "camocado", specifier: "@camocado/oxlint" }],
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
-    "repokit/no-relative-package-imports": "error",
+    "camocado/no-relative-package-imports": "error",
     // A file imports only packages its package.json lists, and a published package's src/
     // only those that install with it.
-    "repokit/no-extraneous-dependencies": "error",
+    "camocado/no-extraneous-dependencies": "error",
     // A public package's src/ imports no private package: consumers can't install it.
-    "repokit/no-private-imports": "error",
+    "camocado/no-private-imports": "error",
+    // Public modules are PascalCase files, and internal ones kebab-case.
+    "camocado/module-file-names": "error",
   },
 } satisfies OxlintConfig;

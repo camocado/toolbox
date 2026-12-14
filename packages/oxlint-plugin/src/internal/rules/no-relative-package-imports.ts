@@ -8,21 +8,18 @@
  * For example, in `packages/clikit-repo/src/Plan.ts` the rule reports an import of
  * `../../clikit/src/CliKit.ts`, which leaves clikit-repo, and allows
  * `@camocado/clikit/CliKit`.
- *
- * @since 1.0.0
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { listingOf, ownerOf } from "../internal/packages.ts";
-import { everySpecifier } from "../internal/specifiers.ts";
+import { listingOf, ownerOf } from "../packages.ts";
+import { everySpecifier } from "../specifiers.ts";
 
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
 
 /**
  * The rule, for a plugin's `rules`.
  *
- * @category rules
- * @since 1.0.0
+ * @internal
  */
 export const rule = defineRule({
   meta: {

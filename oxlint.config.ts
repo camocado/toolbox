@@ -1,5 +1,5 @@
 import { recommended } from "@effect/tsgo/oxlint-presets";
-import { recommended as repokit } from "@camocado/oxlint";
+import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**
@@ -10,8 +10,8 @@ import type { OxlintConfig } from "vite-plus/lint";
  * `effect-tsgo --tsrs-lint oxlint --lsp`.
  */
 export default {
-  // repokit's rules keep packages apart: see packages/oxlint-plugin.
-  extends: [recommended, repokit],
+  // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
+  extends: [recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

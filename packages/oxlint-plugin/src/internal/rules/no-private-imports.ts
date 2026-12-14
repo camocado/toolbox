@@ -13,19 +13,16 @@
  * A package is found where pnpm links it, in the importer's `node_modules`.
  * A package the importer doesn't list has no link there, so the rule is
  * silent about it, and `no-extraneous-dependencies` reports it unlisted.
- *
- * @since 1.0.0
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { linksPrivate, listingOf, ownerOf, ships } from "../internal/packages.ts";
-import { everySpecifier, packageNameOf } from "../internal/specifiers.ts";
+import { linksPrivate, listingOf, ownerOf, ships } from "../packages.ts";
+import { everySpecifier, packageNameOf } from "../specifiers.ts";
 
 /**
  * The rule, for a plugin's `rules`.
  *
- * @category rules
- * @since 1.0.0
+ * @internal
  */
 export const rule = defineRule({
   meta: {
