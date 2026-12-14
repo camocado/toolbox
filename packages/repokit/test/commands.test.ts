@@ -2040,8 +2040,8 @@ describe("jsdoc check", () => {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Passed] All 3 examples in @acme/a typecheck",
-        "[Passed] 1 example in @acme/b typechecks",
+        "[pass] All 3 examples in @acme/a typecheck",
+        "[pass] 1 example in @acme/b typechecks",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }),
@@ -2162,7 +2162,7 @@ describe("ai-doc check", () => {
       const repo = yield* withDocs({ "A.md": "# A\n", "deep/er/B.md": "[a](../../A.md)\n" });
       expect(yield* run(repo, ["ai-doc", "check"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Passed] All 2 Markdown files have no broken links, skill names or routers",
+        "[pass] All 2 Markdown files have no broken links, skill names or routers",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }),
@@ -2456,10 +2456,10 @@ describe("doctor", () => {
       const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 2 }) } });
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "(pkg check)[Passed] All 2 packages are set up correctly in package.json and tsconfig.build.json",
-        "(jsdoc check)[Passed] All 3 examples in @acme/a typecheck",
-        "(jsdoc check)[Passed] 1 example in @acme/b typechecks",
-        "(ai-doc check)[Passed] No Markdown files to check",
+        "(pkg)    [pass] All 2 packages are set up correctly in package.json and tsconfig.build.json",
+        "(jsdoc)  [pass] All 3 examples in @acme/a typecheck",
+        "(jsdoc)  [pass] 1 example in @acme/b typechecks",
+        "(ai-doc) [pass] No Markdown files to check",
       ]);
       expect(yield* stderrLines).toEqual([]);
     }).pipe(Effect.provide(draft)),
@@ -2496,11 +2496,11 @@ describe("doctor", () => {
       expect(yield* stderr).toContain(
         [
           "ERROR",
-          "  (pkg check)[packages/foo/package.json]: has stale fields",
+          "  (pkg)   [packages/foo/package.json]: has stale fields",
           "    --fix rewrites it",
-          "  (pkg check)[packages/foo/package.json]: needs a decision",
+          "  (pkg)   [packages/foo/package.json]: needs a decision",
           "    do this, or do that",
-          "  (jsdoc check)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  (jsdoc) [packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
         ].join("\n"),
       );
@@ -2516,7 +2516,7 @@ describe("doctor", () => {
       expect(yield* run(repo, ["doctor"])).toBe(1);
       expect(yield* stderr).toContain(
         [
-          "  (ai-doc check)[ai-docs/A.md]: links to ./B.md, which doesn't exist",
+          "  (ai-doc) [ai-docs/A.md]: links to ./B.md, which doesn't exist",
           "    point it at a file that exists, or remove it",
           "  rk doctor: 1 problem found",
         ].join("\n"),
@@ -2534,9 +2534,9 @@ describe("doctor", () => {
         [
           "ERROR",
           "  Updated packages/foo/package.json",
-          "  (pkg check)[packages/foo/package.json]: needs a decision",
+          "  (pkg)   [packages/foo/package.json]: needs a decision",
           "    do this, or do that",
-          "  (jsdoc check)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  (jsdoc) [packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 2 problems found",
         ].join("\n"),
       );
@@ -2549,11 +2549,11 @@ describe("doctor", () => {
       const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* doctor(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "(pkg check)[Updated] packages/foo/package.json",
-        "(pkg check)[Passed] 1 package is set up correctly in package.json and tsconfig.build.json",
-        "(jsdoc check)[Passed] All 3 examples in @acme/a typecheck",
-        "(jsdoc check)[Passed] 1 example in @acme/b typechecks",
-        "(ai-doc check)[Passed] No Markdown files to check",
+        "(pkg)    [Updated] packages/foo/package.json",
+        "(pkg)    [pass] 1 package is set up correctly in package.json and tsconfig.build.json",
+        "(jsdoc)  [pass] All 3 examples in @acme/a typecheck",
+        "(jsdoc)  [pass] 1 example in @acme/b typechecks",
+        "(ai-doc) [pass] No Markdown files to check",
       ]);
     }).pipe(Effect.provide(draft)),
   );
@@ -2635,7 +2635,7 @@ describe("colour", () => {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["ai-doc", "check"], { colors: true })).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[\x1b[1m\x1b[32mPassed\x1b[39m\x1b[22m] No Markdown files to check",
+        "[\x1b[1m\x1b[32mpass\x1b[39m\x1b[22m] No Markdown files to check",
       ]);
     }),
   );

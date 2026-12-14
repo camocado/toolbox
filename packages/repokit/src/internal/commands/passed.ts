@@ -1,5 +1,5 @@
 /**
- * The line a check prints when it finds nothing: `[Passed]`, then what holds and
+ * The line a check prints when it finds nothing: `[pass]`, then what holds and
  * for how many.
  */
 import { Effect } from "effect";
@@ -18,6 +18,6 @@ export const line = (options: {
   const { count, none, one, many } = options;
   return Effect.map(
     PlanOutput.show,
-    ({ tag }) => `${tag("Passed", "success")} ${count === 0 ? none : count === 1 ? one : many}`,
+    ({ tag }) => `${tag("pass", "success")} ${count === 0 ? none : count === 1 ? one : many}`,
   );
 };

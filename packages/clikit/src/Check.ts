@@ -18,7 +18,7 @@ import { DryRun } from "./DryRun.ts";
 import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as BuiltIns from "./internal/built-ins.ts";
-import { CheckName } from "./internal/check-name.ts";
+import { CheckName, labels } from "./internal/check-name.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as DraftWatch from "./internal/draft-watch.ts";
 
@@ -65,7 +65,7 @@ export const provide = <
 
 /**
  * Names a check run by a command that runs several, so each of its Findings
- * says which check it came from: `(pkg check)[package.json]: has no name`.
+ * says which check it came from: `(pkg) [package.json]: has no name`.
  *
  * **When to use**
  *
@@ -101,6 +101,36 @@ export const named =
   (name: string) =>
   <A, E, R>(check: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
     Effect.provideService(check, CheckName, name);
+
+/**
+ * Labels the text of a command that runs several checks as its Findings are
+ * labelled: each line with the check it came from, padded so they line up.
+ *
+ * **Example** (Two checks that passed)
+ *
+ * ```ts
+ * import * as Check from "@camocado/clikit/Check"
+ *
+ * const lines = Check.labelled([
+ *   { name: "pkg", lines: ["[pass] 2 packages"] },
+ *   { name: "ai-doc", lines: ["[pass] 3 files"] }
+ * ])
+ * // => ["(pkg)    [pass] 2 packages", "(ai-doc) [pass] 3 files"]
+ * ```
+ *
+ * @category formatting
+ * @since 1.0.0
+ */
+export const labelled = (
+  checks: ReadonlyArray<{
+    /** The name `named` gives it. */
+    readonly name: string;
+    readonly lines: ReadonlyArray<string>;
+  }>,
+): ReadonlyArray<string> => {
+  const label = labels(checks.map(({ name }) => name));
+  return checks.flatMap(({ name, lines }) => lines.map((line) => `${label(name)}${line}`));
+};
 
 /**
  * Catches a check whose rules are wrong, before anything is written: one that

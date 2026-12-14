@@ -16,6 +16,7 @@ import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
 import * as Change from "./Change.ts";
 import * as Findings from "./Findings.ts";
+import { labels } from "./internal/check-name.ts";
 import { spell } from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
@@ -224,8 +225,8 @@ const fixLines = Findings.Fix.match({
  * `Check.failOnFindings` fails with it. Its message is enough to act on: what
  * `--fix` changed before failing, every Finding left, then how many there are
  * and the command that fixes those it can. A Finding is `[location]: problem`,
- * led by `(check)` when it names the check it came from, with the problem's
- * later lines and then its fix indented under it.
+ * led by `(check)` when it names the check it came from, padded so locations line
+ * up, with the problem's later lines and then its fix indented under it.
  *
  * **Example** (The printed message)
  *
@@ -269,13 +270,14 @@ export class CheckFailed extends Schema.TaggedError<
   override get message() {
     const count = this.findings.length;
     const fixable = this.findings.filter(({ fix }) => Findings.Fix.guards.Automatic(fix)).length;
+    const label = labels(this.findings.flatMap(({ check }) => check ?? []));
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [
       ...this.changes.map((change) => changed(change)),
       ...this.findings.map(
         ({ check, location, problem, fix }) =>
           // Later lines sit deeper than the next Finding, so each reads as one.
-          `${check === undefined ? "" : `(${check})`}[${location}]: ${[problem, ...fixLines(fix)].join("\n").replaceAll("\n", "\n    ")}`,
+          `${check === undefined ? "" : label(check)}[${location}]: ${[problem, ...fixLines(fix)].join("\n").replaceAll("\n", "\n    ")}`,
       ),
       `${this.command}: ${count} problem${count === 1 ? "" : "s"} found${fix}`,
     ].join("\n  ");
