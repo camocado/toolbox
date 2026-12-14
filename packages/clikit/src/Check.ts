@@ -9,7 +9,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Option, Stdio } from "effect";
+import { Effect, Option, Ref, Stdio } from "effect";
 import { Command, Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import * as CliKitError from "./CliKitError.ts";
@@ -107,25 +107,33 @@ export const named =
  * changes a file outside a fix, so no Finding says why, and one whose fixes to
  * a file cancel out, so `--fix` would leave what its Finding says is wrong.
  */
-const watch = (findings: Findings.Service): DraftWatch.Service => ({
-  // `Findings.fix` has a watch of its own for the fix it runs.
-  beforeChange: (path) =>
-    Effect.die(new Error(`a check changed ${path} outside a fix; give the change to findings.fix`)),
-  beforeCommit: Effect.fnUntraced(function* ({ before, after }) {
-    for (const { fix, location } of yield* findings.reported) {
-      if (
-        Findings.Fix.guards.Automatic(fix) &&
-        DraftWatch.isUnchanged(
-          yield* DraftWatch.entryAt(before, location),
-          yield* DraftWatch.entryAt(after, location),
-        )
-      ) {
-        return yield* Effect.die(
-          new Error(`${location} ends up as it was: one rule fixed it and another put it back`),
-        );
+const makeWatch = Effect.fnUntraced(function* (findings: Findings.Service) {
+  /** How many Findings earlier commits covered: their fixes are no longer in the Draft. */
+  const committed = yield* Ref.make(0);
+  return {
+    // `Findings.fix` has a watch of its own for the fix it runs.
+    beforeChange: (path) =>
+      Effect.die(
+        new Error(`a check changed ${path} outside a fix; give the change to findings.fix`),
+      ),
+    beforeCommit: Effect.fnUntraced(function* ({ before, after }) {
+      const reported = yield* findings.reported;
+      const earlier = yield* Ref.getAndSet(committed, reported.length);
+      for (const { fix, location } of reported.slice(earlier)) {
+        if (
+          Findings.Fix.guards.Automatic(fix) &&
+          DraftWatch.isUnchanged(
+            yield* DraftWatch.entryAt(before, location),
+            yield* DraftWatch.entryAt(after, location),
+          )
+        ) {
+          return yield* Effect.die(
+            new Error(`${location} ends up as it was: one rule fixed it and another put it back`),
+          );
+        }
       }
-    }
-  }),
+    }),
+  } satisfies DraftWatch.Service;
 });
 
 /** The command being run, by its path, and the one to run to fix what it found. */
@@ -209,7 +217,7 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   const collected = yield* Findings.make;
   const result = yield* handler.pipe(
     Effect.provideService(Findings.Findings, collected),
-    Effect.provideService(DraftWatch.Watch, watch(collected)),
+    Effect.provideService(DraftWatch.Watch, yield* makeWatch(collected)),
   );
   const { dryRun, changes = [] } = result;
   const reported = yield* collected.reported;

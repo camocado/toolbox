@@ -531,6 +531,37 @@ describe("a check whose rules are wrong", () => {
     }).pipe(Effect.provide(inMemory)),
   );
 
+  it.effect.each([
+    { flags: [], exitCode: 1 },
+    { flags: ["--fix"], exitCode: 0 },
+  ])(
+    "allows a commit after the one that held the fixes, with flags $flags",
+    ({ flags, exitCode }) =>
+      Effect.gen(function* () {
+        const dryRun = flags.length === 0;
+        const rules = Effect.andThen(
+          fixes("is wrong", "fixed"),
+          Effect.flatMap(Draft.Draft, (draft) =>
+            draft.commit.pipe(Effect.provideService(DryRun.DryRun, dryRun), Effect.orDie),
+          ),
+        );
+        const exit = yield* runRules(Effect.asVoid(rules), flags);
+        expect(Exit.hasDies(exit)).toBe(false);
+        expect(exitCodeOf(exit)).toBe(exitCode);
+        expect(yield* contentsAt("a.txt")).toBe(dryRun ? "wrong" : "fixed");
+      }).pipe(Effect.provide(inMemory)),
+  );
+
+  it.effect("lists no file that a fix wrote and put back", () =>
+    Effect.gen(function* () {
+      const rules = Effect.flatMap(Findings.Findings, (findings) =>
+        findings.fix("is wrong", Effect.andThen(writes("half"), writes("wrong"))),
+      );
+      expect(exitCodeOf(yield* runRules(rules, ["--fix"]))).toBe(0);
+      expect(yield* stdoutLines).toEqual([]);
+    }).pipe(Effect.provide(inMemory)),
+  );
+
   it.effect("allows a write outside a fix of what the file already holds", () =>
     Effect.gen(function* () {
       expect(exitCodeOf(yield* runRules(writes("wrong"), []))).toBe(0);

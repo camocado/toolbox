@@ -78,7 +78,8 @@ export interface Service {
   ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
   /**
    * Holds a write of `contents` to `path`, unless the file already holds them.
-   * A second write to a file nothing has touched since replaces the first.
+   * A second write to a file nothing has touched since replaces the first, and
+   * one that puts the file back as it was leaves no change to it.
    */
   readonly writeFileString: (
     path: string,
