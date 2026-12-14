@@ -36,7 +36,8 @@ interface Layout {
   readonly newline: "\n" | "\r\n";
 }
 
-const isObject = (json: Schema.Json | undefined): json is Schema.JsonObject =>
+/** @internal */
+export const isObject = (json: Schema.Json | undefined): json is Schema.JsonObject =>
   typeof json === "object" && json !== null && !Array.isArray(json);
 
 /** Whitespace and comments, from wherever `lastIndex` is. */

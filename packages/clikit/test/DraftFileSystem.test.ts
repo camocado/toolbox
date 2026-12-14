@@ -156,6 +156,7 @@ describe("the disk Draft", () => {
         const ran = yield* Ref.make(false);
         yield* draft.copy(at("templates/basic"), at("widget"));
         yield* draft.copy(at("templates/basic"), at("packages/new/gadget"));
+        yield* draft.copy(at("templates/basic"), at("templates/basic-copy"));
         yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
         yield* draft.afterCommitAction("install", Ref.set(ran, true));
         // Something else puts a file where the write needs a directory.
@@ -164,6 +165,9 @@ describe("the disk Draft", () => {
         expect(error).toMatchObject({ _tag: "PlatformError" });
         expect(yield* fs.exists(at("widget"))).toBe(false);
         expect(yield* fs.exists(at("packages"))).toBe(false);
+        // Beside the folder it was copied from, which stays.
+        expect(yield* fs.exists(at("templates/basic-copy"))).toBe(false);
+        expect(yield* fs.exists(at("templates/basic"))).toBe(true);
         expect(yield* Ref.get(ran)).toBe(false);
       }),
     ),

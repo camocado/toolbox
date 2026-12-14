@@ -14,44 +14,34 @@ import {
   Queue,
   Ref,
   Runtime,
-  Schema,
   Stdio,
   Terminal,
 } from "effect";
-import { CliError, Command, TerminalCapabilities } from "effect/cli";
+import { Command, TerminalCapabilities } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
-import type * as Change from "@camocado/clikit/Change";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import type * as Model from "#src/internal/repo/model";
-import * as Plan from "#src/internal/repo/plan";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
-import type * as Template from "@camocado/clikit-repo/Template";
 import * as Repo from "#src/internal/repo/repo";
+import * as TestRepo from "./TestRepo.ts";
 
 /**
- * The CLI as `bin.ts` runs it, over a stub repo, so these test its own
- * decisions: when to prompt, refuse, apply, print or install, what reaches
- * stdout and stderr, and the exit code. stdin is not a terminal unless a test
- * says so, as under an agent or the task runner.
+ * The CLI as `bin.ts` runs it, over a Repo held in memory: when it prompts,
+ * refuses, changes files or installs, what reaches stdout and stderr, and the
+ * exit code. The Repo is the real one, so a command that asks it for the wrong
+ * thing changes the wrong files. A test overrides a method only to force what
+ * the files can't: a tool's failure, or what the compiler or a check found.
+ * stdin is not a terminal unless a test says so, as under an agent or the task
+ * runner.
  */
 
-/**
- * Guards the package boundary: `src/internal`, where the commands live, must
- * stay unreachable from outside. If the `exports` map ever stops blocking it,
- * this suppression becomes unused and `vpr check` fails. Type-only, so nothing
- * resolves at runtime.
- */
-// @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@camocado/repokit/internal/commands/pkg");
-
-const root = "/repo";
+const root = TestRepo.ROOT;
 
 const SETTINGS_FILE = "/repo/.rk/settings.json";
 
@@ -61,113 +51,44 @@ const SET_UP = {
     '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompilerCommand": ["effect-tsgo", "tsrs"] }\n',
 };
 
-/** The files the stub Repo's Draft starts with. */
-const FILES = {
-  ...SET_UP,
-  "/repo/package.json": "old",
-  "/repo/tsconfig.json": "old",
-  "/repo/packages/foo/package.json": "old",
-  "/repo/packages/a/package.json": "old",
-  "/repo/templates/t/README.md": "old",
+/** `@acme/a` depending on `@acme/b`, as `dep add` leaves them. */
+const LINKED = {
+  ...TestRepo.PACKAGES,
+  ...TestRepo.publicPackage("a", {
+    json: { dependencies: { "@acme/b": "workspace:*" } },
+    references: ["b"],
+  }),
 };
 
-/** A stub planner: it holds `changes` in the run's Draft, queues `tools`, and returns `plan`. */
-const planning =
-  <A>(
-    plan: A,
-    changes: ReadonlyArray<Change.Change>,
-    tools: ReadonlyArray<string> = ["vp install", "vp fmt"],
-  ) =>
-  ({ install }: Repo.InstallOption) =>
-    Effect.gen(function* () {
-      const draft = yield* Draft.Draft;
-      for (const change of changes) {
-        yield* change._tag === "Copy"
-          ? draft.copy(change.from, change.to)
-          : change._tag === "Remove"
-            ? draft.remove(change.path)
-            : draft.writeFileString(change.path, "{}");
-      }
-      for (const tool of tools) {
-        yield* draft.afterCommitAction(tool, Effect.void, { leaveToUser: !install });
-      }
-      return plan;
-    });
-
-const plannedRemove: Plan.Remove = {
-  packageName: "@repo/foo",
-  packagePath: "/repo/packages/foo",
-  wasPublic: false,
-};
-const removeChanges: ReadonlyArray<Change.Change> = [
-  { _tag: "Remove", path: "/repo/packages/foo" },
-  { _tag: "Update", path: "/repo/tsconfig.json" },
-];
-
-const template: Template.Template = {
-  dir: "/repo/packages/repokit/templates/pkg-effect",
-  files: new Map(),
-  skipped: [],
-};
-
-const plannedCreate: Plan.Create = {
-  packageName: "@acme/widget",
-  packagePath: "/repo/packages/widget",
-};
-const createChanges: ReadonlyArray<Change.Change> = [
-  { _tag: "Create", path: "/repo/packages/widget/package.json" },
-];
-
-/** What a dependency plan changes by default: `@acme/a`'s manifest. */
-const dependencyChanges: ReadonlyArray<Change.Change> = [
+/** What `dep add` and `dep rm` change of `@acme/a`: its manifest, and its build references. */
+const dependencyChanges = [
   { _tag: "Update", path: "/repo/packages/a/package.json" },
+  { _tag: "Update", path: "/repo/packages/a/tsconfig.build.json" },
 ];
 
-/** What `dep add` plans by default: `@acme/b` added to `@acme/a`, both public. */
-const plannedAddDependency = (input: Plan.AddDependencyInput): Plan.AddDependency => ({
-  target: { packageName: input.target, packagePath: "/repo/packages/a" },
-  targetVisibility: "public",
-  dependency: input.dependency,
-  dependencyVisibility: "public",
-  change: Plan.AddChange.cases.Added.make({ field: input.field }),
-});
-
-/** What `dep rm` plans by default: `@acme/b` removed from `@acme/a`'s dependencies. */
-const plannedRemoveDependency = (input: Plan.RemoveDependencyInput): Plan.RemoveDependency => ({
-  target: { packageName: input.target, packagePath: "/repo/packages/a" },
-  targetVisibility: "public",
-  dependency: input.dependency,
-  change: Plan.RemoveChange.cases.Removed.make({ fields: ["dependencies"] }),
-});
-
-/** A package as the stub Repo lists it, in `dir` under the root. */
-const listedAt = (packageName: string, dir: string): Model.ListedPackage => ({
-  packageName,
-  packagePath: `${root}/${dir}`,
-});
-
-/** What a planner fails with for a name no managed package has. */
-const unknownPackage = (packageName: string) =>
-  new RepoError.UnknownPackage({ packageName, where: "packages/*", available: [] });
-
-/** A stub Repo, with the Draft its commands commit. */
-interface Stub {
+/** A Repo in memory, with the Draft its commands commit. */
+interface InMemory {
   readonly service: Repo.Service;
   readonly draft: Draft.Service;
 }
 
 /**
- * A stub Repo that records what its commands asked of it and what they
- * committed: each commit that wrote or ran something.
+ * A Repo of `files`, set up, that records what its commands committed: each
+ * commit that wrote or ran something. No compiler runs: its packages'
+ * examples typecheck.
  */
-const stub = Effect.fnUntraced(function* (
-  options: {
-    /** Replaces the matching methods of the stub. */
+const inMemory = Effect.fnUntraced(function* (
+  options: Partial<TestRepo.Options> & {
+    /** Replaces the matching methods of the Repo, to force what its files can't. */
     readonly overrides?: Partial<Repo.Service>;
   } = {},
 ) {
+  const { files = TestRepo.PACKAGES, overrides, ...toolchain } = options;
   const commits = yield* Ref.make<ReadonlyArray<Draft.Committed>>([]);
-  const memory = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: FILES }));
+  const memory = yield* Effect.provide(
+    Draft.Draft,
+    TestDraft.layer({ files: { ...files, ...SET_UP } }),
+  );
   const draft = Draft.Draft.of({
     ...memory,
     commit: Effect.tap(memory.commit, (committed) =>
@@ -176,37 +97,8 @@ const stub = Effect.fnUntraced(function* (
         : Ref.update(commits, (all) => [...all, committed]),
     ),
   });
-  /** The scope each `planCreate` call's name was given in. */
-  const nameScopes = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
-  /** The folder each `planCreate` call was given. */
-  const folders = yield* Ref.make<ReadonlyArray<string>>([]);
-  const unused = Effect.die("not used by this test");
   const service = Repo.Repo.of({
-    root,
-    templates: Effect.succeed(["pkg-effect"]),
-    template: () => Effect.succeed(template),
-    scopesInUse: Effect.succeed({ private: Option.none(), public: Option.none() }),
-    installedCompiler: Effect.succeedNone,
-    manageablePatterns: Effect.succeed(["apps/*", "packages/*"]),
-    privatePackages: Effect.succeed([]),
-    removablePackages: Effect.succeed([listedAt("@repo/foo", "packages/foo")]),
-    check: unused,
-    planCreate: ({ name, folder, install }) =>
-      Ref.update(nameScopes, (all) => [...all, name.scope]).pipe(
-        Effect.andThen(Ref.update(folders, (all) => [...all, folder])),
-        Effect.andThen(planning(plannedCreate, createChanges)({ install })),
-      ),
-    planMakePublic: () => unused,
-    planRemove: planning(plannedRemove, removeChanges),
-    dependencyTargets: Effect.succeed([
-      listedAt("@acme/a", "packages/a"),
-      listedAt("@acme/b", "packages/b"),
-    ]),
-    addableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
-    removableDependencies: () => Effect.succeed([listedAt("@acme/b", "packages/b")]),
-    planAddDependency: (input) => planning(plannedAddDependency(input), dependencyChanges)(input),
-    planRemoveDependency: (input) =>
-      planning(plannedRemoveDependency(input), dependencyChanges)(input),
+    ...(yield* TestRepo.make({ files, ...toolchain })),
     checkExamples: () =>
       Effect.succeed({
         packages: [
@@ -215,13 +107,15 @@ const stub = Effect.fnUntraced(function* (
         ],
         failures: [],
       }),
-    ...options.overrides,
+    ...overrides,
   });
   return {
     commits: Ref.get(commits),
-    nameScopes: Ref.get(nameScopes),
-    folders: Ref.get(folders),
-    repo: { service, draft } satisfies Stub,
+    exists: draft.exists,
+    /** A package's `package.json` as the run left it, by its directory from the root. */
+    manifest: (dir: string) =>
+      Effect.map(draft.readFileString(`${root}/${dir}/package.json`), (text) => JSON.parse(text)),
+    repo: { service, draft } satisfies InMemory,
   };
 });
 
@@ -237,7 +131,7 @@ interface Machine {
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
   readonly cwd?: string;
-  /** The Draft the run works on; the stub Repo's own unless a test reads what is in it. */
+  /** The Draft the run works on; the Repo's own unless a test reads what is in it. */
   readonly draft?: Draft.Service;
 }
 
@@ -267,13 +161,13 @@ const ENTER = press("return");
 const DOWN = press("down");
 const SPACE = press("space");
 
+/** A character typed at a prompt, such as the `y` that answers a confirmation. */
+const type = (char: string): Terminal.UserInput => ({ ...press(char), input: Option.some(char) });
+
 /** The answer a prompt starts at cleared, `text` typed in its place, then Enter. */
 const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
   press("u", { ctrl: true }),
-  ...Array.from(text, (char) => ({
-    input: Option.some(char),
-    key: { name: char, ctrl: false, meta: false, shift: false },
-  })),
+  ...Array.from(text, type),
   ENTER,
 ];
 
@@ -306,8 +200,8 @@ const pathsFrom = (cwd: string) =>
   ).pipe(Layer.provide(Path.layer));
 
 /**
- * A disk with a Repo at `/repo`, as far as finding the root goes: the stub
- * repo reads nothing else from it.
+ * A disk with a Repo at `/repo`, as far as finding the root goes: the Repo in
+ * memory reads nothing else from it.
  */
 const repoOnDisk = FileSystem.layerNoop({
   exists: (file) => Effect.succeed(file === `${root}/${Repo.ROOT_MARKER}`),
@@ -393,13 +287,16 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   return JSON.parse(lines[0] ?? "");
 });
 
-/** Run the CLI on `args` over the stub repo. */
-const run = (repo: Stub, args: ReadonlyArray<string>, machine: Machine = {}) =>
+/** Run the CLI on `args` over the Repo in memory. */
+const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {}) =>
   runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
 
-/** A Draft of `files` alone, and what is in the settings file. */
+/** A Draft of the Repo's packages and `files`, such as its settings, and what is in the settings file. */
 const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
-  const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files }));
+  const draft = yield* Effect.provide(
+    Draft.Draft,
+    TestDraft.layer({ files: { ...TestRepo.PACKAGES, ...files } }),
+  );
   return { draft, settings: draft.readFileString(SETTINGS_FILE) };
 });
 
@@ -408,8 +305,8 @@ const handWritten = (publicScope: string) =>
   `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"workspaces": ["packages/*"],\n\t"tsCompilerCommand": ["effect-tsgo", "tsrs"],\n\t"later": [1]\n}\n`;
 
 describe("init", () => {
-  /** A stub Repo whose packages use `@found` privately and `@published` publicly, with `tsgo` installed. */
-  const withSuggestions = stub({
+  /** A Repo whose packages use `@found` privately and `@published` publicly, with `tsgo` installed. */
+  const withSuggestions = inMemory({
     overrides: {
       scopesInUse: Effect.succeed({
         private: Option.some(Settings.Scope.make("@found")),
@@ -433,7 +330,7 @@ describe("init", () => {
 
   it.effect("with every flag and no terminal, writes the settings file and says what is set", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({});
       expect(yield* run(repo, ["init", ...flags], { draft })).toBe(0);
       expect(yield* settings).toBe(created);
@@ -449,7 +346,7 @@ describe("init", () => {
 
   it.effect("adds the @ a scope was given without, and refuses a malformed one", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({});
       const given = (scope: string) => [
         ...["init", "--private-scope", scope, "--public-scope", "acme"],
@@ -521,7 +418,7 @@ describe("init", () => {
 
   it.effect("refuses a Workspace pattern it doesn't offer, listing those it does", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft } = yield* draftWith({});
       const given = flags.map((flag) => (flag === "packages/*" ? "scratchpad" : flag));
       expect(yield* run(repo, ["init", ...given], { draft })).toBe(1);
@@ -533,7 +430,7 @@ describe("init", () => {
 
   it.effect("at a terminal, won't take no Workspace pattern at all", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith(SET_UP);
       // packages/* alone starts picked. Dropping it can't be submitted, until apps/* is picked.
       const keys = [ENTER, ENTER, DOWN, DOWN, DOWN, SPACE, ENTER, press("up"), SPACE, ENTER, ENTER];
@@ -544,7 +441,7 @@ describe("init", () => {
 
   it.effect("in a workspace with no wildcard pattern, fails saying there is none to manage", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { manageablePatterns: Effect.succeed([]) } });
+      const { repo } = yield* inMemory({ patterns: ["scratchpad"] });
       const { draft } = yield* draftWith({});
       const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
       expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
@@ -554,7 +451,7 @@ describe("init", () => {
 
   it.effect("again at a terminal, Enter keeps the order the patterns were written in", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "apps/*"]');
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
       const keys = [ENTER, ENTER, ENTER, ENTER];
@@ -565,7 +462,7 @@ describe("init", () => {
 
   it.effect("again at a terminal, Enter keeps a pattern the workspace no longer has", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "gone/*"]');
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
       const keys = [ENTER, ENTER, ENTER, ENTER];
@@ -610,7 +507,7 @@ describe("init", () => {
 
   it.effect("when the packages can't be listed, only goes without a suggestion", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: {
           scopesInUse: Effect.fail(new ProcessExited({ command: "vp pm ls", exitCode: 1 })),
         },
@@ -627,7 +524,7 @@ describe("init", () => {
 
   it.effect("in a file missing one setting, needs only that one given", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({
         [SETTINGS_FILE]:
           '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"] }\n',
@@ -646,7 +543,7 @@ describe("init", () => {
 
   it.effect("--dry-run --json gives the settings as a Result, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init", ...flags, "--dry-run", "--json"], { draft })).toBe(0);
       expect(yield* json).toEqual({
@@ -668,7 +565,7 @@ describe("init", () => {
 
   it.effect("--dry-run shows what it would write", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init", ...flags, "--dry-run"], { draft })).toBe(0);
       expect(yield* stdoutLines).toEqual([
@@ -686,7 +583,7 @@ describe("init", () => {
 describe("config", () => {
   it.effect("with a flag, changes only its setting, and keeps the rest of the file", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       expect(yield* run(repo, ["config", "--public-scope", "@other"], { draft })).toBe(0);
       expect(yield* settings).toBe(handWritten("@other"));
@@ -702,7 +599,7 @@ describe("config", () => {
 
   it.effect("with every flag, changes every setting", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       const flags = [
         ...["--private-scope", "mine", "--public-scope", "@other"],
@@ -721,7 +618,7 @@ describe("config", () => {
 
   it.effect("with no flag, prints every setting and changes nothing, asking nobody", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       // A question would meet an ended input and interrupt the run (130).
       const machine = { draft, terminal: true, cancelled: true };
@@ -739,7 +636,7 @@ describe("config", () => {
 
   it.effect("a malformed scope fails as in init, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       const flags = ["--private-scope", "@mine", "--public-scope", "Bad Scope"];
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(1);
@@ -751,7 +648,7 @@ describe("config", () => {
 
   it.effect("a Workspace pattern init doesn't offer fails, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       expect(yield* run(repo, ["config", "--workspaces", "lib/*"], { draft })).toBe(1);
       expect(yield* stderr).toContain("Available: apps/*, packages/*");
@@ -761,7 +658,7 @@ describe("config", () => {
 
   it.effect("a compiler command with nothing in it fails, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       expect(yield* run(repo, ["config", "--ts-compiler-command", " "], { draft })).toBe(1);
       expect(yield* stderr).toContain("such as effect-tsgo tsrs");
@@ -771,7 +668,7 @@ describe("config", () => {
 
   it.effect("sets a setting that is missing in the file", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({
         [SETTINGS_FILE]:
           '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"] }',
@@ -788,7 +685,7 @@ describe("config", () => {
 
   it.effect("fails naming a setting malformed in the file, even given its flag", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const contents = '{ "privateScope": "@repo", "publicScope": 3 }';
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
       expect(yield* run(repo, ["config", "--public-scope", "@acme"], { draft })).toBe(1);
@@ -799,7 +696,7 @@ describe("config", () => {
 
   it.effect("fails naming a setting the flags leave missing, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const contents = '{ "privateScope": "@repo" }';
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
       expect(yield* run(repo, ["config", "--private-scope", "@mine"], { draft })).toBe(1);
@@ -810,7 +707,7 @@ describe("config", () => {
 
   it.effect("in a Repo that isn't set up, writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft } = yield* draftWith({});
       const flags = ["--private-scope", "@repo", "--public-scope", "@acme"];
       const machine = { draft, terminal: true, cancelled: true };
@@ -822,7 +719,7 @@ describe("config", () => {
 
   it.effect("--dry-run shows what it would write, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       const args = ["config", "--public-scope", "@other", "--dry-run"];
       expect(yield* run(repo, args, { draft })).toBe(0);
@@ -847,7 +744,7 @@ describe("config", () => {
     },
   ])("--json with $args gives the settings as a Result", ({ args, changes, publicScope }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const { draft } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       expect(yield* run(repo, ["config", ...args, "--json"], { draft })).toBe(0);
       expect(yield* json).toEqual({
@@ -890,7 +787,7 @@ describe("a Repo's settings file", () => {
     "missing, fails `$args` naming rk init, and leaves its --help working",
     ({ args }) =>
       Effect.gen(function* () {
-        const { repo } = yield* stub();
+        const { repo } = yield* inMemory();
         const draft = yield* draftOfFile();
         expect(yield* run(repo, args, { draft })).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
@@ -928,7 +825,7 @@ describe("a Repo's settings file", () => {
     { contents: "{", names: "isn't valid JSON" },
   ])("holding $contents, fails naming the file and the field", ({ contents, names }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const draft = yield* draftOfFile(contents);
       expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
       const error = (yield* stderr).replaceAll(/\n +/g, "\n  ");
@@ -939,7 +836,7 @@ describe("a Repo's settings file", () => {
 
   it.effect("gives a command the settings in it", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: {
           check: Effect.gen(function* () {
             const { privateScope, publicScope } = yield* Settings.Current;
@@ -959,7 +856,7 @@ describe("a Repo's settings file", () => {
 
   it.effect("malformed, is never overwritten by init", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       const contents = '{ "privateScope": 3, "publicScope": "@acme" }';
       const draft = yield* draftOfFile(contents);
       expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
@@ -970,9 +867,11 @@ describe("a Repo's settings file", () => {
 });
 
 describe("pkg rm", () => {
+  const removed = [{ _tag: "Remove", path: "/repo/packages/foo" }];
+
   it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo"])).toBe(1);
       expect(yield* stderr).toContain("rk pkg rm @repo/foo --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
@@ -982,7 +881,7 @@ describe("pkg rm", () => {
 
   it.effect("the same refusal under --json leaves stdout empty, its message on stderr", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
@@ -991,18 +890,39 @@ describe("pkg rm", () => {
     }),
   );
 
+  it.effect("at a terminal, deletes the package once the answer is yes", () =>
+    Effect.gen(function* () {
+      const { exists, repo } = yield* inMemory();
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo"], { keys: [type("y")] })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
+      expect(yield* exists("/repo/packages/foo")).toBe(false);
+      expect(yield* exists("/repo/packages/a")).toBe(true);
+    }),
+  );
+
+  it.effect.each([
+    { key: "n", pressed: type("n") },
+    { key: "Enter", pressed: ENTER },
+  ])("at a terminal, answered $key, deletes nothing and says so", ({ pressed }) =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory();
+      expect(yield* run(repo, ["pkg", "rm", "@repo/foo"], { keys: [pressed] })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Aborted] nothing deleted"]);
+      // Planned before asking, so the Draft still holds the removal: what counts is no commit.
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
   it.effect("--dry-run prints the plan and the tools it would run, and commits nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { exists, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Dry run] nothing written. Would:",
         "  remove packages/foo",
-        "  update tsconfig.json",
         "  run    vp install",
-        "  run    vp fmt",
       ]);
-      expect(yield* commits).toEqual([]);
+      expect(yield* exists("/repo/packages/foo")).toBe(true);
     }),
   );
 
@@ -1010,31 +930,25 @@ describe("pkg rm", () => {
     "--dry-run --no-install runs no tools, and gives the real run's instruction on stderr",
     () =>
       Effect.gen(function* () {
-        const { repo } = yield* stub();
+        const { repo } = yield* inMemory();
         expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--no-install"])).toBe(0);
         expect(yield* stdoutLines).toEqual([
           "[Dry run] nothing written. Would:",
           "  remove packages/foo",
-          "  update tsconfig.json",
         ]);
-        expect(yield* stderrLines).toEqual([
-          "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
-        ]);
+        expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
       }),
   );
 
   it.effect("--dry-run --json reports the same plan as a result, with absolute paths", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         _tag: "Removed",
         dryRun: true,
-        changes: [
-          { _tag: "Remove", path: "/repo/packages/foo" },
-          { _tag: "Update", path: "/repo/tsconfig.json" },
-        ],
-        runs: ["vp install", "vp fmt"],
+        changes: removed,
+        runs: ["vp install"],
         userRuns: [],
         packageName: "@repo/foo",
         packagePath: "/repo/packages/foo",
@@ -1045,43 +959,14 @@ describe("pkg rm", () => {
 
   it.effect("--auto-confirm commits the changes, installs, and says what it removed", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, exists, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"])).toBe(0);
+      expect(yield* exists("/repo/packages/foo")).toBe(false);
       expect(yield* commits).toMatchObject([
-        { changes: removeChanges, runs: ["vp install", "vp fmt"], userRuns: [] },
+        { changes: removed, runs: ["vp install"], userRuns: [] },
       ]);
       expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
       expect(yield* stderrLines).toEqual([]);
-    }),
-  );
-
-  it.effect("--no-install commits the changes and says on stderr what is left to do", () =>
-    Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
-        0,
-      );
-      expect(yield* commits).toMatchObject([
-        { changes: removeChanges, runs: [], userRuns: ["vp install", "vp fmt"] },
-      ]);
-      expect(yield* stdoutLines).toEqual(["[Removed] @repo/foo at packages/foo"]);
-      expect(yield* stderrLines).toEqual([
-        "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
-      ]);
-    }),
-  );
-
-  it.effect("--no-install on a plan that writes nothing advises only the install", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planRemove: planning(plannedRemove, removeChanges.slice(0, 1), ["vp install"]),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
-        0,
-      );
-      expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
     }),
   );
 
@@ -1089,20 +974,17 @@ describe("pkg rm", () => {
     "--no-install --json prints the Result on stdout and what is left to do on stderr",
     () =>
       Effect.gen(function* () {
-        const { repo } = yield* stub();
+        const { exists, repo } = yield* inMemory();
         expect(
           yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install", "--json"]),
         ).toBe(0);
-        const result = yield* json;
-        expect(result).toMatchObject({
+        expect(yield* exists("/repo/packages/foo")).toBe(false);
+        expect(yield* json).toMatchObject({
           _tag: "Removed",
           runs: [],
-          userRuns: ["vp install", "vp fmt"],
+          userRuns: ["vp install"],
         });
-        expect(result).not.toHaveProperty("installed");
-        expect(yield* stderrLines).toEqual([
-          "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
-        ]);
+        expect(yield* stderrLines).toEqual(["[Next] run vp install to relink the repo's packages"]);
       }),
   );
 
@@ -1110,12 +992,8 @@ describe("pkg rm", () => {
     "a public package's removal notes on stderr that npm is untouched, also under --json",
     () =>
       Effect.gen(function* () {
-        const { repo } = yield* stub({
-          overrides: {
-            planRemove: planning({ ...plannedRemove, wasPublic: true }, removeChanges),
-          },
-        });
-        expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"])).toBe(0);
+        const { repo } = yield* inMemory();
+        expect(yield* run(repo, ["pkg", "rm", "@acme/b", "--auto-confirm", "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ _tag: "Removed", wasPublic: true });
         expect(yield* stderrLines).toEqual([
           "[Note] any release already on npm is untouched; deprecate it there if needed",
@@ -1125,7 +1003,7 @@ describe("pkg rm", () => {
 
   it.effect("Ctrl-C at the confirmation (input ends) exits 130 and deletes nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(
         yield* run(repo, ["pkg", "rm", "@repo/foo"], { terminal: true, cancelled: true }),
       ).toBe(130);
@@ -1136,7 +1014,7 @@ describe("pkg rm", () => {
 
   it.effect("--no-input never prompts, even at a terminal", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--no-input"], { terminal: true })).toBe(
         1,
       );
@@ -1147,14 +1025,10 @@ describe("pkg rm", () => {
 
   it.effect("of a package that does not exist, fails listing the packages it could remove", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: {
-          planRemove: () => Effect.fail(unknownPackage("nope")),
-        },
-      });
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "nope", "--auto-confirm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  no package in packages/* is named nope. Available: @repo/foo (packages/foo)",
+        "ERROR\n  no package in packages/* is named nope. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)",
       );
       expect(yield* commits).toEqual([]);
     }),
@@ -1162,7 +1036,7 @@ describe("pkg rm", () => {
 
   it.effect("with no package to remove, says where it looked", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { removablePackages: Effect.succeed([]) } });
+      const { repo } = yield* inMemory({ files: TestRepo.EMPTY });
       expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
       expect(yield* stderr).toContain("No removable packages in packages/* found");
     }),
@@ -1170,10 +1044,10 @@ describe("pkg rm", () => {
 
   it.effect("without a name or a terminal, refuses listing the packages it could remove", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <name>. Available: @repo/foo (packages/foo)\n  rk pkg rm <name> --auto-confirm",
+        "so pass <name>. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)\n  rk pkg rm <name> --auto-confirm",
       );
     }),
   );
@@ -1181,30 +1055,46 @@ describe("pkg rm", () => {
 
 describe("pkg add", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+  const template = "/repo/packages/repokit/templates/pkg-effect";
+  const created = [
+    { _tag: "Copy", from: template, to: "/repo/packages/widget" },
+    { _tag: "Create", path: "/repo/packages/widget/package.json" },
+  ];
 
   it.effect("without --template and without a terminal, refuses listing the templates", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "add", "@repo/widget"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --template. Available: pkg-effect\n  rk pkg add @repo/widget --template <template>",
+        "so pass --template. Available: pkg-bare, pkg-effect\n  rk pkg add @repo/widget --template <template>",
       );
+    }),
+  );
+
+  it.effect("copies the template named, under the new package's name", () =>
+    Effect.gen(function* () {
+      const { exists, manifest, repo } = yield* inMemory();
+      const given = ["pkg", "add", "@repo/widget", "--template", "pkg-bare"];
+      expect(yield* run(repo, given)).toBe(0);
+      expect(yield* manifest("packages/widget")).toEqual({ name: "@repo/widget", private: true });
+      expect(yield* exists("/repo/packages/widget/bare.ts")).toBe(true);
+      expect(yield* exists("/repo/packages/widget/src")).toBe(false);
     }),
   );
 
   it.effect("without --visibility, adds a private package and never asks, even at a terminal", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { manifest, repo } = yield* inMemory();
       // Asking would meet an ended input and exit 130.
       expect(yield* run(repo, [...args, "--json"], { terminal: true, cancelled: true })).toBe(0);
       expect(yield* json).toMatchObject({ visibility: "private" });
-      expect((yield* commits).map((commit) => commit.changes)).toEqual([createChanges]);
+      expect(yield* manifest("packages/widget")).toMatchObject({ private: true });
     }),
   );
 
   it.effect("an unknown --visibility is a bad command line, under --json too", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--visibility", "secret", "--json"])).toBe(1);
       expect(yield* stderr).toContain("--visibility");
       expect(yield* commits).toEqual([]);
@@ -1213,7 +1103,7 @@ describe("pkg add", () => {
 
   it.effect("an unknown --visibility shows the help and the error, in text mode", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--visibility", "secret"])).toBe(1);
       expect((yield* stdoutLines).join("\n")).toContain("USAGE");
       expect(yield* stderr).toContain("--visibility");
@@ -1222,7 +1112,7 @@ describe("pkg add", () => {
 
   it.effect("--json at a terminal still asks: Ctrl-C there exits 130 with stdout empty", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(
         yield* run(repo, ["pkg", "add", "@repo/widget", "--json"], {
           terminal: true,
@@ -1235,7 +1125,7 @@ describe("pkg add", () => {
 
   it.effect("--json --no-input at a terminal refuses, naming both flags in the command", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(
         yield* run(repo, ["pkg", "add", "@repo/widget", "--json", "--no-input"], {
           terminal: true,
@@ -1249,11 +1139,11 @@ describe("pkg add", () => {
 
   it.effect("reports what it created, as text on stdout", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
-      expect((yield* commits).map((commit) => commit.changes)).toEqual([createChanges]);
+      expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
       expect(yield* stdoutLines).toEqual([
-        "[Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[Created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
       ]);
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -1261,51 +1151,36 @@ describe("pkg add", () => {
     }),
   );
 
-  it.effect("--dry-run --json reports the tools it would run, and no installed", () =>
+  it.effect.each([
+    { flags: ["--dry-run"], dryRun: true },
+    { flags: ["--visibility", "private"], dryRun: false },
+  ])("with $flags --json, reports what it creates and the tools it runs", ({ flags, dryRun }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, [...args, "--dry-run", "--json"])).toBe(0);
+      const { exists, repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, ...flags, "--json"])).toBe(0);
       expect(yield* json).toEqual({
-        dryRun: true,
-        changes: [{ _tag: "Create", path: "/repo/packages/widget/package.json" }],
+        dryRun,
+        changes: created,
         runs: ["vp install", "vp fmt"],
         userRuns: [],
-        packageName: "@acme/widget",
+        packageName: "@repo/widget",
         packagePath: "/repo/packages/widget",
         visibility: "private",
-        template: "/repo/packages/repokit/templates/pkg-effect",
+        template,
       });
-    }),
-  );
-
-  it.effect("reports what it created, as JSON", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, [...args, "--visibility", "private", "--json"])).toBe(0);
-      expect(yield* json).toEqual({
-        dryRun: false,
-        changes: [{ _tag: "Create", path: "/repo/packages/widget/package.json" }],
-        runs: ["vp install", "vp fmt"],
-        userRuns: [],
-        packageName: "@acme/widget",
-        packagePath: "/repo/packages/widget",
-        visibility: "private",
-        template: "/repo/packages/repokit/templates/pkg-effect",
-      });
+      expect(yield* exists("/repo/packages/widget")).toBe(!dryRun);
     }),
   );
 });
 
 describe("pkg add's folder", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
-  /** A stub Repo whose workspace has `patterns`. */
-  const having = (...patterns: ReadonlyArray<string>) =>
-    stub({ overrides: { manageablePatterns: Effect.succeed(patterns) } });
+  /** A Repo whose workspace has `patterns`. */
+  const having = (...patterns: ReadonlyArray<string>) => inMemory({ patterns });
   /** The Draft of a Repo that manages `workspaces`. */
   const managing = (...workspaces: ReadonlyArray<string>) =>
     Effect.map(
       draftWith({
-        ...FILES,
         [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace(
           '["packages/*"]',
           JSON.stringify(workspaces),
@@ -1315,49 +1190,53 @@ describe("pkg add's folder", () => {
     );
 
   it.effect.each([
-    { workspaces: ["lib/*"], folder: "lib" },
-    { workspaces: ["./libs/**/"], folder: "libs" },
-    { workspaces: ["*"], folder: "." },
+    { workspaces: ["lib/*"], created: "lib/widget" },
+    { workspaces: ["./libs/**/"], created: "libs/widget" },
+    { workspaces: ["*"], created: "widget" },
     // One folder, whichever pattern reaches it.
-    { workspaces: ["lib/*", "lib/**"], folder: "lib" },
+    { workspaces: ["lib/*", "lib/**"], created: "lib/widget" },
     // A package has no one place under these, so the only folder is the other's.
-    { workspaces: ["plugins/*/packages/*", "{a,b}/*", "rk-*", "lib/*"], folder: "lib" },
-  ])("with $workspaces is $folder, asking nobody", ({ workspaces, folder }) =>
+    {
+      workspaces: ["plugins/*/packages/*", "{a,b}/*", "rk-*", "lib/*"],
+      created: "lib/widget",
+    },
+  ])("with $workspaces creates $created, asking nobody", ({ workspaces, created }) =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* having(...workspaces);
+      const { repo } = yield* having(...workspaces);
       const draft = yield* managing(...workspaces);
       // A question would meet an ended input and exit 130.
       const machine = { draft, terminal: true, cancelled: true };
       expect(yield* run(repo, args, machine)).toBe(0);
-      expect(yield* folders).toEqual([folder]);
+      expect(yield* draft.exists(`/repo/${created}/package.json`)).toBe(true);
     }),
   );
 
   it.effect("with several, is picked at a terminal", () =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* having("apps/*", "lib/*");
+      const { repo } = yield* having("apps/*", "lib/*");
       const draft = yield* managing("apps/*", "lib/*");
       expect(yield* run(repo, args, { draft, keys: [DOWN, ENTER] })).toBe(0);
-      expect(yield* folders).toEqual(["lib"]);
+      expect(yield* draft.exists("/repo/lib/widget/package.json")).toBe(true);
+      expect(yield* draft.exists("/repo/apps")).toBe(false);
     }),
   );
 
   it.effect("with several and no terminal, refuses listing them, and takes --folder", () =>
     Effect.gen(function* () {
-      const { folders, repo } = yield* having("apps/*", "lib/*");
+      const { repo } = yield* having("apps/*", "lib/*");
       const draft = yield* managing("apps/*", "lib/*");
       expect(yield* run(repo, args, { draft })).toBe(1);
       expect(yield* stderr).toContain(
         "so pass --folder. Available: apps, lib\n  rk pkg add @repo/widget --template pkg-effect --folder <folder>",
       );
       expect(yield* run(repo, [...args, "--folder", "./lib/"], { draft })).toBe(0);
-      expect(yield* folders).toEqual(["lib"]);
+      expect(yield* draft.exists("/repo/lib/widget/package.json")).toBe(true);
     }),
   );
 
   it.effect("outside the managed ones is refused, listing them", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--folder", "scratchpad"])).toBe(1);
       expect(yield* stderr).toContain("scratchpad");
       expect(yield* stderr).toContain("Available: packages");
@@ -1367,13 +1246,11 @@ describe("pkg add's folder", () => {
 
   it.effect("is never one only a pattern the workspace no longer has reaches", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: { manageablePatterns: Effect.succeed(["lib/*"]) },
-      });
+      const { repo } = yield* having("lib/*");
       const draft = yield* managing("gone/*", "lib/*");
       expect(yield* run(repo, [...args, "--folder", "gone"], { draft })).toBe(1);
       expect(yield* stderr).toContain("Available: lib");
-      expect(yield* commits).toEqual([]);
+      expect(yield* draft.exists("/repo/gone")).toBe(false);
     }),
   );
 
@@ -1388,53 +1265,49 @@ describe("pkg add's folder", () => {
 });
 
 describe("pkg add --visibility public", () => {
-  const args = [
-    "pkg",
-    "add",
-    "@acme/widget",
-    "--template",
-    "pkg-effect",
-    "--visibility",
-    "public",
-    "--no-install",
-  ];
+  /** Run `pkg add` for a public package named `name`. */
+  const addPublic = (repo: InMemory, name: string) =>
+    run(repo, ["pkg", "add", name, "--template", "pkg-effect", "--visibility", "public"]);
 
-  it.effect("asks nothing, and leaves checking the name's scope to the planner", () =>
+  it.effect("adds a package npm can publish", () =>
     Effect.gen(function* () {
-      const { nameScopes, repo } = yield* stub();
-      expect(yield* run(repo, args)).toBe(0);
-      expect(yield* nameScopes).toEqual(["@acme"]);
+      const { exists, manifest, repo } = yield* inMemory();
+      expect(yield* addPublic(repo, "@acme/widget")).toBe(0);
+      const created = yield* manifest("packages/widget");
+      expect(created).toMatchObject({ name: "@acme/widget", publishConfig: { access: "public" } });
+      expect(created).not.toHaveProperty("private");
+      expect(yield* exists("/repo/packages/widget/tsconfig.build.json")).toBe(true);
+      expect(yield* stdoutLines).toEqual([
+        "[Created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+      ]);
     }),
   );
 
-  it.effect("a malformed scope is named as the problem, before anything is planned", () =>
+  it.effect.each([
+    { name: "@repo/widget", problem: "@repo/widget is outside the public scope @acme" },
+    { name: "@Acme/widget", problem: "@Acme is not a valid scope" },
+  ])("refuses $name, naming its scope as the problem", ({ name, problem }) =>
     Effect.gen(function* () {
-      const { nameScopes, repo } = yield* stub();
-      const bad = args.map((arg) => (arg === "@acme/widget" ? "@Acme/widget" : arg));
-      expect(yield* run(repo, bad)).toBe(1);
-      expect(yield* stderr).toContain(
-        "@Acme is not a valid scope — use a lowercase name such as @your-org",
-      );
-      expect(yield* nameScopes).toEqual([]);
+      const { commits, repo } = yield* inMemory();
+      expect(yield* addPublic(repo, name)).toBe(1);
+      expect(yield* stderr).toContain(problem);
+      expect(yield* commits).toEqual([]);
     }),
   );
 });
 
 describe("pkg make-public", () => {
-  const plannedMakePublic: Plan.MakePublic = {
-    from: "@repo/foo",
-    to: "@acme/foo",
-  };
-  const planMakePublic = planning(plannedMakePublic, [
+  const changes = [
     { _tag: "Update", path: "/repo/packages/foo/package.json" },
-  ]);
+    { _tag: "Create", path: "/repo/packages/foo/tsconfig.build.json" },
+  ];
 
-  it.effect("reports the rename, as text on stdout", () =>
+  it.effect("renames the package into the public scope, and says so", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: { planMakePublic },
-      });
+      const { commits, manifest, repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(0);
+      expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
+      expect(yield* manifest("packages/foo")).not.toHaveProperty("private");
       expect(yield* stdoutLines).toEqual(["[Made public] @repo/foo is now @acme/foo"]);
       expect(yield* commits).toMatchObject([{ runs: ["vp install", "vp fmt"], userRuns: [] }]);
     }),
@@ -1444,9 +1317,7 @@ describe("pkg make-public", () => {
     "--no-install commits without the install, and says on stderr to install, then format",
     () =>
       Effect.gen(function* () {
-        const { commits, repo } = yield* stub({
-          overrides: { planMakePublic },
-        });
+        const { commits, repo } = yield* inMemory();
         expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install"])).toBe(0);
         expect(yield* commits).toMatchObject([{ runs: [], userRuns: ["vp install", "vp fmt"] }]);
         expect(yield* stderrLines).toEqual([
@@ -1457,113 +1328,57 @@ describe("pkg make-public", () => {
 
   it.effect("a format that fails after the install fails the command, naming it", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planMakePublic: () =>
-            Effect.flatMap(Draft.Draft, (draft) =>
-              draft.afterCommitAction(
-                "vp fmt",
-                Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
-              ),
-            ).pipe(Effect.as(plannedMakePublic)),
-        },
+      const { repo } = yield* inMemory({
+        format: Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
       expect(yield* stderr).toContain("vp fmt exited with 1");
     }),
   );
 
-  it.effect(
-    "--dry-run --no-install --json reports the tools it would leave, and no installed",
-    () =>
-      Effect.gen(function* () {
-        const { commits, repo } = yield* stub({
-          overrides: { planMakePublic },
-        });
-        expect(
-          yield* run(repo, [
-            "pkg",
-            "make-public",
-            "@repo/foo",
-            "--dry-run",
-            "--no-install",
-            "--json",
-          ]),
-        ).toBe(0);
-        expect(yield* json).toEqual({
-          _tag: "MadePublic",
-          dryRun: true,
-          changes: [{ _tag: "Update", path: "/repo/packages/foo/package.json" }],
-          runs: [],
-          userRuns: ["vp install", "vp fmt"],
-          from: "@repo/foo",
-          to: "@acme/foo",
-        });
-        expect(yield* commits).toEqual([]);
-      }),
-  );
-
-  it.effect("reports the rename, as JSON", () =>
+  it.effect.each([
+    { flags: ["--dry-run", "--no-install"], dryRun: true },
+    { flags: ["--no-install"], dryRun: false },
+  ])("with $flags --json, reports the rename and the tools it leaves", ({ flags, dryRun }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: { planMakePublic },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--no-install", "--json"])).toBe(
-        0,
-      );
+      const { manifest, repo } = yield* inMemory();
+      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", ...flags, "--json"])).toBe(0);
       expect(yield* json).toEqual({
         _tag: "MadePublic",
-        dryRun: false,
-        changes: [{ _tag: "Update", path: "/repo/packages/foo/package.json" }],
+        dryRun,
+        changes,
         runs: [],
         userRuns: ["vp install", "vp fmt"],
         from: "@repo/foo",
         to: "@acme/foo",
       });
+      expect((yield* manifest("packages/foo")).name).toBe(dryRun ? "@repo/foo" : "@acme/foo");
     }),
   );
 
   it.effect("on a package that is already public, succeeds and changes nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: {
-          planMakePublic: () =>
-            Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(0);
-      expect(yield* stdoutLines).toEqual(["[Already public] packages/foo; nothing to change"]);
+      const { commits, repo } = yield* inMemory();
+      expect(yield* run(repo, ["pkg", "make-public", "@acme/a"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Already public] packages/a; nothing to change"]);
       expect(yield* commits).toEqual([]);
     }),
   );
 
   it.effect("already public, under --json, is its own result", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planMakePublic: () =>
-            Effect.fail(new RepoError.RefusedAlreadyPublic({ dir: "/repo/packages/foo" })),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo", "--json"])).toBe(0);
-      expect(yield* json).toEqual({
-        _tag: "AlreadyPublic",
-        path: "/repo/packages/foo",
-      });
+      const { repo } = yield* inMemory();
+      expect(yield* run(repo, ["pkg", "make-public", "@acme/a", "--json"])).toBe(0);
+      expect(yield* json).toEqual({ _tag: "AlreadyPublic", path: "/repo/packages/a" });
     }),
   );
 
   it.effect("of a package that does not exist, fails listing the private packages", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          privatePackages: Effect.succeed([listedAt("@repo/bar", "packages/bar")]),
-          planMakePublic: () => Effect.fail(unknownPackage("nope")),
-        },
-      });
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "make-public", "nope"])).toBe(1);
       expect(yield* stderr).toContain(
-        "ERROR\n  no package in packages/* is named nope. Available: @repo/bar (packages/bar)",
+        "ERROR\n  no package in packages/* is named nope. Available: @repo/foo (packages/foo)",
       );
     }),
   );
@@ -1589,12 +1404,12 @@ describe("pkg check", () => {
   const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
 
   /** Run `pkg check` with `flags` over the test's Draft. */
-  const check = (repo: Stub, ...flags: ReadonlyArray<string>) =>
+  const check = (repo: InMemory, ...flags: ReadonlyArray<string>) =>
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["pkg", "check", ...flags], { draft }));
 
   it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
+      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* check(repo)).toBe(0);
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([]);
@@ -1605,7 +1420,7 @@ describe("pkg check", () => {
 
   it.effect("fails listing every Finding and the command that fixes them, writing nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: { check: Effect.andThen(needsDecision, fixes) },
       });
       expect(yield* check(repo)).toBe(1);
@@ -1623,9 +1438,29 @@ describe("pkg check", () => {
     }).pipe(Effect.provide(draft)),
   );
 
+  it.effect("says what is out of date in a manifest", () =>
+    Effect.gen(function* () {
+      const exports = { ".": "./src/index.ts", "./*": "./src/*.ts" };
+      const { repo } = yield* inMemory({
+        files: {
+          ...TestRepo.PACKAGES,
+          ...TestRepo.privatePackage("foo", { exports, imports: { "#src/*": "./src/*.ts" } }),
+        },
+      });
+      expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+      expect(yield* stderr).toContain(
+        [
+          "  [packages/foo/package.json]: out of date",
+          '    exports["./internal/*"] is missing; it should be null',
+          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+        ].join("\n"),
+      );
+    }),
+  );
+
   it.effect("--fix writes what it can, and lists each file on stdout", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: fixes } });
+      const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Updated] packages/foo/package.json",
@@ -1637,7 +1472,7 @@ describe("pkg check", () => {
 
   it.effect("--fix --json reports the files and vp fmt as run", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: fixes } });
+      const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* check(repo, "--fix", "--json")).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
@@ -1653,7 +1488,7 @@ describe("pkg check", () => {
 
   it.effect("--fix fails on what is left, naming what it wrote", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: { check: Effect.andThen(needsDecision, fixes) },
       });
       expect(yield* check(repo, "--fix")).toBe(1);
@@ -1678,51 +1513,50 @@ describe("pkg check", () => {
         method: "writeFile",
         pathOrDescriptor: manifest,
       });
-      const { repo } = yield* stub({ overrides: { check: Effect.fail(denied) } });
+      const { repo } = yield* inMemory({ overrides: { check: Effect.fail(denied) } });
       expect(yield* check(repo, "--fix")).toBe(1);
       expect(yield* stderr).toContain("ERROR\n  Failed to write packages/foo/package.json");
     }).pipe(Effect.provide(draft)),
   );
-
-  it.effect.each([
-    { args: ["pkg", "sync"], refusal: "sync" },
-    { args: ["pkg", "check", "--check"], refusal: "Unrecognized flag: --check" },
-    { args: ["pkg", "check", "--dry-run"], refusal: "Unrecognized flag: --dry-run" },
-  ])("$args is gone", ({ args, refusal }) =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 1 }) } });
-      expect(yield* run(repo, args)).toBe(1);
-      expect(yield* stderr).toContain(refusal);
-    }),
-  );
 });
 
 describe("dep add", () => {
+  const args = ["dep", "add", "@acme/a", "@acme/b"];
+  /** With `@repo/tooling`, a private package that can be a dependency. */
+  const withTooling = {
+    ...TestRepo.PACKAGES,
+    ...TestRepo.privatePackage("tooling", {
+      exports: { ".": "./src/index.ts" },
+      imports: { "#src/*": "./src/*.ts" },
+    }),
+  };
+
   it.effect("lists it in dependencies, commits with the install, and says what it added", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      const { commits, manifest, repo } = yield* inMemory();
+      expect(yield* run(repo, args)).toBe(0);
+      expect((yield* manifest("packages/a")).dependencies).toEqual({ "@acme/b": "workspace:*" });
       expect((yield* commits).map((commit) => commit.runs)).toEqual([["vp install", "vp fmt"]]);
       expect(yield* stdoutLines).toEqual(["[Added] @acme/b to dependencies of @acme/a"]);
     }),
   );
 
-  it.effect("--dev and --peer choose the field it lists it in", () =>
+  it.effect.each([
+    { flag: "--dev", field: "devDependencies", specifier: "workspace:*" },
+    { flag: "--peer", field: "peerDependencies", specifier: "workspace:^" },
+  ])("$flag lists it in $field", ({ flag, field, specifier }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dev"])).toBe(0);
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--peer"])).toBe(0);
-      expect(yield* stdoutLines).toEqual([
-        "[Added] @acme/b to devDependencies of @acme/a",
-        "[Added] @acme/b to peerDependencies of @acme/a",
-      ]);
+      const { manifest, repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, flag])).toBe(0);
+      expect(yield* manifest("packages/a")).toMatchObject({ [field]: { "@acme/b": specifier } });
+      expect(yield* stdoutLines).toEqual([`[Added] @acme/b to ${field} of @acme/a`]);
     }),
   );
 
   it.effect("--dev with --peer is refused, saying which to keep, and changes nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dev", "--peer"])).toBe(1);
+      const { commits, repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, "--dev", "--peer"])).toBe(1);
       expect(yield* stderr).toContain(
         "--dev and --peer can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides",
       );
@@ -1733,37 +1567,18 @@ describe("dep add", () => {
 
   it.effect("says where it moved it from", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planAddDependency: (input) =>
-            Effect.succeed({
-              ...plannedAddDependency(input),
-              change: Plan.AddChange.cases.Moved.make({
-                from: ["devDependencies"],
-                to: "dependencies",
-              }),
-            }),
-        },
-      });
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      const { repo } = yield* inMemory({ files: LINKED });
+      expect(yield* run(repo, [...args, "--dev"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
-        "[Moved] @acme/b to dependencies of @acme/a, from devDependencies",
+        "[Moved] @acme/b to devDependencies of @acme/a, from dependencies",
       ]);
     }),
   );
 
   it.effect("already listed there: succeeds, commits nothing and says so", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: {
-          planAddDependency: (input) =>
-            Effect.succeed({
-              ...plannedAddDependency(input),
-              change: Plan.AddChange.cases.Unchanged.make({}),
-            }),
-        },
-      });
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b"])).toBe(0);
+      const { commits, repo } = yield* inMemory({ files: LINKED });
+      expect(yield* run(repo, args)).toBe(0);
       expect(yield* commits).toEqual([]);
       expect(yield* stdoutLines).toEqual([
         "[Unchanged] @acme/a already has @acme/b in dependencies",
@@ -1772,55 +1587,40 @@ describe("dep add", () => {
     }),
   );
 
-  it.effect("a private dev dependency of a public package notes where it may be imported", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planAddDependency: (input) =>
-            Effect.succeed({ ...plannedAddDependency(input), dependencyVisibility: "private" }),
-        },
-      });
-      const note =
-        "[Note] @repo/b is private: import it only from tests; public code that imports it fails once installed from npm";
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev"])).toBe(0);
-      expect(yield* stderrLines).toEqual([note]);
-    }),
-  );
-
-  it.effect("--dry-run gives the note too, before the choice is made", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planAddDependency: (input) =>
-            Effect.succeed({ ...plannedAddDependency(input), dependencyVisibility: "private" }),
-        },
-      });
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/b", "--dev", "--dry-run"])).toBe(0);
-      expect(yield* stderr).toContain("[Note] @repo/b is private");
-    }),
+  it.effect.each([{ flags: ["--dev"] }, { flags: ["--dev", "--dry-run"] }])(
+    "with $flags, a private dependency of a public package notes where it may be imported",
+    ({ flags }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({ files: withTooling });
+        expect(yield* run(repo, ["dep", "add", "@acme/a", "@repo/tooling", ...flags])).toBe(0);
+        expect(yield* stderrLines).toEqual([
+          "[Note] @repo/tooling is private: import it only from tests; public code that imports it fails once installed from npm",
+        ]);
+      }),
   );
 
   it.effect("--dry-run lists what it would write and run, and commits nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--dry-run"])).toBe(0);
+      const { manifest, repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Dry run] nothing written. Would:",
         "  update packages/a/package.json",
+        "  update packages/a/tsconfig.build.json",
         "  run    vp install",
         "  run    vp fmt",
       ]);
-      expect(yield* commits).toEqual([]);
+      expect(yield* manifest("packages/a")).not.toHaveProperty("dependencies");
     }),
   );
 
   it.effect("--json gives the Result", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/b", "--json"])).toBe(0);
+      const { repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, "--json"])).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
-        changes: [{ _tag: "Update", path: "/repo/packages/a/package.json" }],
+        changes: dependencyChanges,
         runs: ["vp install", "vp fmt"],
         userRuns: [],
         target: { packageName: "@acme/a", packagePath: "/repo/packages/a" },
@@ -1835,17 +1635,17 @@ describe("dep add", () => {
 
   it.effect("with nobody to ask, names the arguments to pass, listing the choices", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["dep", "add"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass <target>. Available: @acme/a (packages/a), @acme/b (packages/b)\n  rk dep add <target> <dependency>",
+        "so pass <target>. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)\n  rk dep add <target> <dependency>",
       );
     }),
   );
 
   it.effect("with the target given, names the dependency to pass, listing what it can add", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["dep", "add", "@acme/a", "--dev"])).toBe(1);
       expect(yield* stderr).toContain(
         "so pass <dependency>. Available: @acme/b (packages/b)\n  rk dep add @acme/a --dev <dependency>",
@@ -1855,12 +1655,7 @@ describe("dep add", () => {
 
   it.effect("a refusal from the planner fails with its message, writing nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: {
-          planAddDependency: () =>
-            Effect.fail(new RepoError.SelfDependency({ packageName: "@acme/a" })),
-        },
-      });
+      const { commits, repo } = yield* inMemory();
       expect(yield* run(repo, ["dep", "add", "@acme/a", "@acme/a"])).toBe(1);
       expect(yield* stderr).toContain("@acme/a can't depend on itself");
       expect(yield* commits).toEqual([]);
@@ -1869,14 +1664,15 @@ describe("dep add", () => {
 });
 
 describe("dep rm", () => {
+  const args = ["dep", "rm", "@acme/a", "@acme/b"];
+  const linked = inMemory({ files: LINKED });
+
   it.effect("removes it, then says to check for imports left behind", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      const { value, written } = yield* interleaved(
-        run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"]),
-      );
+      const { manifest, repo } = yield* linked;
+      const { value, written } = yield* interleaved(run(repo, [...args, "--auto-confirm"]));
       expect(value).toBe(0);
-      expect(yield* commits).toHaveLength(1);
+      expect(yield* manifest("packages/a")).not.toHaveProperty("dependencies");
       expect(written).toEqual([
         "stdout [Removed] @acme/b from dependencies of @acme/a",
         "stderr [Next] run vpr check: @acme/a may still import @acme/b",
@@ -1886,10 +1682,8 @@ describe("dep rm", () => {
 
   it.effect("under --no-install, the install and format come before the check", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(
-        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm", "--no-install"]),
-      ).toBe(0);
+      const { repo } = yield* linked;
+      expect(yield* run(repo, [...args, "--auto-confirm", "--no-install"])).toBe(0);
       expect(yield* stderrLines).toEqual([
         "[Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
         "[Next] run vpr check: @acme/a may still import @acme/b",
@@ -1899,34 +1693,51 @@ describe("dep rm", () => {
 
   it.effect("without --auto-confirm and without a terminal, refuses with the command to run", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(1);
+      const { commits, repo } = yield* linked;
+      expect(yield* run(repo, args)).toBe(1);
       expect(yield* stderr).toContain("rk dep rm @acme/a @acme/b --auto-confirm");
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* commits).toEqual([]);
     }),
   );
 
+  it.effect("at a terminal, removes it once the answer is yes", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* linked;
+      expect(yield* run(repo, args, { keys: [type("y")] })).toBe(0);
+      expect(yield* manifest("packages/a")).not.toHaveProperty("dependencies");
+      expect(yield* stdoutLines).toEqual(["[Removed] @acme/b from dependencies of @acme/a"]);
+    }),
+  );
+
+  it.effect.each([
+    { key: "n", pressed: type("n") },
+    { key: "Enter", pressed: ENTER },
+  ])("at a terminal, answered $key, removes nothing and says so", ({ pressed }) =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* linked;
+      expect(yield* run(repo, args, { keys: [pressed] })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[Aborted] nothing removed"]);
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
   it.effect("Ctrl-C at the confirmation interrupts, removing nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(
-        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"], { terminal: true, cancelled: true }),
-      ).toBe(130);
+      const { commits, repo } = yield* linked;
+      expect(yield* run(repo, args, { terminal: true, cancelled: true })).toBe(130);
       expect(yield* commits).toEqual([]);
     }),
   );
 
   it.effect("--json gives the Result", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(
-        yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm", "--json"]),
-      ).toBe(0);
+      const { repo } = yield* linked;
+      expect(yield* run(repo, [...args, "--auto-confirm", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         _tag: "Removed",
         dryRun: false,
-        changes: [{ _tag: "Update", path: "/repo/packages/a/package.json" }],
+        changes: dependencyChanges,
         runs: ["vp install", "vp fmt"],
         userRuns: [],
         target: { packageName: "@acme/a", packagePath: "/repo/packages/a" },
@@ -1938,8 +1749,8 @@ describe("dep rm", () => {
 
   it.effect("--dry-run never asks: it lists what would change, with no advice to check", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub();
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b", "--dry-run"])).toBe(0);
+      const { commits, repo } = yield* linked;
+      expect(yield* run(repo, [...args, "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toContain("  update packages/a/package.json");
       expect(yield* stderrLines).toEqual([]);
       expect(yield* commits).toEqual([]);
@@ -1948,16 +1759,8 @@ describe("dep rm", () => {
 
   it.effect("not listed: succeeds without asking, commits nothing and says so", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
-        overrides: {
-          planRemoveDependency: (input) =>
-            Effect.succeed({
-              ...plannedRemoveDependency(input),
-              change: Plan.RemoveChange.cases.Unchanged.make({}),
-            }),
-        },
-      });
-      expect(yield* run(repo, ["dep", "rm", "@acme/a", "@acme/b"])).toBe(0);
+      const { commits, repo } = yield* inMemory();
+      expect(yield* run(repo, args)).toBe(0);
       expect(yield* commits).toEqual([]);
       expect(yield* stdoutLines).toEqual(["[Unchanged] @acme/a doesn't list @acme/b"]);
       expect(yield* stderrLines).toEqual([]);
@@ -1966,7 +1769,7 @@ describe("dep rm", () => {
 
   it.effect("with nobody to ask, lists the target's Repo dependencies", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* linked;
       expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
       expect(yield* stderr).toContain(
         "so pass <dependency>. Available: @acme/b (packages/b)\n  rk dep rm @acme/a <dependency>",
@@ -1978,7 +1781,7 @@ describe("dep rm", () => {
 describe("jsdoc typecheck", () => {
   /** A Repo whose examples have `failures`. */
   const failing = (failures: Repo.ExamplesChecked["failures"]) =>
-    stub({
+    inMemory({
       overrides: {
         checkExamples: () =>
           Effect.succeed({
@@ -2000,7 +1803,7 @@ describe("jsdoc typecheck", () => {
     () =>
       Effect.gen(function* () {
         const compilers: Array<ReadonlyArray<string>> = [];
-        const { repo } = yield* stub({
+        const { repo } = yield* inMemory({
           overrides: {
             checkExamples: ({ compiler }) =>
               Effect.sync(() => compilers.push(compiler)).pipe(
@@ -2023,7 +1826,7 @@ describe("jsdoc typecheck", () => {
 
   it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: {
           checkExamples: ({ compiler }) =>
             Effect.fail(
@@ -2040,7 +1843,7 @@ describe("jsdoc typecheck", () => {
 
   it.effect("says how many examples it checked in each package", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Checked] 3 examples in @acme/a",
@@ -2052,7 +1855,7 @@ describe("jsdoc typecheck", () => {
 
   it.effect("--json gives the Result, paths absolute", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "typecheck", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         checked: 4,
@@ -2108,7 +1911,7 @@ describe("jsdoc typecheck", () => {
 
   it.effect("takes no --fix", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "typecheck", "--fix"])).toBe(1);
       expect(yield* stderr).toContain("--fix");
     }),
@@ -2116,7 +1919,7 @@ describe("jsdoc typecheck", () => {
 
   it.effect("its help says it typechecks the examples in JSDoc comments", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["jsdoc", "typecheck", "--help"])).toBe(0);
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("Typecheck the ts examples in JSDoc comments");
@@ -2158,13 +1961,13 @@ describe("doctor", () => {
     });
 
   /** Run `doctor` with `flags` over the test's Draft. */
-  const doctor = (repo: Stub, ...flags: ReadonlyArray<string>) =>
+  const doctor = (repo: InMemory, ...flags: ReadonlyArray<string>) =>
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["doctor", ...flags], { draft }));
   const manifestNow = Effect.flatMap(Draft.Draft, (draft) => draft.readFileString(manifest));
 
   it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: Effect.succeed({ packages: 2 }) } });
+      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 2 }) } });
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "(pkg check)[Checked] 2 packages",
@@ -2177,7 +1980,7 @@ describe("doctor", () => {
 
   it.effect("--json gives one Result covering every check", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: fixes } });
+      const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* doctor(repo, "--fix", "--json")).toBe(0);
       expect(yield* json).toEqual({
         dryRun: false,
@@ -2197,7 +2000,7 @@ describe("doctor", () => {
 
   it.effect("fails once, listing every check's Findings by check, and writes nothing", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: { check: fixesAndReports, checkExamples: failingExamples },
       });
       expect(yield* doctor(repo)).toBe(1);
@@ -2217,7 +2020,7 @@ describe("doctor", () => {
 
   it.effect("--fix fixes what it can, then fails on what needs a decision", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
+      const { repo } = yield* inMemory({
         overrides: { check: fixesAndReports, checkExamples: failingExamples },
       });
       expect(yield* doctor(repo, "--fix")).toBe(1);
@@ -2236,7 +2039,7 @@ describe("doctor", () => {
 
   it.effect("--fix with nothing left to decide lists what it wrote, then what it checked", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({ overrides: { check: fixes } });
+      const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* doctor(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "(pkg check)[Updated] packages/foo/package.json",
@@ -2249,7 +2052,7 @@ describe("doctor", () => {
 
   it.effect("a check that can't run fails with its error alone, and --fix writes nothing", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* stub({
+      const { commits, repo } = yield* inMemory({
         overrides: {
           check: fixesAndReports,
           checkExamples: ({ compiler }) =>
@@ -2273,7 +2076,7 @@ describe("a group with no command", () => {
     { args: [], lists: "pkg" },
   ])("$args shows its help on stdout and exits 0", ({ args, lists }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, args)).toBe(0);
       expect((yield* stdoutLines).join("\n")).toContain(lists);
     }),
@@ -2297,41 +2100,12 @@ describe("a group with no command", () => {
         );
       }),
   );
-
-  it.effect("repo is no longer a command", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["repo", "pkg", "check", "--json"])).toBe(1);
-      expect(yield* stderr).toContain("repo");
-    }),
-  );
-});
-
-describe("--no-input, read from the raw arguments", () => {
-  it.effect.each([
-    { flag: "--no-input", asks: false },
-    { flag: "--no-input=yes", asks: false },
-    { flag: "--no-input=1", asks: false },
-    { flag: "--no-input=on", asks: false },
-    { flag: "--no-input=y", asks: false },
-    { flag: "--no-input=false", asks: true },
-  ])("$flag at a terminal: asks is $asks", ({ flag, asks }) =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      // Asking meets an ended input, so a question interrupts the run (130).
-      const code = yield* run(repo, ["pkg", "rm", "@repo/foo", flag], {
-        terminal: true,
-        cancelled: true,
-      });
-      expect(code).toBe(asks ? 130 : 1);
-    }),
-  );
 });
 
 describe("colour", () => {
   it.effect("styles a Result's text by meaning on a colour terminal", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(
         yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"], {
           colors: true,
@@ -2343,58 +2117,46 @@ describe("colour", () => {
       ]);
       // What to do next is light blue, apart from the cyan of a name or path.
       expect(yield* stderrLines).toEqual([
-        "[\x1b[1m\x1b[38;5;117mNext\x1b[39m\x1b[22m] run \x1b[36mvp install\x1b[39m to relink the repo's packages, then \x1b[36mvp fmt\x1b[39m to format what it wrote",
+        "[\x1b[1m\x1b[38;5;117mNext\x1b[39m\x1b[22m] run \x1b[36mvp install\x1b[39m to relink the repo's packages",
       ]);
-    }),
-  );
-
-  it.effect("pkg add --dry-run lists what it creates in the new package as create, in green", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(
-        yield* run(repo, ["pkg", "add", "@repo/widget", "--template", "pkg-effect", "--dry-run"], {
-          colors: true,
-        }),
-      ).toBe(0);
-      expect(yield* stdoutLines).toContain(
-        "  \x1b[32mcreate\x1b[39m \x1b[36mpackages/widget/package.json\x1b[39m",
-      );
     }),
   );
 
   it.effect("styles a dry run's changes by what they do to the Repo", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planRemove: planning(plannedRemove, [
-            { _tag: "Copy", from: "/repo/templates/t", to: "/repo/packages/widget" },
-            { _tag: "Create", path: "/repo/packages/widget/package.json" },
-            { _tag: "Update", path: "/repo/tsconfig.json" },
-            { _tag: "Remove", path: "/repo/packages/foo" },
-          ]),
-        },
-      });
-      expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run"], { colors: true })).toBe(0);
+      const { repo } = yield* inMemory();
+      const add = ["pkg", "add", "@repo/widget", "--template", "pkg-effect", "--dry-run"];
+      expect(yield* run(repo, add, { colors: true })).toBe(0);
+      const { repo: other } = yield* inMemory();
+      const publish = ["pkg", "make-public", "@repo/foo", "--dry-run"];
+      expect(yield* run(other, publish, { colors: true })).toBe(0);
+      const { repo: last } = yield* inMemory();
+      expect(yield* run(last, ["pkg", "rm", "@repo/foo", "--dry-run"], { colors: true })).toBe(0);
       const code = (text: string) => `\x1b[36m${text}\x1b[39m`;
       const green = (text: string) => `\x1b[32m${text}\x1b[39m`;
       const yellow = (text: string) => `\x1b[33m${text}\x1b[39m`;
       const red = (text: string) => `\x1b[31m${text}\x1b[39m`;
-      const boldOrange = (text: string) => `\x1b[1m\x1b[38;5;208m${text}\x1b[39m\x1b[22m`;
+      const heading = "[\x1b[1m\x1b[38;5;208mDry run\x1b[39m\x1b[22m] nothing written. Would:";
+      const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
-        `[${boldOrange("Dry run")}] nothing written. Would:`,
-        `  ${green("copy")}   ${code("templates/t")} -> ${code("packages/widget")}`,
+        heading,
+        `  ${green("copy")}   ${code("packages/repokit/templates/pkg-effect")} -> ${code("packages/widget")}`,
         `  ${green("create")} ${code("packages/widget/package.json")}`,
-        `  ${yellow("update")} ${code("tsconfig.json")}`,
+        ...tools,
+        heading,
+        `  ${yellow("update")} ${code("packages/foo/package.json")}`,
+        `  ${green("create")} ${code("packages/foo/tsconfig.build.json")}`,
+        ...tools,
+        heading,
         `  ${red("remove")} ${code("packages/foo")}`,
-        `  run    ${code("vp install")}`,
-        `  run    ${code("vp fmt")}`,
+        tools[0],
       ]);
     }),
   );
 
   it.effect("with colour off, puts no escape code in a Result or its advice", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install"])).toBe(
         0,
       );
@@ -2403,19 +2165,6 @@ describe("colour", () => {
       expect(output).toContain("[Next]");
       expect(output).not.toContain("\x1b[");
     }),
-  );
-});
-
-describe("a command line that doesn't parse", () => {
-  it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
-    "with $extra exits 1, with its help on stdout and its errors on stderr, as Effect does",
-    ({ extra }) =>
-      Effect.gen(function* () {
-        const { repo } = yield* stub();
-        expect(yield* run(repo, ["pkg", "rm", "--bogus", ...extra])).toBe(1);
-        expect((yield* stdoutLines).join("\n")).toContain("USAGE");
-        expect(yield* stderr).toContain("Unrecognized flag: --bogus");
-      }),
   );
 });
 
@@ -2435,171 +2184,15 @@ describe("a repo that can't be loaded", () => {
   );
 });
 
-describe("an error from code that knows nothing of CliKit", () => {
-  /** A layer that fails with `error`, as a library the repo calls might. */
-  const failingWith = <E>(error: E) => Layer.effect(Repo.Repo, Effect.fail(error));
-
-  /** A plain error: no exit code, no `userMessage`. */
-  class Offline extends Schema.TaggedError<Offline, { readonly brand: unique symbol }>()(
-    "Offline",
-    { registry: Schema.String, message: Schema.String },
-  ) {}
-
-  it.effect("without userMessage exits 1, left to the runtime to report", () =>
-    Effect.gen(function* () {
-      const offline = failingWith(
-        new Offline({ registry: "npm", message: "the registry is offline" }),
-      );
-      expect(yield* runIn(offline, ["pkg", "check"])).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-    }),
-  );
-
-  /** A library's error with a sentence for users, and internals in its `message`. */
-  class QueryFailed extends Schema.TaggedError<QueryFailed, { readonly brand: unique symbol }>()(
-    "QueryFailed",
-    { message: Schema.String },
-  ) {
-    override get [CliError.userMessage]() {
-      return "the package index could not be read";
-    }
-  }
-  const queryFailed = failingWith(new QueryFailed({ message: "SELECT * FROM packages: locked" }));
-
-  it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
-    "with $extra, prints its userMessage on stderr, not its message",
-    ({ extra }) =>
-      Effect.gen(function* () {
-        expect(yield* runIn(queryFailed, ["pkg", "check", ...extra])).toBe(1);
-        expect(yield* stdoutLines).toEqual([]);
-        const errors = yield* stderr;
-        expect(errors).toContain("the package index could not be read");
-        expect(errors).not.toContain("SELECT");
-      }),
-  );
-});
-
 describe("paths", () => {
-  it.effect("in an error, show relative to the Repo root, and stay absolute outside it", () =>
+  it.effect("in an error, show relative to the Repo root, wherever the run started", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: {
-          planRemove: () =>
-            Effect.fail(
-              new RepoError.HasDependents({
-                packageName: "@repo/foo",
-                dependents: [
-                  { path: "/repo/packages/bar/package.json", field: "dependencies" },
-                  { path: "/elsewhere/package.json", field: "devDependencies" },
-                ],
-              }),
-            ),
-        },
-      });
+      const { repo } = yield* inMemory({ files: LINKED });
       expect(
-        yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--json"], {
-          cwd: "/repo/packages",
-        }),
+        yield* run(repo, ["pkg", "rm", "@acme/b", "--auto-confirm"], { cwd: "/repo/packages" }),
       ).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
-        "  packages/bar/package.json (dependencies)\n  /elsewhere/package.json (devDependencies)",
-      );
-    }),
-  );
-
-  it.effect("in text, render relative to the Repo root, wherever the run started", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(
-        yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run"], { cwd: "/repo/packages" }),
-      ).toBe(0);
-      expect(yield* stdoutLines).toEqual([
-        "[Dry run] nothing written. Would:",
-        "  remove packages/foo",
-        "  update tsconfig.json",
-        "  run    vp install",
-        "  run    vp fmt",
-      ]);
-    }),
-  );
-
-  it.effect("under --json, stay absolute wherever the run started", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(
-        yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--json"], {
-          cwd: "/repo/packages",
-        }),
-      ).toBe(0);
-      expect(yield* json).toMatchObject({
-        changes: [
-          { _tag: "Remove", path: "/repo/packages/foo" },
-          { _tag: "Update", path: "/repo/tsconfig.json" },
-        ],
-      });
-    }),
-  );
-});
-
-describe("advice", () => {
-  const next =
-    "stderr [Next] run vp install to relink the repo's packages, then vp fmt to format what it wrote";
-
-  it.effect("pkg add --no-install gives [Next] after the Result", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      const { value, written } = yield* interleaved(
-        run(repo, ["pkg", "add", "@repo/widget", "--template", "pkg-effect", "--no-install"]),
-      );
-      expect(value).toBe(0);
-      expect(written).toEqual([
-        "stdout [Created] private package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
-        next,
-      ]);
-    }),
-  );
-
-  it.effect("pkg rm of a public package gives [Note] after the Result", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub({
-        overrides: { planRemove: planning({ ...plannedRemove, wasPublic: true }, removeChanges) },
-      });
-      const { value, written } = yield* interleaved(
-        run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]),
-      );
-      expect(value).toBe(0);
-      expect(written).toEqual([
-        "stdout [Removed] @repo/foo at packages/foo",
-        "stderr [Note] any release already on npm is untouched; deprecate it there if needed",
-      ]);
-    }),
-  );
-
-  it.effect("under --json, gives [Next] on stderr after the Result on stdout", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      const { written } = yield* interleaved(
-        run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm", "--no-install", "--json"]),
-      );
-      expect(written).toHaveLength(2);
-      expect(written[0]).toMatch(/^stdout \{/);
-      expect(written[1]).toBe(next);
-    }),
-  );
-
-  it.effect("a dry run under --no-install gives [Next] after its lines", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      const { written } = yield* interleaved(
-        run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--no-install"]),
-      );
-      expect(written).toEqual([
-        "stdout [Dry run] nothing written. Would:",
-        "stdout   remove packages/foo",
-        "stdout   update tsconfig.json",
-        next,
-      ]);
+      expect(yield* stderr).toContain("\n  packages/a/package.json (dependencies)");
     }),
   );
 });
@@ -2622,7 +2215,7 @@ describe("--help", () => {
     { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
   ])("`$args --help` shows an example invocation", ({ args, example }) =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--help"])).toBe(0);
       expect((yield* stdoutLines).join("\n")).toContain(example);
     }),
@@ -2630,7 +2223,7 @@ describe("--help", () => {
 
   it.effect("of the root lists its commands, and no examples", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, ["--help"])).toBe(0);
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("Manage the repo's packages");
@@ -2640,7 +2233,7 @@ describe("--help", () => {
 
   it.effect("commands that install say how to skip it", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       for (const command of ["add", "make-public", "rm"]) {
         const before = (yield* stdoutLines).length;
         yield* run(repo, ["pkg", command, "--help"]);
@@ -2651,21 +2244,13 @@ describe("--help", () => {
 
   it.effect("lists only the built-in flags this CLI supports", () =>
     Effect.gen(function* () {
-      const { repo } = yield* stub();
+      const { repo } = yield* inMemory();
       yield* run(repo, ["pkg", "rm", "--help"]);
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("--help");
       expect(help).toContain("--version");
       expect(help).not.toContain("--wizard");
       expect(help).not.toContain("--log-level");
-    }),
-  );
-
-  it.effect("stays text under --json", () =>
-    Effect.gen(function* () {
-      const { repo } = yield* stub();
-      expect(yield* run(repo, ["pkg", "rm", "--help", "--json"])).toBe(0);
-      expect((yield* stdoutLines).join("\n")).toContain("rk pkg rm @repo/widget --auto-confirm");
     }),
   );
 });

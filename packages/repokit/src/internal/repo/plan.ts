@@ -29,6 +29,7 @@ import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
 import * as BuildConfig from "./build-config.ts";
 import * as Dependencies from "./dependencies.ts";
+import * as InternalExports from "./internal-exports.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as SettingsFile from "./settings-file.ts";
@@ -200,12 +201,20 @@ const sync = Effect.fnUntraced(function* (options: { readonly created?: string }
     const manifest = Packages.manifestPath({ path, member });
     if (Packages.isPrivate(member)) {
       findings.push(...privateLeftovers(member, path));
-      yield* PackageJson.edit(manifest, SourceImports.withSourceImports);
+      yield* PackageJson.edit(manifest, (json) =>
+        SourceImports.withSourceImports(InternalExports.withInternalsBlocked(json)),
+      );
       continue;
     }
-    // Imports after the merge, which may add the `exports` that call for them.
+    // Imports after the merge, which may add the `exports` that call for them. The block
+    // before it, since what npm gets is derived from `exports`.
     yield* PackageJson.edit(manifest, (json) =>
-      SourceImports.withSourceImports(PublishFields.withPublishFields(json, fragments.manifest)),
+      SourceImports.withSourceImports(
+        PublishFields.withPublishFields(
+          InternalExports.withInternalsBlocked(json),
+          fragments.manifest,
+        ),
+      ),
     );
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
@@ -285,7 +294,8 @@ export interface Checked {
  *
  * **Details**
  *
- * A package with `exports` has the `#src/*` import its tests use. A public
+ * A package with `exports` has the `#src/*` import its tests use, and one that
+ * exports `./*` blocks `./internal/*`. A public
  * package also carries the publish fields, and a build config referencing
  * each public package in the Repo it builds against. What needs a decision,
  * such as a private package that still carries publish fields, is reported,

@@ -15,8 +15,8 @@ RuleTester.it = it;
 export const tester = new RuleTester();
 
 /**
- * A path inside one of the fixture's packages: `app` and `lib`, side by side
- * in `fixtures/repo/packages`.
+ * A path inside one of the fixture's packages: `app`, `lib` and one
+ * without a name, `nameless`, side by side in `fixtures/repo/packages`.
  */
 export const inPackages = (...segments: ReadonlyArray<string>) =>
   path.join(import.meta.dirname, "fixtures", "repo", "packages", ...segments);

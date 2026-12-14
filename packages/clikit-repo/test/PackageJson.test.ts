@@ -4,14 +4,6 @@ import * as Draft from "@camocado/clikit/Draft";
 import { TestDraft } from "@camocado/clikit/testing";
 import * as PackageJson from "@camocado/clikit-repo/PackageJson";
 
-/**
- * Guards the package boundary: `src/internal` must stay unreachable from
- * outside. If the `exports` map ever stops blocking it, this suppression
- * becomes unused and `vpr check` fails.
- */
-// @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@camocado/clikit-repo/internal/json");
-
 const FILE = "/repo/packages/a/package.json";
 
 const inFile = <A, E>(json: object | string, effect: Effect.Effect<A, E, Draft.Draft>) =>

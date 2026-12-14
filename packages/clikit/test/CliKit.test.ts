@@ -930,6 +930,21 @@ describe("a suggested parameter", () => {
   );
 
   it.effect.each([
+    { flag: "--no-input", asks: false },
+    { flag: "--no-input=yes", asks: false },
+    { flag: "--no-input=1", asks: false },
+    { flag: "--no-input=on", asks: false },
+    { flag: "--no-input=y", asks: false },
+    { flag: "--no-input=false", asks: true },
+  ])("given $flag at a terminal: asks is $asks", ({ flag, asks }) =>
+    Effect.gen(function* () {
+      // Asking meets an ended input, so a question interrupts the run (130).
+      const code = yield* run(["deploy", flag], { terminal: true, cancelled: true });
+      expect(code).toBe(asks ? 130 : 1);
+    }),
+  );
+
+  it.effect.each([
     { args: ["deploy", "--tag", "v1"], usage: "toy deploy --tag v1 <target>" },
     { args: ["deploy", "--tag=v1"], usage: "toy deploy --tag=v1 <target>" },
     { args: ["deploy", "-t", "v1"], usage: "toy deploy -t v1 <target>" },
