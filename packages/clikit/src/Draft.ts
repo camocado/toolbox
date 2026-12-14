@@ -91,7 +91,10 @@ export interface Service {
    * directory, it merges into it, its files replacing those of the same name.
    */
   readonly copy: (from: string, to: string) => Effect.Effect<void, PlatformError.PlatformError>;
-  /** Holds the removal of a file or directory, if it is there. */
+  /**
+   * Holds the removal of a file or directory, if it is there. A symlink is
+   * removed itself, one that leads nowhere included, never what it leads to.
+   */
   readonly remove: (path: string) => Effect.Effect<void, PlatformError.PlatformError>;
   /**
    * Queues an after-commit action: `commit` runs it once the changes are

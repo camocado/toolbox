@@ -102,6 +102,28 @@ describe("the disk Draft", () => {
     ),
   );
 
+  it.effect("removes a symlink, one that leads nowhere included, and not what it leads to", () =>
+    onNode(
+      Effect.gen(function* () {
+        const { at } = yield* folder;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.symlink(at("templates"), at("link"));
+        yield* fs.symlink(at("gone"), at("broken"));
+        const draft = yield* Draft.Draft;
+        yield* draft.remove(at("link"));
+        yield* draft.remove(at("broken"));
+        yield* draft.remove(at("gone"));
+        expect((yield* commit(false)).changes).toEqual([
+          { _tag: "Remove", path: at("link") },
+          { _tag: "Remove", path: at("broken") },
+        ]);
+        expect(yield* fs.readDirectory(at(""))).not.toContain("link");
+        expect(yield* fs.readDirectory(at(""))).not.toContain("broken");
+        expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
+      }),
+    ),
+  );
+
   it.effect("reads see the run's held changes, over the disk as it is", () =>
     onNode(
       Effect.gen(function* () {
