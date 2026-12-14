@@ -40,3 +40,20 @@ export class NoFolderChosen extends Schema.TaggedError<
     return this.message;
   }
 }
+
+/**
+ * What is in the folders `ai-doc clean` clears is no longer what it listed.
+ *
+ * @internal
+ */
+export class FoldersChanged extends Schema.TaggedError<
+  FoldersChanged,
+  { readonly brand: unique symbol }
+>()("FoldersChanged", {}) {
+  override get message() {
+    return "What is in the folders changed while this ran, so nothing was deleted. Run it again to see the new list";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}

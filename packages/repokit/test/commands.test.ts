@@ -128,6 +128,8 @@ interface Machine {
   readonly cancelled?: boolean;
   /** The keys a person presses at the terminal's prompts, in order. */
   readonly keys?: ReadonlyArray<Terminal.UserInput>;
+  /** What happens elsewhere while the first prompt waits, before any of `keys`. */
+  readonly whileAsked?: Effect.Effect<void>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
@@ -175,7 +177,10 @@ const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
 ];
 
 /** A terminal a person answers by pressing `keys`, whose input then ends, so one more question exits 130. */
-const answeringTerminal = (keys: ReadonlyArray<Terminal.UserInput>) =>
+const answeringTerminal = (
+  keys: ReadonlyArray<Terminal.UserInput>,
+  whileAsked: Effect.Effect<void> = Effect.void,
+) =>
   Layer.effect(
     Terminal.Terminal,
     Effect.gen(function* () {
@@ -186,7 +191,7 @@ const answeringTerminal = (keys: ReadonlyArray<Terminal.UserInput>) =>
         columns: Effect.succeed(80),
         rows: Effect.succeed(24),
         size: Effect.die("not used by this test"),
-        readInput: Effect.succeed(input),
+        readInput: Effect.as(whileAsked, input),
         readLine: Effect.die("not used by this test"),
         display: () => Effect.void,
       });
@@ -218,7 +223,7 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     machine.onDisk === true ? Layer.empty : repoOnDisk,
     pathsFrom(machine.cwd ?? root),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
-    machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys),
+    machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys, machine.whileAsked),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -2427,7 +2432,7 @@ describe("ai-doc clean", () => {
    * A Repo on the real disk, set up, holding `files`, each by its path from the
    * root: only a disk has symlinks, and folders with nothing in them.
    */
-  const onDisk = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
+  const repoInTempFolder = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
@@ -2471,14 +2476,21 @@ describe("ai-doc clean", () => {
     "ai-docs/_tmp/tmp.md",
     "work/ROUTER.md",
     "work/finance/totals.csv",
+    "work/finance/_inbox/in.csv",
+    "work/finance/_outbox/out.csv",
     "work/finance/_tmp/.gitkeep",
     "work/finance/_tmp/tmp.csv",
     "work/prose/_inbox/in.txt",
     "work/prose/_outbox/out.txt",
+    "work/prose/_tmp/tmp.txt",
   ];
-  const INBOX = ["ai-docs/_inbox/in.md", "work/prose/_inbox/in.txt"];
-  const OUTBOX = ["ai-docs/_outbox/out.md", "work/prose/_outbox/out.txt"];
-  const TMP = ["ai-docs/_tmp/tmp.md", "work/finance/_tmp/tmp.csv"];
+  const INBOX = ["ai-docs/_inbox/in.md", "work/finance/_inbox/in.csv", "work/prose/_inbox/in.txt"];
+  const OUTBOX = [
+    "ai-docs/_outbox/out.md",
+    "work/finance/_outbox/out.csv",
+    "work/prose/_outbox/out.txt",
+  ];
+  const TMP = ["ai-docs/_tmp/tmp.md", "work/finance/_tmp/tmp.csv", "work/prose/_tmp/tmp.txt"];
 
   it.effect.each([
     { flags: ["--inbox"], deletes: INBOX },
@@ -2491,7 +2503,7 @@ describe("ai-doc clean", () => {
     "$flags --auto-confirm clears those folders in ai-docs and each area, and no other file",
     ({ flags, deletes }) =>
       Effect.gen(function* () {
-        const { at, clean, fs } = yield* onDisk(FILES);
+        const { at, clean, fs } = yield* repoInTempFolder(FILES);
         expect(yield* clean([...flags, "--auto-confirm"])).toBe(0);
         const gone = yield* Effect.filter(FILES, (file) =>
           Effect.map(fs.exists(at(file)), (exists) => !exists),
@@ -2504,9 +2516,41 @@ describe("ai-doc clean", () => {
       }),
   );
 
+  it.effect.each([
+    { flag: "--inbox", deletes: ["ai-docs/_inbox/in.md"] },
+    { flag: "--outbox", deletes: ["ai-docs/_outbox/out.md"] },
+    { flag: "--tmp", deletes: ["ai-docs/_tmp/tmp.md"] },
+    {
+      flag: "--all",
+      deletes: ["ai-docs/_inbox/in.md", "ai-docs/_outbox/out.md", "ai-docs/_tmp/tmp.md"],
+    },
+  ])("$flag clears ai-docs with no work/, and with no area in it", ({ flag, deletes }) =>
+    Effect.gen(function* () {
+      const inAiDocs = FILES.filter((file) => file.startsWith("ai-docs/"));
+      const lines = deletes.map((file) => `[removed] ${file}`);
+      const without = yield* repoInTempFolder(inAiDocs);
+      expect(yield* without.clean([flag, "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual(lines);
+      const empty = yield* repoInTempFolder([...inAiDocs, "work/ROUTER.md"]);
+      expect(yield* empty.clean([flag, "--auto-confirm"])).toBe(0);
+      expect(yield* stdoutLines).toEqual([...lines, ...lines]);
+    }),
+  );
+
+  it.effect("a file added while it asks was never listed, so a yes deletes nothing", () =>
+    Effect.gen(function* () {
+      const { at, clean, fs, left } = yield* repoInTempFolder(["ai-docs/_tmp/a/b.md"]);
+      const whileAsked = Effect.orDie(fs.writeFileString(at("ai-docs/_tmp/a/late.md"), "text"));
+      expect(yield* clean(["--tmp"], { keys: answer("yes"), whileAsked })).toBe(1);
+      expect(yield* stderr).toContain("changed while this ran, so nothing was deleted");
+      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a", "_tmp/a/b.md", "_tmp/a/late.md"]);
+    }),
+  );
+
   it.effect("clears subfolders too, and leaves the folder with its own .gitkeep", () =>
     Effect.gen(function* () {
-      const { at, clean, fs, left } = yield* onDisk([
+      const { at, clean, fs, left } = yield* repoInTempFolder([
         "ai-docs/_tmp/.gitkeep",
         "ai-docs/_tmp/a/.gitkeep",
         "ai-docs/_tmp/a/b/c.md",
@@ -2526,7 +2570,7 @@ describe("ai-doc clean", () => {
 
   it.effect("at a terminal, lists every file, and deletes them once yes is typed", () =>
     Effect.gen(function* () {
-      const { at, clean, fs, left } = yield* onDisk([
+      const { at, clean, fs, left } = yield* repoInTempFolder([
         "ai-docs/_tmp/a/b.md",
         "work/finance/_tmp/totals.csv",
       ]);
@@ -2547,7 +2591,7 @@ describe("ai-doc clean", () => {
 
   it.effect("at a terminal, answered no, deletes nothing and says so", () =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a.md"]);
       expect(yield* clean(["--tmp"], { keys: answer("no") })).toBe(0);
       expect(yield* stdoutLines).toEqual(["[aborted] nothing deleted"]);
       expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
@@ -2560,7 +2604,7 @@ describe("ai-doc clean", () => {
     { typed: "nothing", keys: [ENTER] },
   ])("at a terminal, $typed is not a yes: it asks again, and deletes nothing", ({ keys }) =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a.md"]);
       // The input ends while it still asks, which is a quit.
       expect(yield* clean(["--tmp"], { keys })).toBe(130);
       expect(yield* left("ai-docs")).toEqual(["_tmp", "_tmp/a.md"]);
@@ -2572,7 +2616,7 @@ describe("ai-doc clean", () => {
     { how: "under --no-input", args: ["--no-input"], machine: { terminal: true } },
   ])("$how, fails with the command to run, and deletes nothing", ({ args, machine }) =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a.md"]);
       expect(yield* clean(["--tmp", ...args], machine)).toBe(1);
       expect(yield* stderr).toContain(
         ["rk ai-doc clean --tmp", ...args, "--auto-confirm"].join(" "),
@@ -2584,7 +2628,7 @@ describe("ai-doc clean", () => {
 
   it.effect("--no-input --auto-confirm deletes", () =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a.md"]);
       expect(yield* clean(["--tmp", "--no-input", "--auto-confirm"])).toBe(0);
       expect(yield* left("ai-docs")).toEqual(["_tmp"]);
     }),
@@ -2592,7 +2636,7 @@ describe("ai-doc clean", () => {
 
   it.effect("--dry-run lists the files without a terminal, and deletes nothing", () =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a/b.md", "ai-docs/_tmp/c.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a/b.md", "ai-docs/_tmp/c.md"]);
       expect(yield* clean(["--all", "--dry-run"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[dry run] nothing written. Would:",
@@ -2605,7 +2649,7 @@ describe("ai-doc clean", () => {
 
   it.effect("--json gives every file, absolute, beside the changes", () =>
     Effect.gen(function* () {
-      const { at, clean, fs } = yield* onDisk(["ai-docs/_tmp/a/b.md"]);
+      const { at, clean, fs } = yield* repoInTempFolder(["ai-docs/_tmp/a/b.md"]);
       yield* fs.makeDirectory(at("ai-docs/_tmp/empty"));
       expect(yield* clean(["--tmp", "--auto-confirm", "--json"])).toBe(0);
       expect(yield* json).toEqual({
@@ -2630,7 +2674,7 @@ describe("ai-doc clean", () => {
     { args: ["--no-tmp"] },
   ])("$args choose no folder: fails naming the four flags, and deletes nothing", ({ args }) =>
     Effect.gen(function* () {
-      const { clean, left } = yield* onDisk(["ai-docs/_tmp/a.md"]);
+      const { clean, left } = yield* repoInTempFolder(["ai-docs/_tmp/a.md"]);
       expect(yield* clean(args)).toBe(1);
       expect(yield* stderr).toContain("--inbox, --outbox, --tmp or --all");
       expect(yield* stdoutLines).toEqual([]);
@@ -2644,7 +2688,7 @@ describe("ai-doc clean", () => {
     { holding: "no ai-docs and no work", files: [] },
   ])("with $holding, says there is nothing to delete, asks nothing and exits 0", ({ files }) =>
     Effect.gen(function* () {
-      const { clean } = yield* onDisk(files);
+      const { clean } = yield* repoInTempFolder(files);
       expect(yield* clean(["--all"])).toBe(0);
       expect(yield* stdoutLines).toEqual(["[unchanged] nothing to delete"]);
       expect(yield* stderrLines).toEqual([]);
@@ -2653,7 +2697,7 @@ describe("ai-doc clean", () => {
 
   it.effect("deletes a symlink, and leaves what it leads to", () =>
     Effect.gen(function* () {
-      const { at, clean, fs, left } = yield* onDisk([
+      const { at, clean, fs, left } = yield* repoInTempFolder([
         "ai-docs/_tmp/a/b.md",
         "kept/file.md",
         "kept/folder/file.md",
@@ -2677,7 +2721,7 @@ describe("ai-doc clean", () => {
 
   it.effect("looks in no folder or area that is itself a symlink", () =>
     Effect.gen(function* () {
-      const { at, clean, fs, left } = yield* onDisk([
+      const { at, clean, fs, left } = yield* repoInTempFolder([
         "ai-docs/ROUTER.md",
         "work/ROUTER.md",
         "kept/_tmp/file.md",

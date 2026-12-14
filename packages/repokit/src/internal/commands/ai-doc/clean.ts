@@ -1,4 +1,4 @@
-import { Console, Effect, Option, Schema } from "effect";
+import { Console, Effect, Equal, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import type * as Change from "@camocado/clikit/Change";
@@ -9,7 +9,7 @@ import * as Output from "@camocado/clikit/Output";
 import * as Clean from "../../repo/clean.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
-import { NoFolderChosen } from "../errors.ts";
+import { FoldersChanged, NoFolderChosen } from "../errors.ts";
 import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 
@@ -67,16 +67,19 @@ const amount = ({ files, emptyFolders }: Clean.Contents) =>
     .join(" and ");
 
 /** Whether to clear one folder. Optional, so `--all --no-tmp` can leave one out. */
-const folderFlag = (name: string, description: string) =>
-  Flag.Boolean(name).pipe(Flag.withDescription(description), Flag.optional);
+const folderFlag = (options: { readonly name: string; readonly folder: Clean.Folder }) =>
+  Flag.Boolean(options.name).pipe(
+    Flag.withDescription(`Clear every ${options.folder}/`),
+    Flag.optional,
+  );
 
 /** @internal */
 export const clean = Command.make(
   "clean",
   {
-    inbox: folderFlag("inbox", "Clear every _inbox/"),
-    outbox: folderFlag("outbox", "Clear every _outbox/"),
-    tmp: folderFlag("tmp", "Clear every _tmp/"),
+    inbox: folderFlag({ name: "inbox", folder: "_inbox" }),
+    outbox: folderFlag({ name: "outbox", folder: "_outbox" }),
+    tmp: folderFlag({ name: "tmp", folder: "_tmp" }),
     all: Flag.Boolean("all").pipe(
       Flag.withDescription("Clear all three (`--all --no-inbox` leaves one out)"),
       Flag.withDefault(false),
@@ -111,6 +114,10 @@ export const clean = Command.make(
         }));
       if (!confirmed) {
         return CleanResult.cases.Aborted.make({});
+      }
+      // A subfolder goes whole, so a file added to it since would go without being listed.
+      if (!Equal.equals(yield* repo.planClean({ folders }), contents)) {
+        return yield* new FoldersChanged();
       }
       return CleanResult.cases.Cleaned.make({ ...(yield* draft.commit), ...contents });
     }).pipe(RepoError.draftFailed, Output.command({ result: CleanResult, text })),

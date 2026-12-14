@@ -183,7 +183,8 @@ repokit's `ai-doc clean` (#138) deletes what is in the `_inbox/` (`--inbox`), `_
 - **It asks with `Ask.ConfirmTyped`**, since git can't bring the files back, and its `intro` lists every file on stderr first. `--auto-confirm` alone skips the question; `--dry-run` gives the list as its Result.
 - **What goes is read from the disk** (`internal/repo/clean.ts`), not through the Draft, which can't tell a symlink from what it leads to. A symlink is deleted, never followed, and a folder or an area that is itself a symlink is left alone.
 - **The Draft holds one removal for each thing directly in a folder**, since each read of the Draft goes through every change it holds, and a temp folder can hold thousands of files. So the Result's `changes` name a subfolder once, and its `files` and `emptyFolders` name everything in it. The text prints those.
-- **Its tests run on a real temporary folder** (`onDisk`, in `commands.test.ts`): the in-memory Draft has no symlinks.
+- **It reads the folders again before it commits**, and fails with `FoldersChanged`, deleting nothing, when they no longer hold what it listed: a subfolder goes whole, so a file an agent added to it while the question waited would go without being listed.
+- **Its tests run on a real temporary folder** (`repoInTempFolder`, in `commands.test.ts`): the in-memory Draft has no symlinks.
 
 ## Prompting
 

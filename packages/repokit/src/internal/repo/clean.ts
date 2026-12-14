@@ -43,7 +43,6 @@ const merged = (all: ReadonlyArray<Contents>): Contents => ({
   emptyFolders: all.flatMap(({ emptyFolders }) => emptyFolders),
 });
 
-/** One thing in a directory. */
 interface Entry {
   readonly name: string;
   /** Absolute. */

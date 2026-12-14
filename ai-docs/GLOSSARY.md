@@ -60,6 +60,10 @@ _Avoid_: managed folder, managed workspace, package root
 The Markdown files that tell agents about a Repo, in the folders its `aiDocs` setting names.
 _Avoid_: agent docs, knowledge base
 
+**Area**:
+A part of a Repo's work outside the code, such as `finance`, in `work/<area>/`, with AI docs, an inbox, an outbox and a temp folder of its own.
+_Avoid_: domain, section, workspace
+
 **Router**:
 A `ROUTER.md` in a folder of AI docs: it links to every Markdown file and folder beside it, and says when to open each.
 _Avoid_: index, table of contents
