@@ -59,7 +59,7 @@ export const config = Command.make(
     { args: "", description: "Print every setting" },
     { args: "--public-scope @acme", description: "Change one setting, and keep the rest" },
     {
-      args: '--workspace "libs/*" --workspace "tools/*"',
+      args: '--workspaces "libs/*" --workspaces "tools/*"',
       description: "Change which Workspace patterns rk manages: those given replace the rest",
     },
     {

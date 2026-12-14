@@ -420,7 +420,7 @@ describe("init", () => {
   });
   const flags = [
     ...["--private-scope", "@repo", "--public-scope", "@acme"],
-    ...["--workspace", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+    ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
   ];
   const created = `{
   "$schema": "../node_modules/@camocado/repokit/settings.schema.json",
@@ -453,7 +453,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({});
       const given = (scope: string) => [
         ...["init", "--private-scope", scope, "--public-scope", "acme"],
-        ...["--workspace", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+        ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
       ];
       expect(yield* run(repo, given("Bad Scope"), { draft })).toBe(1);
       expect(yield* stderr).toContain("Bad Scope is not a valid scope");
@@ -591,17 +591,17 @@ describe("init", () => {
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --workspace <pattern>... --ts-compiler-command <command>",
+        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --workspaces <pattern>... --ts-compiler-command <command>",
       );
       expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --workspace <pattern>... --ts-compiler-command <command>",
+        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --workspaces <pattern>... --ts-compiler-command <command>",
       );
       // So are the patterns in the workspace, and an installed compiler.
       const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
       expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
-      expect(yield* stderr).toContain("so pass --workspace. Available: apps/*, packages/*\n");
-      const given = [...scopes, "--workspace", "packages/*"];
+      expect(yield* stderr).toContain("so pass --workspaces. Available: apps/*, packages/*\n");
+      const given = [...scopes, "--workspaces", "packages/*"];
       expect(yield* run(repo, ["init", ...given], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --ts-compiler-command\n");
       expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
@@ -619,7 +619,7 @@ describe("init", () => {
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --private-scope");
       const keys = [...answer("@repo"), ...answer("@acme"), ...answer("effect-tsgo tsrs")];
-      const given = ["--workspace", "packages/*"];
+      const given = ["--workspaces", "packages/*"];
       expect(yield* run(repo, ["init", ...given], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(created);
     }),
@@ -706,7 +706,7 @@ describe("config", () => {
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
       const flags = [
         ...["--private-scope", "mine", "--public-scope", "@other"],
-        ...["--workspace", "packages/*", "--workspace", "apps/*"],
+        ...["--workspaces", "packages/*", "--workspaces", "apps/*"],
         ...["--ts-compiler-command", " tsgo  --strict "],
       ];
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
@@ -753,7 +753,7 @@ describe("config", () => {
     Effect.gen(function* () {
       const { repo } = yield* stub();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
-      expect(yield* run(repo, ["config", "--workspace", "lib/*"], { draft })).toBe(1);
+      expect(yield* run(repo, ["config", "--workspaces", "lib/*"], { draft })).toBe(1);
       expect(yield* stderr).toContain("Available: apps/*, packages/*");
       expect(yield* settings).toBe(handWritten("@acme"));
     }),

@@ -31,7 +31,7 @@ export const make = (whenOmitted: string) => {
       metavar: "scope",
       description: "Scope public packages publish under",
     }),
-    workspaces: Flag.String("workspace").pipe(
+    workspaces: Flag.String("workspaces").pipe(
       Flag.withMetavar("pattern"),
       Flag.withDescription(
         `Workspace pattern whose packages rk may change, given once for each (${whenOmitted})`,

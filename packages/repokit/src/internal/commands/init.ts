@@ -192,7 +192,7 @@ export const init = Command.make(
   Options.examples([
     { args: "", description: "Answer each question, starting at what is set, in use or installed" },
     {
-      args: '--private-scope @repo --public-scope @acme --workspace "libs/*" --ts-compiler-command "effect-tsgo tsrs"',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs"',
       description: "Set the repo up without being asked",
     },
     {
@@ -200,7 +200,7 @@ export const init = Command.make(
       description: "Set one by flag, and answer the other questions",
     },
     {
-      args: '--private-scope @repo --public-scope @acme --workspace "libs/*" --ts-compiler-command "effect-tsgo tsrs" --dry-run',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --dry-run',
       description: "Show what would be written, and write nothing",
     },
   ]),
