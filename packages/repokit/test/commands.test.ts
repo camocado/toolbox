@@ -1510,12 +1510,19 @@ describe("pkg check", () => {
   const check = (repo: InMemory, ...flags: ReadonlyArray<string>) =>
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["pkg", "check", ...flags], { draft }));
 
-  it.effect("finding nothing exits 0, silent as text and one Result under --json", () =>
+  it.effect("finding nothing exits 0, saying what holds", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* check(repo)).toBe(0);
       expect(yield* check(repo, "--fix")).toBe(0);
-      expect(yield* stdoutLines).toEqual([]);
+      const pass = "[pass] 1 package is set up correctly in package.json and tsconfig.build.json";
+      expect(yield* stdoutLines).toEqual([pass, pass]);
+    }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("finding nothing, --json gives the Result alone", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 1 }) } });
       expect(yield* check(repo, "--json")).toBe(0);
       expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
     }).pipe(Effect.provide(draft)),
@@ -1653,13 +1660,14 @@ describe("pkg check", () => {
     }),
   );
 
-  it.effect("--fix writes what it can, and lists each file on stdout", () =>
+  it.effect("--fix writes what it can, and lists each file before saying what holds", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({ overrides: { check: fixes } });
       expect(yield* check(repo, "--fix")).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Updated] packages/foo/package.json",
         "[Created] packages/foo/tsconfig.build.json",
+        "[pass] 1 package is set up correctly in package.json and tsconfig.build.json",
       ]);
       expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("{}");
     }).pipe(Effect.provide(draft)),
