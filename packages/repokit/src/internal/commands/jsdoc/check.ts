@@ -9,17 +9,17 @@ import * as Options from "../options.ts";
 import * as PlanOutput from "../plan-output.ts";
 
 /** @internal */
-export const JsdocTypecheckResult = Schema.Struct({
+export const JsdocCheckResult = Schema.Struct({
   /** How many examples were checked, in every package. */
   checked: Schema.Int,
   /** Each package whose `src/` has examples, with how many. */
   packages: Schema.Array(Repo.PackageExamples),
 });
 /** @internal */
-export interface JsdocTypecheckResult extends Schema.Schema.Type<typeof JsdocTypecheckResult> {}
+export interface JsdocCheckResult extends Schema.Schema.Type<typeof JsdocCheckResult> {}
 
 /** @internal */
-export const text = (result: JsdocTypecheckResult) =>
+export const text = (result: JsdocCheckResult) =>
   Effect.map(PlanOutput.show, (show) =>
     result.packages.map(
       ({ packageName, examples }) =>
@@ -33,7 +33,7 @@ export const text = (result: JsdocTypecheckResult) =>
  *
  * @internal
  */
-export const checkExamples = Effect.fn("JsdocTypecheck.checkExamples")(function* (
+export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   compiler: ReadonlyArray<string> = [],
 ) {
   const repo = yield* Repo.Repo;
@@ -53,12 +53,12 @@ export const checkExamples = Effect.fn("JsdocTypecheck.checkExamples")(function*
     { discard: true },
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);
-  return { checked, packages } satisfies JsdocTypecheckResult;
+  return { checked, packages } satisfies JsdocCheckResult;
 });
 
 /** @internal */
-export const typecheck = Command.make(
-  "typecheck",
+export const check = Command.make(
+  "check",
   {
     compiler: Argument.String("compiler").pipe(
       Argument.withDescription(
@@ -70,7 +70,7 @@ export const typecheck = Command.make(
   ({ compiler }) =>
     checkExamples(compiler).pipe(
       Check.failOnFindings,
-      Output.command({ result: JsdocTypecheckResult, text }),
+      Output.command({ result: JsdocCheckResult, text }),
     ),
 ).pipe(
   Command.withDescription(

@@ -150,7 +150,7 @@ export const Settings = Schema.Struct({
     description:
       "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*.",
   }),
-  /** The TypeScript compiler, which `jsdoc typecheck` runs. */
+  /** The TypeScript compiler, which `jsdoc check` runs. */
   tsCompilerCommand: CompilerCommand.annotate({
     description:
       'The tsc-compatible TypeScript compiler and its arguments, such as ["effect-tsgo", "tsrs"].',

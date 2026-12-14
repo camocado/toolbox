@@ -1,8 +1,8 @@
 /**
- * `jsdoc typecheck`, for the JSDoc comments in each package's `src/`.
+ * `jsdoc check`, for the JSDoc comments in each package's `src/`.
  */
 import { Command } from "effect/cli";
-import { typecheck } from "./jsdoc/typecheck.ts";
+import { check } from "./jsdoc/check.ts";
 import * as Options from "./options.ts";
 
 /** @internal */
@@ -10,13 +10,13 @@ export const jsdoc = Command.make("jsdoc").pipe(
   Command.withDescription("Check the JSDoc comments in each package's src/"),
   Options.examples([
     {
-      args: "typecheck",
+      args: "check",
       description: "Typecheck the ts examples in JSDoc comments with the Repo's compiler",
     },
     {
-      args: "typecheck --json",
+      args: "check --json",
       description: "The packages checked, as JSON; failures still go to stderr",
     },
   ]),
-  Command.withSubcommands([typecheck]),
+  Command.withSubcommands([check]),
 );

@@ -17,7 +17,7 @@ import * as Settings from "./internal/commands/settings.ts";
 
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
- * `rk dep add`, `rk jsdoc typecheck` and their siblings). `rk init` sets a Repo
+ * `rk dep add`, `rk jsdoc check` and their siblings). `rk init` sets a Repo
  * up, `rk config` changes its settings, `rk doctor` runs every check, and every command but `rk init` fails
  * until it is set up.
  *

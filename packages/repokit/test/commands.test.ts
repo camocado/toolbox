@@ -862,7 +862,7 @@ describe("a Repo's settings file", () => {
     ["pkg", "rm", "@repo/foo", "--auto-confirm"],
     ["dep", "add", "@acme/a", "@acme/b"],
     ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
-    ["jsdoc", "typecheck"],
+    ["jsdoc", "check"],
     ["ai-doc", "check"],
     ["doctor"],
   ];
@@ -1974,7 +1974,7 @@ describe("dep rm", () => {
   );
 });
 
-describe("jsdoc typecheck", () => {
+describe("jsdoc check", () => {
   /** A Repo whose examples have `failures`. */
   const failing = (failures: Repo.ExamplesChecked["failures"]) =>
     inMemory({
@@ -2007,11 +2007,9 @@ describe("jsdoc typecheck", () => {
               ),
           },
         });
-        expect(
-          yield* run(repo, ["jsdoc", "typecheck", "--", "effect-tsgo", "tsrs", "--fast"]),
-        ).toBe(0);
-        expect(yield* run(repo, ["jsdoc", "typecheck", "--json", "--", "tsgo"])).toBe(0);
-        expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(0);
+        expect(yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs", "--fast"])).toBe(0);
+        expect(yield* run(repo, ["jsdoc", "check", "--json", "--", "tsgo"])).toBe(0);
+        expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
         expect(compilers).toEqual([
           ["effect-tsgo", "tsrs", "--fast"],
           ["tsgo"],
@@ -2030,9 +2028,9 @@ describe("jsdoc typecheck", () => {
             ),
         },
       });
-      expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
       expect(yield* stderr).toContain(
-        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Set the Repo\'s tsc-compatible compiler as "tsCompilerCommand" in .rk/settings.json, or pass one to jsdoc typecheck after --',
+        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Set the Repo\'s tsc-compatible compiler as "tsCompilerCommand" in .rk/settings.json, or pass one to jsdoc check after --',
       );
     }),
   );
@@ -2040,7 +2038,7 @@ describe("jsdoc typecheck", () => {
   it.effect("says how many examples it checked in each package", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(0);
+      expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "[Checked] 3 examples in @acme/a",
         "[Checked] 1 example in @acme/b",
@@ -2052,7 +2050,7 @@ describe("jsdoc typecheck", () => {
   it.effect("--json gives the Result, paths absolute", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      expect(yield* run(repo, ["jsdoc", "typecheck", "--json"])).toBe(0);
+      expect(yield* run(repo, ["jsdoc", "check", "--json"])).toBe(0);
       expect(yield* json).toEqual({
         checked: 4,
         packages: [
@@ -2066,10 +2064,10 @@ describe("jsdoc typecheck", () => {
   it.effect("fails listing each error at its source line, paths from the root, exit 1", () =>
     Effect.gen(function* () {
       const { repo } = yield* failing([renamed]);
-      expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
       expect(yield* stderr).toContain(
-        "[packages/a/src/Greeter.ts:11:12]: TS2305 Module '\"@acme/a/Greeter\"' has no exported member 'hello'.\n  rk jsdoc typecheck: 1 problem found",
+        "[packages/a/src/Greeter.ts:11:12]: TS2305 Module '\"@acme/a/Greeter\"' has no exported member 'hello'.\n  rk jsdoc check: 1 problem found",
       );
     }),
   );
@@ -2079,9 +2077,9 @@ describe("jsdoc typecheck", () => {
       const { repo } = yield* failing([
         { ...renamed, message: "Type 'a' is not assignable.\n  Type 'b' is missing 'c'." },
       ]);
-      expect(yield* run(repo, ["jsdoc", "typecheck"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
       expect(yield* stderr).toContain(
-        "TS2305 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc typecheck:",
+        "TS2305 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
       );
     }),
   );
@@ -2089,18 +2087,18 @@ describe("jsdoc typecheck", () => {
   it.effect("under --json, failures leave stdout empty and go to stderr", () =>
     Effect.gen(function* () {
       const { repo } = yield* failing([renamed]);
-      expect(yield* run(repo, ["jsdoc", "typecheck", "--json"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain("rk jsdoc typecheck: 1 problem found");
+      expect(yield* stderr).toContain("rk jsdoc check: 1 problem found");
     }),
   );
 
   it.effect("names the command alone in the closing line, whatever compiler it was given", () =>
     Effect.gen(function* () {
       const { repo } = yield* failing([renamed, renamed]);
-      expect(yield* run(repo, ["jsdoc", "typecheck", "--", "effect-tsgo", "tsrs"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs"])).toBe(1);
       const errors = yield* stderr;
-      expect(errors).toContain("\n  rk jsdoc typecheck: 2 problems found");
+      expect(errors).toContain("\n  rk jsdoc check: 2 problems found");
       expect(errors).not.toContain("--fix");
     }),
   );
@@ -2108,7 +2106,7 @@ describe("jsdoc typecheck", () => {
   it.effect("takes no --fix", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      expect(yield* run(repo, ["jsdoc", "typecheck", "--fix"])).toBe(1);
+      expect(yield* run(repo, ["jsdoc", "check", "--fix"])).toBe(1);
       expect(yield* stderr).toContain("--fix");
     }),
   );
@@ -2116,10 +2114,10 @@ describe("jsdoc typecheck", () => {
   it.effect("its help says it typechecks the examples in JSDoc comments", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      expect(yield* run(repo, ["jsdoc", "typecheck", "--help"])).toBe(0);
+      expect(yield* run(repo, ["jsdoc", "check", "--help"])).toBe(0);
       const help = (yield* stdoutLines).join("\n");
       expect(help).toContain("Typecheck the ts examples in JSDoc comments");
-      expect(help).toContain("  rk jsdoc typecheck\n");
+      expect(help).toContain("  rk jsdoc check\n");
     }),
   );
 });
@@ -2457,8 +2455,8 @@ describe("doctor", () => {
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "(pkg check)[Checked] 2 packages",
-        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
-        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
+        "(jsdoc check)[Checked] 3 examples in @acme/a",
+        "(jsdoc check)[Checked] 1 example in @acme/b",
         "(ai-doc check)[Checked] 0 Markdown files",
       ]);
       expect(yield* stderrLines).toEqual([]);
@@ -2500,7 +2498,7 @@ describe("doctor", () => {
           "    --fix rewrites it",
           "  (pkg check)[packages/foo/package.json]: needs a decision",
           "    do this, or do that",
-          "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  (jsdoc check)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
         ].join("\n"),
       );
@@ -2536,7 +2534,7 @@ describe("doctor", () => {
           "  Updated packages/foo/package.json",
           "  (pkg check)[packages/foo/package.json]: needs a decision",
           "    do this, or do that",
-          "  (jsdoc typecheck)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+          "  (jsdoc check)[packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
           "  rk doctor: 2 problems found",
         ].join("\n"),
       );
@@ -2551,8 +2549,8 @@ describe("doctor", () => {
       expect(yield* stdoutLines).toEqual([
         "(pkg check)[Updated] packages/foo/package.json",
         "(pkg check)[Checked] 1 package",
-        "(jsdoc typecheck)[Checked] 3 examples in @acme/a",
-        "(jsdoc typecheck)[Checked] 1 example in @acme/b",
+        "(jsdoc check)[Checked] 3 examples in @acme/a",
+        "(jsdoc check)[Checked] 1 example in @acme/b",
         "(ai-doc check)[Checked] 0 Markdown files",
       ]);
     }).pipe(Effect.provide(draft)),

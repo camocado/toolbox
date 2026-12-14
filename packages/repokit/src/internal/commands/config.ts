@@ -68,7 +68,7 @@ export const config = Command.make(
     },
     {
       args: '--ts-compiler-command "effect-tsgo tsrs"',
-      description: "Change the compiler jsdoc typecheck runs, its arguments in the same quotes",
+      description: "Change the compiler jsdoc check runs, its arguments in the same quotes",
     },
     {
       args: "--public-scope @acme --dry-run",

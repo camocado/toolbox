@@ -482,7 +482,7 @@ export interface ExampleFailure {
 }
 
 /**
- * The compiler `jsdoc typecheck` ran failed without reporting an error it found,
+ * The compiler `jsdoc check` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  *
  * @internal
@@ -497,7 +497,7 @@ export class CompilerFailed extends Schema.TaggedError<
   exitCode: Schema.Int,
 }) {
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc typecheck after --`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc check after --`;
   }
 
   override get [CliError.userMessage]() {
