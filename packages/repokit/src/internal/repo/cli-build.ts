@@ -1,7 +1,7 @@
 /**
  * What a public CLI carries to build as one bundle and run it: the fields of
- * its manifest, a stub for each bin, its own tsdown config, and the Repo's
- * shared one, the files rk writes from its build templates.
+ * its manifest, and a stub for each bin, which rk writes from its build
+ * templates. Its tsdown configs are every public package's (`tsdown-configs.ts`).
  *
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
@@ -9,13 +9,7 @@
 import type { Schema } from "effect";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";
-
-/**
- * The folder in repokit's templates that its build templates are in.
- *
- * @internal
- */
-export const TEMPLATES = "build";
+import * as PublishFields from "./publish-fields.ts";
 
 /**
  * The build template of a bin's stub.
@@ -25,43 +19,11 @@ export const TEMPLATES = "build";
 export const STUB_TEMPLATE = "bin.mjs";
 
 /**
- * A package's own tsdown config, and its build template.
- *
- * @internal
- */
-export const PACKAGE_CONFIG = "tsdown.config.ts";
-
-/**
- * The Repo's shared tsdown config, at its root, and its build template.
- *
- * @internal
- */
-export const SHARED_CONFIG = "tsdown.shared.ts";
-
-/**
- * How the template of a package's tsdown config imports the shared one: from
- * where it sits in this Repo, `packages/repokit/templates/build`, so the
- * template type-checks in place. Its copy is repointed for its own depth.
- */
-const TEMPLATE_SHARED_IMPORT = `"../../../../${SHARED_CONFIG}"`;
-
-/**
  * The stub the bin `name` runs, from the package's folder, with `/`.
  *
  * @internal
  */
 export const stubOf = (name: string) => `bin/${name}.mjs`;
-
-/**
- * The text of a package's tsdown config, importing the shared one by
- * `sharedImport`: the path from the package to it, with `/`.
- *
- * @internal
- */
-export const packageConfigText = (options: {
-  readonly template: string;
-  readonly sharedImport: string;
-}) => options.template.replace(TEMPLATE_SHARED_IMPORT, JSON.stringify(options.sharedImport));
 
 /**
  * A manifest whose `bin` runs the stub of each of `names`.
@@ -114,7 +76,7 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
 };
 
 /**
- * A manifest whose build script runs tsdown.
+ * A manifest whose build script runs tsdown, and its dev script tsdown in watch mode.
  *
  * @internal
  */
@@ -146,25 +108,18 @@ export const withFiles =
     return { ...json, files: [...kept, ...wanted.filter((entry) => !kept.includes(entry))] };
   };
 
-/** What a Library's `publishConfig` swaps in when packing, which a CLI runs as it is. */
-const SWAPPED = new Set(["bin", "exports", "imports"]);
-
 /**
  * A manifest whose `publishConfig` swaps nothing in, with repokit's defaults
  * for it and `engines`. Keys already there keep their place.
  *
  * @internal
  */
-export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject => {
-  const { publishConfig, engines } = json;
+export const withCliPublishConfig = (json: Schema.JsonObject): Schema.JsonObject => {
+  const { publishConfig, engines } = PublishFields.withoutPublishSwap(json);
   return {
     ...json,
     publishConfig: {
-      ...Object.fromEntries(
-        Object.entries(isObject(publishConfig) ? publishConfig : {}).filter(
-          ([key]) => !SWAPPED.has(key),
-        ),
-      ),
+      ...(isObject(publishConfig) ? publishConfig : {}),
       ...Fragments.cliManifest.publishConfig,
     },
     engines: { ...(isObject(engines) ? engines : {}), ...Fragments.cliManifest.engines },

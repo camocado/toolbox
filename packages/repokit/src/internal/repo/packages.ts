@@ -69,13 +69,21 @@ export const isPrivate = (member: Members.Member) => member.manifest.private ===
 const MANIFEST_EXPORT = "./package.json";
 
 /**
+ * What a package is: a CLI is only run, never imported, and a Library is only
+ * imported.
+ *
+ * @internal
+ */
+export type Kind = "cli" | "library";
+
+/**
  * A member's kind, from its manifest and never a setting: a CLI has a `bin`
  * and only `./package.json` in its `exports`, and anything else is a Library.
  * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
  *
  * @internal
  */
-export const kindOf = ({ json }: Pick<Members.Member, "json">): "cli" | "library" => {
+export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
   const exports = json["exports"];
   return json["bin"] !== undefined &&
     isObject(exports) &&

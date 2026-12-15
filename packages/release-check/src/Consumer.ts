@@ -1,11 +1,11 @@
 /**
  * A Repo that installs this Repo's Public packages the way another Repo would:
- * built, packed with pnpm, and installed from the tarballs into a throwaway Repo
- * outside this Repo, laid out as repokit expects.
+ * packed with pnpm from the build `vpr build` wrote, and installed from the
+ * tarballs into a throwaway Repo outside this Repo, laid out as repokit expects.
  *
- * Inside this Repo every Library runs from source through workspace links,
- * and a CLI runs its bundle. Only here do they run from `node_modules`, where
- * Node won't strip types.
+ * Inside this Repo every Public package already runs its build, through
+ * workspace links. Only here do they run from `node_modules`, from what their
+ * `files` ship and nothing else beside them.
  *
  * The throwaway Repo and the tarballs live in temporary directories that go when
  * the layer's scope closes.
@@ -186,10 +186,23 @@ const publicPackages = Effect.fnUntraced(function* (root: string) {
   return found;
 });
 
-/** Pack each package with pnpm, which applies `publishConfig` and rewrites ranges. */
+/**
+ * Pack each package with pnpm, which rewrites `workspace:` ranges, from the
+ * build already in its `dist/`. Building here would rewrite `dist/` while
+ * this Repo's other tests import from it, so a package with no build fails,
+ * saying to build first.
+ */
 const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  for (const pkg of packages) {
+    if (!(yield* fs.exists(path.join(pkg.dir, "dist")))) {
+      return yield* new StepFailed({
+        step: `pack ${pkg.name}`,
+        output: "it isn't built: run vpr build, or vpr test, which builds first",
+      });
+    }
+  }
   const packs = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-packs-" });
   const tarballs = new Map<string, string>();
   for (const [index, pkg] of packages.entries()) {
@@ -294,7 +307,7 @@ const installAlone = Effect.fnUntraced(function* (options: {
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
 /**
- * Sets up the throwaway Repo: builds and packs the Public packages, lays out
+ * Sets up the throwaway Repo: packs the Public packages as built, lays out
  * the Repo, installs them from the tarballs, installs `rk` alone beside it,
  * and sets the Repo up with that `rk init`.
  *
@@ -308,8 +321,6 @@ export const make = Effect.gen(function* () {
   const root = repoRoot(path);
 
   const packages = yield* publicPackages(root);
-  const filters = packages.flatMap((pkg) => ["--filter", pkg.name]);
-  yield* run(ChildProcess.make("pnpm", [...filters, "run", "build"], { cwd: root }));
   const tarballs = yield* pack(packages);
 
   // The throwaway Repo's catalog pins the effect this Repo runs on.

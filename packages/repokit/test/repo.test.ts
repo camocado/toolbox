@@ -14,6 +14,7 @@ import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
 import * as TsCompiler from "#src/internal/repo/ts-compiler";
 import { SETTINGS } from "./settings.ts";
+import * as TestRepo from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
 
@@ -73,6 +74,11 @@ const templatesFixture = Effect.gen(function* () {
     const full = path.join(templatesDir, "pkg/pkg-effect", file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);
+  }
+  // The build templates a public package's tsdown configs are written from, as repokit ships them.
+  yield* fs.makeDirectory(path.join(templatesDir, "build"));
+  for (const file of ["bin.mjs", "tsdown.config.ts", "tsdown.shared.ts"] as const) {
+    yield* fs.writeFileString(path.join(templatesDir, "build", file), TestRepo.buildTemplate(file));
   }
   return templatesDir;
 });
@@ -407,7 +413,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           expect(plan.packageName).toBe("@acme/widget");
           const manifest = JSON.parse(yield* read(root, "packages/widget/package.json"));
           expect(manifest.name).toBe("@acme/widget");
-          expect(manifest.publishConfig.exports["."]).toBe("./dist/index.js");
+          expect(manifest.exports["."]).toBe("./dist/index.js");
           expect(manifest.engines).toEqual({ node: ">=26" });
           expect(yield* exists(root, "packages/widget/node_modules")).toBe(false);
           expect(yield* exists(root, "packages/widget/tsconfig.build.json")).toBe(true);

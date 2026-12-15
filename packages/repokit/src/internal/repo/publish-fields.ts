@@ -1,29 +1,61 @@
+/**
+ * The fields a public Library's manifest carries: `exports` that lead to the
+ * build in `dist/`, here and on npm alike, so nothing in `publishConfig` swaps
+ * them, and repokit's defaults.
+ */
 import type { Schema } from "effect";
 import { isObject } from "./json.ts";
 
-/** @internal */
-const toPublished = (target: Schema.Json): Schema.Json => {
+/** Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`. */
+const toDist = (target: Schema.Json): Schema.Json => {
   if (typeof target === "string") {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
   }
   if (isObject(target)) {
-    return Object.fromEntries(
-      Object.entries(target).map(([key, value]) => [key, toPublished(value)]),
-    );
+    return Object.fromEntries(Object.entries(target).map(([key, value]) => [key, toDist(value)]));
   }
   return target;
 };
 
-/** @internal */
+/**
+ * A manifest whose `exports` lead each module in `src/` to its build in
+ * `dist/`. An entry already there, or blocked, stays as it is.
+ *
+ * @internal
+ */
+export const withExportsInDist = (json: Schema.JsonObject): Schema.JsonObject => {
+  const exports = json["exports"];
+  return exports === undefined ? json : { ...json, exports: toDist(exports) };
+};
+
+/** What a `publishConfig` can swap in when packing, which a package runs as it is instead. */
+const SWAPPED = new Set(["bin", "exports", "imports"]);
+
+/**
+ * A manifest whose `publishConfig` swaps nothing in when packing. Its other
+ * keys stay where they are.
+ *
+ * @internal
+ */
+export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject => {
+  const { publishConfig } = json;
+  if (!isObject(publishConfig)) return json;
+  return {
+    ...json,
+    publishConfig: Object.fromEntries(
+      Object.entries(publishConfig).filter(([key]) => !SWAPPED.has(key)),
+    ),
+  };
+};
+
 const MANIFEST_EXPORT = "./package.json";
 
-/** @internal */
+/** `exports` that lead `./package.json` to the manifest, first when it is new. */
 const withManifestExport = (exports: Schema.Json | undefined): Schema.JsonObject => {
   const map: Schema.JsonObject = isObject(exports) ? exports : {};
   return MANIFEST_EXPORT in map ? map : { [MANIFEST_EXPORT]: MANIFEST_EXPORT, ...map };
 };
 
-/** @internal */
 const mergeFragment = (
   target: Schema.JsonObject,
   fragment: Schema.JsonObject,
@@ -45,33 +77,17 @@ const mergeFragment = (
 };
 
 /**
- * Adds everything a public manifest must carry.
- *
- * **Details**
- *
- * It merges in the fragment and maps `exports` and `bin` to `dist`. A
- * `publishConfig.bin` is derived, so it goes when `bin` does. Keys already in
- * `publishConfig` keep their place, so a manifest that is already in sync comes
- * back unchanged.
+ * A manifest merged with `fragment`, repokit's defaults for a public Library,
+ * whose `exports` lead `./package.json` to the manifest. `files` gains the
+ * fragment's entries and keeps its own; keys already there keep their place,
+ * so a manifest already in sync comes back unchanged.
  *
  * @internal
  */
-export const withPublishFields = (
+export const withDefaults = (
   json: Schema.JsonObject,
   fragment: Schema.JsonObject,
 ): Schema.JsonObject => {
   const merged = mergeFragment(json, fragment, true);
-  const exports = withManifestExport(merged["exports"]);
-  const bin = merged["bin"];
-  const existing = merged["publishConfig"];
-  const derived: Schema.JsonObject = {
-    ...(isObject(existing) ? existing : {}),
-    exports: toPublished(exports),
-  };
-  const { bin: _stale, ...withoutBin } = derived;
-  return {
-    ...merged,
-    exports,
-    publishConfig: bin === undefined ? withoutBin : { ...derived, bin: toPublished(bin) },
-  };
+  return { ...merged, exports: withManifestExport(merged["exports"]) };
 };
