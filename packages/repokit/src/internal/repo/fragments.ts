@@ -7,7 +7,20 @@ import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Settings from "./settings.ts";
 
 /**
- * What every public package's `package.json` is merged with, its `build`
+ * The `files` entries of a public Library: its source, and the build beside it.
+ *
+ * @internal
+ */
+export const libraryFiles = [
+  "src/**/*.ts",
+  "dist/**/*.js",
+  "dist/**/*.js.map",
+  "dist/**/*.d.ts",
+  "dist/**/*.d.ts.map",
+];
+
+/**
+ * What every public Library's `package.json` is merged with, its `build`
  * script running `tsCompiler`: the compiler alone, never effect-tsgo, whose
  * checks run in the Repo's own check. `PackageJson` takes any field, so only
  * those it names are allowed here, and in `publishConfig`.
@@ -16,13 +29,7 @@ import type * as Settings from "./settings.ts";
  */
 export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
   ({
-    files: [
-      "src/**/*.ts",
-      "dist/**/*.js",
-      "dist/**/*.js.map",
-      "dist/**/*.d.ts",
-      "dist/**/*.d.ts.map",
-    ],
+    files: libraryFiles,
     scripts: {
       build: `${tsCompiler} -b tsconfig.build.json`,
     },
@@ -35,6 +42,27 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
       node: ">=26",
     },
   }) satisfies OmitIndexSignature<PackageJson>;
+
+/**
+ * What every public CLI's `package.json` is merged with: the build script runs
+ * tsdown, which bundles it from `src/bin.ts` into `dist/bin.mjs`, and nothing
+ * in `publishConfig` swaps what it runs. `files` holds the bundle, its map and
+ * `src/`, which the map leads to, beside the stub each bin runs.
+ *
+ * @internal
+ */
+export const cliManifest = {
+  files: ["dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
+  scripts: {
+    build: "tsdown",
+  },
+  publishConfig: {
+    access: "public",
+  } satisfies OmitIndexSignature<PackageJson.PublishConfig>,
+  engines: {
+    node: ">=26",
+  },
+} satisfies OmitIndexSignature<PackageJson>;
 
 /**
  * The `tsconfig.build.json` written into a public package that lacks one: it

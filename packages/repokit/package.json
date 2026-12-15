@@ -7,17 +7,16 @@
     "directory": "packages/repokit"
   },
   "bin": {
-    "rk": "./src/bin.ts"
+    "rk": "./bin/rk.mjs"
   },
   "files": [
     "src/**/*.ts",
-    "dist/**/*.js",
-    "dist/**/*.js.map",
-    "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map",
     "templates/",
     "settings.schema.json",
-    "!templates/pkg/*/node_modules"
+    "!templates/pkg/*/node_modules",
+    "bin/rk.mjs",
+    "dist/bin.mjs",
+    "dist/bin.mjs.map"
   ],
   "type": "module",
   "imports": {
@@ -27,26 +26,17 @@
     "./package.json": "./package.json"
   },
   "publishConfig": {
-    "bin": {
-      "rk": "./dist/bin.js"
-    },
-    "imports": {},
-    "exports": {
-      "./package.json": "./package.json"
-    },
     "access": "public"
   },
   "scripts": {
-    "build": "tsrs -b tsconfig.build.json"
+    "build": "tsdown"
   },
-  "dependencies": {
+  "devDependencies": {
     "@camocado/clikit": "workspace:*",
     "@camocado/clikit-repo": "workspace:*",
     "@effect/platform-node": "catalog:effect",
-    "effect": "catalog:effect"
-  },
-  "devDependencies": {
     "@effect/vitest": "catalog:effect",
+    "effect": "catalog:effect",
     "type-fest": "catalog:tooling"
   },
   "engines": {

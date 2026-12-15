@@ -53,6 +53,73 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
+  describe("rk installed alone", () => {
+    it.effect("installs nothing beside it", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { rkAlone } = yield* Consumer.Consumer;
+        const installed = path.join(rkAlone, "node_modules/@camocado/repokit/package.json");
+        expect(JSON.parse(yield* fs.readFileString(installed)).dependencies).toBeUndefined();
+        const store = yield* fs.readDirectory(path.join(rkAlone, "node_modules/.pnpm"));
+        expect(store.filter((entry) => entry.startsWith("@") || entry.includes("@"))).toEqual([
+          expect.stringMatching(/^@camocado\+repokit@/),
+        ]);
+      }),
+    );
+
+    it.effect("ships a source map of its bundle, from src/ and never test/", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { rkAlone } = yield* Consumer.Consumer;
+        const map = path.join(rkAlone, "node_modules/@camocado/repokit/dist/bin.mjs.map");
+        const { sources } = JSON.parse(yield* fs.readFileString(map));
+        expect(sources).toContain("../src/internal/run.ts");
+        expect(sources.filter((source: string) => /(^|\/)test\//.test(source))).toEqual([]);
+      }),
+    );
+
+    it.effect(
+      "pkg check --fix writes a CLI's stub and tsdown configs from the templates it ships",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, rk, rkAlone } = yield* Consumer.Consumer;
+          const dir = path.join(root, "packages/tool");
+          // Every test shares the Repo.
+          yield* Effect.addFinalizer(() =>
+            Effect.all([
+              fs.remove(dir, { recursive: true }),
+              fs.remove(path.join(root, "tsdown.shared.ts")),
+            ]).pipe(Effect.ignore),
+          );
+          yield* fs.makeDirectory(dir, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(dir, "package.json"),
+            JSON.stringify({
+              name: "@acme-public/tool",
+              type: "module",
+              bin: { tool: "./src/bin.ts" },
+              exports: { "./package.json": "./package.json" },
+            }),
+          );
+          const result = yield* rk(["pkg", "check", "--fix", "--no-input"]);
+          expect(result).toMatchObject({ exitCode: 0 });
+          const templates = path.join(rkAlone, "node_modules/@camocado/repokit/templates/build");
+          const shipped = (file: string) => fs.readFileString(path.join(templates, file));
+          expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
+            yield* shipped("bin.mjs"),
+          );
+          expect(yield* fs.readFileString(path.join(root, "tsdown.shared.ts"))).toBe(
+            yield* shipped("tsdown.shared.ts"),
+          );
+          expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
+        }),
+    );
+  });
+
   describe("rk from node_modules", () => {
     it.effect("starts and prints its help", () =>
       Effect.gen(function* () {

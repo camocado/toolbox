@@ -1,15 +1,7 @@
-#!/usr/bin/env node
 /**
- * The `rk` executable.
+ * The `rk` executable, the entry its bundle is built from. The stub in
+ * `bin/rk.mjs` runs the bundle, once it has turned on what Node offers it.
  *
  * @since 1.0.0
  */
-import * as NodeModule from "node:module";
-
-/**
- * Turns on Node's compile cache, then loads the CLI. Static imports load
- * before any code runs, so the CLI comes through a dynamic import: from the
- * second run on, its modules (Effect's above all) load from the cache.
- */
-NodeModule.enableCompileCache();
-await import("./internal/run.ts");
+import "./internal/run.ts";

@@ -61,5 +61,8 @@ export default {
       },
     },
   ],
+  // The build templates rk copies: they check as the copies this Repo runs, the root's
+  // tsdown.shared.ts and each CLI's tsdown.config.ts, which `rk doctor` keeps alike.
+  ignorePatterns: ["packages/repokit/templates/build/**"],
   options: { typeAware: true, typeCheck: true },
 } satisfies OxlintConfig;

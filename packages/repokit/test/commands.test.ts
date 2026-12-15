@@ -1736,7 +1736,8 @@ describe("pkg check", () => {
         const { repo } = yield* inMemory({
           files: {
             ...TestRepo.PACKAGES,
-            ...withBin(MANIFEST_ONLY, MANIFEST_ONLY),
+            ...TestRepo.SHARED_BUILD_CONFIG,
+            ...TestRepo.publicCli("c"),
             ...TestRepo.privatePackage("foo", {
               bin: BIN,
               exports: MANIFEST_ONLY,
@@ -1747,6 +1748,228 @@ describe("pkg check", () => {
         const code = yield* run(repo, ["pkg", "check"]);
         expect(yield* stderr).toBe("");
         expect(code).toBe(0);
+      }),
+    );
+  });
+
+  describe("a public CLI", () => {
+    /** The Repo with public CLI `@acme/c`, its files as `pkg check` wants them but for `files`. */
+    const withCli = (files: Readonly<Record<string, string>>) =>
+      inMemory({
+        files: {
+          ...TestRepo.PACKAGES,
+          ...TestRepo.SHARED_BUILD_CONFIG,
+          ...TestRepo.publicCli("c"),
+          ...files,
+        },
+      });
+    /** `@acme/c`'s manifest with `json` over what `pkg check` wants. */
+    const cliManifest = (json: object) =>
+      TestRepo.publicCli("c", json)["/repo/packages/c/package.json"] ?? "";
+    const CLI_MANIFEST = "/repo/packages/c/package.json";
+
+    it.effect("as pkg check wants it, gives no Finding", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* withCli({});
+        const code = yield* run(repo, ["pkg", "check"]);
+        expect(yield* stderr).toBe("");
+        expect(code).toBe(0);
+      }),
+    );
+
+    it.effect.each([
+      {
+        rule: "bin",
+        json: { bin: { c: "./src/bin.ts" } },
+        finds: [
+          "  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/",
+          '    bin.c is "./src/bin.ts"; it should be "./bin/c.mjs"',
+        ],
+        fixed: { bin: { c: "./bin/c.mjs" } },
+      },
+      {
+        rule: "exports",
+        json: { exports: { "./package.json": "./src/package.json" } },
+        finds: [
+          "  [packages/c/package.json]: exports has more than ./package.json, which a CLI exports alone",
+          '    exports["./package.json"] is "./src/package.json"; it should be "./package.json"',
+        ],
+        fixed: { exports: { "./package.json": "./package.json" } },
+      },
+      {
+        rule: "runtime dependencies",
+        json: {
+          dependencies: { effect: "catalog:effect" },
+          devDependencies: { "@effect/vitest": "catalog:effect" },
+        },
+        finds: [
+          "  [packages/c/package.json]: a CLI has runtime dependencies, which its bundle holds instead",
+          "    dependencies shouldn't be there",
+          '    devDependencies.effect is missing; it should be "catalog:effect"',
+        ],
+        fixed: {
+          devDependencies: { "@effect/vitest": "catalog:effect", effect: "catalog:effect" },
+        },
+      },
+      {
+        rule: "build script",
+        json: { scripts: { build: "tsrs -b tsconfig.build.json", test: "vp test" } },
+        finds: [
+          "  [packages/c/package.json]: build script doesn't run tsdown",
+          '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "tsdown"',
+        ],
+        fixed: { scripts: { build: "tsdown", test: "vp test" } },
+      },
+      {
+        rule: "files",
+        json: { files: ["src/**/*.ts", "dist/**/*.js", "dist/**/*.d.ts", "templates/"] },
+        finds: [
+          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map and src/",
+        ],
+        fixed: {
+          files: ["src/**/*.ts", "templates/", "bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map"],
+        },
+      },
+      {
+        rule: "publish fields",
+        json: {
+          publishConfig: {
+            access: "public",
+            bin: { c: "./dist/bin.js" },
+            exports: { "./package.json": "./package.json" },
+            imports: {},
+          },
+        },
+        finds: [
+          "  [packages/c/package.json]: publishConfig swaps what a CLI runs, or misses repokit's defaults",
+        ],
+        fixed: { publishConfig: { access: "public" } },
+      },
+    ])("gives one Finding for the rule: $rule, which --fix fixes", ({ json, finds, fixed }) =>
+      Effect.gen(function* () {
+        const { repo, manifest } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+        expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
+        expect(yield* stderr).toContain(
+          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+        );
+        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* manifest("packages/c")).toMatchObject(fixed);
+        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+      }),
+    );
+
+    it.effect.each([
+      {
+        file: "stub",
+        path: "/repo/packages/c/bin/c.mjs",
+        location: "packages/c/bin/c.mjs",
+        text: TestRepo.buildTemplate("bin.mjs"),
+        missing: "a CLI has no stub for its bin c",
+        different: "the stub for bin c isn't the one rk writes",
+      },
+      {
+        file: "package's tsdown config",
+        path: "/repo/packages/c/tsdown.config.ts",
+        location: "packages/c/tsdown.config.ts",
+        text: TestRepo.buildTemplate("tsdown.config.ts"),
+        missing: "a CLI has no tsdown config",
+        different: "tsdown config isn't the one rk writes",
+      },
+      {
+        file: "root's shared tsdown config",
+        path: "/repo/tsdown.shared.ts",
+        location: "tsdown.shared.ts",
+        text: TestRepo.buildTemplate("tsdown.shared.ts"),
+        missing: "the Repo has a public CLI, but no shared tsdown config",
+        different: "shared tsdown config isn't the one rk writes",
+      },
+    ])(
+      "reports the $file missing or changed, and --fix writes it",
+      ({ path, location, text, missing, different }) =>
+        Effect.gen(function* () {
+          const changed = yield* withCli({ [path]: `${text}// changed\n` });
+          expect(yield* run(changed.repo, ["pkg", "check"])).toBe(1);
+          expect(yield* stderr).toContain(`  [${location}]: ${different}\n    --fix rewrites it`);
+          expect(yield* run(changed.repo, ["pkg", "check", "--fix"])).toBe(0);
+          expect(yield* changed.repo.draft.readFileString(path)).toBe(text);
+
+          const { [path]: _gone, ...rest } = {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.SHARED_BUILD_CONFIG,
+            ...TestRepo.publicCli("c"),
+          };
+          const absent = yield* inMemory({ files: rest });
+          expect(yield* run(absent.repo, ["pkg", "check"])).toBe(1);
+          expect(yield* stderr).toContain(`  [${location}]: ${missing}\n    --fix creates it`);
+          expect(yield* run(absent.repo, ["pkg", "check", "--fix"])).toBe(0);
+          expect(yield* absent.repo.draft.readFileString(path)).toBe(text);
+        }),
+    );
+
+    it.effect(
+      "a stub for each of its bins, and a tsdown config that reaches the root from its depth",
+      () =>
+        Effect.gen(function* () {
+          const dir = "/repo/packages/tools/c";
+          const { repo, exists } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.SHARED_BUILD_CONFIG,
+              [`${dir}/package.json`]: cliManifest({
+                bin: { c: "./bin/c.mjs", cc: "./bin/cc.mjs" },
+              }),
+            },
+            patterns: ["packages/*", "packages/tools/*"],
+          });
+          expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+          expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
+          expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
+          expect(yield* repo.draft.readFileString(`${dir}/tsdown.config.ts`)).toBe(
+            TestRepo.buildTemplate("tsdown.config.ts").replace(
+              '"../../tsdown.shared.ts"',
+              '"../../../tsdown.shared.ts"',
+            ),
+          );
+        }),
+    );
+
+    it.effect("no public CLI, no shared tsdown config", () =>
+      Effect.gen(function* () {
+        const { repo, exists } = yield* inMemory();
+        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* exists("/repo/tsdown.shared.ts")).toBe(false);
+      }),
+    );
+
+    it.effect("is told to delete a build config, which --fix leaves", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* withCli({
+          "/repo/packages/c/tsconfig.build.json": JSON.stringify({ references: [] }),
+        });
+        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+        expect(yield* stderr).toContain(
+          [
+            "  [packages/c/tsconfig.build.json]: a CLI has a build config, which its tsdown build doesn't read",
+            "    delete it",
+          ].join("\n"),
+        );
+      }),
+    );
+
+    it.effect("may depend on a private package, which it bundles, where a Library may not", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* withCli({
+          [CLI_MANIFEST]: cliManifest({ devDependencies: { "@repo/foo": "workspace:*" } }),
+          ...TestRepo.publicPackage("b", {
+            json: { dependencies: { "@repo/foo": "workspace:*" } },
+          }),
+        });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+        const problems = (yield* stderr).split("\n").filter((line) => line.startsWith("  ["));
+        expect(problems).toEqual([
+          "  [packages/b/package.json]: depends on private package @repo/foo",
+        ]);
       }),
     );
   });
