@@ -9,7 +9,7 @@
  * `../../clikit/src/CliKit.ts`, which leaves clikit-repo, and allows
  * `@camocado/clikit/CliKit`.
  *
- * One import may leave: a package's `tsdown.config.ts` calls the Repo's
+ * One import may leave: a `tsdown.config.ts` calls the Repo's
  * `tsdown.shared.ts`, which rk writes at the root, where no name reaches it.
  */
 import * as path from "node:path";
@@ -19,13 +19,8 @@ import { everySpecifier } from "../specifiers.ts";
 
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
 
-/** Whether `file`, in the package at `from`, is its tsdown config importing the shared one at `resolved`. */
-const callsSharedBuild = (options: {
-  readonly file: string;
-  readonly from: string;
-  readonly resolved: string;
-}) =>
-  path.dirname(options.file) === options.from &&
+/** Whether `file` is a tsdown config importing the shared one at `resolved`. */
+const callsSharedBuild = (options: { readonly file: string; readonly resolved: string }) =>
   path.basename(options.file) === "tsdown.config.ts" &&
   path.basename(options.resolved) === "tsdown.shared.ts";
 
@@ -53,7 +48,7 @@ export const rule = defineRule({
         if (!isRelative(specifier) || from === undefined) return;
         const resolved = path.resolve(path.dirname(context.filename), specifier);
         const target = ownerOf(path.dirname(resolved));
-        if (target === from || callsSharedBuild({ file: context.filename, from, resolved })) return;
+        if (target === from || callsSharedBuild({ file: context.filename, resolved })) return;
         // Read only here, on the way to a report, so an import that stays costs nothing.
         const name = target === undefined ? undefined : listingOf(target).name;
         context.report({

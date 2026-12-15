@@ -23,6 +23,10 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
       code: `import { build } from "../../tsdown.shared.ts";`,
       filename: inPackages("app", "tsdown.config.ts"),
     },
+    {
+      code: `import { build } from "../../../../tsdown.shared.ts";`,
+      filename: inPackages("app", "templates", "build", "tsdown.config.ts"),
+    },
   ],
   invalid: [
     {

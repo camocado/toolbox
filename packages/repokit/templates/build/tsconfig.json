@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // The build templates, checked where they sit: each import in them resolves
+  // from here, and rk repoints it for the copy, which sits at another depth.
+  "extends": "../../../../tsconfig.base.json",
+  "include": ["*.ts"],
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}

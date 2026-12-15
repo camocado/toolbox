@@ -38,8 +38,12 @@ export const PACKAGE_CONFIG = "tsdown.config.ts";
  */
 export const SHARED_CONFIG = "tsdown.shared.ts";
 
-/** How the template of a package's tsdown config imports the shared one: from `packages/<name>`. */
-const TEMPLATE_SHARED_IMPORT = `"../../${SHARED_CONFIG}"`;
+/**
+ * How the template of a package's tsdown config imports the shared one: from
+ * where it sits in this Repo, `packages/repokit/templates/build`, so the
+ * template type-checks in place. Its copy is repointed for its own depth.
+ */
+const TEMPLATE_SHARED_IMPORT = `"../../../../${SHARED_CONFIG}"`;
 
 /**
  * The stub the bin `name` runs, from the package's folder, with `/`.

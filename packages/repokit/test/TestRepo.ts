@@ -24,6 +24,16 @@ const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 export const buildTemplate = (file: "bin.mjs" | "tsdown.config.ts" | "tsdown.shared.ts") =>
   readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
 
+/**
+ * A CLI's tsdown config as rk writes it, importing the shared one by
+ * `sharedImport`: `../../tsdown.shared.ts` for one in `packages/<folder>`.
+ */
+export const packageConfig = (sharedImport = "../../tsdown.shared.ts") =>
+  buildTemplate("tsdown.config.ts").replace(
+    '"../../../../tsdown.shared.ts"',
+    JSON.stringify(sharedImport),
+  );
+
 /** The build templates, where the Repo in memory has repokit's templates. */
 export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
   (["bin.mjs", "tsdown.config.ts", "tsdown.shared.ts"] as const).map((file) => [
@@ -55,7 +65,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     ...json,
   }),
   [`${ROOT}/packages/${folder}/bin/${folder}.mjs`]: buildTemplate("bin.mjs"),
-  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: buildTemplate("tsdown.config.ts"),
+  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig(),
 });
 
 /** A public package's files in `packages/<folder>`, already as `pkg check` wants them. */

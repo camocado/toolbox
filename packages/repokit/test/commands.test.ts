@@ -1872,7 +1872,7 @@ describe("pkg check", () => {
         file: "package's tsdown config",
         path: "/repo/packages/c/tsdown.config.ts",
         location: "packages/c/tsdown.config.ts",
-        text: TestRepo.buildTemplate("tsdown.config.ts"),
+        text: TestRepo.packageConfig(),
         missing: "a CLI has no tsdown config",
         different: "tsdown config isn't the one rk writes",
       },
@@ -1926,10 +1926,7 @@ describe("pkg check", () => {
           expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
           expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
           expect(yield* repo.draft.readFileString(`${dir}/tsdown.config.ts`)).toBe(
-            TestRepo.buildTemplate("tsdown.config.ts").replace(
-              '"../../tsdown.shared.ts"',
-              '"../../../tsdown.shared.ts"',
-            ),
+            TestRepo.packageConfig("../../../tsdown.shared.ts"),
           );
         }),
     );
