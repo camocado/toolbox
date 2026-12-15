@@ -151,7 +151,7 @@ const SWAPPED = new Set(["bin", "exports", "imports"]);
  *
  * @internal
  */
-export const withPublishFields = (json: Schema.JsonObject): Schema.JsonObject => {
+export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject => {
   const { publishConfig, engines } = json;
   return {
     ...json,

@@ -224,7 +224,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  let publicClis = 0;
+  let hasPublicCli = false;
   // What isn't the root or under packages/, such as an app, is left alone.
   const covered = members.filter(
     (member) =>
@@ -248,7 +248,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
     if (Packages.kindOf(member) === "cli") {
       yield* cliRules({ member, manifest });
-      publicClis += 1;
+      hasPublicCli = true;
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
@@ -259,7 +259,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
   }
   // Only a Repo that builds a CLI calls the shared config.
-  if (publicClis > 0) {
+  if (hasPublicCli) {
     yield* keepFile({
       file: path.join(root, CliBuild.SHARED_CONFIG),
       text: yield* buildTemplate(CliBuild.SHARED_CONFIG),
@@ -327,7 +327,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const fields = [
     ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
     [
-      "exports has more than ./package.json, which a CLI exports alone",
+      "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,
     ],
     [
@@ -338,13 +338,13 @@ const cliRules = Effect.fnUntraced(function* (options: {
     ["files don't hold the stub, the bundle, its map and src/", CliBuild.withFiles(bins)],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
-      CliBuild.withPublishFields,
+      CliBuild.withoutPublishSwap,
     ],
-    ["tests can't import its modules as #src/*", SourceImports.withSourceImports],
   ] as const;
   for (const [problem, f] of fields) {
     yield* findings.fix(problem, PackageJson.edit(manifest, f));
   }
+  yield* addSourceImports(manifest);
 
   if (member.hasBuildConfig) {
     yield* findings.report({

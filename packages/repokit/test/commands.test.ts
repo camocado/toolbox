@@ -1791,7 +1791,7 @@ describe("pkg check", () => {
         rule: "exports",
         json: { exports: { "./package.json": "./src/package.json" } },
         finds: [
-          "  [packages/c/package.json]: exports has more than ./package.json, which a CLI exports alone",
+          "  [packages/c/package.json]: exports don't lead ./package.json to the manifest, all a CLI exports",
           '    exports["./package.json"] is "./src/package.json"; it should be "./package.json"',
         ],
         fixed: { exports: { "./package.json": "./package.json" } },

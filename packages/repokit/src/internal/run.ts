@@ -1,6 +1,5 @@
 /**
- * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
- * `bin.ts` once the compile cache is on.
+ * The CLI as the `bin` runs it: over the real toolchain and Node.
  */
 import { fileURLToPath } from "node:url";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";

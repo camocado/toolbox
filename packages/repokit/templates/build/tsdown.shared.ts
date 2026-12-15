@@ -3,9 +3,9 @@
  * `rk pkg check` reports a change to it, and `rk pkg check --fix` writes it back.
  * Each package's own `tsdown.config.ts` calls `build` with its kind.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { defineConfig, type UserConfig } from "tsdown";
+import * as Fs from "node:fs";
+import * as Path from "node:path";
+import * as Tsdown from "tsdown";
 
 /** What a package is: a CLI is only run, never imported. */
 export type Kind = "cli";
@@ -17,15 +17,22 @@ const namesIn = (manifest: Record<string, unknown>, fields: ReadonlyArray<string
     return typeof listed === "object" && listed !== null ? Object.keys(listed) : [];
   });
 
-const readManifest = (dir: string): Record<string, unknown> =>
-  JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+/** The `package.json` in `dir`, which is an object or no manifest at all. */
+const readManifest = (dir: string): Record<string, unknown> => {
+  const file = Path.join(dir, "package.json");
+  const parsed: unknown = JSON.parse(Fs.readFileSync(file, "utf8"));
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${file} isn't a JSON object`);
+  }
+  return { ...parsed };
+};
 
 /** The folder of the package `name` as Node resolves it from `from`; none when it isn't installed. */
 const installed = (name: string, from: string): string | undefined => {
-  for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", name);
-    if (existsSync(join(candidate, "package.json"))) return realpathSync(candidate);
-    if (dirname(dir) === dir) return undefined;
+  for (let dir = from; ; dir = Path.dirname(dir)) {
+    const candidate = Path.join(dir, "node_modules", name);
+    if (Fs.existsSync(Path.join(candidate, "package.json"))) return Fs.realpathSync(candidate);
+    if (Path.dirname(dir) === dir) return undefined;
   }
 };
 
@@ -64,11 +71,11 @@ const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependen
  * dependency, with a source map that carries its sources. It imports nothing
  * but Node's own modules, so it installs with no dependencies.
  */
-export const build = (kind: Kind): UserConfig => {
+export const build = (kind: Kind): Tsdown.UserConfig => {
   const dir = process.cwd();
   switch (kind) {
     case "cli":
-      return defineConfig({
+      return Tsdown.defineConfig({
         entry: { bin: "src/bin.ts" },
         outDir: "dist",
         format: "esm",
@@ -79,5 +86,9 @@ export const build = (kind: Kind): UserConfig => {
         clean: true,
         deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
       });
+    default: {
+      const _exhaustive: never = kind;
+      return _exhaustive;
+    }
   }
 };

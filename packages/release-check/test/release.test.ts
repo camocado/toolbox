@@ -62,7 +62,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const installed = path.join(rkAlone, "node_modules/@camocado/repokit/package.json");
         expect(JSON.parse(yield* fs.readFileString(installed)).dependencies).toBeUndefined();
         const store = yield* fs.readDirectory(path.join(rkAlone, "node_modules/.pnpm"));
-        expect(store.filter((entry) => entry.startsWith("@") || entry.includes("@"))).toEqual([
+        expect(store.filter((entry) => entry.includes("@"))).toEqual([
           expect.stringMatching(/^@camocado\+repokit@/),
         ]);
       }),
