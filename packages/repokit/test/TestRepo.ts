@@ -4,6 +4,7 @@
  * changes. Only what reaches past the Draft is given: the Toolchain, and the
  * templates read from disk.
  */
+import { readFileSync } from "node:fs";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
@@ -17,6 +18,55 @@ import * as TestToolchain from "./TestToolchain.ts";
 export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
 const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
+const BUILD_TEMPLATES = `${TEMPLATES}/build`;
+
+/** A file of the build templates repokit ships, as it is on the real disk. */
+export const buildTemplate = (file: "bin.mjs" | "tsdown.config.ts" | "tsdown.shared.ts") =>
+  readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
+
+/**
+ * A CLI's tsdown config as rk writes it, importing the shared one by
+ * `sharedImport`: `../../tsdown.shared.ts` for one in `packages/<folder>`.
+ */
+export const packageConfig = (sharedImport = "../../tsdown.shared.ts") =>
+  buildTemplate("tsdown.config.ts").replace(
+    '"../../../../tsdown.shared.ts"',
+    JSON.stringify(sharedImport),
+  );
+
+/** The build templates, where the Repo in memory has repokit's templates. */
+export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
+  (["bin.mjs", "tsdown.config.ts", "tsdown.shared.ts"] as const).map((file) => [
+    `${BUILD_TEMPLATES}/${file}`,
+    buildTemplate(file),
+  ]),
+);
+
+/** The shared tsdown config at the root, as rk writes it. */
+export const SHARED_BUILD_CONFIG: Readonly<Record<string, string>> = {
+  [`${ROOT}/tsdown.shared.ts`]: buildTemplate("tsdown.shared.ts"),
+};
+
+/**
+ * A public CLI's files in `packages/<folder>`, already as `pkg check` wants
+ * them, run as `<folder>`. The root's shared tsdown config is
+ * `SHARED_BUILD_CONFIG`.
+ */
+export const publicCli = (folder: string, json: object = {}) => ({
+  [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+    name: `@acme/${folder}`,
+    bin: { [folder]: `./bin/${folder}.mjs` },
+    files: [`bin/${folder}.mjs`, "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
+    exports: { "./package.json": "./package.json" },
+    imports: { "#src/*": "./src/*.ts" },
+    scripts: { build: "tsdown" },
+    publishConfig: { access: "public" },
+    engines: { node: ">=26" },
+    ...json,
+  }),
+  [`${ROOT}/packages/${folder}/bin/${folder}.mjs`]: buildTemplate("bin.mjs"),
+  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig(),
+});
 
 /** A public package's files in `packages/<folder>`, already as `pkg check` wants them. */
 export const publicPackage = (
@@ -70,9 +120,13 @@ export const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   [`${ROOT}/node_modules/.bin/tsrs`]: "#!/bin/sh\n",
 };
 
-/** The root, its compiler installed, and two templates, each with a file of its own. */
+/**
+ * The root, its compiler installed, and two templates, each with a file of
+ * its own, beside the build templates.
+ */
 export const EMPTY: Readonly<Record<string, string>> = {
   ...INSTALLED_COMPILER,
+  ...BUILD,
   [`${PACKAGE_TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({
     name: "@repo/pkg-bare",
     private: true,

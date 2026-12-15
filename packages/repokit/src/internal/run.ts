@@ -1,7 +1,7 @@
 /**
- * The CLI as the `bin` runs it: over the real toolchain and Node. Loaded by
- * `bin.ts` once the compile cache is on.
+ * The CLI as the `bin` runs it: over the real toolchain and Node.
  */
+import { fileURLToPath } from "node:url";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Effect, Layer, Path } from "effect";
 import { Command } from "effect/cli";
@@ -11,10 +11,18 @@ import * as Draft from "@camocado/clikit/Draft";
 import { rk } from "./commands/rk.ts";
 import * as Repo from "./repo/repo.ts";
 
-/** The Repo, with the templates this package ships, wherever it runs from. */
+/**
+ * The Repo, with the templates this package ships. They are found through the
+ * package's own manifest, by its name, so from `src/` or a bundle alike.
+ */
 const RepoLive = Layer.unwrap(
   Effect.map(Path.Path, (path) =>
-    Repo.layer({ templatesDir: path.resolve(import.meta.dirname, "../../templates") }),
+    Repo.layer({
+      templatesDir: path.join(
+        path.dirname(fileURLToPath(import.meta.resolve("@camocado/repokit/package.json"))),
+        "templates",
+      ),
+    }),
   ),
 );
 

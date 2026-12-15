@@ -3,8 +3,9 @@
  * built, packed with pnpm, and installed from the tarballs into a throwaway Repo
  * outside this Repo, laid out as repokit expects.
  *
- * Inside this Repo every package runs from source through workspace links. Only
- * here do they run from `node_modules`, where Node won't strip types.
+ * Inside this Repo every Library runs from source through workspace links,
+ * and a CLI runs its bundle. Only here do they run from `node_modules`, where
+ * Node won't strip types.
  *
  * The throwaway Repo and the tarballs live in temporary directories that go when
  * the layer's scope closes.
@@ -50,7 +51,13 @@ export interface Service {
   readonly root: string;
   /** The names of the Public packages it installed. */
   readonly packages: ReadonlyArray<string>;
-  /** Run the installed `rk` in the throwaway Repo, as a separate process. */
+  /**
+   * Where `rk` is installed from its tarball alone, outside the throwaway
+   * Repo: nothing installs beside it, so its bundle can't lean on a package
+   * the Repo has.
+   */
+  readonly rkAlone: string;
+  /** Run `rk`, as installed alone, in the throwaway Repo, as a separate process. */
   readonly rk: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
   /**
    * Run `node` in the throwaway Repo, as a separate process: a script there
@@ -256,13 +263,40 @@ const layoutFiles = (options: {
   };
 };
 
+/** The package `rk` is installed from. */
+const REPOKIT = "@camocado/repokit";
+
+/**
+ * Installs the tarball of `name` alone into an empty folder of its own, as
+ * anyone installs a CLI, and gives the folder.
+ */
+const installAlone = Effect.fnUntraced(function* (options: {
+  readonly tarballs: ReadonlyMap<string, string>;
+  readonly name: string;
+}) {
+  const { tarballs, name } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const tarball = tarballs.get(name);
+  if (tarball === undefined) {
+    return yield* new StepFailed({ step: `pack ${name}`, output: "no tarball" });
+  }
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-alone-" });
+  yield* fs.writeFileString(
+    path.join(dir, "package.json"),
+    `${JSON.stringify({ name: "alone", private: true, dependencies: { [name]: `file:${tarball}` } }, null, 2)}\n`,
+  );
+  yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: dir }));
+  return dir;
+});
+
 /** This Repo's root: this module is at `packages/release-check/src`. */
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
 /**
  * Sets up the throwaway Repo: builds and packs the Public packages, lays out
- * the Repo, installs them from the tarballs, and sets the Repo up with the
- * installed `rk init`.
+ * the Repo, installs them from the tarballs, installs `rk` alone beside it,
+ * and sets the Repo up with that `rk init`.
  *
  * @category constructors
  * @since 1.0.0
@@ -301,13 +335,15 @@ export const make = Effect.gen(function* () {
   }
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
-  const bin = path.join(consumer, "node_modules/.bin/rk");
+  const rkAlone = yield* installAlone({ tarballs, name: REPOKIT });
+  const bin = path.join(rkAlone, "node_modules/.bin/rk");
   yield* run(ChildProcess.make(bin, ["init", ...SETTINGS, "--no-input"], { cwd: consumer }));
   const inConsumer = (command: ChildProcess.StandardCommand) =>
     ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({
     root: consumer,
     packages: packages.map((pkg) => pkg.name),
+    rkAlone,
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
       return yield* inConsumer(ChildProcess.make(bin, args, { cwd: consumer }));
     }),

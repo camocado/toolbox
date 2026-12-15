@@ -9,6 +9,7 @@ import { TestDraft } from "@camocado/clikit/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
+import * as TestRepo from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
 import * as Members from "#src/internal/repo/members";
@@ -91,7 +92,8 @@ const inRepo =
       Effect.provide(
         Layer.mergeAll(
           Layer.succeed(Settings.Current, settings),
-          TestDraft.layer({ files: repo.files }),
+          // With the build templates, where repokit's are.
+          TestDraft.layer({ files: { ...TestRepo.BUILD, ...repo.files } }),
           Members.layer({
             templatesDir: at("packages/repokit/templates"),
             sources: Effect.succeed(Object.keys(repo.files)),
@@ -321,14 +323,21 @@ describe("Plan.check", () => {
   });
 
   it("ignores key order, since the formatter sorts package.json", () => {
+    // A CLI: its bin, and only its manifest to import, so no build config.
+    const cli = (json: Schema.JsonObject) => ({
+      ...publicPackage("packages/foo", json),
+      buildConfig: undefined,
+    });
     const stale = withPackages(
-      // A CLI: its bin, and only its manifest to import.
-      publicPackage("packages/foo", {
-        bin: "./src/bin.ts",
-        exports: { "./package.json": "./package.json" },
-      }),
+      cli({ bin: "./src/bin.ts", exports: { "./package.json": "./package.json" } }),
     );
     const synced = editedManifest(stale, "packages/foo");
+    // The other files it wrote, such as the CLI's stub, as they are.
+    const others = Object.fromEntries(
+      writes(stale)
+        .filter((write) => write.path !== "packages/foo/package.json")
+        .map((write) => [at(write.path), write.contents]),
+    );
     const reversed = (value: unknown): unknown =>
       value !== null && typeof value === "object" && !Array.isArray(value)
         ? Object.fromEntries(
@@ -337,10 +346,8 @@ describe("Plan.check", () => {
               .map(([k, v]) => [k, reversed(v)]),
           )
         : value;
-    const shuffled = withPackages(
-      publicPackage("packages/foo", reversed(synced) as Schema.JsonObject),
-    );
-    expect(run(check(shuffled))).toEqual(NOTHING);
+    const shuffled = withPackages(cli(reversed(synced) as Schema.JsonObject));
+    expect(run(check({ ...shuffled, files: { ...shuffled.files, ...others } }))).toEqual(NOTHING);
   });
 
   it("references the build config of each repo dep and peer dep, sorted, never dev deps", () => {
@@ -738,13 +745,14 @@ layer(Path.layer)("Plan.makePublic", (it) => {
     }),
   );
 
-  it.effect("points bin into dist, and a later check keeps it and extra files", () =>
+  it.effect("points a CLI's bin at its stub, and a later check keeps it and extra files", () =>
     Effect.gen(function* () {
       const repo = repoOf({
         "packages/foo/package.json": {
           name: "@repo/foo",
           private: true,
           bin: { foo: "./src/bin.ts" },
+          exports: { "./package.json": "./package.json" },
           files: ["AGENTS.md"],
         },
       });
@@ -752,15 +760,17 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       const plan = yield* makePublic(repo, "@repo/foo");
 
       const manifest = writtenJson(plan, "packages/foo/package.json");
-      expect(manifest.bin).toEqual({ foo: "./src/bin.ts" });
-      expect(manifest.publishConfig.bin).toEqual({ foo: "./dist/bin.js" });
+      expect(manifest.bin).toEqual({ foo: "./bin/foo.mjs" });
+      expect(manifest.publishConfig).toEqual({ access: "public" });
       expect(manifest.files).toContain("AGENTS.md");
-      const after = withPackages({
-        dir: "packages/foo",
-        json: manifest,
-        buildConfig: written(plan, "packages/foo/tsconfig.build.json"),
-      });
-      expect(run(check(after))).toEqual(NOTHING);
+      expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
+      const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
+      const files = Object.fromEntries(
+        ["packages/foo/bin/foo.mjs", "packages/foo/tsdown.config.ts", "tsdown.shared.ts"].map(
+          (file) => [at(file), written(plan, file) ?? ""],
+        ),
+      );
+      expect(run(check({ ...after, files: { ...after.files, ...files } }))).toEqual(NOTHING);
     }),
   );
 
