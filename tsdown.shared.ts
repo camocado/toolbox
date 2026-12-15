@@ -82,6 +82,8 @@ export const build = (kind: Kind): Tsdown.UserConfig => {
         platform: "node",
         fixedExtension: true,
         sourcemap: true,
+        // License comments stay with the code they cover; the source map keeps the rest.
+        outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
         dts: false,
         clean: true,
         deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
