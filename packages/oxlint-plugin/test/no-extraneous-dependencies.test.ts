@@ -27,6 +27,29 @@ const web = inPackage({
   devDependencies: { effect: "catalog:effect" },
 })("src", "main.ts");
 
+/** A CLI, which ships one bundle with every dependency inside, devDependencies too. */
+const cli = inPackage({
+  name: "@acme/cli",
+  bin: { acme: "./dist/bin.js" },
+  exports: { "./package.json": "./package.json" },
+  devDependencies: { effect: "catalog:effect" },
+})("src", "bin.ts");
+
+/** A `bin` beside a `.` export: other code imports it, so it is a Library. */
+const binLibrary = inPackage({
+  name: "@acme/both",
+  bin: { both: "./dist/bin.js" },
+  exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
+  devDependencies: { effect: "catalog:effect" },
+})("src", "index.ts");
+
+/** Only `./package.json` in its `exports`, but no `bin`: a Library. */
+const binless = inPackage({
+  name: "@acme/binless",
+  exports: { "./package.json": "./package.json" },
+  devDependencies: { effect: "catalog:effect" },
+})("src", "index.ts");
+
 tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
   valid: [
     // Listed for what src/ ships, in any of the shipped fields, by subpath too.
@@ -52,6 +75,9 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `export type Vitest = typeof import("vitest");`, filename: shipped },
     // A private package is never installed, so in its src/ a devDependency is listed enough.
     { code: `import { Effect } from "effect";`, filename: web },
+    // A CLI bundles its devDependencies, so in its src/ they are listed enough.
+    { code: `import { Effect } from "effect";`, filename: cli },
+    { code: `const effect = await import("effect");`, filename: cli },
     // A private devDependency in src/ is no-private-imports' to report, with its own advice.
     { code: `import * as Tooling from "@repo/tooling";`, filename: withPrivateDev },
     // A file in no package is left alone.
@@ -118,6 +144,24 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
       code: `export { describe } from "vitest";`,
       filename: shipped,
       errors: [{ messageId: "devOnly" }],
+    },
+    {
+      // A bin beside a "." export is a Library, held to the rule.
+      code: `import { Effect } from "effect";`,
+      filename: binLibrary,
+      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
+    },
+    {
+      // No bin is a Library too, whatever its exports.
+      code: `import { Effect } from "effect";`,
+      filename: binless,
+      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
+    },
+    {
+      // A CLI still lists what it imports.
+      code: `import _ from "lodash";`,
+      filename: cli,
+      errors: [{ messageId: "unlisted", data: { specifier: "lodash", name: "lodash" } }],
     },
   ],
 });

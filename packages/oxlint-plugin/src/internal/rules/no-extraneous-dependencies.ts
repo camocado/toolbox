@@ -1,6 +1,6 @@
 /**
  * The `no-extraneous-dependencies` rule: a file imports only packages its
- * package's `package.json` lists, and what a published package's `src/`
+ * package's `package.json` lists, and what a published Library's `src/`
  * imports must install with it.
  *
  * REMOVE when oxlint ships `import/no-extraneous-dependencies`: turn that on
@@ -24,7 +24,8 @@
  *   package gets its `dependencies` and `peerDependencies`, never its
  *   `devDependencies`. Tests and config files outside `src/` may import it as
  *   they like, and so may a package with `"private": true`, such as a Vite
- *   app: nobody installs it, and what it ships is its bundle.
+ *   app, and a CLI: nobody installs the first, and what each ships is its
+ *   bundle, with every dependency inside.
  * - A private package in a public package's `src/` is left to
  *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
  *   would only trade this report for that one.
@@ -47,7 +48,7 @@ export const rule = defineRule({
     type: "problem",
     docs: {
       description:
-        "A file imports only packages its package.json lists, and a published package's src/ only those that install with it.",
+        "A file imports only packages its package.json lists, and a published Library's src/ only those that install with it.",
     },
     messages: {
       unlisted:
@@ -59,14 +60,15 @@ export const rule = defineRule({
   createOnce(context) {
     let owner: string | undefined;
     let listing: PackageListing | undefined;
-    let inShippedSrc = false;
+    let devTypesOnly = false;
     return everySpecifier({
       onFile: () => {
         owner = ownerOf(path.dirname(context.filename));
         listing = owner === undefined ? undefined : listingOf(owner);
-        inShippedSrc =
+        devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
+          !listing.isCli &&
           ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {
@@ -75,7 +77,7 @@ export const rule = defineRule({
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (inShippedSrc && !typeOnly && !linksPrivate({ owner, name })) {
+        } else if (devTypesOnly && !typeOnly && !linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },
