@@ -43,8 +43,8 @@ export default {
       },
     },
     {
-      // `#src/*` is for tests: a public package publishes `imports` empty, so source using
-      // it would break once installed.
+      // `#src/*` is for tests: it leads to `src/`'s TypeScript, which the build in `dist/`
+      // never imports and Node won't run from `node_modules`.
       files: ["**/src/**/*.ts"],
       rules: {
         "no-restricted-imports": [

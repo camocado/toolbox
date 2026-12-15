@@ -9,7 +9,6 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
 import { Effect, FileSystem, Layer, Path } from "effect";
-import * as Fragments from "#src/internal/repo/fragments";
 import * as Members from "#src/internal/repo/members";
 import * as Repo from "#src/internal/repo/repo";
 import * as RepoError from "#src/internal/repo/repo-error";
@@ -25,14 +24,18 @@ export const buildTemplate = (file: "bin.mjs" | "tsdown.config.ts" | "tsdown.sha
   readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
 
 /**
- * A CLI's tsdown config as rk writes it, importing the shared one by
- * `sharedImport`: `../../tsdown.shared.ts` for one in `packages/<folder>`.
+ * A public package's tsdown config as rk writes it: it builds a package of
+ * `kind`, importing the shared config by `sharedImport`,
+ * `../../tsdown.shared.ts` for one in `packages/<folder>`.
  */
-export const packageConfig = (sharedImport = "../../tsdown.shared.ts") =>
-  buildTemplate("tsdown.config.ts").replace(
-    '"../../../../tsdown.shared.ts"',
-    JSON.stringify(sharedImport),
-  );
+export const packageConfig = (
+  options: { readonly kind?: "cli" | "library"; readonly sharedImport?: string } = {},
+) => {
+  const { kind = "cli", sharedImport = "../../tsdown.shared.ts" } = options;
+  return buildTemplate("tsdown.config.ts")
+    .replace('"../../../../tsdown.shared.ts"', JSON.stringify(sharedImport))
+    .replace('build("cli")', `build(${JSON.stringify(kind)})`);
+};
 
 /** The build templates, where the Repo in memory has repokit's templates. */
 export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
@@ -59,7 +62,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     files: [`bin/${folder}.mjs`, "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
     exports: { "./package.json": "./package.json" },
     imports: { "#src/*": "./src/*.ts" },
-    scripts: { build: "tsdown" },
+    scripts: { build: "tsdown", dev: "tsdown --watch" },
     publishConfig: { access: "public" },
     engines: { node: ">=26" },
     ...json,
@@ -68,7 +71,10 @@ export const publicCli = (folder: string, json: object = {}) => ({
   [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig(),
 });
 
-/** A public package's files in `packages/<folder>`, already as `pkg check` wants them. */
+/**
+ * A public Library's files in `packages/<folder>`, already as `pkg check`
+ * wants them. The root's shared tsdown config is `SHARED_BUILD_CONFIG`.
+ */
 export const publicPackage = (
   folder: string,
   options: {
@@ -77,28 +83,35 @@ export const publicPackage = (
     /** The folders of the packages its build config references. */
     readonly references?: ReadonlyArray<string>;
   } = {},
-) => {
-  // The compiler the test settings name.
-  const manifest = Fragments.publicManifest("tsrs");
-  return {
-    [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
-      ...manifest,
-      name: `@acme/${folder}`,
-      exports: { "./package.json": "./package.json", ".": "./src/index.ts" },
-      imports: { "#src/*": "./src/*.ts" },
-      publishConfig: {
-        ...manifest.publishConfig,
-        exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
-      },
-      ...options.json,
-    }),
-    [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
-      references: (options.references ?? []).map((to) => ({
-        path: `../${to}/tsconfig.build.json`,
-      })),
-    }),
-  };
-};
+) => ({
+  [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+    name: `@acme/${folder}`,
+    files: [
+      "src/**/*.ts",
+      "dist/**/*.js",
+      "dist/**/*.js.map",
+      "dist/**/*.d.ts",
+      "dist/**/*.d.ts.map",
+    ],
+    exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
+    imports: { "#src/*": "./src/*.ts" },
+    // The compiler the test settings name.
+    scripts: {
+      build: 'tsdown --on-success "tsrs -b tsconfig.build.json"',
+      dev: 'tsdown --watch --on-success "tsrs -b tsconfig.build.json"',
+    },
+    publishConfig: { access: "public" },
+    engines: { node: ">=26" },
+    ...options.json,
+  }),
+  [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
+    compilerOptions: { emitDeclarationOnly: true },
+    references: (options.references ?? []).map((to) => ({
+      path: `../${to}/tsconfig.build.json`,
+    })),
+  }),
+  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig({ kind: "library" }),
+});
 
 /** A private package's `package.json` in `packages/<folder>`. */
 export const privatePackage = (folder: string, json: object = {}) => ({
@@ -139,9 +152,13 @@ export const EMPTY: Readonly<Record<string, string>> = {
   [`${PACKAGE_TEMPLATES}/pkg-effect/src/index.ts`]: "export {};\n",
 };
 
-/** `@acme/a` and `@acme/b`, public, and `@repo/foo`, private: none depends on another. */
+/**
+ * `@acme/a` and `@acme/b`, public Libraries, and `@repo/foo`, private: none
+ * depends on another. The root has the shared tsdown config they build with.
+ */
 export const PACKAGES: Readonly<Record<string, string>> = {
   ...EMPTY,
+  ...SHARED_BUILD_CONFIG,
   ...publicPackage("a"),
   ...publicPackage("b"),
   ...privatePackage("foo"),

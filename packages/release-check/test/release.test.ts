@@ -4,14 +4,23 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Consumer from "@repo/release-check/Consumer";
 
 /**
- * The release check: the Public packages built, packed with pnpm and
- * installed from their tarballs into a throwaway Repo outside this
- * Repo, then run there the way another Repo runs them, from
- * `node_modules`. The only tests that see what a consumer sees. Building and
+ * The release check: the Public packages, as `vpr build` built them, packed
+ * with pnpm and installed from their tarballs into a throwaway Repo outside
+ * this Repo, then run there the way another Repo runs them, from
+ * `node_modules`. The only tests that see what a consumer sees. Packing and
  * installing take a while, so every test shares one consumer.
  */
 
 const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
+
+/** The CLI among the Public packages; the others are Libraries. */
+const REPOKIT = "@camocado/repokit";
+
+/** Every file under `dir`, relative to it. */
+const filesUnder = Effect.fnUntraced(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs.readDirectory(dir, { recursive: true });
+});
 
 /** Whether `dir` under an installed package exists. */
 const installedHas = Effect.fnUntraced(function* (options: {
@@ -77,6 +86,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const { sources } = JSON.parse(yield* fs.readFileString(map));
         expect(sources).toContain("../src/internal/run.ts");
         expect(sources.filter((source: string) => /(^|\/)test\//.test(source))).toEqual([]);
+        // It bundles the Libraries it is built on as they ship: their build, never their source.
+        const fromLibraries = sources.filter((source: string) => /\/clikit(-repo)?\//.test(source));
+        expect(fromLibraries.length).toBeGreaterThan(0);
+        expect(
+          fromLibraries.filter((source: string) => !/\/clikit(-repo)?\/dist\//.test(source)),
+        ).toEqual([]);
       }),
     );
 
@@ -243,6 +258,85 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
             "finance/_outbox/.gitkeep",
             "finance/_tmp/.gitkeep",
           ]),
+        );
+      }),
+    );
+  });
+
+  describe("each Library from node_modules", () => {
+    it.effect("imports by subpath, one module per subpath", () =>
+      Effect.gen(function* () {
+        const { node } = yield* Consumer.Consumer;
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const draft = await import("@camocado/clikit/Draft");',
+            'const tsConfig = await import("@camocado/clikit-repo/TsConfig");',
+            "console.log(JSON.stringify({",
+            "  draft: typeof draft.layerFileSystem,",
+            "  tsConfig: typeof tsConfig.edit,",
+            "}));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({ draft: "object", tsConfig: "function" });
+      }),
+    );
+
+    it.effect("has a declaration map for each module, each leading into the src/ it ships", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, packages } = yield* Consumer.Consumer;
+        const libraries = packages.filter((name) => name !== REPOKIT);
+        expect(libraries.length).toBeGreaterThan(0);
+        for (const name of libraries) {
+          const installed = path.join(root, "node_modules", name);
+          const built = yield* filesUnder(path.join(installed, "dist"));
+          const modules = built.filter((file) => file.endsWith(".js"));
+          const declarations = built.filter((file) => file.endsWith(".d.ts"));
+          const maps = built.filter((file) => file.endsWith(".d.ts.map"));
+          // One `.js`, `.d.ts` and `.d.ts.map` for each module.
+          expect({ name, declarations: declarations.length, maps: maps.length }).toEqual({
+            name,
+            declarations: modules.length,
+            maps: modules.length,
+          });
+          for (const map of maps) {
+            const file = path.join(installed, "dist", map);
+            const { sources } = JSON.parse(yield* fs.readFileString(file));
+            for (const source of sources) {
+              const target = path.resolve(path.dirname(file), source);
+              expect({ map, source: path.relative(installed, target) }).toEqual({
+                map,
+                source: expect.stringMatching(/^src\/.+\.ts$/),
+              });
+              expect({ map, exists: yield* fs.exists(target) }).toEqual({ map, exists: true });
+            }
+          }
+        }
+      }),
+    );
+
+    it.effect("keeps its internal modules its own", () =>
+      Effect.gen(function* () {
+        const { node, packages } = yield* Consumer.Consumer;
+        const libraries = packages.filter((name) => name !== REPOKIT);
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            `const names = ${JSON.stringify(libraries)};`,
+            "const codes = await Promise.all(",
+            "  names.map((name) => import(`${name}/internal/json`).then(() => 'imported', (error) => error.code)),",
+            ");",
+            "console.log(JSON.stringify(codes));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual(
+          libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
         );
       }),
     );

@@ -7,8 +7,8 @@ import * as Fs from "node:fs";
 import * as Path from "node:path";
 import * as Tsdown from "tsdown";
 
-/** What a package is: a CLI is only run, never imported. */
-export type Kind = "cli";
+/** What a package is: a CLI is only run, never imported, and a Library is only imported. */
+export type Kind = "cli" | "library";
 
 /** The names a manifest lists in `fields`. */
 const namesIn = (manifest: Record<string, unknown>, fields: ReadonlyArray<string>) =>
@@ -70,27 +70,55 @@ const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependen
  * A CLI is one bundle, `dist/bin.mjs`, from `src/bin.ts`, holding every
  * dependency, with a source map that carries its sources. It imports nothing
  * but Node's own modules, so it installs with no dependencies.
+ *
+ * A Library is one JavaScript file in `dist/` for each module in `src/`, each
+ * with a source map to the `src/` it ships beside, and every dependency left
+ * for its consumers to install. Its declarations are the Repo's compiler's,
+ * which its build script runs after tsdown, into the same folder.
+ *
+ * A build first empties `dist/` of the last one. A watch never deletes: tsdown
+ * would delete each file before rewriting it, and a CLI's watch, bundling a
+ * Library's build, fails on a module it finds missing in that moment.
  */
-export const build = (kind: Kind): Tsdown.UserConfig => {
-  const dir = process.cwd();
-  switch (kind) {
-    case "cli":
-      return Tsdown.defineConfig({
-        entry: { bin: "src/bin.ts" },
-        outDir: "dist",
-        format: "esm",
-        platform: "node",
-        fixedExtension: true,
-        sourcemap: true,
-        // License comments stay with the code they cover; the source map keeps the rest.
-        outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
-        dts: false,
-        clean: true,
-        deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
-      });
-    default: {
-      const _exhaustive: never = kind;
-      return _exhaustive;
+export const build =
+  (kind: Kind): Tsdown.UserConfigFn =>
+  // tsdown's own options: `watch` is whether, or what, `--watch` watches.
+  ({ watch: watching }) => {
+    const dir = process.cwd();
+    const clean = watching === undefined || watching === false;
+    switch (kind) {
+      case "cli":
+        return Tsdown.defineConfig({
+          entry: { bin: "src/bin.ts" },
+          outDir: "dist",
+          format: "esm",
+          platform: "node",
+          fixedExtension: true,
+          sourcemap: true,
+          // License comments stay with the code they cover; the source map keeps the rest.
+          outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
+          dts: false,
+          clean,
+          deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
+        });
+      case "library":
+        return Tsdown.defineConfig({
+          entry: "src/**/*.ts",
+          unbundle: true,
+          root: "src",
+          outDir: "dist",
+          format: "esm",
+          platform: "node",
+          // `.js`, as the package's `exports` name it: the package is `"type": "module"`.
+          fixedExtension: false,
+          sourcemap: true,
+          dts: false,
+          clean,
+          deps: { neverBundle: true },
+        });
+      default: {
+        const _exhaustive: never = kind;
+        return _exhaustive;
+      }
     }
-  }
-};
+  };

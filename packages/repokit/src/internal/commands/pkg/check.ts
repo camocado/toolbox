@@ -49,7 +49,7 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
 ).pipe(
   Check.provide,
   Command.withDescription(
-    "Check every package's package.json and tsconfig.build.json against the Repo: blocked internals, source imports, publish fields and build references. --fix writes what can be derived; the rest needs a decision",
+    "Check every package's package.json and tsconfig.build.json against the Repo: blocked internals, source imports, each public package's build fields and tsdown configs, and build references. --fix writes what can be derived; the rest needs a decision",
   ),
   Options.examples([
     { args: "", description: "List what is out of place, and change nothing (CI)" },

@@ -37,6 +37,7 @@ import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
+import * as TsdownConfigs from "./tsdown-configs.ts";
 
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
@@ -224,7 +225,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  let hasPublicCli = false;
+  let hasPublic = false;
   // What isn't the root or under packages/, such as an app, is left alone.
   const covered = members.filter(
     (member) =>
@@ -246,24 +247,26 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       yield* addSourceImports(manifest);
       continue;
     }
-    if (Packages.kindOf(member) === "cli") {
+    hasPublic = true;
+    const kind = Packages.kindOf(member);
+    if (kind === "cli") {
       yield* cliRules({ member, manifest });
-      hasPublicCli = true;
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
+    yield* keepPackageConfig({ member, kind });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
   }
-  // Only a Repo that builds a CLI calls the shared config.
-  if (hasPublicCli) {
+  // Only a Repo that builds a public package calls the shared config.
+  if (hasPublic) {
     yield* keepFile({
-      file: path.join(root, CliBuild.SHARED_CONFIG),
-      text: yield* buildTemplate(CliBuild.SHARED_CONFIG),
-      missing: "the Repo has a public CLI, but no shared tsdown config",
+      file: path.join(root, TsdownConfigs.SHARED_CONFIG),
+      text: yield* buildTemplate(TsdownConfigs.SHARED_CONFIG),
+      missing: "the Repo has a public package, but no shared tsdown config",
       different: "shared tsdown config isn't the one rk writes",
     });
   }
@@ -292,10 +295,13 @@ const buildTemplate = Effect.fnUntraced(function* (file: string) {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const { templatesDir } = yield* Members.Members;
-  return yield* draft.readFileString(path.join(templatesDir, CliBuild.TEMPLATES, file));
+  return yield* draft.readFileString(path.join(templatesDir, TsdownConfigs.TEMPLATES, file));
 });
 
-/** Writes `text` into `file` as a fix, whose Finding says whether it was `missing` or `different`. */
+/**
+ * Writes `text` into `file` as a fix, whose Finding says whether it was
+ * `missing` or `different`. A file that already holds it is left unwritten.
+ */
 const keepFile = Effect.fnUntraced(function* (options: {
   readonly file: string;
   readonly text: string;
@@ -305,15 +311,59 @@ const keepFile = Effect.fnUntraced(function* (options: {
   const { file, text, missing, different } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
-  const problem = (yield* draft.exists(file)) ? different : missing;
-  yield* findings.fix(problem, draft.writeFileString(file, text));
+  if (!(yield* draft.exists(file))) {
+    return yield* findings.fix(missing, draft.writeFileString(file, text));
+  }
+  if ((yield* draft.readFileString(file)) !== text) {
+    yield* findings.fix(different, draft.writeFileString(file, text));
+  }
+});
+
+/**
+ * Fixes the fields of the manifest at `manifest`, one Finding for each rule
+ * whose edit changes it, in order.
+ */
+const fixFields = Effect.fnUntraced(function* (options: {
+  readonly manifest: string;
+  readonly rules: ReadonlyArray<
+    readonly [problem: string, edit: (json: Schema.JsonObject) => Schema.JsonObject]
+  >;
+}) {
+  const findings = yield* Findings.Findings;
+  for (const [problem, edit] of options.rules) {
+    yield* findings.fix(problem, PackageJson.edit(options.manifest, edit));
+  }
+});
+
+/** Keeps a public package's tsdown config, which builds it as `kind`, as rk writes it. */
+const keepPackageConfig = Effect.fnUntraced(function* (options: {
+  readonly member: Members.Member;
+  readonly kind: Packages.Kind;
+}) {
+  const { member, kind } = options;
+  const { root } = yield* Members.Members;
+  const path = yield* Path.Path;
+  yield* keepFile({
+    file: path.join(member.dir, TsdownConfigs.PACKAGE_CONFIG),
+    text: TsdownConfigs.packageConfigText({
+      template: yield* buildTemplate(TsdownConfigs.PACKAGE_CONFIG),
+      kind,
+      // Written into the file, so relative to the package and with `/` on every platform.
+      sharedImport: BuildConfig.toPosix(
+        path,
+        path.relative(member.dir, path.join(root, TsdownConfigs.SHARED_CONFIG)),
+      ),
+    }),
+    missing: "a public package has no tsdown config",
+    different: "tsdown config isn't the one rk writes",
+  });
 });
 
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
- * and a stub for each bin and its tsdown config, as rk writes them. It has no
- * build config or build references, and may depend on a private package, as a
- * devDependency, since it bundles it.
+ * and a stub for each bin, as rk writes it. It has no build config or build
+ * references, and may depend on a private package, as a devDependency, since
+ * it bundles it.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
@@ -321,10 +371,9 @@ const cliRules = Effect.fnUntraced(function* (options: {
 }) {
   const { member, manifest } = options;
   const findings = yield* Findings.Findings;
-  const { root } = yield* Members.Members;
   const path = yield* Path.Path;
   const bins = Packages.binNames(member);
-  const fields = [
+  const rules = [
     ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
@@ -334,16 +383,14 @@ const cliRules = Effect.fnUntraced(function* (options: {
       "a CLI has runtime dependencies, which its bundle holds instead",
       CliBuild.withoutRuntimeDependencies,
     ],
-    ["build script doesn't run tsdown", CliBuild.withBuildScript],
+    ["build or dev script doesn't run tsdown", CliBuild.withBuildScript],
     ["files don't hold the stub, the bundle, its map and src/", CliBuild.withFiles(bins)],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
-      CliBuild.withoutPublishSwap,
+      CliBuild.withCliPublishConfig,
     ],
   ] as const;
-  for (const [problem, f] of fields) {
-    yield* findings.fix(problem, PackageJson.edit(manifest, f));
-  }
+  yield* fixFields({ manifest, rules });
   yield* addSourceImports(manifest);
 
   if (member.hasBuildConfig) {
@@ -362,29 +409,17 @@ const cliRules = Effect.fnUntraced(function* (options: {
       different: `the stub for bin ${bin} isn't the one rk writes`,
     });
   }
-  yield* keepFile({
-    file: path.join(member.dir, CliBuild.PACKAGE_CONFIG),
-    text: CliBuild.packageConfigText({
-      template: yield* buildTemplate(CliBuild.PACKAGE_CONFIG),
-      // Written into the file, so relative to the package and with `/` on every platform.
-      sharedImport: BuildConfig.toPosix(
-        path,
-        path.relative(member.dir, path.join(root, CliBuild.SHARED_CONFIG)),
-      ),
-    }),
-    missing: "a CLI has no tsdown config",
-    different: "tsdown config isn't the one rk writes",
-  });
 });
 
 /**
- * The rules of a public Library: its publish fields, no private package in a
- * field its consumers install, and a build config referencing each public
- * package it builds against.
+ * The rules of a public Library: `exports` that lead to its build in `dist/`,
+ * with no `publishConfig` swap, repokit's defaults, no private package in a
+ * field its consumers install, and a build config that emits only
+ * declarations and references each public package it builds against.
  *
- * Their order matters. What npm gets is derived from `exports`, so internals are
- * blocked before the publish fields, and those may add the `exports` that call
- * for source imports.
+ * Their order matters. Internals are blocked while `exports` still name
+ * `src/`, before they lead to `dist/`, and the defaults may add the `exports`
+ * that call for source imports.
  */
 const libraryRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
@@ -397,10 +432,18 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   yield* blockInternals(manifest);
-  yield* findings.fix(
-    "publish fields don't match its exports and bin, or repokit's defaults",
-    PackageJson.edit(manifest, (json) => PublishFields.withPublishFields(json, publicManifest)),
-  );
+  const rules = [
+    ["exports lead to src/, not to the build in dist/", PublishFields.withExportsInDist],
+    [
+      "publishConfig swaps what a Library runs, which runs here as on npm",
+      PublishFields.withoutPublishSwap,
+    ],
+    [
+      "fields don't match repokit's defaults for a public Library",
+      (json: Schema.JsonObject) => PublishFields.withDefaults(json, publicManifest),
+    ],
+  ] as const;
+  yield* fixFields({ manifest, rules });
   yield* addSourceImports(manifest);
 
   const inRepoDeps = PackageJson.dependencies(
@@ -433,18 +476,23 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const setReferences = TsConfig.setReferences(buildConfig, references);
   const unreadable = (problem: string) =>
     findings.report({ location: buildConfig, problem, fix: Findings.unknown });
-  yield* (
-    member.hasBuildConfig
-      ? findings.fix("build references don't match its dependencies", setReferences)
-      : findings.fix(
-          "public package has no build config",
-          // With its references already, so one that is missing is one Finding.
-          Effect.andThen(
-            draft.writeFileString(buildConfig, Fragments.buildConfigText),
-            setReferences,
-          ),
-        )
-  ).pipe(
+  const keepBuildConfig = member.hasBuildConfig
+    ? Effect.gen(function* () {
+        yield* findings.fix(
+          "build config emits JavaScript, which tsdown writes instead",
+          TsConfig.edit(buildConfig, BuildConfig.withDeclarationsOnly),
+        );
+        yield* findings.fix("build references don't match its dependencies", setReferences);
+      })
+    : findings.fix(
+        "public package has no build config",
+        // With its references already, so one that is missing is one Finding.
+        Effect.andThen(
+          draft.writeFileString(buildConfig, Fragments.buildConfigText),
+          setReferences,
+        ),
+      );
+  yield* keepBuildConfig.pipe(
     // One that can't be read is a person's to mend, and no reason to stop checking the rest.
     Effect.catchTags({
       InvalidJson: ({ problem }) => unreadable(problem),
@@ -479,11 +527,13 @@ export interface Checked {
  * **Details**
  *
  * A package with `exports` has the `#src/*` import its tests use, and one that
- * exports `./*` blocks `./internal/*`. A public Library also carries the
- * publish fields, and a build config referencing each public package in the
- * Repo it builds against. A public CLI carries a CLI's fields instead, with a
- * stub for each bin and the tsdown configs, its own and the Repo's shared
- * one, as repokit's build templates have them. What needs a decision, such as
+ * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
+ * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
+ * defaults and a build config that emits only declarations, referencing each
+ * public package in the Repo it builds against. A public CLI carries a CLI's
+ * fields instead, with a stub for each bin. Every public package has its own
+ * tsdown config, and the Repo the shared one, as repokit's build templates
+ * have them. A private package doesn't build. What needs a decision, such as
  * a private package that still carries publish fields, is reported, since a
  * check never deletes.
  *

@@ -1,5 +1,6 @@
-import { Effect, Path } from "effect";
+import { Effect, Path, type Schema } from "effect";
 import * as TsConfig from "@camocado/clikit-repo/TsConfig";
+import { isObject } from "./json.ts";
 
 /**
  * The file name of a package's build config.
@@ -7,6 +8,27 @@ import * as TsConfig from "@camocado/clikit-repo/TsConfig";
  * @internal
  */
 export const BUILD_CONFIG = "tsconfig.build.json";
+
+/** The options that make a build config emit source maps, which tsdown writes instead. */
+const NOT_EMITTED = new Set(["sourceMap", "inlineSourceMap", "inlineSources"]);
+
+/**
+ * A build config that emits only declarations and their maps: tsdown writes
+ * the JavaScript, with its own source maps. Its other options stay as they are.
+ *
+ * @internal
+ */
+export const withDeclarationsOnly = (json: Schema.JsonObject): Schema.JsonObject => {
+  const options = json["compilerOptions"];
+  const current = isObject(options) ? options : {};
+  return {
+    ...json,
+    compilerOptions: {
+      ...Object.fromEntries(Object.entries(current).filter(([key]) => !NOT_EMITTED.has(key))),
+      emitDeclarationOnly: true,
+    },
+  };
+};
 
 /**
  * A relative path as written into a config file: `/` between segments on every
