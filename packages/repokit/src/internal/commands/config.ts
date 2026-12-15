@@ -26,6 +26,7 @@ export const config = Command.make(
   "config",
   {
     ...SettingFlags.make("kept when omitted"),
+    ...SettingFlags.compiler,
     dryRun: DryRun.flag,
   },
   (options) =>
@@ -37,16 +38,14 @@ export const config = Command.make(
       const patterns = yield* Effect.all({
         workspaces: ManagedPatterns.decodeGiven(options.workspaces),
       });
-      const compiler = yield* Effect.all({
-        tsCompilerCommand: decodeGiven(options.tsCompilerCommand, Model.decodeCompilerCommand),
-      });
       const docs = yield* Effect.all({
         aiDocs: decodeGiven(options.aiDocs, Model.decodeAiDocs),
       });
       const settings = yield* RepoSettings.read({
         ...Record.getSomes(scopes),
         ...Record.getSomes(patterns),
-        ...Record.getSomes(compiler),
+        ...Record.getSomes({ tsCompiler: options.tsCompiler }),
+        ...Record.getSomes({ effectTsGo: options.effectTsGo }),
         ...Record.getSomes(docs),
       });
       return yield* SettingsOutput.commit(settings);
@@ -67,8 +66,8 @@ export const config = Command.make(
       description: "Change which Workspace patterns rk manages: those given replace the rest",
     },
     {
-      args: '--ts-compiler-command "effect-tsgo tsrs"',
-      description: "Change the compiler jsdoc check runs, its arguments in the same quotes",
+      args: "--ts-compiler tsc --no-effect-tsgo",
+      description: "Change the compiler checks run, and run it without effect-tsgo",
     },
     {
       args: "--public-scope @acme --dry-run",

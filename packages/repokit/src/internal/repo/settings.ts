@@ -1,7 +1,7 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
  * are named under, the Workspace patterns `rk` manages, the TypeScript compiler
- * it uses, and where the AI docs are. `rk init` writes them, `rk config` changes them, and every
+ * it uses and whether through effect-tsgo, and where the AI docs are. `rk init` writes them, `rk config` changes them, and every
  * command but `init` needs them.
  */
 import { Context, PathFilter, Result, Schema } from "effect";
@@ -48,24 +48,18 @@ export const Scope = Schema.String.pipe(
 export type Scope = typeof Scope.Type;
 
 /**
- * A tsc-compatible compiler as a command, the program then its arguments, such
- * as `["effect-tsgo", "tsrs"]`: it takes `-p <tsconfig>` and `--pretty false`,
- * and prints `file(line,col): error TS…: message`.
- *
- * **When to use**
- *
- * Decode one a person typed with `Model.decodeCompilerCommand`.
+ * The TypeScript compiler the Repo builds and checks with: `tsc`, from the
+ * `typescript` package, or `tsrs`.
  *
  * @internal
  */
-export const CompilerCommand = Schema.NonEmptyArray(Schema.NonEmptyString);
+export const TsCompiler = Schema.Literals(["tsc", "tsrs"]);
 /**
- * A tsc-compatible compiler as a command, the program then its arguments, such
- * as `["effect-tsgo", "tsrs"]`.
+ * The TypeScript compiler the Repo builds and checks with.
  *
  * @internal
  */
-export type CompilerCommand = typeof CompilerCommand.Type;
+export type TsCompiler = typeof TsCompiler.Type;
 
 /**
  * The managed patterns: the Workspace patterns whose packages `rk` may change,
@@ -151,9 +145,13 @@ export const Settings = Schema.Struct({
       "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*.",
   }),
   /** The TypeScript compiler, which `jsdoc check` runs. */
-  tsCompilerCommand: CompilerCommand.annotate({
+  tsCompiler: TsCompiler.annotate({
+    description: "The TypeScript compiler the Repo builds and checks with: tsc or tsrs.",
+  }),
+  /** Whether checks run the compiler through effect-tsgo. */
+  effectTsGo: Schema.Boolean.annotate({
     description:
-      'The tsc-compatible TypeScript compiler and its arguments, such as ["effect-tsgo", "tsrs"].',
+      "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics.",
   }),
   /** The folders of AI docs, which `ai-doc check` scans. */
   aiDocs: AiDocs.annotate({

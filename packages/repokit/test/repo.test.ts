@@ -272,23 +272,24 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("installedCompiler", () => {
+  describe("missingTools", () => {
     it.effect.each([
-      { bins: ["effect-tsgo", "tsrs", "tsc"], found: ["effect-tsgo", "tsrs"] },
-      { bins: ["effect-tsgo", "tsc"], found: ["effect-tsgo", "tsc"] },
-      { bins: ["tsrs", "tsc"], found: ["tsrs"] },
-      { bins: ["tsgo"], found: ["tsgo"] },
-      { bins: ["tsc"], found: ["tsc"] },
-      { bins: ["effect-tsgo", "tsgo"], found: ["effect-tsgo", "tsc"] },
-      { bins: ["vp"], found: undefined },
-    ])("with $bins installed, is $found", ({ bins, found }) =>
-      inRepo(
-        Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
-        (repo) =>
-          Effect.gen(function* () {
-            expect(Option.getOrUndefined(yield* repo.installedCompiler)).toEqual(found);
-          }),
-      ),
+      { bins: ["effect-tsgo", "tsrs"], tsCompiler: "tsrs", effectTsGo: true, missing: [] },
+      { bins: ["tsrs"], tsCompiler: "tsrs", effectTsGo: true, missing: ["effect-tsgo"] },
+      { bins: ["tsrs"], tsCompiler: "tsrs", effectTsGo: false, missing: [] },
+      { bins: ["effect-tsgo", "tsrs"], tsCompiler: "tsc", effectTsGo: true, missing: ["tsc"] },
+      { bins: [], tsCompiler: "tsc", effectTsGo: true, missing: ["tsc", "effect-tsgo"] },
+    ] as const)(
+      "with $bins installed, tsCompiler $tsCompiler and effectTsGo $effectTsGo lack $missing",
+      ({ bins, tsCompiler, effectTsGo, missing }) =>
+        inRepo(
+          Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
+          (repo) =>
+            Effect.gen(function* () {
+              const tools = yield* repo.missingTools({ tsCompiler, effectTsGo });
+              expect(tools.map((tool) => tool.bin)).toEqual(missing);
+            }),
+        ),
     );
   });
 

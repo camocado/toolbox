@@ -104,7 +104,7 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
   }
   const after = yield* draft.readFileString(path);
   if (after !== before) {
-    const lists = [settings.workspaces, settings.tsCompilerCommand, settings.aiDocs];
+    const lists = [settings.workspaces, settings.aiDocs];
     yield* draft.writeFileString(path, lists.reduce(withOnOneLine, after));
   }
   return path;

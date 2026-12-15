@@ -1,0 +1,128 @@
+/**
+ * The Repo's TypeScript compiler: found in the root `package.json`, run as
+ * the settings say, and installed or not.
+ */
+import { Array, Effect, FileSystem, Option, Path, Schema } from "effect";
+import type * as Settings from "./settings.ts";
+import { fileSystemFailed } from "./file-system.ts";
+
+/**
+ * The settings about the compiler.
+ *
+ * @internal
+ */
+export interface CompilerSettings extends Pick<Settings.Settings, "tsCompiler" | "effectTsGo"> {}
+
+/** The package that installs each tool's bin, which the root lists to have it. */
+const PACKAGES = {
+  tsc: "typescript",
+  tsrs: "tsrs",
+  "effect-tsgo": "@effect/tsgo",
+} as const satisfies Record<Settings.TsCompiler | "effect-tsgo", string>;
+
+/** What a root lists its tools in: any field, so one malformed elsewhere doesn't matter here. */
+const Lists = Schema.Struct({
+  dependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  devDependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+/**
+ * The compiler settings the root's `manifest` implies: `tsrs` when it lists
+ * it, even beside `typescript`, which a TypeScript 7 Repo can list for its
+ * types alone; `tsc` when it lists only `typescript`; none when it lists
+ * neither. effect-tsgo when it lists `@effect/tsgo`.
+ *
+ * @internal
+ */
+export const listed = (manifest: unknown) => {
+  const lists = Option.getOrElse(
+    Schema.decodeUnknownOption(Lists)(manifest),
+    (): typeof Lists.Type => ({}),
+  );
+  const names = new Set(
+    [lists.dependencies, lists.devDependencies].flatMap((list) => Object.keys(list ?? {})),
+  );
+  return {
+    // tsrs first: a TypeScript 7 Repo can list typescript for its types alone.
+    tsCompiler: Option.fromUndefinedOr(
+      (["tsrs", "tsc"] as const).find((compiler) => names.has(PACKAGES[compiler])),
+    ),
+    effectTsGo: names.has(PACKAGES["effect-tsgo"]),
+  };
+};
+
+/**
+ * A tsc-compatible compiler as a command, the program then its arguments, such
+ * as `["effect-tsgo", "tsrs"]`: it takes `-p <tsconfig>` and `--pretty false`,
+ * and prints `file(line,col): error TS…: message`.
+ *
+ * @internal
+ */
+export type CompilerCommand = Array.NonEmptyReadonlyArray<string>;
+
+/**
+ * The command a check runs the compiler with, such as `effect-tsgo tsrs`:
+ * effect-tsgo wraps either compiler.
+ *
+ * @internal
+ */
+export const command = (settings: CompilerSettings): CompilerCommand =>
+  settings.effectTsGo ? ["effect-tsgo", settings.tsCompiler] : [settings.tsCompiler];
+
+/**
+ * A tool the compiler settings make a check run: its bin in the root's
+ * `node_modules/.bin`, the setting that asks for it, the package that
+ * installs it, and the `config` flags that stop it being needed.
+ *
+ * @internal
+ */
+export interface Tool {
+  readonly bin: string;
+  readonly setting: keyof CompilerSettings;
+  readonly installedBy: string;
+  readonly instead: string;
+}
+
+/**
+ * Every tool a check runs under `settings`: the compiler, and effect-tsgo
+ * when it is on.
+ *
+ * @internal
+ */
+export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<Tool> => [
+  {
+    bin: settings.tsCompiler,
+    setting: "tsCompiler",
+    installedBy: PACKAGES[settings.tsCompiler],
+    instead: "--ts-compiler <tsc|tsrs>",
+  },
+  ...(settings.effectTsGo
+    ? [
+        {
+          bin: "effect-tsgo",
+          setting: "effectTsGo",
+          installedBy: PACKAGES["effect-tsgo"],
+          instead: "--no-effect-tsgo",
+        } satisfies Tool,
+      ]
+    : []),
+];
+
+/**
+ * The tools `settings` make a check run that the Repo at `root` hasn't
+ * installed at its root.
+ *
+ * @internal
+ */
+export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
+  readonly root: string;
+  readonly settings: CompilerSettings;
+}) {
+  const { root, settings } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  return yield* Effect.filter(tools(settings), (tool) => {
+    const bin = path.join(root, "node_modules", ".bin", tool.bin);
+    return Effect.map(fs.exists(bin).pipe(fileSystemFailed("stat", bin)), (found) => !found);
+  });
+});

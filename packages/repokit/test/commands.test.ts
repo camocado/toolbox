@@ -54,7 +54,7 @@ const TEMPLATES_DIR = fileURLToPath(new URL("../templates", import.meta.url));
 /** The settings file of a Repo that is set up. */
 const SET_UP = {
   [SETTINGS_FILE]:
-    '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompilerCommand": ["effect-tsgo", "tsrs"], "aiDocs": ["ai-docs/*"] }\n',
+    '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompiler": "tsrs", "effectTsGo": true, "aiDocs": ["ai-docs/*"] }\n',
 };
 
 /** `@acme/a` depending on `@acme/b`, as `dep add` leaves them. */
@@ -358,22 +358,21 @@ const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
 
 /** A settings file laid out by hand, with a comment and a key `rk` doesn't know. */
 const handWritten = (publicScope: string) =>
-  `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"workspaces": ["packages/*"],\n\t"tsCompilerCommand": ["effect-tsgo", "tsrs"],\n\t"aiDocs": ["ai-docs/*"],\n\t"later": [1]\n}\n`;
+  `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"workspaces": ["packages/*"],\n\t"tsCompiler": "tsrs", "effectTsGo": true,\n\t"aiDocs": ["ai-docs/*"],\n\t"later": [1]\n}\n`;
 
 describe("init", () => {
-  /** A Repo whose packages use `@found` privately and `@published` publicly, with `tsgo` installed. */
+  /** A Repo whose packages use `@found` privately and `@published` publicly. */
   const withSuggestions = inMemory({
     overrides: {
       scopesInUse: Effect.succeed({
         private: Option.some(Settings.Scope.make("@found")),
         public: Option.some(Settings.Scope.make("@published")),
       }),
-      installedCompiler: Effect.succeedSome(["tsgo"]),
     },
   });
   const flags = [
     ...["--private-scope", "@repo", "--public-scope", "@acme"],
-    ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+    ...["--workspaces", "packages/*"],
     ...["--ai-docs", "ai-docs/*"],
   ];
   const created = `{
@@ -381,7 +380,8 @@ describe("init", () => {
   "privateScope": "@repo",
   "publicScope": "@acme",
   "workspaces": ["packages/*"],
-  "tsCompilerCommand": ["effect-tsgo", "tsrs"],
+  "tsCompiler": "tsrs",
+  "effectTsGo": true,
   "aiDocs": ["ai-docs/*"]
 }
 `;
@@ -394,12 +394,84 @@ describe("init", () => {
       expect(yield* settings).toBe(created);
       expect(yield* stdoutLines).toEqual([
         "[created] .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @acme",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
+    }),
+  );
+
+  /** The root's `package.json`, listing each of `names` as a devDependency. */
+  const rootListing = (names: ReadonlyArray<string>) => ({
+    [`${root}/package.json`]: JSON.stringify({
+      name: "monorepo",
+      private: true,
+      devDependencies: Object.fromEntries(names.map((name) => [name, "1.0.0"])),
+    }),
+  });
+
+  it.effect.each([
+    { lists: ["tsrs", "@effect/tsgo"], tsCompiler: "tsrs", effectTsGo: true },
+    { lists: ["typescript", "tsrs"], tsCompiler: "tsrs", effectTsGo: false },
+    { lists: ["typescript"], tsCompiler: "tsc", effectTsGo: false },
+    { lists: ["typescript", "@effect/tsgo"], tsCompiler: "tsc", effectTsGo: true },
+  ])(
+    "in a root listing $lists, sets tsCompiler $tsCompiler and effectTsGo $effectTsGo, asking neither",
+    ({ lists, tsCompiler, effectTsGo }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const { draft, settings } = yield* draftWith(rootListing(lists));
+        // With no terminal, a question would fail naming a flag.
+        expect(yield* run(repo, ["init", ...flags], { draft })).toBe(0);
+        expect(JSON.parse(yield* settings)).toMatchObject({ tsCompiler, effectTsGo });
+      }),
+  );
+
+  it.effect(
+    "in a root listing neither compiler, fails naming tsc and tsrs before any question",
+    () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const { draft } = yield* draftWith(rootListing(["@effect/tsgo"]));
+        // A question would meet an ended input and interrupt the run (130).
+        expect(yield* run(repo, ["init"], { draft, terminal: true, cancelled: true })).toBe(1);
+        expect(yield* stderr).toContain(
+          "The root package.json lists neither tsrs nor typescript, so init can't tell whether the Repo compiles with tsrs or tsc for \"tsCompiler\" in .rk/settings.json: add the one it builds with to the root's devDependencies, such as with vp add -D tsrs, and run init again",
+        );
+        expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
+      }),
+  );
+
+  it.effect("keeps tsCompiler and effectTsGo once set, whatever the root lists", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory();
+      const set = SET_UP[SETTINGS_FILE].replace(
+        '"tsCompiler": "tsrs", "effectTsGo": true',
+        '"tsCompiler": "tsc", "effectTsGo": false',
+      );
+      const { draft, settings } = yield* draftWith({
+        ...rootListing([]),
+        [SETTINGS_FILE]: set,
+      });
+      expect(yield* run(repo, ["init"], { draft })).toBe(0);
+      expect(yield* settings).toBe(set);
+      // One set and one not: only the missing one comes from the root.
+      const half = SET_UP[SETTINGS_FILE].replace(
+        '"tsCompiler": "tsrs", "effectTsGo": true',
+        '"tsCompiler": "tsc"',
+      );
+      const listing = yield* draftWith({
+        ...rootListing(["tsrs", "@effect/tsgo"]),
+        [SETTINGS_FILE]: half,
+      });
+      expect(yield* run(repo, ["init"], { draft: listing.draft })).toBe(0);
+      expect(JSON.parse(yield* listing.settings)).toMatchObject({
+        tsCompiler: "tsc",
+        effectTsGo: true,
+      });
     }),
   );
 
@@ -409,7 +481,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({});
       const given = (scope: string) => [
         ...["init", "--private-scope", scope, "--public-scope", "acme"],
-        ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+        ...["--workspaces", "packages/*"],
         ...["--ai-docs", "ai-docs/*"],
       ];
       expect(yield* run(repo, given("Bad Scope"), { draft })).toBe(1);
@@ -420,22 +492,17 @@ describe("init", () => {
     }),
   );
 
-  it.effect(
-    "at a terminal, suggests what is in use, installed or in the workspace: Enter takes each",
-    () =>
-      Effect.gen(function* () {
-        const { repo } = yield* withSuggestions;
-        const { draft, settings } = yield* draftWith({});
-        expect(
-          yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER, ENTER] }),
-        ).toBe(0);
-        expect(JSON.parse(yield* settings)).toMatchObject({
-          privateScope: "@found",
-          publicScope: "@published",
-          workspaces: ["apps/*", "packages/*"],
-          tsCompilerCommand: ["tsgo"],
-        });
-      }),
+  it.effect("at a terminal, suggests what is in use or in the workspace: Enter takes each", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withSuggestions;
+      const { draft, settings } = yield* draftWith({});
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
+      expect(JSON.parse(yield* settings)).toMatchObject({
+        privateScope: "@found",
+        publicScope: "@published",
+        workspaces: ["apps/*", "packages/*"],
+      });
+    }),
   );
 
   it.effect("at a terminal, takes a typed answer, asking again for a malformed one", () =>
@@ -444,12 +511,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({});
       const keys = [...answer("No Spaces"), ...answer("@repo"), ...answer("acme")].concat(
         // Every pattern starts picked: past the two bulk choices, apps/* is the one to drop.
-        ...[
-          [DOWN, DOWN, SPACE, ENTER],
-          answer("  "),
-          answer(" effect-tsgo  tsrs "),
-          answer(" ai-docs/* "),
-        ],
+        ...[[DOWN, DOWN, SPACE, ENTER], answer(" ai-docs/* ")],
       );
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(created);
@@ -460,41 +522,36 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* withSuggestions;
       const { draft, settings } = yield* draftWith(SET_UP);
-      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER, ENTER] })).toBe(
-        0,
-      );
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
       expect(yield* settings).toBe(SET_UP[SETTINGS_FILE]);
       expect(yield* stdoutLines).toEqual([
         "[unchanged] .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @acme",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
     }),
   );
 
-  it.effect(
-    "again at a terminal, Enter keeps a compiler argument and a pattern that have a space",
-    () =>
-      Effect.gen(function* () {
-        const { repo } = yield* withSuggestions;
-        const contents =
-          '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompilerCommand": ["my compiler", "-x"], "aiDocs": ["my docs/*"] }\n';
-        const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
-        expect(
-          yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER, ENTER] }),
-        ).toBe(0);
-        expect(yield* settings).toBe(contents);
-      }),
+  it.effect("again at a terminal, Enter keeps a pattern that has a space", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withSuggestions;
+      const contents =
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["packages/*"], "tsCompiler": "tsc", "effectTsGo": false, "aiDocs": ["my docs/*"] }\n';
+      const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
+      expect(yield* run(repo, ["init"], { draft, keys: [ENTER, ENTER, ENTER, ENTER] })).toBe(0);
+      expect(yield* settings).toBe(contents);
+    }),
   );
 
   it.effect("at a terminal, suggests ai-docs/* in a Repo with an ai-docs folder", () =>
     Effect.gen(function* () {
       const { repo } = yield* withSuggestions;
       const { draft, settings } = yield* draftWith({ "/repo/ai-docs/ROUTER.md": "# Docs\n" });
-      const keys = [ENTER, ENTER, ENTER, ENTER, ENTER];
+      const keys = [ENTER, ENTER, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(JSON.parse(yield* settings)).toMatchObject({ aiDocs: ["ai-docs/*"] });
     }),
@@ -504,10 +561,10 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* withSuggestions;
       const { draft, settings } = yield* draftWith({});
-      const keys = [ENTER, ENTER, ENTER, ENTER, ENTER];
+      const keys = [ENTER, ENTER, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(JSON.parse(yield* settings)).toMatchObject({ aiDocs: [] });
-      expect(yield* stdoutLines).toContain("    aiDocs            none");
+      expect(yield* stdoutLines).toContain("    aiDocs       none");
     }),
   );
 
@@ -528,20 +585,7 @@ describe("init", () => {
       const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith(SET_UP);
       // packages/* alone starts picked. Dropping it can't be submitted, until apps/* is picked.
-      const keys = [
-        ENTER,
-        ENTER,
-        DOWN,
-        DOWN,
-        DOWN,
-        SPACE,
-        ENTER,
-        press("up"),
-        SPACE,
-        ENTER,
-        ENTER,
-        ENTER,
-      ];
+      const keys = [ENTER, ENTER, DOWN, DOWN, DOWN, SPACE, ENTER, press("up"), SPACE, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(JSON.parse(yield* settings).workspaces).toEqual(["apps/*"]);
     }),
@@ -562,7 +606,7 @@ describe("init", () => {
       const { repo } = yield* inMemory();
       const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "apps/*"]');
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
-      const keys = [ENTER, ENTER, ENTER, ENTER, ENTER];
+      const keys = [ENTER, ENTER, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(contents);
     }),
@@ -573,7 +617,7 @@ describe("init", () => {
       const { repo } = yield* inMemory();
       const contents = SET_UP[SETTINGS_FILE].replace('["packages/*"]', '["packages/*", "gone/*"]');
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: contents });
-      const keys = [ENTER, ENTER, ENTER, ENTER, ENTER];
+      const keys = [ENTER, ENTER, ENTER, ENTER];
       expect(yield* run(repo, ["init"], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(contents);
     }),
@@ -596,21 +640,18 @@ describe("init", () => {
       const { draft } = yield* draftWith({});
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --workspaces <pattern>... --ts-compiler-command <command> --ai-docs <patterns>",
+        "so pass --private-scope\n  rk init --private-scope <scope> --public-scope <scope> --workspaces <pattern>... --ai-docs <patterns>",
       );
       expect(yield* run(repo, ["init", "--private-scope", "@repo"], { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --workspaces <pattern>... --ts-compiler-command <command> --ai-docs <patterns>",
+        "so pass --public-scope\n  rk init --private-scope @repo --public-scope <scope> --workspaces <pattern>... --ai-docs <patterns>",
       );
-      // So are the patterns in the workspace, and an installed compiler.
+      // So are the patterns in the workspace.
       const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
       expect(yield* run(repo, ["init", ...scopes], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --workspaces. Available: apps/*, packages/*\n");
       const given = [...scopes, "--workspaces", "packages/*"];
       expect(yield* run(repo, ["init", ...given], { draft })).toBe(1);
-      expect(yield* stderr).toContain("so pass --ts-compiler-command\n");
-      const compiler = [...given, "--ts-compiler-command", "tsgo"];
-      expect(yield* run(repo, ["init", ...compiler], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --ai-docs\n");
       expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
     }),
@@ -626,9 +667,7 @@ describe("init", () => {
       const { draft, settings } = yield* draftWith({});
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --private-scope");
-      const keys = [...answer("@repo"), ...answer("@acme"), ...answer("effect-tsgo tsrs")].concat(
-        answer("ai-docs/*"),
-      );
+      const keys = [...answer("@repo"), ...answer("@acme"), ...answer("ai-docs/*")];
       const given = ["--workspaces", "packages/*"];
       expect(yield* run(repo, ["init", ...given], { draft, keys })).toBe(0);
       expect(yield* settings).toBe(created);
@@ -640,7 +679,7 @@ describe("init", () => {
       const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({
         [SETTINGS_FILE]:
-          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"], "aiDocs": [] }\n',
+          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompiler": "tsc", "effectTsGo": false, "aiDocs": [] }\n',
       });
       expect(yield* run(repo, ["init"], { draft })).toBe(1);
       expect(yield* stderr).toContain("so pass --public-scope");
@@ -649,7 +688,8 @@ describe("init", () => {
         privateScope: "@repo",
         publicScope: "@acme",
         workspaces: ["libs/*"],
-        tsCompilerCommand: ["tsgo"],
+        tsCompiler: "tsc",
+        effectTsGo: false,
         aiDocs: [],
       });
     }),
@@ -670,7 +710,8 @@ describe("init", () => {
           privateScope: "@repo",
           publicScope: "@acme",
           workspaces: ["packages/*"],
-          tsCompilerCommand: ["effect-tsgo", "tsrs"],
+          tsCompiler: "tsrs",
+          effectTsGo: true,
           aiDocs: ["ai-docs/*"],
         },
       });
@@ -686,11 +727,12 @@ describe("init", () => {
       expect(yield* stdoutLines).toEqual([
         "[dry run] nothing written. Would:",
         "  create .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @acme",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
     }),
   );
@@ -705,11 +747,12 @@ describe("config", () => {
       expect(yield* settings).toBe(handWritten("@other"));
       expect(yield* stdoutLines).toEqual([
         "[updated] .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @other",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @other",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
     }),
   );
@@ -721,14 +764,16 @@ describe("config", () => {
       const flags = [
         ...["--private-scope", "mine", "--public-scope", "@other"],
         ...["--workspaces", "packages/*", "--workspaces", "apps/*"],
-        ...["--ts-compiler-command", " tsgo  --strict ", "--ai-docs", " docs  **/_ai-docs/* "],
+        ...["--ts-compiler", "tsc", "--no-effect-tsgo"],
+        ...["--ai-docs", " docs  **/_ai-docs/* "],
       ];
       expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
       expect(yield* settings).toBe(
         handWritten("@other")
           .replace("@repo", "@mine")
           .replace('["packages/*"]', '["packages/*", "apps/*"]')
-          .replace('["effect-tsgo", "tsrs"]', '["tsgo", "--strict"]')
+          .replace('"tsCompiler": "tsrs"', '"tsCompiler": "tsc"')
+          .replace('"effectTsGo": true', '"effectTsGo": false')
           .replace('["ai-docs/*"]', '["docs", "**/_ai-docs/*"]'),
       );
     }),
@@ -744,11 +789,12 @@ describe("config", () => {
       expect(yield* settings).toBe(handWritten("@acme"));
       expect(yield* stdoutLines).toEqual([
         "[unchanged] .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @acme",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @acme",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
     }),
   );
@@ -775,12 +821,26 @@ describe("config", () => {
     }),
   );
 
-  it.effect("a compiler command with nothing in it fails, and writes nothing", () =>
+  it.effect("--ts-compiler tsc --no-effect-tsgo changes both compiler settings", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory();
+      const { draft, settings } = yield* draftWith(SET_UP);
+      const flags = ["--ts-compiler", "tsc", "--no-effect-tsgo"];
+      expect(yield* run(repo, ["config", ...flags], { draft })).toBe(0);
+      expect(JSON.parse(yield* settings)).toMatchObject({ tsCompiler: "tsc", effectTsGo: false });
+      expect(
+        yield* run(repo, ["config", "--ts-compiler", "tsrs", "--effect-tsgo"], { draft }),
+      ).toBe(0);
+      expect(JSON.parse(yield* settings)).toMatchObject({ tsCompiler: "tsrs", effectTsGo: true });
+    }),
+  );
+
+  it.effect("a compiler other than tsc or tsrs fails, and writes nothing", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({ [SETTINGS_FILE]: handWritten("@acme") });
-      expect(yield* run(repo, ["config", "--ts-compiler-command", " "], { draft })).toBe(1);
-      expect(yield* stderr).toContain("such as effect-tsgo tsrs");
+      expect(yield* run(repo, ["config", "--ts-compiler", "tsgo"], { draft })).toBe(1);
+      expect(yield* stderr).toContain("tsgo");
       expect(yield* settings).toBe(handWritten("@acme"));
     }),
   );
@@ -812,14 +872,15 @@ describe("config", () => {
       const { repo } = yield* inMemory();
       const { draft, settings } = yield* draftWith({
         [SETTINGS_FILE]:
-          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompilerCommand": ["tsgo"], "aiDocs": [] }',
+          '{ "privateScope": "@repo", "workspaces": ["libs/*"], "tsCompiler": "tsc", "effectTsGo": false, "aiDocs": [] }',
       });
       expect(yield* run(repo, ["config", "--public-scope", "@acme"], { draft })).toBe(0);
       expect(JSON.parse(yield* settings)).toEqual({
         privateScope: "@repo",
         publicScope: "@acme",
         workspaces: ["libs/*"],
-        tsCompilerCommand: ["tsgo"],
+        tsCompiler: "tsc",
+        effectTsGo: false,
         aiDocs: [],
       });
     }),
@@ -868,11 +929,12 @@ describe("config", () => {
       expect(yield* stdoutLines).toEqual([
         "[dry run] nothing written. Would:",
         "  update .rk/settings.json",
-        "    privateScope      @repo",
-        "    publicScope       @other",
-        "    workspaces        packages/*",
-        "    tsCompilerCommand effect-tsgo tsrs",
-        "    aiDocs            ai-docs/*",
+        "    privateScope @repo",
+        "    publicScope  @other",
+        "    workspaces   packages/*",
+        "    tsCompiler   tsrs",
+        "    effectTsGo   true",
+        "    aiDocs       ai-docs/*",
       ]);
       expect(yield* settings).toBe(handWritten("@acme"));
     }),
@@ -900,7 +962,8 @@ describe("config", () => {
           privateScope: "@repo",
           publicScope,
           workspaces: ["packages/*"],
-          tsCompilerCommand: ["effect-tsgo", "tsrs"],
+          tsCompiler: "tsrs",
+          effectTsGo: true,
           aiDocs: ["ai-docs/*"],
         },
       });
@@ -957,12 +1020,17 @@ describe("a Repo's settings file", () => {
     },
     {
       contents: '{ "privateScope": "@repo", "publicScope": "@acme" }',
-      names: 'Missing key\n  at ["tsCompilerCommand"]',
+      names: 'Missing key\n  at ["tsCompiler"]',
     },
     {
       contents:
-        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompilerCommand": [] }',
-      names: 'at ["tsCompilerCommand"]',
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompiler": "tsgo" }',
+      names: 'at ["tsCompiler"]',
+    },
+    {
+      contents:
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompiler": "tsc", "effectTsGo": "yes" }',
+      names: 'at ["effectTsGo"]',
     },
     {
       contents: '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": [] }',
@@ -970,7 +1038,7 @@ describe("a Repo's settings file", () => {
     },
     {
       contents:
-        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompilerCommand": ["tsc"], "aiDocs": ["../docs"] }',
+        '{ "privateScope": "@repo", "publicScope": "@acme", "workspaces": ["lib/*"], "tsCompiler": "tsc", "effectTsGo": false, "aiDocs": ["../docs"] }',
       names: 'at ["aiDocs"][0]',
     },
     { contents: "{", names: "isn't valid JSON" },
@@ -1002,7 +1070,7 @@ describe("a Repo's settings file", () => {
         },
       });
       const draft = yield* draftOfFile(
-        '{ "privateScope": "@one", "publicScope": "@two", "workspaces": ["lib/*"], "tsCompilerCommand": ["tsc"], "aiDocs": [] }',
+        '{ "privateScope": "@one", "publicScope": "@two", "workspaces": ["lib/*"], "tsCompiler": "tsc", "effectTsGo": false, "aiDocs": [] }',
       );
       expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
       expect(yield* stderr).toContain("[settings]: @one @two");
@@ -2086,6 +2154,76 @@ describe("jsdoc check", () => {
       }),
   );
 
+  it.effect("runs the compiler alone when effectTsGo is false", () =>
+    Effect.gen(function* () {
+      const compilers: Array<ReadonlyArray<string>> = [];
+      const { repo } = yield* inMemory({
+        overrides: {
+          checkExamples: ({ compiler }) =>
+            Effect.sync(() => compilers.push(compiler)).pipe(
+              Effect.as({ packages: [], failures: [] }),
+            ),
+        },
+      });
+      const { draft } = yield* draftWith({
+        [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace('"effectTsGo": true', '"effectTsGo": false'),
+      });
+      expect(yield* run(repo, ["jsdoc", "check"], { draft })).toBe(0);
+      expect(compilers).toEqual([["tsrs"]]);
+    }),
+  );
+
+  describe("with a tool the settings name missing from node_modules/.bin", () => {
+    /** The test Repo's files, less the bin of each of `bins`. */
+    const without = (...bins: ReadonlyArray<string>) =>
+      Object.fromEntries(
+        Object.entries(TestRepo.PACKAGES).filter(
+          ([file]) => !bins.some((bin) => file === `${root}/node_modules/.bin/${bin}`),
+        ),
+      );
+    /** A Repo of `files` whose compiler, were it run, says so. */
+    const neverRun = (files: Readonly<Record<string, string>>) =>
+      inMemory({
+        files,
+        overrides: { checkExamples: () => Effect.die("the compiler ran") },
+      });
+
+    it.effect("fails naming tsCompiler and how to fix it, and runs nothing", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* neverRun(without("tsrs"));
+        expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
+        expect(yield* stderr).toContain(
+          [
+            `  [.rk/settings.json]: "tsCompiler": "tsrs" runs tsrs, which isn't in node_modules/.bin`,
+            "    add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>",
+          ].join("\n"),
+        );
+      }),
+    );
+
+    it.effect("fails naming effectTsGo when effect-tsgo is the one missing", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* neverRun(without("effect-tsgo"));
+        expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
+        const errors = yield* stderr;
+        expect(errors).toContain(
+          [
+            `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
+            "    add @effect/tsgo to the root's devDependencies and run vp install, or change effectTsGo with rk config --no-effect-tsgo",
+          ].join("\n"),
+        );
+        expect(errors).not.toContain('"tsCompiler"');
+      }),
+    );
+
+    it.effect("checks with a compiler given after --, which it doesn't look for", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({ files: without("tsrs", "effect-tsgo") });
+        expect(yield* run(repo, ["jsdoc", "check", "--", "tsgo"])).toBe(0);
+      }),
+    );
+  });
+
   it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({
@@ -2098,7 +2236,7 @@ describe("jsdoc check", () => {
       });
       expect(yield* run(repo, ["jsdoc", "check"])).toBe(1);
       expect(yield* stderr).toContain(
-        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Set the Repo\'s tsc-compatible compiler as "tsCompilerCommand" in .rk/settings.json, or pass one to jsdoc check after --',
+        'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
       );
     }),
   );
@@ -3236,6 +3374,27 @@ describe("doctor", () => {
       );
       expect(yield* manifestNow).toBe("stale");
     }).pipe(Effect.provide(draft)),
+  );
+
+  it.effect("with the compiler missing, reports it as a Finding and runs every other check", () =>
+    Effect.gen(function* () {
+      const files = Object.fromEntries(
+        Object.entries(TestRepo.PACKAGES).filter(
+          ([file]) => file !== `${root}/node_modules/.bin/tsrs`,
+        ),
+      );
+      const { repo } = yield* inMemory({
+        files: { ...files, "/repo/ai-docs/A.md": "[b](./B.md)\n" },
+        overrides: { check: fixesAndReports },
+      });
+      expect(yield* run(repo, ["doctor"])).toBe(1);
+      const errors = yield* stderr;
+      expect(errors).toContain("(pkg)    [packages/foo/package.json]: needs a decision");
+      expect(errors).toContain(
+        `(jsdoc)  [.rk/settings.json]: "tsCompiler": "tsrs" runs tsrs, which isn't in node_modules/.bin`,
+      );
+      expect(errors).toContain("(ai-doc) [ai-docs/A.md]: links to ./B.md, which doesn't exist");
+    }),
   );
 
   it.effect("runs ai-doc check, and names it in its Findings", () =>

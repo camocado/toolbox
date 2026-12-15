@@ -1,6 +1,7 @@
 /**
- * `init`, which sets a Repo up: it asks for each setting and writes the
- * settings file every other command reads.
+ * `init`, which sets a Repo up: it finds the compiler settings in the root
+ * `package.json`, asks for the rest, and writes the settings file every other
+ * command reads.
  */
 import { Effect, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
@@ -32,7 +33,6 @@ const flags = {
   privateScope: Ask.ifMissing(settingFlags.privateScope),
   publicScope: Ask.ifMissing(settingFlags.publicScope),
   workspaces: Ask.ifMissing(settingFlags.workspaces),
-  tsCompilerCommand: Ask.ifMissing(settingFlags.tsCompilerCommand),
   aiDocs: Ask.ifMissing(settingFlags.aiDocs),
 };
 
@@ -144,6 +144,24 @@ const conventionalAiDocs = Effect.fnUntraced(function* (root: string) {
     : Option.none<Settings.AiDocs>();
 });
 
+/**
+ * The compiler settings: those set, and the rest from what the root's
+ * `package.json` lists. Never asked, and never changed once set. Fails when
+ * the compiler is neither set nor listed.
+ */
+const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.PartialSettings) {
+  const { tsCompiler, effectTsGo } = current;
+  if (tsCompiler !== undefined && effectTsGo !== undefined) {
+    return { tsCompiler, effectTsGo };
+  }
+  const listed = yield* (yield* Repo.Repo).listedCompiler;
+  const found = tsCompiler ?? Option.getOrUndefined(listed.tsCompiler);
+  if (found === undefined) {
+    return yield* new RepoError.NoCompilerListed();
+  }
+  return { tsCompiler: found, effectTsGo: effectTsGo ?? listed.effectTsGo };
+});
+
 /** @internal */
 export const init = Command.make(
   INIT,
@@ -155,6 +173,8 @@ export const init = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const current = yield* SettingsFile.readPartial(repo.root);
+      // First, so a Repo that lists no compiler fails before any question.
+      const compiler = yield* compilerSettings(current);
       const scope = { decode: Model.decodeScope, show: (value: Settings.Scope) => value };
       const privateScope = yield* ask({
         ...scope,
@@ -176,15 +196,6 @@ export const init = Command.make(
         provided: options.workspaces,
         current: current.workspaces,
       });
-      const tsCompilerCommand = yield* ask({
-        decode: Model.decodeCompilerCommand,
-        show: Model.showCompilerCommand,
-        provided: options.tsCompilerCommand,
-        param: flags.tsCompilerCommand,
-        message: "TypeScript compiler, with its arguments, such as effect-tsgo tsrs?",
-        current: current.tsCompilerCommand,
-        found: repo.installedCompiler,
-      });
       const aiDocs = yield* ask({
         decode: Model.decodeAiDocs,
         show: Model.showAiDocs,
@@ -198,7 +209,7 @@ export const init = Command.make(
         privateScope,
         publicScope,
         workspaces,
-        tsCompilerCommand,
+        ...compiler,
         aiDocs,
       });
     }).pipe(
@@ -208,12 +219,12 @@ export const init = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    `Set this repo up: ask for its settings and write them to ${Settings.FILE}, which every other command needs`,
+    `Set this repo up: find its compiler in the root package.json, ask for the other settings, and write them to ${Settings.FILE}, which every other command needs`,
   ),
   Options.examples([
-    { args: "", description: "Answer each question, starting at what is set, in use or installed" },
+    { args: "", description: "Answer each question, starting at what is set or in use" },
     {
-      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --ai-docs "ai-docs/*"',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ai-docs "ai-docs/*"',
       description: "Set the repo up without being asked",
     },
     {
@@ -221,7 +232,7 @@ export const init = Command.make(
       description: "Set one by flag, and answer the other questions",
     },
     {
-      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ts-compiler-command "effect-tsgo tsrs" --ai-docs "ai-docs/*" --dry-run',
+      args: '--private-scope @repo --public-scope @acme --workspaces "libs/*" --ai-docs "ai-docs/*" --dry-run',
       description: "Show what would be written, and write nothing",
     },
   ]),
