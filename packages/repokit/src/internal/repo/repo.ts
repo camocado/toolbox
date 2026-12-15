@@ -93,9 +93,9 @@ export interface Service {
     LoadError,
     Draft.Draft
   >;
-  /** `TsCompiler.missing` at the root: what a check would run that isn't installed. */
+  /** `TsCompiler.missing` at the root: those of `tools` that aren't installed. */
   readonly missingTools: (
-    settings: TsCompiler.CompilerSettings,
+    tools: ReadonlyArray<TsCompiler.Tool>,
   ) => Effect.Effect<ReadonlyArray<TsCompiler.Tool>, RepoError.FileSystemFailed>;
   /** The private managed packages, which `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
@@ -525,8 +525,8 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),
     ),
-    missingTools: (settings) =>
-      TsCompiler.missing({ root, settings }).pipe(Effect.provideContext(context)),
+    missingTools: (tools) =>
+      TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),
     dependencyTargets: inRepo(Packages.managedPackages),

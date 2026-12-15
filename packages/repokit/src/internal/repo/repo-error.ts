@@ -554,6 +554,30 @@ export interface ExampleFailure {
 }
 
 /**
+ * The Repo's compiler isn't installed, so a command that writes a public
+ * package's `build` script, which runs it, refuses.
+ *
+ * @internal
+ */
+export class CompilerNotInstalled extends Schema.TaggedError<
+  CompilerNotInstalled,
+  { readonly brand: unique symbol }
+>()("CompilerNotInstalled", {
+  /** The compiler the settings name. */
+  tsCompiler: Settings.TsCompiler,
+  /** What to do: install it, or change the setting, naming the command with the CLI's own name. */
+  fix: Schema.String,
+}) {
+  override get message() {
+    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten("tsCompiler", this.tsCompiler)}, which isn't in node_modules/.bin: ${this.fix}`;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * The compiler `jsdoc check` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  *

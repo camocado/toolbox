@@ -8,6 +8,7 @@ import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Output from "@camocado/clikit/Output";
+import * as Compiler from "./compiler.ts";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
 import * as Options from "../options.ts";
@@ -53,6 +54,10 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
+      // Before any question: a public package's build script runs the compiler.
+      if (options.visibility === "public") {
+        yield* Compiler.requireInstalled;
+      }
       const templateName = yield* Ask.Select({
         provided: options.template,
         param: templateFlag,

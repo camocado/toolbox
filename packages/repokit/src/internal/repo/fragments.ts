@@ -1,36 +1,40 @@
 /**
- * What repokit adds to a package's config files. Each is a constant, checked
- * against `type-fest`'s types, so a misspelt field is a type error.
+ * What repokit adds to a package's config files. Each is a constant, or for
+ * the public manifest a function of the Repo's compiler, checked against
+ * `type-fest`'s types, so a misspelt field is a type error.
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
+import type * as Settings from "./settings.ts";
 
 /**
- * What every public package's `package.json` is merged with. `PackageJson`
- * takes any field, so only those it names are allowed here, and in
- * `publishConfig`.
+ * What every public package's `package.json` is merged with, its `build`
+ * script running `tsCompiler`: the compiler alone, never effect-tsgo, whose
+ * checks run in the Repo's own check. `PackageJson` takes any field, so only
+ * those it names are allowed here, and in `publishConfig`.
  *
  * @internal
  */
-export const publicManifest = {
-  files: [
-    "src/**/*.ts",
-    "dist/**/*.js",
-    "dist/**/*.js.map",
-    "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map",
-  ],
-  scripts: {
-    build: "tsrs -b tsconfig.build.json",
-  },
-  // `PublishConfig` takes any field too; pnpm's `imports` is the one more it uses.
-  publishConfig: {
-    access: "public",
-    imports: {},
-  } satisfies OmitIndexSignature<PackageJson.PublishConfig> & { readonly imports: object },
-  engines: {
-    node: ">=26",
-  },
-} satisfies OmitIndexSignature<PackageJson>;
+export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
+  ({
+    files: [
+      "src/**/*.ts",
+      "dist/**/*.js",
+      "dist/**/*.js.map",
+      "dist/**/*.d.ts",
+      "dist/**/*.d.ts.map",
+    ],
+    scripts: {
+      build: `${tsCompiler} -b tsconfig.build.json`,
+    },
+    // `PublishConfig` takes any field too; pnpm's `imports` is the one more it uses.
+    publishConfig: {
+      access: "public",
+      imports: {},
+    } satisfies OmitIndexSignature<PackageJson.PublishConfig> & { readonly imports: object },
+    engines: {
+      node: ">=26",
+    },
+  }) satisfies OmitIndexSignature<PackageJson>;
 
 /**
  * The `tsconfig.build.json` written into a public package that lacks one: it

@@ -84,18 +84,26 @@ export interface Tool {
 }
 
 /**
+ * The compiler `tsCompiler` names, as a tool: what a public package's
+ * `build` script runs.
+ *
+ * @internal
+ */
+export const compiler = (tsCompiler: Settings.TsCompiler): Tool => ({
+  bin: tsCompiler,
+  setting: "tsCompiler",
+  installedBy: PACKAGES[tsCompiler],
+  instead: "--ts-compiler <tsc|tsrs>",
+});
+
+/**
  * Every tool a check runs under `settings`: the compiler, and effect-tsgo
  * when it is on.
  *
  * @internal
  */
 export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<Tool> => [
-  {
-    bin: settings.tsCompiler,
-    setting: "tsCompiler",
-    installedBy: PACKAGES[settings.tsCompiler],
-    instead: "--ts-compiler <tsc|tsrs>",
-  },
+  compiler(settings.tsCompiler),
   ...(settings.effectTsGo
     ? [
         {
@@ -109,19 +117,27 @@ export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<T
 ];
 
 /**
- * The tools `settings` make a check run that the Repo at `root` hasn't
- * installed at its root.
+ * How a person fixes `tool` missing: install it, or change its setting with
+ * `cli`'s `config`, such as `rk`.
+ *
+ * @internal
+ */
+export const fix = (options: { readonly cli: string; readonly tool: Tool }) =>
+  `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
+
+/**
+ * Those of `tools` the Repo at `root` hasn't installed at its root.
  *
  * @internal
  */
 export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
   readonly root: string;
-  readonly settings: CompilerSettings;
+  readonly tools: ReadonlyArray<Tool>;
 }) {
-  const { root, settings } = options;
+  const { root, tools } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  return yield* Effect.filter(tools(settings), (tool) => {
+  return yield* Effect.filter(tools, (tool) => {
     const bin = path.join(root, "node_modules", ".bin", tool.bin);
     return Effect.map(fs.exists(bin).pipe(fileSystemFailed("stat", bin)), (found) => !found);
   });

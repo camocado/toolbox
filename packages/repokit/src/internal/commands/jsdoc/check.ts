@@ -40,10 +40,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
   });
 });
 
-/** How a person fixes `tool` missing: install it, or change the setting with `cli`'s `config`. */
-const advice = (options: { readonly cli: string; readonly tool: TsCompiler.Tool }) =>
-  `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
-
 /**
  * Typechecks the Repo's examples with `compiler`, or the Repo's own when it
  * is empty, and reports each error in them to `Findings`. When the Repo's own
@@ -60,7 +56,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   const settings = yield* Settings.Current;
   const given = Array.isReadonlyArrayNonEmpty(compiler) ? Option.some(compiler) : Option.none();
   if (Option.isNone(given)) {
-    const missing = yield* repo.missingTools(settings);
+    const missing = yield* repo.missingTools(TsCompiler.tools(settings));
     if (Array.isReadonlyArrayNonEmpty(missing)) {
       const cli = yield* Ask.CommandTree;
       const location = yield* SettingsFile.pathIn(repo.root);
@@ -70,7 +66,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
           findings.report({
             location,
             problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
-            fix: Findings.manual(advice({ cli: cli.name, tool })),
+            fix: Findings.manual(TsCompiler.fix({ cli: cli.name, tool })),
           }),
         { discard: true },
       );

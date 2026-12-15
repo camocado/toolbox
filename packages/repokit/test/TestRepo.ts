@@ -27,22 +27,28 @@ export const publicPackage = (
     /** The folders of the packages its build config references. */
     readonly references?: ReadonlyArray<string>;
   } = {},
-) => ({
-  [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
-    ...Fragments.publicManifest,
-    name: `@acme/${folder}`,
-    exports: { "./package.json": "./package.json", ".": "./src/index.ts" },
-    imports: { "#src/*": "./src/*.ts" },
-    publishConfig: {
-      ...Fragments.publicManifest.publishConfig,
-      exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
-    },
-    ...options.json,
-  }),
-  [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
-    references: (options.references ?? []).map((to) => ({ path: `../${to}/tsconfig.build.json` })),
-  }),
-});
+) => {
+  // The compiler the test settings name.
+  const manifest = Fragments.publicManifest("tsrs");
+  return {
+    [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+      ...manifest,
+      name: `@acme/${folder}`,
+      exports: { "./package.json": "./package.json", ".": "./src/index.ts" },
+      imports: { "#src/*": "./src/*.ts" },
+      publishConfig: {
+        ...manifest.publishConfig,
+        exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
+      },
+      ...options.json,
+    }),
+    [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
+      references: (options.references ?? []).map((to) => ({
+        path: `../${to}/tsconfig.build.json`,
+      })),
+    }),
+  };
+};
 
 /** A private package's `package.json` in `packages/<folder>`. */
 export const privatePackage = (folder: string, json: object = {}) => ({

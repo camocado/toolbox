@@ -12,6 +12,7 @@ import * as RepoError from "#src/internal/repo/repo-error";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
+import * as TsCompiler from "#src/internal/repo/ts-compiler";
 import { SETTINGS } from "./settings.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
@@ -286,7 +287,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
           (repo) =>
             Effect.gen(function* () {
-              const tools = yield* repo.missingTools({ tsCompiler, effectTsGo });
+              const tools = yield* repo.missingTools(TsCompiler.tools({ tsCompiler, effectTsGo }));
               expect(tools.map((tool) => tool.bin)).toEqual(missing);
             }),
         ),

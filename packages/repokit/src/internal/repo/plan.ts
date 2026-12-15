@@ -208,7 +208,8 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const { publicScope: scope } = yield* Settings.Current;
+  const { publicScope: scope, tsCompiler } = yield* Settings.Current;
+  const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
   for (const member of members) {
     yield* Effect.forEach(
@@ -236,9 +237,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     yield* blockedInternals;
     yield* findings.fix(
       "publish fields don't match its exports and bin, or repokit's defaults",
-      PackageJson.edit(manifest, (json) =>
-        PublishFields.withPublishFields(json, Fragments.publicManifest),
-      ),
+      PackageJson.edit(manifest, (json) => PublishFields.withPublishFields(json, publicManifest)),
     );
     yield* sourceImports;
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
