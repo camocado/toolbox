@@ -1,4 +1,5 @@
 import { Effect, Option, Path, Schema } from "effect";
+import { isObject } from "./json.ts";
 import * as Members from "./members.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
@@ -63,6 +64,38 @@ export const manifestPath = (options: {
  * @internal
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
+
+/** The `exports` entry every package carries, which imports nothing but its manifest. */
+const MANIFEST_EXPORT = "./package.json";
+
+/**
+ * What a member gives other code to import: its `exports` less its manifest
+ * and what they block. With no `exports`, Node lets every file be imported. A
+ * CLI, which has a `bin`, gives nothing; any other package is a Library.
+ *
+ * @internal
+ */
+export const importable = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
+  const exports = json["exports"];
+  if (exports === undefined) return ["every file, with no exports"];
+  if (!isObject(exports)) return ["."];
+  return Object.entries(exports)
+    .filter(([key, target]) => key !== MANIFEST_EXPORT && target !== null)
+    .map(([key]) => key);
+};
+
+/**
+ * The names a member's `bin` runs as: its keys, or its own unscoped name for a
+ * lone path.
+ *
+ * @internal
+ */
+export const binNames = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
+  const bin = json["bin"];
+  if (isObject(bin)) return Object.keys(bin);
+  const name = json["name"];
+  return typeof name === "string" ? [name.split("/").pop() ?? name] : [];
+};
 
 /**
  * The scope most of a Repo's packages are named in, for each visibility; none

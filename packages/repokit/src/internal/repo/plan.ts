@@ -166,6 +166,27 @@ const unresolvedWorkspaceDependencies = (options: {
     });
 };
 
+/**
+ * A package with a `bin` and something to import is neither kind: a CLI only
+ * runs, and a Library is only imported. Splitting it is a person's to do.
+ */
+const bothKinds = (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+}): ReadonlyArray<Findings.Reported> => {
+  const { member, manifest } = options;
+  const importable = Packages.importable(member);
+  return member.json["bin"] === undefined || importable.length === 0
+    ? []
+    : [
+        {
+          location: manifest,
+          problem: `has a bin (${Packages.binNames(member).join(", ")}) and exports to import (${importable.join(", ")}), but a package is a CLI or a Library`,
+          fix: Findings.manual("split it into a Library and a CLI that depends on it"),
+        },
+      ];
+};
+
 /** What is wrong with the name of a public package in `manifest`, which isn't in `scope`. */
 const outsideScope = (options: {
   readonly manifest: string;
@@ -225,6 +246,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       continue;
     }
     const manifest = Packages.manifestPath({ path, member });
+    yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
     const blockedInternals = findings.fix(
       'exports "./*" opens every internal module',
       PackageJson.edit(manifest, InternalExports.withInternalsBlocked),

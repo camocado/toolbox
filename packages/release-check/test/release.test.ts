@@ -204,23 +204,26 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
   });
 
   describe("repokit from node_modules", () => {
-    it.effect("exports only rk", () =>
+    it.effect("is a CLI: nothing in it can be imported", () =>
       Effect.gen(function* () {
         const { node } = yield* Consumer.Consumer;
         const result = yield* node([
           "--input-type=module",
           "-e",
           [
-            'const root = await import("@camocado/repokit");',
-            'const code = await import("@camocado/repokit/bin").catch((error) => error.code);',
-            "console.log(JSON.stringify({ root: Object.keys(root), bin: code }));",
+            'const specifiers = ["@camocado/repokit", "@camocado/repokit/bin", "@camocado/repokit/index"];',
+            "const codes = await Promise.all(",
+            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
+            ");",
+            "console.log(JSON.stringify(codes));",
           ].join("\n"),
         ]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual({
-          root: ["rk"],
-          bin: "ERR_PACKAGE_PATH_NOT_EXPORTED",
-        });
+        expect(JSON.parse(result.stdout)).toEqual([
+          "ERR_PACKAGE_PATH_NOT_EXPORTED",
+          "ERR_PACKAGE_PATH_NOT_EXPORTED",
+          "ERR_PACKAGE_PATH_NOT_EXPORTED",
+        ]);
       }),
     );
   });
