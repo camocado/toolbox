@@ -82,9 +82,10 @@ const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependen
  */
 export const build =
   (kind: Kind): Tsdown.UserConfigFn =>
-  ({ watch }) => {
+  // tsdown's own options: `watch` is whether, or what, `--watch` watches.
+  ({ watch: watching }) => {
     const dir = process.cwd();
-    const clean = watch === undefined || watch === false;
+    const clean = watching === undefined || watching === false;
     switch (kind) {
       case "cli":
         return Tsdown.defineConfig({

@@ -21,17 +21,16 @@ export const libraryFiles = [
 
 /**
  * What every public Library's `package.json` is merged with. Its build script
- * runs tsdown, which writes a JavaScript file for each module, then
- * `tsCompiler`, which writes their declarations beside them: the compiler
- * alone, never effect-tsgo, whose checks run in the Repo's own check. Its dev
- * script does both again on every change. `PackageJson` takes any field, so
- * only those it names are allowed here, and in `publishConfig`.
+ * runs tsdown, which writes a JavaScript file for each module and then runs
+ * `tsCompiler` to write their declarations beside them: the compiler alone,
+ * never effect-tsgo, whose checks run in the Repo's own check. Its dev script
+ * does the same on every change. `PackageJson` takes any field, so only those
+ * it names are allowed here, and in `publishConfig`.
  *
- * tsdown runs the compiler itself, once it has written the JavaScript, so the
- * build is one command, which the task runner caches as one. Two commands are
- * cached apart: the compiler's declarations in `dist/` would change tsdown's
- * inputs, and tsdown, run again, would delete declarations the compiler,
- * cached, never writes back.
+ * The build is one command because the task runner caches each command apart:
+ * the compiler's declarations in `dist/` would change tsdown's inputs, and
+ * tsdown, run again, would delete declarations the compiler, cached, never
+ * writes back.
  *
  * @internal
  */
