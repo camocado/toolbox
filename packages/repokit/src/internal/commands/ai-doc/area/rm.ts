@@ -64,7 +64,7 @@ export const rm = Command.make(
       const confirmed = yield* Confirmation.confirm({
         question: Ask.ConfirmTyped,
         provided: options.autoConfirm,
-        message: `Delete work/${area.name} and everything in it, its inbox and temp folder included? Type yes to confirm:`,
+        message: `Delete work/${area.name} and everything in it, its inbox and temp folder included?`,
       });
       if (!confirmed) {
         return RmAreaResult.cases.Aborted.make(target);
