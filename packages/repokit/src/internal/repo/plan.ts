@@ -27,6 +27,7 @@ import * as Rename from "./rename.ts";
 import type * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
+import * as Workspaces from "./workspaces.ts";
 import * as BuildConfig from "./build-config.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Fragments from "./fragments.ts";
@@ -196,7 +197,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const findings = yield* Findings.Findings;
   const draft = yield* Draft.Draft;
   const { at } = yield* Members.Members;
-  const { members: listed, path } = yield* Packages.current;
+  const { root, members: listed, path } = yield* Packages.current;
   const { created } = options;
   const members =
     created === undefined || listed.some(({ dir }) => dir === created)
@@ -210,7 +211,12 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  for (const member of members) {
+  // What isn't the root or under packages/, such as an app, is left alone.
+  const covered = members.filter(
+    (member) =>
+      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
+  );
+  for (const member of covered) {
     yield* Effect.forEach(
       unresolvedWorkspaceDependencies({ member, names, path }),
       findings.report,
@@ -309,13 +315,15 @@ const sync = (options: { readonly created?: string } = {}) =>
  * @internal
  */
 export interface Checked {
-  /** How many packages the Repo has. */
+  /** How many managed packages the Repo has: those under `packages/`, never a template. */
   readonly packages: number;
 }
 
 /**
- * Checks every package's manifest and build config against the Repo: fixes what
- * can be derived, in the Draft, and reports the rest, all through `Findings`.
+ * Checks the manifest and build config of every package under `packages/`,
+ * templates included, against the Repo: fixes what can be derived, in the
+ * Draft, and reports the rest, all through `Findings`. A package elsewhere,
+ * such as an app, is left alone.
  *
  * **Details**
  *
@@ -330,7 +338,7 @@ export interface Checked {
  */
 export const check = Effect.fn("Plan.check")(function* () {
   yield* runRules();
-  return { packages: Packages.everywhere(yield* Packages.current).length } satisfies Checked;
+  return { packages: Packages.managed(yield* Packages.current).among.length } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */

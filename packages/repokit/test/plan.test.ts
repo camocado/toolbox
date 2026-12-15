@@ -180,9 +180,10 @@ describe("Plan.check", () => {
     expect(run(check(repo))).toEqual(NOTHING);
   });
 
-  it("counts every package, managed or not, and not the root", () => {
+  it("counts the packages under packages/, grouped ones too, and not an app or the root", () => {
     const repo = repoOf({
       "packages/a/package.json": { name: "@repo/a", private: true },
+      "packages/tooling/b/package.json": { name: "@repo/b", private: true },
       "apps/web/package.json": { name: "@repo/web", private: true },
     });
     const checked = Plan.check().pipe(
@@ -191,6 +192,20 @@ describe("Plan.check", () => {
       Effect.orDie,
     );
     expect(run(checked)).toEqual({ packages: 2 });
+  });
+
+  it("leaves an app alone: no Finding, and nothing fixed", () => {
+    // Under packages/, each of these would be fixed or reported.
+    const repo = repoOf({
+      "apps/web/package.json": {
+        name: "@repo/web",
+        private: true,
+        exports: { "./*": "./src/*.ts" },
+        publishConfig: { access: "public" },
+        dependencies: { "@repo/gone": "workspace:*" },
+      },
+    });
+    expect(run(check(repo))).toEqual(NOTHING);
   });
 
   it("writes references with / even under Windows paths", () => {
