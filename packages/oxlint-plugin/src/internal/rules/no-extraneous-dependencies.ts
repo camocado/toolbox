@@ -24,7 +24,10 @@
  *   package gets its `dependencies` and `peerDependencies`, never its
  *   `devDependencies`. Tests and config files outside `src/` may import it as
  *   they like, and so may a package with `"private": true`, such as a Vite
- *   app: nobody installs it, and what it ships is its bundle.
+ *   app, and a CLI: nobody installs the first, and what each ships is its
+ *   bundle, with every dependency inside. A CLI has a `bin` and only
+ *   `./package.json` in its `exports`; any other package is a Library, held
+ *   to the rule.
  * - A private package in a public package's `src/` is left to
  *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
  *   would only trade this report for that one.
@@ -59,14 +62,15 @@ export const rule = defineRule({
   createOnce(context) {
     let owner: string | undefined;
     let listing: PackageListing | undefined;
-    let inShippedSrc = false;
+    let devTypesOnly = false;
     return everySpecifier({
       onFile: () => {
         owner = ownerOf(path.dirname(context.filename));
         listing = owner === undefined ? undefined : listingOf(owner);
-        inShippedSrc =
+        devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
+          !listing.cli &&
           ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {
@@ -75,7 +79,7 @@ export const rule = defineRule({
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (inShippedSrc && !typeOnly && !linksPrivate({ owner, name })) {
+        } else if (devTypesOnly && !typeOnly && !linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },

@@ -27,8 +27,9 @@ export const ownerOf = (dir: string): string | undefined => {
 };
 
 /**
- * What the rules read of a `package.json`: its name, whether it is published
- * or has `exports`, and the packages it lists, by whether they install with it.
+ * What the rules read of a `package.json`: its name, whether it is published,
+ * has `exports` or is a CLI, and the packages it lists, by whether they
+ * install with it.
  *
  * @internal
  */
@@ -39,6 +40,12 @@ export interface PackageListing {
   readonly published: boolean;
   /** Whether it has an `exports` map, without which it has no public modules. */
   readonly hasExports: boolean;
+  /**
+   * Whether it is a CLI, run and never imported, which ships one bundle with
+   * every dependency inside: it has a `bin`, and `./package.json` is the only
+   * entry in its `exports`. Any other package is a Library.
+   */
+  readonly cli: boolean;
   /** Packages that install with it: `dependencies`, `peerDependencies` and `optionalDependencies`. */
   readonly shipped: ReadonlySet<string>;
   /** Packages only in `devDependencies`, which install for its own development alone. */
@@ -68,11 +75,17 @@ export const listingOf = (dir: string): PackageListing => {
         return isRecord(dependencies) ? Object.keys(dependencies) : [];
       }),
     );
+  const exports = fields["exports"];
+  const cli =
+    fields["bin"] !== undefined &&
+    isRecord(exports) &&
+    Object.keys(exports).join() === "./package.json";
   const shipped = keysOf("dependencies", "peerDependencies", "optionalDependencies");
   const listing: PackageListing = {
     name: typeof name === "string" ? name : undefined,
     published: fields["private"] !== true,
-    hasExports: fields["exports"] !== undefined,
+    hasExports: exports !== undefined,
+    cli,
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };
