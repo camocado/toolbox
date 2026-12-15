@@ -26,7 +26,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import { rk } from "#src/index";
+import { rk } from "#src/internal/commands/rk";
 import * as Fragments from "#src/internal/repo/fragments";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
