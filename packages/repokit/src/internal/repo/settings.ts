@@ -1,10 +1,11 @@
 /**
  * The Repo's settings, in `.rk/settings.json` at its root: the scopes packages
- * are named under, the Workspace patterns `rk` manages, the TypeScript compiler
- * it uses and whether through effect-tsgo, and where the AI docs are. `rk init` writes them, `rk config` changes them, and every
- * command but `init` needs them.
+ * are named under, and the TypeScript compiler it uses and whether through
+ * effect-tsgo. Where packages and AI docs are is a convention, not a setting.
+ * `rk init` writes them, `rk config` changes them, and every command but
+ * `init` needs them.
  */
-import { Context, PathFilter, Result, Schema } from "effect";
+import { Context, Schema } from "effect";
 
 /**
  * The settings file, from the Repo's root.
@@ -62,69 +63,6 @@ export const TsCompiler = Schema.Literals(["tsc", "tsrs"]);
 export type TsCompiler = typeof TsCompiler.Type;
 
 /**
- * The managed patterns: the Workspace patterns whose packages `rk` may change,
- * each written as the workspace file has it, such as `packages/*`.
- *
- * @internal
- */
-export const Workspaces = Schema.NonEmptyArray(Schema.NonEmptyString);
-/**
- * The managed patterns: the Workspace patterns whose packages `rk` may change.
- *
- * @internal
- */
-export type Workspaces = typeof Workspaces.Type;
-
-/**
- * Where the managed packages are, as a message says it: `apps/*` or `packages/*`.
- *
- * @internal
- */
-export const showWorkspaces = (workspaces: Workspaces) => workspaces.join(" or ");
-
-/** Whether `PathFilter` takes `pattern`, and it names more than the root itself, which would match nothing. */
-const reachesBelowRoot = (pattern: string) =>
-  pattern.split("/").some((segment) => segment !== "" && segment !== ".") &&
-  Result.isSuccess(Result.try(() => PathFilter.include(pattern)));
-
-/**
- * A pattern for folders of AI docs, from the Repo's root, such as `ai-docs/*`.
- * It covers what it matches and everything under it.
- *
- * **When to use**
- *
- * Decode those a person typed with `Model.decodeAiDocs`.
- *
- * @internal
- */
-export const AiDocsPattern = Schema.String.pipe(
-  Schema.check(
-    // What `PathFilter` takes: it dies on a pattern that is absolute or has a `..`.
-    // A leading `!` would match nothing, since each pattern only adds folders.
-    Schema.isPattern(/^(?![!/])(?!(?:.*\/)?\.\.(?:\/|$)).+$/u, {
-      expected: "a glob pattern from the Repo's root such as ai-docs/*",
-    }),
-    // The rest of what it dies on, such as a `..` in braces, which an editor can't tell.
-    Schema.makeFilter(reachesBelowRoot, {
-      expected: "a glob pattern from the Repo's root such as ai-docs/*",
-    }),
-  ),
-);
-
-/**
- * The patterns for the Repo's folders of AI docs; none when it has none.
- *
- * @internal
- */
-export const AiDocs = Schema.Array(AiDocsPattern);
-/**
- * The patterns for the Repo's folders of AI docs; none when it has none.
- *
- * @internal
- */
-export type AiDocs = typeof AiDocs.Type;
-
-/**
  * The Repo's settings, all of them set. The descriptions are what an editor
  * shows, through the JSON Schema.
  *
@@ -139,11 +77,6 @@ export const Settings = Schema.Struct({
   publicScope: Scope.annotate({
     description: "The npm scope public packages publish under, such as @your-org.",
   }),
-  /** The Workspace patterns whose packages `rk` may change. */
-  workspaces: Workspaces.annotate({
-    description:
-      "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*.",
-  }),
   /** The TypeScript compiler, which `jsdoc check` runs. */
   tsCompiler: TsCompiler.annotate({
     description: "The TypeScript compiler the Repo builds and checks with: tsc or tsrs.",
@@ -152,11 +85,6 @@ export const Settings = Schema.Struct({
   effectTsGo: Schema.Boolean.annotate({
     description:
       "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics.",
-  }),
-  /** The folders of AI docs, which `ai-doc check` scans. */
-  aiDocs: AiDocs.annotate({
-    description:
-      "Glob patterns, from the root, for the folders of AI docs, such as ai-docs/*. Each covers what it matches and everything under it.",
   }),
 });
 /**

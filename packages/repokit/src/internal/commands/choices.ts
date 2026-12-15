@@ -8,7 +8,7 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";
 import * as RepoError from "../repo/repo-error.ts";
-import * as Settings from "../repo/settings.ts";
+import * as Workspaces from "../repo/workspaces.ts";
 
 /**
  * Packages as `Ask.Select` offers them.
@@ -32,11 +32,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
  *
  * @internal
  */
-export const managed = (what: string) =>
-  Effect.map(
-    Settings.Current,
-    ({ workspaces }) => `${what} in ${Settings.showWorkspaces(workspaces)}`,
-  );
+export const managed = (what: string) => `${what} in ${Workspaces.WHERE}`;
 
 /**
  * On an `UnknownPackage` among the managed packages, fail again listing only the packages

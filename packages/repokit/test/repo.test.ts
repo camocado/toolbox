@@ -337,18 +337,15 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
   });
 
-  describe("checkAiDocs with no AI docs", () => {
+  describe("checkAiDocs with neither ai-docs/ nor work/", () => {
     it.effect("needs no git", () =>
-      inRepo(
-        { "README.md": "[x](./gone.md)\n" },
-        (repo) =>
-          Effect.gen(function* () {
-            const { checked } = yield* repo.checkAiDocs.pipe(
-              Effect.provideServiceEffect(Findings.Findings, Findings.make),
-            );
-            expect(checked).toBe(0);
-          }),
-        { settings: { ...SETTINGS, aiDocs: [] } },
+      inRepo({ "README.md": "[x](./gone.md)\n" }, (repo) =>
+        Effect.gen(function* () {
+          const { checked } = yield* repo.checkAiDocs.pipe(
+            Effect.provideServiceEffect(Findings.Findings, Findings.make),
+          );
+          expect(checked).toBe(0);
+        }),
       ),
     );
   });
@@ -595,11 +592,8 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            expect(names(yield* repo.dependencyTargets)).toEqual([
-              "@acme/a",
-              "@acme/b",
-              "@repo/web",
-            ]);
+            // An app is no target: rk leaves apps/ alone.
+            expect(names(yield* repo.dependencyTargets)).toEqual(["@acme/a", "@acme/b"]);
             expect(
               names(
                 yield* repo.addableDependencies({ target: ref("@acme/a"), field: "dependencies" }),
@@ -651,30 +645,31 @@ layer(NodeServices.layer)("Repo", (it) => {
       },
       "packages/b/package.json": { name: "@repo/b", private: true, exports: EXPORTS },
       "packages/c/package.json": { name: "@repo/c", private: true, exports: EXPORTS },
-      "packages/docs/package.json": { name: "@repo/docs", private: true },
-      "apps/api/package.json": { name: "@repo/api", private: true, exports: EXPORTS },
-      "apps/web/package.json": {
-        name: "@repo/web",
+      "packages/docs/package.json": {
+        name: "@repo/docs",
         private: true,
         dependencies: { "@repo/gone": "workspace:*" },
       },
+      "apps/api/package.json": { name: "@repo/api", private: true, exports: EXPORTS },
+      "apps/web/package.json": { name: "@repo/web", private: true },
       "packages/repokit/package.json": { name: "@camocado/repokit", bin: { rk: "./src/bin.ts" } },
       "packages/repokit/templates/pkg/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
-    it.effect("targets are the managed packages; never a template or the root", () =>
-      inRepo(files, (repo) =>
-        Effect.gen(function* () {
-          expect(names(yield* repo.dependencyTargets)).toEqual([
-            "@camocado/repokit",
-            "@repo/a",
-            "@repo/api",
-            "@repo/b",
-            "@repo/c",
-            "@repo/docs",
-            "@repo/web",
-          ]);
-        }),
+    it.effect("targets are the managed packages; never an app, a template or the root", () =>
+      inRepo(
+        files,
+        (repo) =>
+          Effect.gen(function* () {
+            expect(names(yield* repo.dependencyTargets)).toEqual([
+              "@camocado/repokit",
+              "@repo/a",
+              "@repo/b",
+              "@repo/c",
+              "@repo/docs",
+            ]);
+          }),
+        { templatesIn: "packages/repokit/templates" },
       ),
     );
 
@@ -707,7 +702,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             { packageName: "@repo/b", packagePath: `${root}/packages/b` },
           ]);
           // No package has it, so there is nowhere to show beside it.
-          expect(yield* repo.removableDependencies({ target: ref("@repo/web") })).toEqual([
+          expect(yield* repo.removableDependencies({ target: ref("@repo/docs") })).toEqual([
             { packageName: "@repo/gone", packagePath: undefined },
           ]);
         }),
@@ -715,22 +710,28 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect("an unknown target fails before anything is offered", () =>
-      inRepo(files, (repo) =>
-        Effect.gen(function* () {
-          const failed = yield* Effect.flip(
-            repo.removableDependencies({ target: ref("@repo/pkg-effect") }),
-          );
-          expect(failed).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/pkg-effect" });
-        }),
+      inRepo(
+        files,
+        (repo) =>
+          Effect.gen(function* () {
+            const failed = yield* Effect.flip(
+              repo.removableDependencies({ target: ref("@repo/pkg-effect") }),
+            );
+            expect(failed).toMatchObject({
+              _tag: "UnknownPackage",
+              packageName: "@repo/pkg-effect",
+            });
+          }),
+        { templatesIn: "packages/repokit/templates" },
       ),
     );
   });
 
-  describe("in a Repo that keeps its packages in lib/, with tools/ not managed", () => {
+  describe("in a Repo that groups packages in packages/tooling/, with tools/ not managed", () => {
     const files = {
-      "lib/a/package.json": { name: "@repo/a", private: true },
-      "lib/b/package.json": { name: "@repo/b", private: true, exports: EXPORTS },
-      "lib/c/package.json": { name: "@acme/c" },
+      "packages/a/package.json": { name: "@repo/a", private: true },
+      "packages/tooling/b/package.json": { name: "@repo/b", private: true, exports: EXPORTS },
+      "packages/c/package.json": { name: "@acme/c" },
       "tools/gen/package.json": {
         name: "@repo/gen",
         private: true,
@@ -738,12 +739,10 @@ layer(NodeServices.layer)("Repo", (it) => {
         dependencies: { "@repo/b": "workspace:*" },
       },
     };
-    const options = {
-      patterns: ["lib/*", "tools/*"],
-      settings: { ...SETTINGS, workspaces: ["lib/*"] as const },
-    };
+    // A group folder needs its own pattern for pnpm to list what is in it.
+    const options = { patterns: ["packages/*", "packages/*/*", "tools/*"] };
 
-    it.effect("commands offer the packages in lib/ alone", () =>
+    it.effect("commands offer the packages under packages/ alone, grouped ones too", () =>
       inRepo(
         files,
         (repo) =>
@@ -756,7 +755,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
-    it.effect("a package in tools/ is refused, listing those in lib/", () =>
+    it.effect("a package in tools/ is refused, listing those under packages/", () =>
       inRepo(
         files,
         (repo) =>
@@ -772,7 +771,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             ];
             for (const refusal of refusals) {
               expect(refusal.message).toBe(
-                "no package in lib/* is named @repo/gen. Available: @acme/c (lib/c), @repo/a (lib/a), @repo/b (lib/b)",
+                "no package in packages/ is named @repo/gen. Available: @acme/c (packages/c), @repo/a (packages/a), @repo/b (packages/tooling/b)",
               );
             }
             expect((yield* commit()).changes).toEqual([]);
@@ -810,24 +809,23 @@ layer(NodeServices.layer)("Repo", (it) => {
             const template = yield* repo.template("pkg-effect");
             yield* repo.planCreate({
               template,
-              folder: "lib",
+              folder: "packages/tooling",
               name: newName("widget"),
               visibility: "public",
               install: false,
             });
             yield* commit();
-            expect(JSON.parse(yield* read(root, "lib/widget/package.json")).name).toBe(
+            expect(JSON.parse(yield* read(root, "packages/tooling/widget/package.json")).name).toBe(
               "@acme/widget",
             );
-            expect(yield* exists(root, "packages")).toBe(false);
           }),
         options,
       ),
     );
 
-    it.effect("a package several patterns match is managed when any of them is", () =>
+    it.effect("a package at any depth under packages/ is managed", () =>
       inRepo(
-        { ...files, "lib/nested/d/package.json": { name: "@repo/d", private: true } },
+        { ...files, "packages/tooling/deep/d/package.json": { name: "@repo/d", private: true } },
         (repo) =>
           Effect.gen(function* () {
             expect(names(yield* repo.removablePackages)).toEqual([
@@ -837,10 +835,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               "@repo/d",
             ]);
           }),
-        {
-          patterns: ["lib/a", "lib/*", "lib/**", "tools/*"],
-          settings: { ...SETTINGS, workspaces: ["lib/**"] },
-        },
+        { patterns: [...options.patterns, "packages/tooling/deep/*"] },
       ),
     );
 
@@ -857,7 +852,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             const field = "dependencies";
             yield* repo.planAddDependency({ target: a, dependency: b, field, install });
             yield* commit();
-            expect((yield* manifest(root, "lib/a")).dependencies).toEqual({
+            expect((yield* manifest(root, "packages/a")).dependencies).toEqual({
               "@repo/b": "workspace:*",
             });
           }),
@@ -869,7 +864,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       inRepo(
         {
           ...files,
-          "lib/a/package.json": {
+          "packages/a/package.json": {
             name: "@repo/a",
             private: true,
             dependencies: { "@repo/b": "workspace:*" },
@@ -879,7 +874,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.gen(function* () {
             yield* repo.planRemoveDependency({ target: a, dependency: b, install });
             yield* commit();
-            expect(yield* manifest(root, "lib/a")).not.toHaveProperty("dependencies");
+            expect(yield* manifest(root, "packages/a")).not.toHaveProperty("dependencies");
           }),
         options,
       ),
@@ -892,7 +887,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.gen(function* () {
             yield* repo.planMakePublic({ name: b, install });
             yield* commit();
-            expect((yield* manifest(root, "lib/b")).name).toBe("@acme/b");
+            expect((yield* manifest(root, "packages/tooling/b")).name).toBe("@acme/b");
             expect((yield* manifest(root, "tools/gen")).dependencies).toEqual({
               "@acme/b": "workspace:*",
             });
@@ -908,29 +903,31 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.gen(function* () {
             yield* repo.planRemove({ name: a, install });
             yield* commit();
-            expect(yield* exists(root, "lib/a")).toBe(false);
+            expect(yield* exists(root, "packages/a")).toBe(false);
           }),
         options,
       ),
     );
   });
 
-  describe("manageablePatterns", () => {
-    it.effect("are those with a wildcard, less what excludes and repokit's own templates", () =>
-      Effect.gen(function* () {
-        const patterns = yield* inRepo(
-          { "packages/repokit/templates/pkg/t/package.json": { name: "@repo/t" } },
-          (repo) => repo.manageablePatterns,
-          {
-            patterns: [
-              ...["ai-docs", "lib/*", "./tools/**", "packages/repokit/templates/pkg/*"],
-              ...["!lib/old-*", "packages/**", "scratchpad"],
-            ],
-            templatesIn: "packages/repokit/templates",
-          },
-        );
-        expect(patterns).toEqual(["lib/*", "./tools/**", "packages/**"]);
-      }),
+  describe("newPackageFolders", () => {
+    it.effect(
+      "are those under packages/ a pattern reaches whatever the name, never templates",
+      () =>
+        Effect.gen(function* () {
+          const folders = yield* inRepo(
+            { "packages/repokit/templates/pkg/t/package.json": { name: "@repo/t" } },
+            (repo) => repo.newPackageFolders,
+            {
+              patterns: [
+                ...["ai-docs", "lib/*", "packages/*", "./packages/tooling/*"],
+                ...["packages/*/*", "packages/repokit/templates/pkg/*", "!packages/old-*"],
+              ],
+              templatesIn: "packages/repokit/templates",
+            },
+          );
+          expect(folders).toEqual(["packages", "packages/tooling"]);
+        }),
     );
   });
 

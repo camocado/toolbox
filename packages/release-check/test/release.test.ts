@@ -75,19 +75,15 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(settings).toMatchObject({
             privateScope: "@acme",
             publicScope: "@acme-public",
-            workspaces: ["packages/*"],
             tsCompiler: "tsrs",
             effectTsGo: true,
-            aiDocs: ["ai-docs/*"],
           });
           const schema = path.resolve(path.dirname(file), settings.$schema);
           expect(JSON.parse(yield* fs.readFileString(schema)).required).toEqual([
             "privateScope",
             "publicScope",
-            "workspaces",
             "tsCompiler",
             "effectTsGo",
-            "aiDocs",
           ]);
         }),
     );

@@ -32,19 +32,6 @@ export const make = (whenOmitted: string) => {
       metavar: "scope",
       description: "Scope public packages publish under",
     }),
-    workspaces: Flag.String("workspaces").pipe(
-      Flag.withMetavar("pattern"),
-      Flag.withDescription(
-        `Workspace pattern whose packages rk may change, given once for each (${whenOmitted})`,
-      ),
-      Flag.atLeast(0),
-    ),
-    aiDocs: flag({
-      name: "ai-docs",
-      metavar: "patterns",
-      description:
-        'Glob patterns for the folders of AI docs, quoted as one and split on spaces, or "" for none',
-    }),
   };
 };
 

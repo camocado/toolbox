@@ -27,13 +27,13 @@ import * as Rename from "./rename.ts";
 import type * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
+import * as Workspaces from "./workspaces.ts";
 import * as BuildConfig from "./build-config.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Fragments from "./fragments.ts";
 import * as InternalExports from "./internal-exports.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
-import * as SettingsFile from "./settings-file.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 
@@ -197,7 +197,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const findings = yield* Findings.Findings;
   const draft = yield* Draft.Draft;
   const { at } = yield* Members.Members;
-  const { members: listed, path } = yield* Packages.current;
+  const { root, members: listed, path } = yield* Packages.current;
   const { created } = options;
   const members =
     created === undefined || listed.some(({ dir }) => dir === created)
@@ -211,7 +211,12 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  for (const member of members) {
+  // What isn't the root or under packages/, such as an app, is left alone.
+  const covered = members.filter(
+    (member) =>
+      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
+  );
+  for (const member of covered) {
     yield* Effect.forEach(
       unresolvedWorkspaceDependencies({ member, names, path }),
       findings.report,
@@ -304,34 +309,21 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
 const sync = (options: { readonly created?: string } = {}) =>
   runRules(options).pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
 
-/** Each managed pattern that is no longer one of the Repo's Workspace patterns. */
-const patternsGone = Effect.gen(function* () {
-  const { root, patterns } = yield* Members.Members;
-  const { workspaces } = yield* Settings.Current;
-  const location = yield* SettingsFile.pathIn(root);
-  const listed = yield* patterns;
-  return workspaces
-    .filter((pattern) => !listed.includes(pattern))
-    .map((pattern): Findings.Reported => ({
-      location,
-      problem: `"workspaces" has ${pattern}, which pnpm-workspace.yaml no longer has`,
-      fix: Findings.manual("remove it, or add it back there"),
-    }));
-});
-
 /**
  * What `check` covered.
  *
  * @internal
  */
 export interface Checked {
-  /** How many packages the Repo has. */
+  /** How many managed packages the Repo has: those under `packages/`, never a template. */
   readonly packages: number;
 }
 
 /**
- * Checks every package's manifest and build config against the Repo: fixes what
- * can be derived, in the Draft, and reports the rest, all through `Findings`.
+ * Checks the manifest and build config of every package under `packages/`,
+ * templates included, against the Repo: fixes what can be derived, in the
+ * Draft, and reports the rest, all through `Findings`. A package elsewhere,
+ * such as an app, is left alone.
  *
  * **Details**
  *
@@ -340,21 +332,18 @@ export interface Checked {
  * package also carries the publish fields, and a build config referencing
  * each public package in the Repo it builds against. What needs a decision,
  * such as a private package that still carries publish fields, is reported,
- * since a check never deletes. So is a managed pattern the workspace no longer
- * has.
+ * since a check never deletes.
  *
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
-  const { report } = yield* Findings.Findings;
-  yield* Effect.forEach(yield* patternsGone, report, { discard: true });
   yield* runRules();
-  return { packages: Packages.everywhere(yield* Packages.current).length } satisfies Checked;
+  return { packages: Packages.managed(yield* Packages.current).among.length } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */
 const findManaged = Effect.fnUntraced(function* (repo: Packages.Current, input: Model.PackageRef) {
-  return yield* Packages.find({ ...repo, ...(yield* Packages.managed(repo)), input });
+  return yield* Packages.find({ ...repo, ...Packages.managed(repo), input });
 });
 
 /** Refuse a member that would publish against a private package. */

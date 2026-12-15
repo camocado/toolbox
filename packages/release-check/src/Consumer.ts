@@ -107,11 +107,7 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 }
 
 /** The settings the throwaway Repo is set up with, as `rk init` takes them. */
-const SETTINGS = [
-  ...["--private-scope", "@acme", "--public-scope", "@acme-public"],
-  ...["--workspaces", "packages/*"],
-  ...["--ai-docs", "ai-docs/*"],
-];
+const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
 
 /** The packages of the compiler the throwaway Repo lists, for `rk init` to find. */
 const COMPILER_PACKAGES = ["tsrs", "@effect/tsgo"];

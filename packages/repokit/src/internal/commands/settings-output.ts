@@ -4,7 +4,6 @@
  */
 import { Effect, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";
 import * as Settings from "../repo/settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
@@ -41,14 +40,12 @@ export const commit = Effect.fnUntraced(function* (settings: Settings.Settings) 
  */
 export const text = Effect.fnUntraced(function* (result: Result) {
   const show = yield* PlanOutput.show;
-  const { privateScope, publicScope, workspaces, tsCompiler, effectTsGo, aiDocs } = result.settings;
+  const { privateScope, publicScope, tsCompiler, effectTsGo } = result.settings;
   const rows: ReadonlyArray<readonly [string, string]> = [
     ["privateScope", show.style.code(privateScope)],
     ["publicScope", show.style.code(publicScope)],
-    ["workspaces", show.style.code(workspaces.join(", "))],
     ["tsCompiler", show.style.code(tsCompiler)],
     ["effectTsGo", show.style.code(String(effectTsGo))],
-    ["aiDocs", aiDocs.length === 0 ? "none" : show.style.code(Model.showAiDocs(aiDocs))],
   ];
   const width = Math.max(...rows.map(([key]) => key.length));
   return [

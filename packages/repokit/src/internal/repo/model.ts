@@ -150,33 +150,6 @@ export const decodeScope = (
 };
 
 /**
- * Decodes the patterns for folders of AI docs as a person typed them: split on
- * spaces, so a pattern that contains one can only be written in the settings
- * file. Nothing typed is none. Fails with `RepoError.InvalidAiDocsPattern`,
- * naming the first malformed one.
- *
- * @internal
- */
-export const decodeAiDocs = (
-  input: string,
-): Effect.Effect<Settings.AiDocs, RepoError.InvalidAiDocsPattern> =>
-  Effect.forEach(
-    input.split(" ").filter((part) => part !== ""),
-    (pattern) =>
-      Schema.decodeEffect(Settings.AiDocsPattern)(pattern).pipe(
-        Effect.mapError(() => new RepoError.InvalidAiDocsPattern({ pattern })),
-      ),
-  );
-
-/**
- * The patterns for folders of AI docs on one line. One that contains a space
- * doesn't decode back from it.
- *
- * @internal
- */
-export const showAiDocs = (patterns: Settings.AiDocs): string => patterns.join(" ");
-
-/**
  * An area's name, which is its folder's in `work/`: lowercase and hyphenated.
  *
  * @internal

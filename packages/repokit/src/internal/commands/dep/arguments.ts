@@ -51,6 +51,6 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
     ...options,
     param: targetArgument,
     choices: repo.dependencyTargets,
-    what: yield* Choices.managed("packages"),
+    what: Choices.managed("packages"),
   });
 });

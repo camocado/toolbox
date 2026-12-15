@@ -85,8 +85,8 @@ export interface Service {
   >;
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
-  /** The Workspace patterns `rk` can manage, which `init` offers. */
-  readonly manageablePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
+  /** The folders under `packages/` a new package can go in, which `pkg add` offers. */
+  readonly newPackageFolders: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** `TsCompiler.listed` of the root's `package.json`, which `init` sets the compiler from. */
   readonly listedCompiler: Effect.Effect<
     ReturnType<typeof TsCompiler.listed>,
@@ -520,7 +520,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     templates,
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
-    manageablePatterns: inRepo(Workspaces.manageable),
+    newPackageFolders: inRepo(Workspaces.newPackageFolders),
     listedCompiler: members.at(root).pipe(
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),

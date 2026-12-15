@@ -8,6 +8,7 @@ import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Output from "@camocado/clikit/Output";
+import * as Workspaces from "../../repo/workspaces.ts";
 import * as Compiler from "./compiler.ts";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
@@ -94,7 +95,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "Stub a new package from a template, in a folder the managed patterns reach",
+    `Stub a new package from a template, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,
   ),
   Options.examples([
     {
@@ -106,8 +107,8 @@ export const add = Command.make(
       description: "Add a package published to npm, in the repo's public scope",
     },
     {
-      args: "@repo/widget --template pkg-effect --folder libs",
-      description: "Choose the folder, when the managed patterns reach several",
+      args: "@repo/widget --template pkg-effect --folder packages/tooling",
+      description: `Choose the folder, when Workspace patterns reach several under ${Workspaces.WHERE}`,
     },
     {
       args: "@repo/widget --template pkg-effect --dry-run",

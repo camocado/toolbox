@@ -52,12 +52,12 @@ _Avoid_: workspace dependency, local dependency, internal dependency
 One of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package is matched by one or more.
 _Avoid_: glob, workspace glob, package folder
 
-**Managed pattern**:
-A Workspace pattern whose packages `rk` may change, and where it may create one. Picked by `rk init` from those with a wildcard, and changed with `rk config`. A package one matches is a managed package.
-_Avoid_: managed folder, managed workspace, package root
+**Managed package**:
+A package `rk` may change: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template. A package elsewhere, such as an app, `rk` leaves alone.
+_Avoid_: managed pattern, managed folder, managed workspace
 
 **AI docs**:
-The Markdown files that tell agents about a Repo, in the folders its `aiDocs` setting names.
+The Markdown files that tell agents about a Repo: those in `ai-docs/`, and in `work/` the ones every area shares and each area's own.
 _Avoid_: agent docs, knowledge base
 
 **Area**:

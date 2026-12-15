@@ -180,30 +180,32 @@ describe("Plan.check", () => {
     expect(run(check(repo))).toEqual(NOTHING);
   });
 
-  it("counts every package, managed or not, and not the root", () => {
+  it("counts the packages under packages/, grouped ones too, and not an app or the root", () => {
     const repo = repoOf({
       "packages/a/package.json": { name: "@repo/a", private: true },
+      "packages/tooling/b/package.json": { name: "@repo/b", private: true },
       "apps/web/package.json": { name: "@repo/web", private: true },
     });
     const checked = Plan.check().pipe(
       Effect.provideServiceEffect(Findings.Findings, Findings.make),
-      inRepo(repo, { ...SETTINGS, workspaces: ["packages/*"] }),
+      inRepo(repo, SETTINGS),
       Effect.orDie,
     );
     expect(run(checked)).toEqual({ packages: 2 });
   });
 
-  it("reports a managed pattern the workspace no longer has, and no other", () => {
-    const repo = repoOf({ "packages/a/package.json": { name: "@repo/a", private: true } });
-    const workspaces = ["lib/*", "packages/*"] as const;
-    const { findings } = run(check(repo, { ...SETTINGS, workspaces }));
-    expect(findings).toEqual([
-      {
-        location: at(".rk/settings.json"),
-        problem: '"workspaces" has lib/*, which pnpm-workspace.yaml no longer has',
-        fix: Findings.manual("remove it, or add it back there"),
+  it("leaves an app alone: no Finding, and nothing fixed", () => {
+    // Under packages/, each of these would be fixed or reported.
+    const repo = repoOf({
+      "apps/web/package.json": {
+        name: "@repo/web",
+        private: true,
+        exports: { "./*": "./src/*.ts" },
+        publishConfig: { access: "public" },
+        dependencies: { "@repo/gone": "workspace:*" },
       },
-    ]);
+    });
+    expect(run(check(repo))).toEqual(NOTHING);
   });
 
   it("writes references with / even under Windows paths", () => {
@@ -970,7 +972,7 @@ layer(Path.layer)("Plan.remove", (it) => {
       // Named by its package.json name, never its folder.
       const byFolder = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("kit") })));
       expect(byFolder.message).toBe(
-        "no package in apps/* or packages/* is named kit. Available: @repo/kit (packages/kit)",
+        "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
       );
     }),
   );
@@ -1133,13 +1135,11 @@ layer(Path.layer)("Plan.addDependency", (it) => {
   );
 
   it.effect(
-    "takes an app as the target; a name no package has fails, listing what can be a dependency",
+    "refuses an app as the target, which rk leaves alone; a name no package has fails, listing what can be a dependency",
     () =>
       Effect.gen(function* () {
-        const plan = yield* add(depsRepo(), "@repo/web", "@repo/priv");
-        expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
-          "@repo/priv": "workspace:*",
-        });
+        const app = yield* Effect.flip(add(depsRepo(), "@repo/web", "@repo/priv"));
+        expect(app).toMatchObject({ _tag: "UnknownPackage", where: "packages/" });
 
         const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
         expect(unknown).toMatchObject({
@@ -1214,18 +1214,17 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       }),
   );
 
-  it.effect("refuses a target that isn't a package a managed pattern matches", () =>
+  it.effect("refuses a target that isn't a package under packages/", () =>
     Effect.gen(function* () {
       const refused = yield* Effect.flip(add(depsRepo(), "monorepo", "@acme/lib"));
       expect(refused).toMatchObject({
         _tag: "UnknownPackage",
         packageName: "monorepo",
-        where: "apps/* or packages/*",
+        where: "packages/",
         available: [
           "@acme/lib (packages/lib)",
           "@acme/pub (packages/pub)",
           "@repo/priv (packages/priv)",
-          "@repo/web (apps/web)",
         ],
       });
     }),
@@ -1336,14 +1335,14 @@ layer(Path.layer)("Plan.removeDependency", (it) => {
   it.effect("removes a name no package in the Repo has, so a check no longer reports it", () =>
     Effect.gen(function* () {
       const repo = depsRepo({
-        "apps/web/package.json": {
+        "packages/web/package.json": {
           name: "@repo/web",
           private: true,
           devDependencies: { "@repo/gone": "workspace:*" },
         },
       });
       const plan = yield* removeDep(repo, "@repo/web", "@repo/gone");
-      expect(writtenJson(plan, "apps/web/package.json")).toEqual({
+      expect(writtenJson(plan, "packages/web/package.json")).toEqual({
         name: "@repo/web",
         private: true,
       });

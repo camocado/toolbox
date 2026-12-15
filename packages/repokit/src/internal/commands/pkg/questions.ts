@@ -6,7 +6,6 @@ import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
-import * as Settings from "../../repo/settings.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Options from "../options.ts";
@@ -31,7 +30,7 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
 /** @internal */
 export const folderFlag = Flag.String("folder").pipe(
   Flag.withDescription(
-    "Folder to create it in, from the repo's root, one the managed Workspace patterns reach (prompts when there are several)",
+    `Folder to create it in, from the repo's root, one under ${Workspaces.WHERE} a Workspace pattern reaches (prompts when there are several)`,
   ),
   Flag.optional,
   Ask.conditionally,
@@ -39,18 +38,13 @@ export const folderFlag = Flag.String("folder").pipe(
 
 /**
  * The folder a new package goes in, from the root: the one given, or the only
- * one the managed patterns reach, or else one picked from them. Fails with
- * `RepoError.UnmanagedFolder` for one they don't reach.
+ * one under `packages/` the Workspace patterns reach, or else one picked from
+ * them. Fails with `RepoError.UnmanagedFolder` for one they don't reach.
  *
  * @internal
  */
 export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option<string>) {
-  const { workspaces } = yield* Settings.Current;
-  const inWorkspace = yield* (yield* Repo.Repo).manageablePatterns;
-  // One the workspace no longer has would leave the package out of the Repo.
-  const folders = Workspaces.foldersIn(
-    workspaces.filter((pattern) => inWorkspace.includes(pattern)),
-  );
+  const folders = yield* (yield* Repo.Repo).newPackageFolders;
   const [only, ...others] = folders;
   if (Option.isSome(provided) && only !== undefined) {
     const folder = Workspaces.trimmed(provided.value);
@@ -66,6 +60,6 @@ export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option
     param: folderFlag,
     message: "Which folder?",
     choices: Effect.succeed(folders),
-    what: `folder for a new package in ${Settings.showWorkspaces(workspaces)}`,
+    what: `folder for a new package in ${Workspaces.WHERE}`,
   });
 });

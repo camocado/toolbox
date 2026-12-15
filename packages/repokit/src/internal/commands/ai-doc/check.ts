@@ -4,7 +4,6 @@ import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
-import * as Settings from "../../repo/settings.ts";
 import * as Options from "../options.ts";
 import * as Passed from "../passed.ts";
 
@@ -37,7 +36,7 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    `Check the Markdown files in the folders ${Settings.asWritten("aiDocs")} names: links and images lead to a file, each [[skill-name]] is a skill, and each ROUTER.md links to what is beside it; changes nothing`,
+    `Check the AI docs, the Markdown files in ai-docs/ and in work/'s shared docs and each area's _ai-docs/: links and images lead to a file, each [[skill-name]] is a skill, and each ROUTER.md links to what is beside it; changes nothing`,
   ),
   Options.examples([
     { args: "", description: "Exit 1 listing each link, skill name and router that is wrong" },

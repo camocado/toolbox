@@ -1,14 +1,32 @@
 /**
  * The rules of `ai-doc check`: what the AI docs point at is there, and each
- * router links to what is beside it.
+ * router links to what is beside it. Where the AI docs are is a convention.
  */
 import { Array, Effect, Option, Path, PathFilter, Result } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
-import * as Settings from "./settings.ts";
 
 const ROUTER = "ROUTER.md";
+const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
+
+/** The folders AI docs are in, from the root: none to check when neither is there. */
+const FOLDERS = [AI_DOCS_FOLDER, WORK];
+
+/**
+ * Where a Repo's AI docs are, from the root: `ai-docs/`, and in `work/` what
+ * every area shares and each area's `_ai-docs/`, but not what agents produce
+ * there. Each pattern covers what it matches and everything under it.
+ *
+ * @internal
+ */
+export const PATTERNS = [
+  `${AI_DOCS_FOLDER}/*`,
+  `${WORK}/*.md`,
+  `${WORK}/_adrs/*`,
+  `${WORK}/*/_ai-docs/*`,
+];
 
 /** Where a Repo keeps its skills, each in a folder of its name. */
 const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
@@ -25,13 +43,12 @@ export interface Checked {
 
 const isMarkdown = (file: string) => file.endsWith(".md");
 
-/** Whether a file, from the root, is in what `patterns` match or under it. */
-const coveredBy = (patterns: Settings.AiDocs) => {
-  const filter = PathFilter.select(
-    patterns.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
-  );
-  return (file: string) => !PathFilter.excludes(filter, file);
-};
+const aiDocsFilter = PathFilter.select(
+  PATTERNS.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
+);
+
+/** Whether a file, from the root, is in what `PATTERNS` match or under it. */
+const isAiDoc = (file: string) => !PathFilter.excludes(aiDocsFilter, file);
 
 /**
  * The path a URL leads to, from the file it is in; none for one on the web, with
@@ -153,9 +170,10 @@ const checkRouter = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * Checks every Markdown file the `aiDocs` setting covers, and reports what is
- * wrong to `Findings`. `keptFiles` is every file in the Repo git doesn't ignore,
- * from the root; it isn't run in a Repo with no AI docs, which needs no git.
+ * Checks every Markdown file `PATTERNS` cover, and reports what is wrong to
+ * `Findings`. `keptFiles` is every file in the Repo git doesn't ignore, from
+ * the root; it isn't run in a Repo with neither `ai-docs/` nor `work/`, which
+ * needs no git.
  *
  * @internal
  */
@@ -164,13 +182,13 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
   readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
 }) {
   const { root, keptFiles } = options;
-  const { aiDocs } = yield* Settings.Current;
-  if (aiDocs.length === 0) {
-    return { checked: 0 } satisfies Checked;
-  }
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const inRoot = (file: string) => path.join(root, file);
+  const anyFolder = yield* Effect.findFirst(FOLDERS, (folder) => draft.exists(inRoot(folder)));
+  if (Option.isNone(anyFolder)) {
+    return { checked: 0 } satisfies Checked;
+  }
 
   const files = yield* Effect.filter(
     (yield* keptFiles)
@@ -180,7 +198,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
     (file) => draft.exists(inRoot(file)),
     { concurrency: 16 },
   );
-  const docs = files.filter(isMarkdown).filter(coveredBy(aiDocs));
+  const docs = files.filter(isMarkdown).filter(isAiDoc);
   const folders = yield* Effect.filter(SKILL_FOLDERS.map(inRoot), (folder) => draft.exists(folder));
 
   for (const file of docs) {
