@@ -127,16 +127,6 @@ const privateLeftovers = (
   return leftovers;
 };
 
-/** A package name split into its scope, if it has one, and the rest. */
-const splitName = (
-  name: string,
-): { readonly scope: string | undefined; readonly unscoped: string } => {
-  const [own = "", ...rest] = name.split("/");
-  return own.startsWith("@") && rest.length > 0
-    ? { scope: own, unscoped: rest.join("/") }
-    : { scope: undefined, unscoped: name };
-};
-
 /**
  * Each `workspace:` dependency whose name no member has, which pnpm would
  * refuse at the next install. A member of the same unscoped name is the likely fix.
@@ -152,7 +142,8 @@ const unresolvedWorkspaceDependencies = (options: {
     .map(({ field, name, specifier }) => {
       const candidates = [...names].filter(
         (candidate) =>
-          candidate !== name && splitName(candidate).unscoped === splitName(name).unscoped,
+          candidate !== name &&
+          Packages.splitName(candidate).unscoped === Packages.splitName(name).unscoped,
       );
       const advice =
         candidates.length === 0
@@ -166,6 +157,31 @@ const unresolvedWorkspaceDependencies = (options: {
     });
 };
 
+/**
+ * A package with a `bin` that isn't a CLI, since it has something to import,
+ * is neither kind: a CLI only runs, and a Library is only imported. Splitting
+ * it is a person's to do.
+ */
+const bothKinds = (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+}): ReadonlyArray<Findings.Reported> => {
+  const { member, manifest } = options;
+  if (member.json["bin"] === undefined || Packages.kindOf(member) === "cli") return [];
+  const others = Packages.otherExports(member);
+  const imports =
+    others.length === 0
+      ? "no exports, so every file can be imported"
+      : `exports more than ./package.json (${others.join(", ")})`;
+  return [
+    {
+      location: manifest,
+      problem: `has a bin (${Packages.binNames(member).join(", ")}) and ${imports}, but a package is a CLI or a Library`,
+      fix: Findings.manual("split it into a Library and a CLI that depends on it"),
+    },
+  ];
+};
+
 /** What is wrong with the name of a public package in `manifest`, which isn't in `scope`. */
 const outsideScope = (options: {
   readonly manifest: string;
@@ -173,7 +189,7 @@ const outsideScope = (options: {
   readonly scope: string;
 }): Findings.Reported => {
   const { manifest, name, scope } = options;
-  const { scope: own, unscoped } = splitName(name);
+  const { scope: own, unscoped } = Packages.splitName(name);
   const setting = Settings.asWritten("publicScope", scope);
   return {
     location: manifest,
@@ -225,6 +241,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       continue;
     }
     const manifest = Packages.manifestPath({ path, member });
+    yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
     const blockedInternals = findings.fix(
       'exports "./*" opens every internal module',
       PackageJson.edit(manifest, InternalExports.withInternalsBlocked),

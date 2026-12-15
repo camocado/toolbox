@@ -8,7 +8,7 @@ import { Command } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import { rk } from "../index.ts";
+import { rk } from "./commands/rk.ts";
 import * as Repo from "./repo/repo.ts";
 
 /** The Repo, with the templates this package ships, wherever it runs from. */

@@ -1,4 +1,5 @@
 import { Effect, Option, Path, Schema } from "effect";
+import { isObject } from "./json.ts";
 import * as Members from "./members.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
@@ -63,6 +64,68 @@ export const manifestPath = (options: {
  * @internal
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
+
+/** The `exports` entry every package carries, which imports nothing but its manifest. */
+const MANIFEST_EXPORT = "./package.json";
+
+/**
+ * A member's kind, from its manifest and never a setting: a CLI has a `bin`
+ * and only `./package.json` in its `exports`, and anything else is a Library.
+ * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
+ *
+ * @internal
+ */
+export const kindOf = ({ json }: Pick<Members.Member, "json">): "cli" | "library" => {
+  const exports = json["exports"];
+  return json["bin"] !== undefined &&
+    isObject(exports) &&
+    Object.keys(exports).join() === MANIFEST_EXPORT
+    ? "cli"
+    : "library";
+};
+
+/**
+ * The entries of a member's `exports` beside `./package.json`, blocked ones
+ * included: `.` for one that is a lone target or conditions, which Node reads
+ * as `.` alone. Empty with no `exports`.
+ *
+ * @internal
+ */
+export const otherExports = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
+  const exports = json["exports"];
+  if (exports === undefined) return [];
+  if (!isObject(exports) || !Object.keys(exports).some((key) => key.startsWith("."))) return ["."];
+  return Object.keys(exports).filter((key) => key !== MANIFEST_EXPORT);
+};
+
+/**
+ * A package name split into its scope, if it has one, and the rest.
+ *
+ * @internal
+ */
+export const splitName = (
+  name: string,
+): { readonly scope: string | undefined; readonly unscoped: string } => {
+  const [own = "", ...rest] = name.split("/");
+  return own.startsWith("@") && rest.length > 0
+    ? { scope: own, unscoped: rest.join("/") }
+    : { scope: undefined, unscoped: name };
+};
+
+/**
+ * The names a member's `bin` runs as: its keys, or for a lone path the
+ * package's unscoped name, which npm gives it, or the path when it has none.
+ *
+ * @internal
+ */
+export const binNames = (
+  member: Pick<Members.Member, "json" | "manifest">,
+): ReadonlyArray<string> => {
+  const bin = member.json["bin"];
+  if (isObject(bin)) return Object.keys(bin);
+  const name = member.manifest.name;
+  return [name === undefined ? String(bin) : splitName(name).unscoped];
+};
 
 /**
  * The scope most of a Repo's packages are named in, for each visibility; none

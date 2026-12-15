@@ -322,7 +322,11 @@ describe("Plan.check", () => {
 
   it("ignores key order, since the formatter sorts package.json", () => {
     const stale = withPackages(
-      publicPackage("packages/foo", { bin: "./src/bin.ts", exports: { ".": "./src/index.ts" } }),
+      // A CLI: its bin, and only its manifest to import.
+      publicPackage("packages/foo", {
+        bin: "./src/bin.ts",
+        exports: { "./package.json": "./package.json" },
+      }),
     );
     const synced = editedManifest(stale, "packages/foo");
     const reversed = (value: unknown): unknown =>

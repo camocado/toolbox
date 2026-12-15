@@ -21,12 +21,12 @@ import {
 import { Command, TerminalCapabilities } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestConsole } from "effect/testing";
-import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
+import { rk } from "#src/internal/commands/rk";
 import * as Fragments from "#src/internal/repo/fragments";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
@@ -1656,6 +1656,100 @@ describe("pkg check", () => {
       ]);
     }),
   );
+
+  describe("a package's kind", () => {
+    const BIN = { c: "./src/bin.ts" };
+    const MANIFEST_ONLY = { "./package.json": "./package.json" };
+    /** Public `@acme/c` with a bin, publishing `exports` as `published`, as `pkg check` wants it. */
+    const withBin = (exports: object, published: object) =>
+      TestRepo.publicPackage("c", {
+        json: {
+          bin: BIN,
+          exports,
+          publishConfig: {
+            ...Fragments.publicManifest("tsrs").publishConfig,
+            exports: published,
+            bin: { c: "./dist/bin.js" },
+          },
+        },
+      });
+
+    it.effect(
+      "is a Finding for a person when it has a bin and a . export, which --fix leaves",
+      () =>
+        Effect.gen(function* () {
+          const files = {
+            ...TestRepo.PACKAGES,
+            ...withBin(
+              { ...MANIFEST_ONLY, ".": "./src/index.ts" },
+              { ...MANIFEST_ONLY, ".": "./dist/index.js" },
+            ),
+          };
+          const { repo, manifest, commits } = yield* inMemory({ files });
+          const before = yield* manifest("packages/c");
+          const finding = [
+            "  [packages/c/package.json]: has a bin (c) and exports more than ./package.json (.), but a package is a CLI or a Library",
+            "    split it into a Library and a CLI that depends on it",
+          ].join("\n");
+          expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+          expect(yield* stderr).toContain(`${finding}\n  rk pkg check: 1 problem found`);
+          expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+          expect(yield* manifest("packages/c")).toEqual(before);
+          expect(yield* commits).toEqual([]);
+        }),
+    );
+
+    it.effect.each([
+      {
+        shape: "a blocked entry",
+        json: { bin: BIN, exports: { ...MANIFEST_ONLY, "./internal/*": null }, imports: IMPORTS },
+        problem: "has a bin (c) and exports more than ./package.json (./internal/*)",
+      },
+      {
+        shape: "conditions, which are .",
+        json: { bin: BIN, exports: { import: "./src/index.ts" }, imports: IMPORTS },
+        problem: "has a bin (c) and exports more than ./package.json (.)",
+      },
+      {
+        shape: "no exports, under a lone bin named for the package",
+        json: { bin: "./src/bin.ts" },
+        problem: "has a bin (foo) and no exports, so every file can be imported",
+      },
+    ])("is a Finding for a bin beside $shape", ({ json, problem }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("foo", json) },
+        });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+        expect(yield* stderr).toContain(
+          [
+            `  [packages/foo/package.json]: ${problem}, but a package is a CLI or a Library`,
+            "    split it into a Library and a CLI that depends on it",
+            "  rk pkg check: 1 problem found",
+          ].join("\n"),
+        );
+      }),
+    );
+
+    it.effect("is a CLI with a bin and only ./package.json exported, and no Finding", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...withBin(MANIFEST_ONLY, MANIFEST_ONLY),
+            ...TestRepo.privatePackage("foo", {
+              bin: BIN,
+              exports: MANIFEST_ONLY,
+              imports: IMPORTS,
+            }),
+          },
+        });
+        const code = yield* run(repo, ["pkg", "check"]);
+        expect(yield* stderr).toBe("");
+        expect(code).toBe(0);
+      }),
+    );
+  });
 
   it.effect("says what to do about a Finding that needs a decision", () =>
     Effect.gen(function* () {
