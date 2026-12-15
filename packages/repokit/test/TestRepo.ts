@@ -8,6 +8,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
 import { Effect, FileSystem, Layer, Path } from "effect";
+import * as Fragments from "#src/internal/repo/fragments";
 import * as Members from "#src/internal/repo/members";
 import * as Repo from "#src/internal/repo/repo";
 import * as RepoError from "#src/internal/repo/repo-error";
@@ -16,9 +17,6 @@ import * as TestToolchain from "./TestToolchain.ts";
 export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
 const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
-
-/** The build config every public package starts with. */
-const BUILD_CONFIG = '{\n  "references": []\n}\n';
 
 /** A public package's files in `packages/<folder>`, already as `pkg check` wants them. */
 export const publicPackage = (
@@ -31,11 +29,12 @@ export const publicPackage = (
   } = {},
 ) => ({
   [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
+    ...Fragments.publicManifest,
     name: `@acme/${folder}`,
     exports: { "./package.json": "./package.json", ".": "./src/index.ts" },
     imports: { "#src/*": "./src/*.ts" },
     publishConfig: {
-      access: "public",
+      ...Fragments.publicManifest.publishConfig,
       exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
     },
     ...options.json,
@@ -114,7 +113,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     Effect.provide(
       Members.layer({
         templatesDir: TEMPLATES,
-        fragments: { buildConfig: BUILD_CONFIG, manifest: { publishConfig: { access: "public" } } },
         sources: Effect.succeed(Object.keys(files)),
       }).pipe(
         Layer.provide(LibraryRepo.layer),

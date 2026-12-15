@@ -27,6 +27,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
+import * as Fragments from "#src/internal/repo/fragments";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
 import * as Repo from "#src/internal/repo/repo";
@@ -1639,7 +1640,9 @@ describe("pkg check", () => {
     },
     {
       rule: "publish fields",
-      files: TestRepo.publicPackage("c", { json: { publishConfig: { access: "public" } } }),
+      files: TestRepo.publicPackage("c", {
+        json: { publishConfig: Fragments.publicManifest.publishConfig },
+      }),
       finds: [
         "  [packages/c/package.json]: publish fields don't match its exports and bin, or repokit's defaults",
         '    publishConfig.exports is missing; it should be {"./package.json":"./package.json",".":"./dist/index.js"}',

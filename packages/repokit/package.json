@@ -16,7 +16,6 @@
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
     "templates/",
-    "fragments/",
     "settings.schema.json",
     "!templates/pkg/*/node_modules"
   ],
@@ -49,7 +48,8 @@
     "effect": "catalog:effect"
   },
   "devDependencies": {
-    "@effect/vitest": "catalog:effect"
+    "@effect/vitest": "catalog:effect",
+    "type-fest": "catalog:tooling"
   },
   "engines": {
     "node": ">=26"
