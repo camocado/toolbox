@@ -255,7 +255,7 @@ export class InvalidAreaPurpose extends Schema.TaggedError<
 }
 
 /**
- * A directory that is already there, so `pkg add` or `ai-doc add area` won't
+ * A directory that is already there, so `pkg add` or `ai-doc area add` won't
  * write into it.
  *
  * @internal

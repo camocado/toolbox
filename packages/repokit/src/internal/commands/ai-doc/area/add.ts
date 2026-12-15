@@ -53,8 +53,8 @@ const accepts =
     );
 
 /** @internal */
-export const area = Command.make(
-  "area",
+export const add = Command.make(
+  "add",
   { name: nameArgument, purpose: purposeFlag, dryRun: DryRun.flag },
   (options) =>
     Effect.gen(function* () {

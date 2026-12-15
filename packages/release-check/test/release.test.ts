@@ -158,14 +158,14 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
-  describe("rk ai-doc add area from node_modules", () => {
+  describe("rk ai-doc area add from node_modules", () => {
     it.effect("creates every file of an area, the empty ones included", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const { root, rk } = yield* Consumer.Consumer;
         const result = yield* rk([
-          ...["ai-doc", "add", "area", "finance", "--purpose", "invoices and tax."],
+          ...["ai-doc", "area", "add", "finance", "--purpose", "invoices and tax."],
           "--no-input",
         ]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });

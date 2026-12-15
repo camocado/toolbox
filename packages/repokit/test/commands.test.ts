@@ -2754,10 +2754,10 @@ describe("ai-doc clean", () => {
   );
 });
 
-describe("ai-doc add area", () => {
+describe("ai-doc area add", () => {
   const PURPOSE = "invoices and tax. Open for anything about money.";
   const add = (name: string, purpose = PURPOSE) => [
-    ...["ai-doc", "add", "area", name],
+    ...["ai-doc", "area", "add", name],
     ...["--purpose", purpose],
   ];
   const IGNORED = [
@@ -2881,7 +2881,7 @@ describe("ai-doc add area", () => {
       const { left, run } = yield* repoOnRealDisk({ "work/finance/notes.md": "mine" });
       // Asking would meet an ended input and exit 130.
       const asking = { terminal: true, cancelled: true };
-      expect(yield* run(["ai-doc", "add", "area", "finance"], asking)).toBe(1);
+      expect(yield* run(["ai-doc", "area", "add", "finance"], asking)).toBe(1);
       expect(yield* stderr).toContain("work/finance already exists");
       expect(yield* left("work")).toEqual(["finance", "finance/notes.md"]);
     }),
@@ -2892,7 +2892,7 @@ describe("ai-doc add area", () => {
     (name) =>
       Effect.gen(function* () {
         const { at, fs, run } = yield* repoOnRealDisk({});
-        expect(yield* run(["ai-doc", "add", "area", "--purpose", PURPOSE, "--", name])).toBe(1);
+        expect(yield* run(["ai-doc", "area", "add", "--purpose", PURPOSE, "--", name])).toBe(1);
         expect(yield* stderr).toContain("is not a valid area name");
         expect(yield* fs.exists(at("work"))).toBe(false);
       }),
@@ -2912,8 +2912,8 @@ describe("ai-doc add area", () => {
   it.effect("with nobody to ask, refuses naming both the name and the purpose", () =>
     Effect.gen(function* () {
       const { run } = yield* repoOnRealDisk({});
-      expect(yield* run(["ai-doc", "add", "area"])).toBe(1);
-      expect(yield* stderr).toContain("rk ai-doc add area <name> --purpose <purpose>");
+      expect(yield* run(["ai-doc", "area", "add"])).toBe(1);
+      expect(yield* stderr).toContain("rk ai-doc area add <name> --purpose <purpose>");
     }),
   );
 
@@ -2921,7 +2921,7 @@ describe("ai-doc add area", () => {
     Effect.gen(function* () {
       const { read, run } = yield* repoOnRealDisk({});
       const keys = [...answer("finance"), ...answer(PURPOSE)];
-      expect(yield* run(["ai-doc", "add", "area"], { keys })).toBe(0);
+      expect(yield* run(["ai-doc", "area", "add"], { keys })).toBe(0);
       expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
     }),
   );
@@ -3328,11 +3328,11 @@ describe("--help", () => {
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
     { args: ["ai-doc"], example: "rk ai-doc check" },
     {
-      args: ["ai-doc", "add"],
+      args: ["ai-doc", "area"],
       example:
-        'rk ai-doc add area finance --purpose "invoices and tax. Open for anything about money."',
+        'rk ai-doc area add finance --purpose "invoices and tax. Open for anything about money."',
     },
-    { args: ["ai-doc", "add", "area"], example: "--dry-run" },
+    { args: ["ai-doc", "area", "add"], example: "--dry-run" },
     { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
     { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
     { args: ["doctor"], example: "rk doctor --fix" },
