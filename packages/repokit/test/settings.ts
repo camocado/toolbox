@@ -5,6 +5,7 @@ export const SETTINGS = Settings.Settings.make({
   privateScope: Settings.Scope.make("@repo"),
   publicScope: Settings.Scope.make("@acme"),
   workspaces: ["apps/*", "packages/*"],
-  tsCompilerCommand: ["effect-tsgo", "tsrs"],
+  tsCompiler: "tsrs",
+  effectTsGo: true,
   aiDocs: ["ai-docs/*"],
 });

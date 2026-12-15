@@ -2,6 +2,7 @@
  * The flag of each setting, declared once for the commands that take them.
  */
 import { Flag } from "effect/cli";
+import * as Settings from "../repo/settings.ts";
 
 /**
  * A flag for each setting, by its key, `whenOmitted` ending each description
@@ -38,11 +39,6 @@ export const make = (whenOmitted: string) => {
       ),
       Flag.atLeast(0),
     ),
-    tsCompilerCommand: flag({
-      name: "ts-compiler-command",
-      metavar: "command",
-      description: "TypeScript compiler and its arguments, quoted as one and split on spaces",
-    }),
     aiDocs: flag({
       name: "ai-docs",
       metavar: "patterns",
@@ -50,4 +46,23 @@ export const make = (whenOmitted: string) => {
         'Glob patterns for the folders of AI docs, quoted as one and split on spaces, or "" for none',
     }),
   };
+};
+
+/**
+ * A flag for each compiler setting, which only `config` takes: `init` finds
+ * them in the root `package.json`. Each is kept when omitted.
+ *
+ * @internal
+ */
+export const compiler = {
+  tsCompiler: Flag.Literals("ts-compiler", Settings.TsCompiler.literals).pipe(
+    Flag.withDescription("TypeScript compiler the Repo builds and checks with (kept when omitted)"),
+    Flag.optional,
+  ),
+  effectTsGo: Flag.Boolean("effect-tsgo").pipe(
+    Flag.withDescription(
+      "Run checks' compiler through effect-tsgo, or --no-effect-tsgo to run it alone (kept when omitted)",
+    ),
+    Flag.optional,
+  ),
 };

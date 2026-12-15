@@ -109,9 +109,12 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 /** The settings the throwaway Repo is set up with, as `rk init` takes them. */
 const SETTINGS = [
   ...["--private-scope", "@acme", "--public-scope", "@acme-public"],
-  ...["--workspaces", "packages/*", "--ts-compiler-command", "effect-tsgo tsrs"],
+  ...["--workspaces", "packages/*"],
   ...["--ai-docs", "ai-docs/*"],
 ];
+
+/** The packages of the compiler the throwaway Repo lists, for `rk init` to find. */
+const COMPILER = ["tsrs", "@effect/tsgo"];
 
 const Manifest = Schema.Struct({
   name: Schema.String,
@@ -205,7 +208,9 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 /**
  * The files of a Repo in the layout repokit expects: `packages/*`, a root
  * `tsconfig.base.json`, and the `effect` and `tooling` catalogs. The settings
- * are left to the packed `rk init`. Each Public package is a dependency, and an
+ * are left to the packed `rk init`, which finds the compiler in the root's
+ * devDependencies: `tsrs` and `@effect/tsgo`, at the versions this Repo has
+ * installed. Each Public package is a dependency, and an
  * override, by its tarball, so one depending on another resolves to the
  * tarball too, not to npm. `effect` and `@effect/platform-node` are
  * dependencies too, as they are of a CLI built on the Public packages.
@@ -213,6 +218,8 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 const layoutFiles = (options: {
   readonly tarballs: ReadonlyMap<string, string>;
   readonly effectVersion: string;
+  /** The compiler's packages, by name, each at its version here. */
+  readonly compiler: Readonly<Record<string, string>>;
 }): Record<string, string> => {
   const byTarball = Object.fromEntries(
     [...options.tarballs].map(([name, file]) => [name, `file:${file}`]),
@@ -230,6 +237,7 @@ const layoutFiles = (options: {
           ...byTarball,
           effect: "catalog:effect",
           "@effect/platform-node": "catalog:effect",
+          ...options.compiler,
         },
       },
       null,
@@ -278,8 +286,19 @@ export const make = Effect.gen(function* () {
   const effectManifest = createRequire(import.meta.url).resolve("effect/package.json");
   const effectVersion = (yield* decodeManifest(yield* fs.readFileString(effectManifest))).version;
 
+  // The compiler at the versions this Repo installed, which the store already holds.
+  const compiler = Object.fromEntries(
+    yield* Effect.forEach(COMPILER, (name) =>
+      fs.readFileString(path.join(root, "node_modules", name, "package.json")).pipe(
+        Effect.flatMap(decodeManifest),
+        Effect.map((manifest) => [name, manifest.version] as const),
+      ),
+    ),
+  );
+
   const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
-  for (const [file, contents] of Object.entries(layoutFiles({ tarballs, effectVersion }))) {
+  const layout = layoutFiles({ tarballs, effectVersion, compiler });
+  for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);

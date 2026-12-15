@@ -150,28 +150,6 @@ export const decodeScope = (
 };
 
 /**
- * Decodes a compiler command as a person typed it: split on spaces, so an
- * argument that contains one can only be written in the settings file. Fails
- * with `RepoError.EmptyCompilerCommand` when nothing is left.
- *
- * @internal
- */
-export const decodeCompilerCommand = (
-  input: string,
-): Effect.Effect<Settings.CompilerCommand, RepoError.EmptyCompilerCommand> =>
-  Schema.decodeUnknownEffect(Settings.CompilerCommand)(
-    input.split(" ").filter((part) => part !== ""),
-  ).pipe(Effect.mapError(() => new RepoError.EmptyCompilerCommand()));
-
-/**
- * A compiler command on one line. An argument that contains a space doesn't
- * decode back from it.
- *
- * @internal
- */
-export const showCompilerCommand = (command: Settings.CompilerCommand): string => command.join(" ");
-
-/**
  * Decodes the patterns for folders of AI docs as a person typed them: split on
  * spaces, so a pattern that contains one can only be written in the settings
  * file. Nothing typed is none. Fails with `RepoError.InvalidAiDocsPattern`,

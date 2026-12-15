@@ -41,15 +41,20 @@ export const commit = Effect.fnUntraced(function* (settings: Settings.Settings) 
  */
 export const text = Effect.fnUntraced(function* (result: Result) {
   const show = yield* PlanOutput.show;
-  const { privateScope, publicScope, workspaces, tsCompilerCommand, aiDocs } = result.settings;
+  const { privateScope, publicScope, workspaces, tsCompiler, effectTsGo, aiDocs } = result.settings;
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ["privateScope", show.style.code(privateScope)],
+    ["publicScope", show.style.code(publicScope)],
+    ["workspaces", show.style.code(workspaces.join(", "))],
+    ["tsCompiler", show.style.code(tsCompiler)],
+    ["effectTsGo", show.style.code(String(effectTsGo))],
+    ["aiDocs", aiDocs.length === 0 ? "none" : show.style.code(Model.showAiDocs(aiDocs))],
+  ];
+  const width = Math.max(...rows.map(([key]) => key.length));
   return [
     ...(result.changes.length === 0
       ? [`${show.tag("unchanged", "info")} ${show.path(result.path)}`]
       : yield* Draft.outputText(result)),
-    `    privateScope      ${show.style.code(privateScope)}`,
-    `    publicScope       ${show.style.code(publicScope)}`,
-    `    workspaces        ${show.style.code(workspaces.join(", "))}`,
-    `    tsCompilerCommand ${show.style.code(Model.showCompilerCommand(tsCompilerCommand))}`,
-    `    aiDocs            ${aiDocs.length === 0 ? "none" : show.style.code(Model.showAiDocs(aiDocs))}`,
+    ...rows.map(([key, value]) => `    ${key.padEnd(width)} ${value}`),
   ];
 });

@@ -42,7 +42,7 @@ import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import * as Fragments from "./fragments.ts";
-import { installedCompiler } from "./installed-compiler.ts";
+import * as TsCompiler from "./ts-compiler.ts";
 import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
@@ -87,11 +87,16 @@ export interface Service {
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
   /** The Workspace patterns `rk` can manage, which `init` offers. */
   readonly manageablePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
-  /** A TypeScript compiler the Repo has installed, which `init` suggests; none when it finds none. */
-  readonly installedCompiler: Effect.Effect<
-    Option.Option<Settings.CompilerCommand>,
-    RepoError.FileSystemFailed
+  /** `TsCompiler.listed` of the root's `package.json`, which `init` sets the compiler from. */
+  readonly listedCompiler: Effect.Effect<
+    ReturnType<typeof TsCompiler.listed>,
+    LoadError,
+    Draft.Draft
   >;
+  /** `TsCompiler.missing` at the root: what a check would run that isn't installed. */
+  readonly missingTools: (
+    settings: TsCompiler.CompilerSettings,
+  ) => Effect.Effect<ReadonlyArray<TsCompiler.Tool>, RepoError.FileSystemFailed>;
   /** The private managed packages, which `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
@@ -199,7 +204,7 @@ export interface Service {
    */
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
-    readonly compiler: Settings.CompilerCommand;
+    readonly compiler: TsCompiler.CompilerCommand;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
   /** `AiDocs.check` over the files git doesn't ignore. */
   readonly checkAiDocs: Effect.Effect<
@@ -403,7 +408,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
     dir: string,
-    compiler: Settings.CompilerCommand,
+    compiler: TsCompiler.CompilerCommand,
   ) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
@@ -480,7 +485,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   });
 
   const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
-    readonly compiler: Settings.CompilerCommand;
+    readonly compiler: TsCompiler.CompilerCommand;
   }) {
     const checked = yield* Effect.forEach(
       yield* members.all,
@@ -516,7 +521,12 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     template,
     scopesInUse: inRepo(Packages.scopesInUse),
     manageablePatterns: inRepo(Workspaces.manageable),
-    installedCompiler: installedCompiler(root).pipe(Effect.provideContext(context)),
+    listedCompiler: members.at(root).pipe(
+      Effect.map((member) => TsCompiler.listed(member.json)),
+      Effect.withSpan("Repo.listedCompiler"),
+    ),
+    missingTools: (settings) =>
+      TsCompiler.missing(root, settings).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),
     dependencyTargets: inRepo(Packages.managedPackages),

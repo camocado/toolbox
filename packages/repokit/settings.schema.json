@@ -23,12 +23,14 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*."
     },
-    "tsCompilerCommand": {
-      "type": "array",
-      "prefixItems": [{ "type": "string", "minLength": 1 }],
-      "minItems": 1,
-      "items": { "type": "string", "minLength": 1 },
-      "description": "The tsc-compatible TypeScript compiler and its arguments, such as [\"effect-tsgo\", \"tsrs\"]."
+    "tsCompiler": {
+      "type": "string",
+      "enum": ["tsc", "tsrs"],
+      "description": "The TypeScript compiler the Repo builds and checks with: tsc or tsrs."
+    },
+    "effectTsGo": {
+      "type": "boolean",
+      "description": "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics."
     },
     "aiDocs": {
       "type": "array",
@@ -39,6 +41,6 @@
       "description": "Glob patterns, from the root, for the folders of AI docs, such as ai-docs/*. Each covers what it matches and everything under it."
     }
   },
-  "required": ["privateScope", "publicScope", "workspaces", "tsCompilerCommand", "aiDocs"],
+  "required": ["privateScope", "publicScope", "workspaces", "tsCompiler", "effectTsGo", "aiDocs"],
   "additionalProperties": true
 }

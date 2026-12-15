@@ -67,20 +67,17 @@ export class InvalidScope extends Schema.TaggedError<
 }
 
 /**
- * A compiler command with nothing in it.
- *
- * **Details**
- *
- * `Model.decodeCompilerCommand` fails with it.
+ * A root `package.json` that lists no TypeScript compiler `init` knows, so it
+ * can't set `tsCompiler`.
  *
  * @internal
  */
-export class EmptyCompilerCommand extends Schema.TaggedError<
-  EmptyCompilerCommand,
+export class NoCompilerListed extends Schema.TaggedError<
+  NoCompilerListed,
   { readonly brand: unique symbol }
->()("EmptyCompilerCommand", {}) {
+>()("NoCompilerListed", {}) {
   override get message() {
-    return "The compiler command is empty — use a tsc-compatible compiler and its arguments, such as effect-tsgo tsrs";
+    return `The root package.json lists neither tsrs nor typescript, so init can't tell whether the Repo compiles with tsrs or tsc for ${Settings.asWritten("tsCompiler")}: add the one it builds with to the root's devDependencies, such as with vp add -D tsrs, and run init again`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -572,7 +569,7 @@ export class CompilerFailed extends Schema.TaggedError<
   exitCode: Schema.Int,
 }) {
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Set the Repo's tsc-compatible compiler as ${Settings.asWritten("tsCompilerCommand")}, or pass one to jsdoc check after --`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`;
   }
 
   override get [CliError.userMessage]() {
