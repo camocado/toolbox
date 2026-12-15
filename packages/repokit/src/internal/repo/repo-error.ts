@@ -234,6 +234,35 @@ export class InvalidAreaName extends Schema.TaggedError<
 }
 
 /**
+ * A name given for an area that no folder in `work/` is.
+ *
+ * **Details**
+ *
+ * Its message lists the areas there are.
+ *
+ * @internal
+ */
+export class UnknownArea extends Schema.TaggedError<
+  UnknownArea,
+  { readonly brand: unique symbol }
+>()("UnknownArea", {
+  /** The name as it was given. */
+  areaName: Schema.String,
+  /** The areas there are, by name. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    const missing = `no area in work/ is named ${this.areaName}`;
+    return this.available.length === 0
+      ? `${missing}, and there are none`
+      : `${missing}. Available: ${this.available.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * An area's purpose that is empty, or more than one line.
  *
  * **Details**

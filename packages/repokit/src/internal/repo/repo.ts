@@ -211,19 +211,29 @@ export interface Service {
   readonly newArea: (
     input: string,
   ) => Effect.Effect<
-    Areas.NewArea,
+    Areas.Area,
     RepoError.InvalidAreaName | RepoError.AlreadyExists | PlatformError.PlatformError,
     Draft.Draft
   >;
   /** `Areas.plan`, from the templates this CLI ships. */
   readonly planAddArea: (input: {
-    readonly area: Areas.NewArea;
+    readonly area: Areas.Area;
     readonly purpose: Model.AreaPurpose;
   }) => Effect.Effect<
     void,
     Effect.Error<ReturnType<typeof Areas.plan>>,
     Draft.Draft | Settings.Current
   >;
+  /** The areas there are, by name, which `ai-doc area rm` offers. */
+  readonly areas: Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError, Draft.Draft>;
+  /** `Areas.decodeExisting` for the area a person named `input`. */
+  readonly existingArea: (
+    input: string,
+  ) => Effect.Effect<Areas.Area, RepoError.UnknownArea | PlatformError.PlatformError, Draft.Draft>;
+  /** `Areas.planRemove`. */
+  readonly planRemoveArea: (input: {
+    readonly area: Areas.Area;
+  }) => Effect.Effect<void, PlatformError.PlatformError, Draft.Draft>;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
     readonly folders: ReadonlyArray<Clean.Folder>;
@@ -527,6 +537,9 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Areas.plan({ root, templatesDir: path.join(templatesDir, "ai-doc"), ...input }).pipe(
         Effect.provideContext(context),
       ),
+    areas: inRepo(Areas.list(root)),
+    existingArea: (input) => inRepo(Areas.decodeExisting({ root, input })),
+    planRemoveArea: ({ area }) => inRepo(Areas.planRemove({ root, area })),
     planClean: ({ folders }) => Clean.plan({ root, folders }).pipe(Effect.provideContext(context)),
   });
 });

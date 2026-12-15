@@ -3007,6 +3007,135 @@ describe("ai-doc area add", () => {
   );
 });
 
+describe("ai-doc area rm", () => {
+  const ROUTER = [
+    "# Work",
+    "",
+    "## Areas",
+    "",
+    "- [finance/](./finance/_ai-docs/ROUTER.md): money.",
+    "- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.",
+    "",
+  ].join("\n");
+  const FILES = {
+    "work/ROUTER.md": ROUTER,
+    "work/finance/_ai-docs/ROUTER.md": "# Finance\n",
+    "work/finance/_tmp/draft.md": "text",
+    "work/client-work/_ai-docs/ROUTER.md": "# Client work\n",
+    "work/_adrs/0001-one.md": "# One\n",
+  };
+  const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
+
+  it.effect(
+    "--auto-confirm deletes the area and its line in work/ROUTER.md, and nothing else",
+    () =>
+      Effect.gen(function* () {
+        const { left, read, run } = yield* repoOnRealDisk(FILES);
+        const settings = yield* read(".rk/settings.json");
+        expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);
+        expect(yield* stdoutLines).toEqual(["[removed] area finance at work/finance"]);
+        expect(yield* left("work")).toEqual([
+          "ROUTER.md",
+          "_adrs",
+          "_adrs/0001-one.md",
+          "client-work",
+          "client-work/_ai-docs",
+          "client-work/_ai-docs/ROUTER.md",
+        ]);
+        expect(yield* read("work/ROUTER.md")).toBe(
+          "# Work\n\n## Areas\n\n- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.\n",
+        );
+        expect(yield* read(".rk/settings.json")).toBe(settings);
+      }),
+  );
+
+  it.effect("--dry-run lists what it would remove and change, and deletes nothing", () =>
+    Effect.gen(function* () {
+      const { at, fs, read, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("finance", "--dry-run"))).toBe(0);
+      expect((yield* stdoutLines).map((line) => line.trim().replace(/ +/, " "))).toEqual([
+        "[dry run] nothing written. Would:",
+        "remove work/finance",
+        "update work/ROUTER.md",
+      ]);
+      expect(yield* fs.exists(at("work/finance/_tmp/draft.md"))).toBe(true);
+      expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
+    }),
+  );
+
+  it.effect("asks for yes typed in full, and a no deletes nothing", () =>
+    Effect.gen(function* () {
+      const { at, fs, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("finance"), { keys: answer("no") })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[aborted] nothing deleted"]);
+      expect(yield* fs.exists(at("work/finance"))).toBe(true);
+      const again = yield* repoOnRealDisk(FILES);
+      expect(yield* again.run(rm("finance"), { keys: answer("yes") })).toBe(0);
+      expect(yield* again.fs.exists(again.at("work/finance"))).toBe(false);
+    }),
+  );
+
+  it.effect("at a terminal with no name, offers the areas to pick from", () =>
+    Effect.gen(function* () {
+      const { at, fs, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("--auto-confirm"), { keys: [ENTER] })).toBe(0);
+      expect(yield* fs.exists(at("work/client-work"))).toBe(false);
+      expect(yield* fs.exists(at("work/finance"))).toBe(true);
+    }),
+  );
+
+  it.effect("with nobody to ask, refuses listing the areas there are", () =>
+    Effect.gen(function* () {
+      const { run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm())).toBe(1);
+      expect(yield* stderr).toContain("Available: client-work, finance");
+      expect(yield* stderr).toContain("rk ai-doc area rm <name>");
+    }),
+  );
+
+  it.effect(
+    "without --auto-confirm and nobody to ask, refuses naming it, and deletes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk(FILES);
+        expect(yield* run(rm("finance"))).toBe(1);
+        expect(yield* stderr).toContain("rk ai-doc area rm finance --auto-confirm");
+        expect(yield* fs.exists(at("work/finance"))).toBe(true);
+      }),
+  );
+
+  it.effect.each(["accounts", "_adrs", "ROUTER.md"])(
+    "%s, not an area, is refused listing those there are",
+    (name) =>
+      Effect.gen(function* () {
+        const { left, run } = yield* repoOnRealDisk(FILES);
+        const before = yield* left("work");
+        expect(yield* run(rm(name, "--auto-confirm"))).toBe(1);
+        expect(yield* stderr).toContain(
+          `no area in work/ is named ${name}. Available: client-work, finance`,
+        );
+        expect(yield* left("work")).toEqual(before);
+      }),
+  );
+
+  it.effect("ai-doc check finds nothing once an area added is removed", () =>
+    Effect.gen(function* () {
+      const { dir, run } = yield* repoOnRealDisk({});
+      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
+        Effect.flatMap((spawner) =>
+          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
+        ),
+        Effect.provide(NodeServices.layer),
+      );
+      yield* run(["ai-doc", "area", "add", "finance", "--purpose", "money."]);
+      yield* run(["ai-doc", "area", "add", "client-work", "--purpose", "briefs."]);
+      expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);
+      expect(yield* run(["ai-doc", "check", "--json"])).toBe(0);
+      expect(JSON.parse((yield* stdoutLines).at(-1) ?? "")).toEqual({ checked: 4 });
+    }),
+  );
+});
+
 describe("doctor", () => {
   const manifest = "/repo/packages/foo/package.json";
   const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
@@ -3333,6 +3462,8 @@ describe("--help", () => {
         'rk ai-doc area add finance --purpose "invoices and tax. Open for anything about money."',
     },
     { args: ["ai-doc", "area", "add"], example: "--dry-run" },
+    { args: ["ai-doc", "area"], example: "rk ai-doc area rm finance" },
+    { args: ["ai-doc", "area", "rm"], example: "rk ai-doc area rm finance --auto-confirm" },
     { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
     { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
     { args: ["doctor"], example: "rk doctor --fix" },

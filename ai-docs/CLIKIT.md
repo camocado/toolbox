@@ -22,7 +22,7 @@ clikit-repo (`packages/clikit-repo`, `@camocado/clikit-repo`) is the Extension f
 - **`Template`** reads a folder the CLI gives and holds a copy of it, each file's text changed by the CLI's function.
 - **Filesystem failures** are Effect's `PlatformError`, which has no `userMessage`: a CLI names them its own way, as repokit's `RepoError.draftFailed` does.
 
-repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both, and where this Repo's conventions live: the `rk` bin, the handlers of `init`, `config`, `pkg`, `dep`, `jsdoc check`, which typechecks the examples in JSDoc comments, `ai-doc check`, which checks the AI docs, `ai-doc area add`, which adds an area of work, `ai-doc clean`, which clears their inbox, outbox and temp folders, and `doctor`, which runs every check, the templates its commands copy, in `templates/<group>/` for the group that copies them (`templates/pkg/pkg-effect`, `templates/ai-doc/area`), and, under `src/internal/repo/`, the planners, settings, scopes, publish fields, fragments and errors. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
+repokit (`packages/repokit`, `@camocado/repokit`) is the CLI built on both, and where this Repo's conventions live: the `rk` bin, the handlers of `init`, `config`, `pkg`, `dep`, `jsdoc check`, which typechecks the examples in JSDoc comments, `ai-doc check`, which checks the AI docs, `ai-doc area add` and `ai-doc area rm`, which add and delete an area of work, `ai-doc clean`, which clears their inbox, outbox and temp folders, and `doctor`, which runs every check, the templates its commands copy, in `templates/<group>/` for the group that copies them (`templates/pkg/pkg-effect`, `templates/ai-doc/area`), and, under `src/internal/repo/`, the planners, settings, scopes, publish fields, fragments and errors. It exports only `rk`. The root lists it as a devDependency, so pnpm links `rk` and the `rk` task runs it as an install would. It runs from `src/` because the workspace link resolves outside `node_modules`, where Node strips types; installed from npm it runs the built JavaScript in `dist/`, which the release check (`packages/release-check`) runs from a packed tarball.
 
 repokit reads a Repo's settings from `.rk/settings.json` at its root, committed, one file for everyone (#120): `privateScope` (the **private scope**), `publicScope` (the **public scope**), `workspaces` (the **managed patterns**), `tsCompilerCommand` (the TypeScript compiler and its arguments, as a list, which `jsdoc check` runs unless given another after `--`) and `aiDocs` (glob patterns for the folders of **AI docs**, which `ai-doc check` scans), all required. Nothing falls back to `tsc`. The lint plugin reads none of them.
 
@@ -184,6 +184,14 @@ repokit's `ai-doc area add <name> --purpose <purpose>` (#137) creates `work/<nam
 - **What is already there only gains lines** (`internal/repo/areas.ts`): the area's line goes last under `## Areas` in `work/ROUTER.md`, a heading added when it is missing, or replaces the one a deleted area of that name left; `.gitignore` gains the lines it lacks for the folders `ai-doc clean` clears; and `aiDocs` gains `work/*.md`, `work/_adrs/*` and `work/*/_ai-docs/*`, so `ai-doc check` covers areas but not what agents produce in one. `work/GLOSSARY.md` comes only with a new `work/ROUTER.md`, which links to it.
 - **It runs no tool**: a format could change lines of a router that were already there.
 - **Its tests run on a real temporary folder** (`repoOnRealDisk`, in `commands.test.ts`), with the templates repokit ships.
+
+## Removing an area
+
+`ai-doc area rm <name>` deletes `work/<name>/`, everything in it, and its line in `work/ROUTER.md`. With no name it offers the areas there are: each folder in `work/` with a name an area can have, so not `_adrs/`.
+
+- **What every area shares stays**: the `.gitignore` lines and the `aiDocs` patterns, and `work/`'s own router and glossary, even once the last area goes.
+- **It asks with `Ask.ConfirmTyped`**, as `ai-doc clean` does: git ignores what is in the inbox and temp folder, so nothing brings it back. `--auto-confirm` skips the question. It plans before asking, so a yes is never followed by a refusal.
+- **The folder is one removal in the Draft**, so the dry run and the Result name it once, not each file.
 
 ## Clearing the AI docs' folders
 
