@@ -215,7 +215,7 @@ export interface Service {
     RepoError.InvalidAreaName | RepoError.AlreadyExists | PlatformError.PlatformError,
     Draft.Draft
   >;
-  /** `Areas.plan`, from the templates this CLI ships. */
+  /** `Areas.plan`. */
   readonly planAddArea: (input: {
     readonly area: Areas.Area;
     readonly purpose: Model.AreaPurpose;
@@ -533,10 +533,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
-    planAddArea: (input) =>
-      Areas.plan({ root, templatesDir: path.join(templatesDir, "ai-doc"), ...input }).pipe(
-        Effect.provideContext(context),
-      ),
+    planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),
     existingArea: (input) => inRepo(Areas.decodeExisting({ root, input })),
     planRemoveArea: ({ area }) => inRepo(Areas.planRemove({ root, area })),

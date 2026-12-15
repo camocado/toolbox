@@ -8,7 +8,7 @@
  */
 import { Effect, Option, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Template from "@camocado/clikit-repo/Template";
+import * as AreaFiles from "./area-files.ts";
 import * as Clean from "./clean.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
@@ -92,10 +92,6 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
 /** The start of an area's line in a router, up to its purpose. */
 const linkTo = (name: Model.AreaName) => `- [${name}/](./${name}/_ai-docs/ROUTER.md)`;
 
-/** `client-work` as a heading: `Client work`. */
-const titleOf = (name: Model.AreaName) =>
-  `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
-
 /**
  * `router` with the area's line last under its `## Areas`, which it gains at its
  * end when it has none. A line left by an area of that name, deleted since, is replaced.
@@ -151,30 +147,20 @@ const withIgnored = (gitignore: string) => {
  */
 export const plan = Effect.fn("Areas.plan")(function* (options: {
   readonly root: string;
-  /** The folder of `ai-doc`'s templates, absolute. */
-  readonly templatesDir: string;
   readonly area: Area;
   readonly purpose: Model.AreaPurpose;
 }) {
-  const { root, templatesDir, area, purpose } = options;
+  const { root, area, purpose } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const settings = yield* Settings.Current;
 
-  /** Holds each file of a template on its own, so a dry run lists them all, unless `to` has it. */
-  const add = Effect.fnUntraced(function* (options: {
-    readonly template: "area" | "work";
-    readonly to: string;
-  }) {
-    const { template, to } = options;
-    const { files } = yield* Template.read({ dir: path.join(templatesDir, template) });
-    for (const [file, text] of files) {
+  /** Holds each of `files` in `to` on its own, so a dry run lists them all, unless `to` has it. */
+  const add = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>, to: string) {
+    for (const [file, text] of Object.entries(files)) {
       const target = path.join(to, file);
       if (!(yield* draft.exists(target))) {
-        yield* draft.writeFileString(
-          target,
-          text.replaceAll("{{title}}", titleOf(area.name)).replaceAll("{{name}}", area.name),
-        );
+        yield* draft.writeFileString(target, text);
       }
     }
   });
@@ -182,13 +168,13 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   const router = path.join(root, WORK, "ROUTER.md");
   // A router of the Repo's own may not link to a glossary, so it gets none.
   if (!(yield* draft.exists(router))) {
-    yield* add({ template: "work", to: path.join(root, WORK) });
+    yield* add(AreaFiles.work, path.join(root, WORK));
   }
   yield* draft.writeFileString(
     router,
     withArea({ router: yield* draft.readFileString(router), name: area.name, purpose }),
   );
-  yield* add({ template: "area", to: area.dir });
+  yield* add(AreaFiles.area(area.name), area.dir);
 
   const gitignore = path.join(root, ".gitignore");
   yield* draft.writeFileString(
