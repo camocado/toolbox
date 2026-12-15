@@ -41,7 +41,7 @@ import * as VitePlus from "@camocado/clikit-repo/VitePlus";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
 import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
-import { fragmentPath } from "./fragments.ts";
+import * as Fragments from "./fragments.ts";
 import { installedCompiler } from "./installed-compiler.ts";
 import * as SourceFiles from "./source-files.ts";
 import * as DocExamples from "./doc-examples.ts";
@@ -194,7 +194,7 @@ export interface Service {
   /**
    * Typecheck the `ts` examples in the doc comments of every package's
    * `src/` with `compiler`, each as a file in its own package, with the package's
-   * `tsconfig.json` and this package's `tsconfig.examples.json` fragment. Writes
+   * `tsconfig.json` and the compiler options examples need. Writes
    * nothing that outlives the check.
    */
   readonly checkExamples: (options: {
@@ -400,8 +400,6 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
     change._tag !== "Unchanged";
 
-  const examplesFragment = fragmentPath({ path, name: "tsconfig.examples.json" });
-
   /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
   const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
     dir: string,
@@ -450,7 +448,12 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
           written.set(file, one);
         }
         const project = path.join(tmp, "tsconfig.json");
-        const tsconfig = { extends: [config, examplesFragment], include: ["example-*.ts"] };
+        // Its own compilerOptions override those of the config it extends.
+        const tsconfig = {
+          extends: config,
+          compilerOptions: Fragments.examplesCompilerOptions,
+          include: ["example-*.ts"],
+        };
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed("write", project));

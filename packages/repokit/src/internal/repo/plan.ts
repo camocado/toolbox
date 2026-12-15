@@ -29,6 +29,7 @@ import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
 import * as BuildConfig from "./build-config.ts";
 import * as Dependencies from "./dependencies.ts";
+import * as Fragments from "./fragments.ts";
 import * as InternalExports from "./internal-exports.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
@@ -195,7 +196,7 @@ const outsideScope = (options: {
 const runRules = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
   const findings = yield* Findings.Findings;
   const draft = yield* Draft.Draft;
-  const { fragments, at } = yield* Members.Members;
+  const { at } = yield* Members.Members;
   const { members: listed, path } = yield* Packages.current;
   const { created } = options;
   const members =
@@ -236,7 +237,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     yield* findings.fix(
       "publish fields don't match its exports and bin, or repokit's defaults",
       PackageJson.edit(manifest, (json) =>
-        PublishFields.withPublishFields(json, fragments.manifest),
+        PublishFields.withPublishFields(json, Fragments.publicManifest),
       ),
     );
     yield* sourceImports;
@@ -283,7 +284,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
             "public package has no build config",
             // With its references already, so one that is missing is one Finding.
             Effect.andThen(
-              draft.writeFileString(buildConfig, fragments.buildConfig),
+              draft.writeFileString(buildConfig, Fragments.buildConfigText),
               setReferences,
             ),
           )

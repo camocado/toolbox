@@ -45,10 +45,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 
     it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
       Effect.gen(function* () {
-        for (const dir of ["templates", "fragments"]) {
-          expect(yield* installedHas({ name: "@camocado/repokit", dir })).toBe(true);
-          expect(yield* installedHas({ name: "@camocado/clikit-repo", dir })).toBe(false);
-        }
+        expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);
+        expect(yield* installedHas({ name: "@camocado/clikit-repo", dir: "templates" })).toBe(
+          false,
+        );
       }),
     );
   });
@@ -88,7 +88,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("jsdoc check checks examples with the packed fragment", () =>
+    it.effect("jsdoc check allows an example's unused constant", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -99,7 +99,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           path.join(dir, "package.json"),
           JSON.stringify({ name: "@acme/documented", private: true, type: "module" }),
         );
-        // The example's unused constant is an error here, unless the fragment allows it.
+        // The example's unused constant is an error here, unless jsdoc check allows it.
         yield* fs.writeFileString(
           path.join(dir, "tsconfig.json"),
           JSON.stringify({

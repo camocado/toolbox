@@ -13,7 +13,6 @@ import * as Manifest from "./manifest.ts";
 import * as RepoError from "./repo-error.ts";
 import { BUILD_CONFIG } from "./build-config.ts";
 import { fileSystemFailed } from "./file-system.ts";
-import { fragmentPath } from "./fragments.ts";
 import * as Rename from "./rename.ts";
 import * as SourceFiles from "./source-files.ts";
 
@@ -31,18 +30,6 @@ export interface Member {
   readonly manifest: Manifest.Manifest;
   /** Whether it has a `tsconfig.build.json`. */
   readonly hasBuildConfig: boolean;
-}
-
-/**
- * The files every public package's own are merged with.
- *
- * @internal
- */
-export interface Fragments {
-  /** Raw text of `fragments/tsconfig.build.json`. */
-  readonly buildConfig: string;
-  /** Parsed `fragments/package.public.json`. */
-  readonly manifest: Schema.JsonObject;
 }
 
 /**
@@ -64,7 +51,6 @@ export type LoadError =
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  readonly fragments: Fragments;
   /** The Workspace patterns the Repo lists its packages with, in order, less those that exclude. */
   readonly patterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** Whether `dir`, absolute, is the folder repokit's templates are in, or is inside it. */
@@ -88,7 +74,6 @@ export interface Options {
    * copies them, such as `pkg`: a package anywhere in it is a template.
    */
   readonly templatesDir: string;
-  readonly fragments: Fragments;
   /** Every source file on the disk a Repo-wide rename may touch, absolute. */
   readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
 }
@@ -103,7 +88,7 @@ export class Members extends Context.Service<Members, Service>()(
 
 /** @internal */
 export const make = Effect.fnUntraced(function* (options: Options) {
-  const { templatesDir, fragments } = options;
+  const { templatesDir } = options;
   const path = yield* Path.Path;
   const repo = yield* LibraryRepo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
@@ -130,7 +115,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 
   return Members.of({
     root,
-    fragments,
     patterns: toolchain.patterns.pipe(
       Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
       RepoError.draftFailed,
@@ -158,7 +142,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 export const layer = (options: Options) => Layer.effect(Members, make(options));
 
 /**
- * `Members` with repokit's fragments, over the source files on the disk.
+ * `Members` over the source files on the disk.
  *
  * @internal
  */
@@ -170,19 +154,8 @@ export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
       const path = yield* Path.Path;
       const { root } = yield* LibraryRepo.Repo;
       const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
-      const read = (name: string) => {
-        const file = fragmentPath({ path, name });
-        return fs.readFileString(file).pipe(fileSystemFailed("read", file));
-      };
       return yield* make({
         templatesDir: yield* resolved(options.templatesDir),
-        fragments: {
-          buildConfig: yield* read(BUILD_CONFIG),
-          manifest: yield* RepoError.decodeManifestText(
-            yield* read("package.public.json"),
-            fragmentPath({ path, name: "package.public.json" }),
-          ),
-        },
         sources: SourceFiles.filesIn({
           dir: root,
           prune: Rename.REPO_PRUNE,
