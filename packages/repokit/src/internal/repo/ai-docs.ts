@@ -9,10 +9,10 @@ import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
 
 const ROUTER = "ROUTER.md";
-const WORK = Clean.AREAS_FOLDER;
+const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when neither is there. */
-const FOLDERS = ["ai-docs", WORK];
+const FOLDERS = [AI_DOCS_FOLDER, WORK];
 
 /**
  * Where a Repo's AI docs are, from the root: `ai-docs/`, and in `work/` what
@@ -21,7 +21,12 @@ const FOLDERS = ["ai-docs", WORK];
  *
  * @internal
  */
-export const PATTERNS = ["ai-docs/*", `${WORK}/*.md`, `${WORK}/_adrs/*`, `${WORK}/*/_ai-docs/*`];
+export const PATTERNS = [
+  `${AI_DOCS_FOLDER}/*`,
+  `${WORK}/*.md`,
+  `${WORK}/_adrs/*`,
+  `${WORK}/*/_ai-docs/*`,
+];
 
 /** Where a Repo keeps its skills, each in a folder of its name. */
 const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
@@ -38,13 +43,12 @@ export interface Checked {
 
 const isMarkdown = (file: string) => file.endsWith(".md");
 
+const aiDocsFilter = PathFilter.select(
+  PATTERNS.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
+);
+
 /** Whether a file, from the root, is in what `PATTERNS` match or under it. */
-const isAiDoc = (() => {
-  const filter = PathFilter.select(
-    PATTERNS.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
-  );
-  return (file: string) => !PathFilter.excludes(filter, file);
-})();
+const isAiDoc = (file: string) => !PathFilter.excludes(aiDocsFilter, file);
 
 /**
  * The path a URL leads to, from the file it is in; none for one on the web, with

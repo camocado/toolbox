@@ -30,7 +30,7 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
 /** @internal */
 export const folderFlag = Flag.String("folder").pipe(
   Flag.withDescription(
-    "Folder to create it in, from the repo's root, one under packages/ a Workspace pattern reaches (prompts when there are several)",
+    `Folder to create it in, from the repo's root, one under ${Workspaces.WHERE} a Workspace pattern reaches (prompts when there are several)`,
   ),
   Flag.optional,
   Ask.conditionally,

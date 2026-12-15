@@ -88,8 +88,7 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
 ) {
   const draft = yield* Draft.Draft;
   const path = yield* pathIn(root);
-  const before = (yield* draft.exists(path)) ? yield* draft.readFileString(path) : undefined;
-  if (before === undefined) {
+  if (!(yield* draft.exists(path))) {
     const contents = { $schema: Settings.JSON_SCHEMA, ...settings };
     yield* draft.writeFileString(path, `${JSON.stringify(contents, null, 2)}\n`);
   } else {

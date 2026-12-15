@@ -54,10 +54,13 @@ export const isUnderManaged = (options: {
   readonly root: string;
   readonly dir: string;
   readonly path: Pick<Path.Path, "relative" | "sep">;
-}) => {
-  const [first, ...rest] = options.path.relative(options.root, options.dir).split(options.path.sep);
-  return first === MANAGED && rest.length > 0;
-};
+}) => isBelow(options.path.relative(options.root, options.dir).split(options.path.sep));
+
+/** Whether the folder of `segments`, from the root, is `packages/` or below it. */
+const isAtOrBelow = (segments: ReadonlyArray<string>) => segments[0] === MANAGED;
+
+/** Whether the folder of `segments`, from the root, is below `packages/`. */
+const isBelow = (segments: ReadonlyArray<string>) => isAtOrBelow(segments) && segments.length > 1;
 
 /**
  * The folders under `packages/` a new package can go in, from the root, in
@@ -73,9 +76,7 @@ export const newPackageFolders = Effect.gen(function* () {
   const usable = (yield* patterns).filter(
     (pattern) => WILDCARD.test(pattern) && !inTemplates(path.join(root, split(pattern).folder)),
   );
-  return foldersIn(usable).filter(
-    (folder) => folder === MANAGED || folder.startsWith(`${MANAGED}/`),
-  );
+  return foldersIn(usable).filter((folder) => isAtOrBelow(folder.split("/")));
 });
 
 /**
@@ -84,9 +85,8 @@ export const newPackageFolders = Effect.gen(function* () {
  * pattern with a wildcard anywhere but its end, such as
  * `plugins/*\/packages/*`, gives none: it doesn't say where one would go.
  *
- * @internal
  */
-export const foldersIn = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
+const foldersIn = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
   ...new Set(
     patterns.flatMap((pattern) => {
       const { folder, rest } = split(pattern);
