@@ -27,6 +27,12 @@ export const libraryFiles = [
  * script does both again on every change. `PackageJson` takes any field, so
  * only those it names are allowed here, and in `publishConfig`.
  *
+ * tsdown runs the compiler itself, once it has written the JavaScript, so the
+ * build is one command, which the task runner caches as one. Two commands are
+ * cached apart: the compiler's declarations in `dist/` would change tsdown's
+ * inputs, and tsdown, run again, would delete declarations the compiler,
+ * cached, never writes back.
+ *
  * @internal
  */
 export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
@@ -34,7 +40,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
   return {
     files: libraryFiles,
     scripts: {
-      build: `tsdown && ${declarations}`,
+      build: `tsdown --on-success ${JSON.stringify(declarations)}`,
       dev: `tsdown --watch --on-success ${JSON.stringify(declarations)}`,
     },
     publishConfig: {

@@ -97,7 +97,7 @@ export const publicPackage = (
     imports: { "#src/*": "./src/*.ts" },
     // The compiler the test settings name.
     scripts: {
-      build: "tsdown && tsrs -b tsconfig.build.json",
+      build: 'tsdown --on-success "tsrs -b tsconfig.build.json"',
       dev: 'tsdown --watch --on-success "tsrs -b tsconfig.build.json"',
     },
     publishConfig: { access: "public" },

@@ -318,7 +318,7 @@ describe("Plan.check", () => {
     );
     const manifest = editedManifest(repo, "packages/foo");
     expect(manifest?.scripts).toEqual({
-      build: "tsdown && tsrs -b tsconfig.build.json",
+      build: 'tsdown --on-success "tsrs -b tsconfig.build.json"',
       test: "vitest",
       dev: 'tsdown --watch --on-success "tsrs -b tsconfig.build.json"',
     });

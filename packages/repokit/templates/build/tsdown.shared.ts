@@ -75,42 +75,49 @@ const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependen
  * with a source map to the `src/` it ships beside, and every dependency left
  * for its consumers to install. Its declarations are the Repo's compiler's,
  * which its build script runs after tsdown, into the same folder.
+ *
+ * A build first empties `dist/` of the last one. A watch never deletes: tsdown
+ * would delete each file before rewriting it, and a CLI's watch, bundling a
+ * Library's build, fails on a module it finds missing in that moment.
  */
-export const build = (kind: Kind): Tsdown.UserConfig => {
-  const dir = process.cwd();
-  switch (kind) {
-    case "cli":
-      return Tsdown.defineConfig({
-        entry: { bin: "src/bin.ts" },
-        outDir: "dist",
-        format: "esm",
-        platform: "node",
-        fixedExtension: true,
-        sourcemap: true,
-        // License comments stay with the code they cover; the source map keeps the rest.
-        outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
-        dts: false,
-        clean: true,
-        deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
-      });
-    case "library":
-      return Tsdown.defineConfig({
-        entry: "src/**/*.ts",
-        unbundle: true,
-        root: "src",
-        outDir: "dist",
-        format: "esm",
-        platform: "node",
-        // `.js`, as the package's `exports` name it: the package is `"type": "module"`.
-        fixedExtension: false,
-        sourcemap: true,
-        dts: false,
-        clean: true,
-        deps: { neverBundle: true },
-      });
-    default: {
-      const _exhaustive: never = kind;
-      return _exhaustive;
+export const build =
+  (kind: Kind): Tsdown.UserConfigFn =>
+  ({ watch }) => {
+    const dir = process.cwd();
+    const clean = watch === undefined || watch === false;
+    switch (kind) {
+      case "cli":
+        return Tsdown.defineConfig({
+          entry: { bin: "src/bin.ts" },
+          outDir: "dist",
+          format: "esm",
+          platform: "node",
+          fixedExtension: true,
+          sourcemap: true,
+          // License comments stay with the code they cover; the source map keeps the rest.
+          outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
+          dts: false,
+          clean,
+          deps: { onlyBundle: exactly(bundleable(dir)), onlyImport: [] },
+        });
+      case "library":
+        return Tsdown.defineConfig({
+          entry: "src/**/*.ts",
+          unbundle: true,
+          root: "src",
+          outDir: "dist",
+          format: "esm",
+          platform: "node",
+          // `.js`, as the package's `exports` name it: the package is `"type": "module"`.
+          fixedExtension: false,
+          sourcemap: true,
+          dts: false,
+          clean,
+          deps: { neverBundle: true },
+        });
+      default: {
+        const _exhaustive: never = kind;
+        return _exhaustive;
+      }
     }
-  }
-};
+  };

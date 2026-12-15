@@ -1437,7 +1437,9 @@ describe("a public package's build script", () => {
         "public",
       ];
       expect(yield* run(repo, args, { draft })).toBe(0);
-      expect(yield* scriptOf("packages/widget")).toBe("tsdown && tsc -b tsconfig.build.json");
+      expect(yield* scriptOf("packages/widget")).toBe(
+        'tsdown --on-success "tsc -b tsconfig.build.json"',
+      );
     }),
   );
 
@@ -1445,7 +1447,9 @@ describe("a public package's build script", () => {
     Effect.gen(function* () {
       const { repo, draft, scriptOf } = yield* usingTsc;
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"], { draft })).toBe(0);
-      expect(yield* scriptOf("packages/foo")).toBe("tsdown && tsc -b tsconfig.build.json");
+      expect(yield* scriptOf("packages/foo")).toBe(
+        'tsdown --on-success "tsc -b tsconfig.build.json"',
+      );
     }),
   );
 
@@ -1456,10 +1460,16 @@ describe("a public package's build script", () => {
       expect(yield* stderr).toContain(
         "[packages/a/package.json]: fields don't match repokit's defaults for a public Library",
       );
-      expect(yield* scriptOf("packages/a")).toBe("tsdown && tsrs -b tsconfig.build.json");
+      expect(yield* scriptOf("packages/a")).toBe(
+        'tsdown --on-success "tsrs -b tsconfig.build.json"',
+      );
       expect(yield* run(repo, ["pkg", "check", "--fix"], { draft })).toBe(0);
-      expect(yield* scriptOf("packages/a")).toBe("tsdown && tsc -b tsconfig.build.json");
-      expect(yield* scriptOf("packages/b")).toBe("tsdown && tsc -b tsconfig.build.json");
+      expect(yield* scriptOf("packages/a")).toBe(
+        'tsdown --on-success "tsc -b tsconfig.build.json"',
+      );
+      expect(yield* scriptOf("packages/b")).toBe(
+        'tsdown --on-success "tsc -b tsconfig.build.json"',
+      );
     }),
   );
 
@@ -1996,7 +2006,7 @@ describe("pkg check", () => {
         },
         finds: [
           "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
-          '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "tsdown && tsrs -b tsconfig.build.json"',
+          '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "tsdown --on-success \\"tsrs -b tsconfig.build.json\\""',
         ],
       },
       {
@@ -2058,7 +2068,7 @@ describe("pkg check", () => {
           });
           expect(fixed.publishConfig).toEqual({ access: "public" });
           expect(fixed.scripts).toEqual({
-            build: "tsdown && tsrs -b tsconfig.build.json",
+            build: 'tsdown --on-success "tsrs -b tsconfig.build.json"',
             dev: 'tsdown --watch --on-success "tsrs -b tsconfig.build.json"',
           });
           expect(JSON.parse(yield* repo.draft.readFileString(BUILD_CONFIG))).toEqual({
