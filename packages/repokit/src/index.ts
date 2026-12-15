@@ -21,7 +21,7 @@ import * as Settings from "./internal/commands/settings.ts";
  * up, `rk config` changes its settings, `rk doctor` runs every check, and every command but `rk init` fails
  * until it is set up.
  *
- * **When to use**
+ * **Details**
  *
  * The `rk` executable runs it with CliKit's run mode and layer, and provides
  * its `Repo` and the Draft on the disk. repokit is a CLI, so nothing outside it

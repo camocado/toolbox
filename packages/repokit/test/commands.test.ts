@@ -1688,7 +1688,7 @@ describe("pkg check", () => {
           const { repo, manifest, commits } = yield* inMemory({ files });
           const before = yield* manifest("packages/c");
           const finding = [
-            "  [packages/c/package.json]: has a bin (c) and exports to import (.), but a package is a CLI or a Library",
+            "  [packages/c/package.json]: has a bin (c) and exports more than ./package.json (.), but a package is a CLI or a Library",
             "    split it into a Library and a CLI that depends on it",
           ].join("\n");
           expect(yield* run(repo, ["pkg", "check"])).toBe(1);
@@ -1697,6 +1697,38 @@ describe("pkg check", () => {
           expect(yield* manifest("packages/c")).toEqual(before);
           expect(yield* commits).toEqual([]);
         }),
+    );
+
+    it.effect.each([
+      {
+        shape: "a blocked entry",
+        json: { bin: BIN, exports: { ...MANIFEST_ONLY, "./internal/*": null }, imports: IMPORTS },
+        problem: "has a bin (c) and exports more than ./package.json (./internal/*)",
+      },
+      {
+        shape: "conditions, which are .",
+        json: { bin: BIN, exports: { import: "./src/index.ts" }, imports: IMPORTS },
+        problem: "has a bin (c) and exports more than ./package.json (.)",
+      },
+      {
+        shape: "no exports, under a lone bin named for the package",
+        json: { bin: "./src/bin.ts" },
+        problem: "has a bin (foo) and no exports, so every file can be imported",
+      },
+    ])("is a Finding for a bin beside $shape", ({ json, problem }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("foo", json) },
+        });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+        expect(yield* stderr).toContain(
+          [
+            `  [packages/foo/package.json]: ${problem}, but a package is a CLI or a Library`,
+            "    split it into a Library and a CLI that depends on it",
+            "  rk pkg check: 1 problem found",
+          ].join("\n"),
+        );
+      }),
     );
 
     it.effect("is a CLI with a bin and only ./package.json exported, and no Finding", () =>

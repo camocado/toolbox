@@ -69,32 +69,62 @@ export const isPrivate = (member: Members.Member) => member.manifest.private ===
 const MANIFEST_EXPORT = "./package.json";
 
 /**
- * What a member gives other code to import: its `exports` less its manifest
- * and what they block. With no `exports`, Node lets every file be imported. A
- * CLI, which has a `bin`, gives nothing; any other package is a Library.
+ * A member's kind, from its manifest and never a setting: a CLI has a `bin`
+ * and only `./package.json` in its `exports`, and anything else is a Library.
+ * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
  *
  * @internal
  */
-export const importable = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
+export const kindOf = ({ json }: Pick<Members.Member, "json">): "cli" | "library" => {
   const exports = json["exports"];
-  if (exports === undefined) return ["every file, with no exports"];
-  if (!isObject(exports)) return ["."];
-  return Object.entries(exports)
-    .filter(([key, target]) => key !== MANIFEST_EXPORT && target !== null)
-    .map(([key]) => key);
+  return json["bin"] !== undefined &&
+    isObject(exports) &&
+    Object.keys(exports).join() === MANIFEST_EXPORT
+    ? "cli"
+    : "library";
 };
 
 /**
- * The names a member's `bin` runs as: its keys, or its own unscoped name for a
- * lone path.
+ * The entries of a member's `exports` beside `./package.json`, blocked ones
+ * included: `.` for one that is a lone target or conditions, which Node reads
+ * as `.` alone. Empty with no `exports`.
  *
  * @internal
  */
-export const binNames = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
-  const bin = json["bin"];
+export const otherExports = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
+  const exports = json["exports"];
+  if (exports === undefined) return [];
+  if (!isObject(exports) || !Object.keys(exports).some((key) => key.startsWith("."))) return ["."];
+  return Object.keys(exports).filter((key) => key !== MANIFEST_EXPORT);
+};
+
+/**
+ * A package name split into its scope, if it has one, and the rest.
+ *
+ * @internal
+ */
+export const splitName = (
+  name: string,
+): { readonly scope: string | undefined; readonly unscoped: string } => {
+  const [own = "", ...rest] = name.split("/");
+  return own.startsWith("@") && rest.length > 0
+    ? { scope: own, unscoped: rest.join("/") }
+    : { scope: undefined, unscoped: name };
+};
+
+/**
+ * The names a member's `bin` runs as: its keys, or for a lone path the
+ * package's unscoped name, which npm gives it, or the path when it has none.
+ *
+ * @internal
+ */
+export const binNames = (
+  member: Pick<Members.Member, "json" | "manifest">,
+): ReadonlyArray<string> => {
+  const bin = member.json["bin"];
   if (isObject(bin)) return Object.keys(bin);
-  const name = json["name"];
-  return typeof name === "string" ? [name.split("/").pop() ?? name] : [];
+  const name = member.manifest.name;
+  return [name === undefined ? String(bin) : splitName(name).unscoped];
 };
 
 /**
