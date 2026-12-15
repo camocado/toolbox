@@ -13,7 +13,6 @@ import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as RepoSettings from "./settings.ts";
 import * as SettingsOutput from "./settings-output.ts";
-import * as ManagedPatterns from "./managed-patterns.ts";
 
 /** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
 const decodeGiven = <A, E>(
@@ -35,18 +34,10 @@ export const config = Command.make(
         privateScope: decodeGiven(options.privateScope, Model.decodeScope),
         publicScope: decodeGiven(options.publicScope, Model.decodeScope),
       });
-      const patterns = yield* Effect.all({
-        workspaces: ManagedPatterns.decodeGiven(options.workspaces),
-      });
-      const docs = yield* Effect.all({
-        aiDocs: decodeGiven(options.aiDocs, Model.decodeAiDocs),
-      });
       const settings = yield* RepoSettings.read({
         ...Record.getSomes(scopes),
-        ...Record.getSomes(patterns),
         ...Record.getSomes({ tsCompiler: options.tsCompiler }),
         ...Record.getSomes({ effectTsGo: options.effectTsGo }),
-        ...Record.getSomes(docs),
       });
       return yield* SettingsOutput.commit(settings);
     }).pipe(
@@ -61,10 +52,6 @@ export const config = Command.make(
   Options.examples([
     { args: "", description: "Print every setting" },
     { args: "--public-scope @acme", description: "Change one setting, and keep the rest" },
-    {
-      args: '--workspaces "libs/*" --workspaces "tools/*"',
-      description: "Change which Workspace patterns rk manages: those given replace the rest",
-    },
     {
       args: "--ts-compiler tsc --no-effect-tsgo",
       description: "Change the compiler checks run, and run it without effect-tsgo",

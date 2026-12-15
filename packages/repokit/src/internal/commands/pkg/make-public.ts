@@ -58,7 +58,7 @@ export const makePublic = Command.make(
         param: Options.nameArgument,
         message: "Which package?",
         choices: repo.privatePackages,
-        what: yield* Choices.managed("private packages"),
+        what: Choices.managed("private packages"),
       });
       const planned = yield* repo.planMakePublic({ name, install: options.install }).pipe(
         Choices.listingAvailable(repo.privatePackages),

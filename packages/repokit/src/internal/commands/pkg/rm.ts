@@ -68,7 +68,7 @@ export const rm = Command.make(
         param: Options.nameArgument,
         message: "Which package?",
         choices: repo.removablePackages,
-        what: yield* Choices.managed("removable packages"),
+        what: Choices.managed("removable packages"),
       });
 
       // Planned before asking, so a "yes" is never followed by a refusal.

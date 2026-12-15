@@ -16,13 +16,6 @@
       "pattern": "^@[a-z0-9][a-z0-9._~-]*$",
       "description": "The npm scope public packages publish under, such as @your-org."
     },
-    "workspaces": {
-      "type": "array",
-      "prefixItems": [{ "type": "string", "minLength": 1 }],
-      "minItems": 1,
-      "items": { "type": "string", "minLength": 1 },
-      "description": "The Workspace patterns whose packages rk may change, each as pnpm-workspace.yaml has it, such as libs/*."
-    },
     "tsCompiler": {
       "type": "string",
       "enum": ["tsc", "tsrs"],
@@ -31,16 +24,8 @@
     "effectTsGo": {
       "type": "boolean",
       "description": "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics."
-    },
-    "aiDocs": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "pattern": "^(?![!/])(?!(?:.*\\/)?\\.\\.(?:\\/|$)).+$"
-      },
-      "description": "Glob patterns, from the root, for the folders of AI docs, such as ai-docs/*. Each covers what it matches and everything under it."
     }
   },
-  "required": ["privateScope", "publicScope", "workspaces", "tsCompiler", "effectTsGo", "aiDocs"],
+  "required": ["privateScope", "publicScope", "tsCompiler", "effectTsGo"],
   "additionalProperties": true
 }

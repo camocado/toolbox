@@ -33,7 +33,6 @@ import * as Fragments from "./fragments.ts";
 import * as InternalExports from "./internal-exports.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
-import * as SettingsFile from "./settings-file.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 
@@ -304,21 +303,6 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
 const sync = (options: { readonly created?: string } = {}) =>
   runRules(options).pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
 
-/** Each managed pattern that is no longer one of the Repo's Workspace patterns. */
-const patternsGone = Effect.gen(function* () {
-  const { root, patterns } = yield* Members.Members;
-  const { workspaces } = yield* Settings.Current;
-  const location = yield* SettingsFile.pathIn(root);
-  const listed = yield* patterns;
-  return workspaces
-    .filter((pattern) => !listed.includes(pattern))
-    .map((pattern): Findings.Reported => ({
-      location,
-      problem: `"workspaces" has ${pattern}, which pnpm-workspace.yaml no longer has`,
-      fix: Findings.manual("remove it, or add it back there"),
-    }));
-});
-
 /**
  * What `check` covered.
  *
@@ -340,21 +324,18 @@ export interface Checked {
  * package also carries the publish fields, and a build config referencing
  * each public package in the Repo it builds against. What needs a decision,
  * such as a private package that still carries publish fields, is reported,
- * since a check never deletes. So is a managed pattern the workspace no longer
- * has.
+ * since a check never deletes.
  *
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
-  const { report } = yield* Findings.Findings;
-  yield* Effect.forEach(yield* patternsGone, report, { discard: true });
   yield* runRules();
   return { packages: Packages.everywhere(yield* Packages.current).length } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */
 const findManaged = Effect.fnUntraced(function* (repo: Packages.Current, input: Model.PackageRef) {
-  return yield* Packages.find({ ...repo, ...(yield* Packages.managed(repo)), input });
+  return yield* Packages.find({ ...repo, ...Packages.managed(repo), input });
 });
 
 /** Refuse a member that would publish against a private package. */

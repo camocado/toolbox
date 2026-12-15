@@ -94,7 +94,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "Stub a new package from a template, in a folder the managed patterns reach",
+    "Stub a new package from a template, in a folder under packages/ a Workspace pattern reaches",
   ),
   Options.examples([
     {
@@ -107,7 +107,7 @@ export const add = Command.make(
     },
     {
       args: "@repo/widget --template pkg-effect --folder libs",
-      description: "Choose the folder, when the managed patterns reach several",
+      description: "Choose the folder, when Workspace patterns reach several under packages/",
     },
     {
       args: "@repo/widget --template pkg-effect --dry-run",

@@ -3,6 +3,7 @@ import * as Members from "./members.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
+import * as Workspaces from "./workspaces.ts";
 
 /**
  * The Repo's members at one point of the run, and what their paths are read with.
@@ -34,19 +35,16 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
   members.filter(({ kind }) => kind === "package");
 
 /**
- * The packages a command may change, which a managed pattern matches, and how
- * an error says where they are: never the root itself or a template.
+ * The packages a command may change, those under `packages/`, and how an
+ * error says where they are: never the root itself or a template.
  *
  * @internal
  */
-export const managed = Effect.fnUntraced(function* (repo: Pick<Current, "members">) {
-  const { workspaces } = yield* Settings.Current;
-  return {
-    among: everywhere(repo).filter(({ patterns }) =>
-      patterns.some((pattern) => workspaces.includes(pattern)),
-    ),
-    where: Settings.showWorkspaces(workspaces),
-  };
+export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
+  among: everywhere(repo).filter(({ dir }) =>
+    Workspaces.isUnderManaged({ root: repo.root, dir, path: repo.path }),
+  ),
+  where: Workspaces.WHERE,
 });
 
 /**
@@ -106,7 +104,7 @@ export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
 
 const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
   const repo = yield* current;
-  const { among } = yield* managed(repo);
+  const { among } = managed(repo);
   return among
     .filter(keep)
     .flatMap((member) => {

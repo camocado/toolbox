@@ -3,7 +3,5 @@
   "privateScope": "@repo",
   "publicScope": "@camocado",
   "tsCompiler": "tsrs",
-  "effectTsGo": true,
-  "workspaces": ["packages/*"],
-  "aiDocs": ["ai-docs/*"]
+  "effectTsGo": true
 }

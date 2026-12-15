@@ -1,10 +1,11 @@
 /**
  * Adding an area, `work/<area>/`: its files, its line in `work/ROUTER.md`, and
- * the lines of `.gitignore` and the `aiDocs` patterns every area needs. And
- * removing one: its folder and its line, leaving what every area shares.
+ * the lines of `.gitignore` every area needs. And removing one: its folder and
+ * its line, leaving what every area shares. The AI docs' convention already
+ * covers every area, so neither changes the settings.
  *
- * What is there already is kept: a router, `.gitignore` and the settings only
- * gain what they lack. The one line replaced is a deleted area's, by a new one of its name.
+ * What is there already is kept: a router and `.gitignore` only gain what
+ * they lack. The one line replaced is a deleted area's, by a new one of its name.
  */
 import { Effect, Option, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
@@ -12,13 +13,8 @@ import * as AreaFiles from "./area-files.ts";
 import * as Clean from "./clean.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
-import * as Settings from "./settings.ts";
-import * as SettingsFile from "./settings-file.ts";
 
 const WORK = Clean.AREAS_FOLDER;
-
-/** The patterns that cover the AI docs of `work/` and of every area, but not what agents produce there. */
-const AI_DOCS: Settings.AiDocs = [`${WORK}/*.md`, `${WORK}/_adrs/*`, `${WORK}/*/_ai-docs/*`];
 
 /**
  * An area: one that isn't there yet, as `decodeNew` gives it, or one that is,
@@ -153,8 +149,6 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   const { root, area, purpose } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const settings = yield* Settings.Current;
-
   /** Holds each of `files` in `to` on its own, so a dry run lists them all, unless `to` has it. */
   const add = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>, to: string) {
     for (const [file, text] of Object.entries(files)) {
@@ -181,19 +175,11 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     gitignore,
     withIgnored((yield* draft.exists(gitignore)) ? yield* draft.readFileString(gitignore) : ""),
   );
-  yield* SettingsFile.hold(root, {
-    ...settings,
-    aiDocs: [
-      ...settings.aiDocs,
-      ...AI_DOCS.filter((pattern) => !settings.aiDocs.includes(pattern)),
-    ],
-  });
 });
 
 /**
  * Holds in the Draft the removal of `area`'s folder, everything in it, and its
- * line in `work/ROUTER.md`. What every area shares, in `.gitignore` and the
- * settings, stays.
+ * line in `work/ROUTER.md`. What every area shares, in `.gitignore`, stays.
  *
  * @internal
  */

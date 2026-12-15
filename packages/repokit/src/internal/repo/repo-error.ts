@@ -85,58 +85,6 @@ export class NoCompilerListed extends Schema.TaggedError<
 }
 
 /**
- * A pattern for folders of AI docs that can't reach one in the Repo: it is
- * absolute, has a `..`, starts with `!`, or names only the root.
- *
- * **Details**
- *
- * `Model.decodeAiDocs` fails with it.
- *
- * @internal
- */
-export class InvalidAiDocsPattern extends Schema.TaggedError<
-  InvalidAiDocsPattern,
-  { readonly brand: unique symbol }
->()("InvalidAiDocsPattern", {
-  /** The pattern as it was given. */
-  pattern: Schema.String,
-}) {
-  override get message() {
-    return `${this.pattern} is not a pattern for a folder of AI docs — use one from the repo's root, such as ai-docs/*`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
- * A Workspace pattern given for `rk` to manage that isn't one it can: the
- * workspace doesn't have it, or it has no wildcard, or it holds only repokit's
- * own templates.
- *
- * @internal
- */
-export class UnmanageablePattern extends Schema.TaggedError<
-  UnmanageablePattern,
-  { readonly brand: unique symbol }
->()("UnmanageablePattern", {
-  /** The pattern as it was given. */
-  pattern: Schema.String,
-  /** The Workspace patterns `rk` can manage. */
-  available: Schema.Array(Schema.String),
-}) {
-  override get message() {
-    const problem = `${this.pattern} is not a pattern rk can manage: it takes those in pnpm-workspace.yaml with a wildcard, but not repokit's own templates`;
-    return this.available.length === 0
-      ? `${problem}, and there are none to choose from`
-      : `${problem}. Available: ${this.available.join(", ")}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * No directory at or above the start holds the file that marks a Repo root.
  *
  * @internal
@@ -185,7 +133,8 @@ export class UnknownTemplate extends Schema.TaggedError<
 }
 
 /**
- * A folder given for a new package that no managed pattern puts one in.
+ * A folder given for a new package that isn't one under `packages/` a
+ * Workspace pattern puts one in.
  *
  * @internal
  */
@@ -199,7 +148,7 @@ export class UnmanagedFolder extends Schema.TaggedError<
   available: Schema.Array(Schema.String),
 }) {
   override get message() {
-    return `${this.folder} is not a folder a new package can go in, by ${Settings.asWritten("workspaces")}. Available: ${this.available.join(", ")}`;
+    return `${this.folder} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

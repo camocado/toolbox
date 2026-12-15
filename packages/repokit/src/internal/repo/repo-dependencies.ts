@@ -48,12 +48,11 @@ export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin"
 type Side = "target" | "dependency";
 
 /** The packages that can be named on `side`, where they are, and which of them an error suggests. */
-const namedOn = Effect.fnUntraced(function* (options: Packages.Current & { readonly side: Side }) {
-  return options.side === "target"
-    ? { ...(yield* Packages.managed(options)), isAvailable: () => true }
+const namedOn = (options: Packages.Current & { readonly side: Side }) =>
+  options.side === "target"
+    ? { ...Packages.managed(options), isAvailable: () => true }
     : // Only a usable one can be the dependency.
       { among: Packages.everywhere(options), where: "the Repo", isAvailable: isUsable };
-});
 
 /**
  * The packages that can be a dependency, sorted by name: every one with a
@@ -81,7 +80,7 @@ export const find = Effect.fnUntraced(function* (
   const { name } = options;
   const { member } = yield* Packages.find({
     ...options,
-    ...(yield* namedOn(options)),
+    ...namedOn(options),
     input: name,
   });
   return { member, name } satisfies Candidate;

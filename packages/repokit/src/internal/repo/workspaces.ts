@@ -1,5 +1,7 @@
 /**
- * The Workspace patterns `rk` can manage, and the folder each puts a package in.
+ * Which packages `rk` manages, by convention: every one under `packages/`, at
+ * any depth, so a group such as `packages/tooling/oxlint` too. And the folders
+ * a new one can go in.
  */
 import { Effect, Path } from "effect";
 import * as Members from "./members.ts";
@@ -29,18 +31,50 @@ const split = (pattern: string) => {
 };
 
 /**
- * The Workspace patterns `rk` can manage, in the workspace file's order: those
- * with a wildcard. One without names a single folder, such as a playground, not
- * a place packages are kept. One that reaches only repokit's own templates is
- * left out too.
+ * The folder every managed package is under, from the root.
  *
  * @internal
  */
-export const manageable = Effect.gen(function* () {
+export const MANAGED = "packages";
+
+/**
+ * Where the managed packages are, as a message says it.
+ *
+ * @internal
+ */
+export const WHERE = `${MANAGED}/`;
+
+/**
+ * Whether the package in `dir` is under `packages/`. Its kind is the
+ * caller's to check: a template there isn't managed.
+ *
+ * @internal
+ */
+export const isUnderManaged = (options: {
+  readonly root: string;
+  readonly dir: string;
+  readonly path: Pick<Path.Path, "relative" | "sep">;
+}) => {
+  const [first, ...rest] = options.path.relative(options.root, options.dir).split(options.path.sep);
+  return first === MANAGED && rest.length > 0;
+};
+
+/**
+ * The folders under `packages/` a new package can go in, from the root, in
+ * the workspace file's order: those a Workspace pattern with a wildcard at its
+ * end reaches, whatever the package's name. One that reaches only repokit's
+ * own templates is left out.
+ *
+ * @internal
+ */
+export const newPackageFolders = Effect.gen(function* () {
   const { root, patterns, inTemplates } = yield* Members.Members;
   const path = yield* Path.Path;
-  return (yield* patterns).filter(
+  const usable = (yield* patterns).filter(
     (pattern) => WILDCARD.test(pattern) && !inTemplates(path.join(root, split(pattern).folder)),
+  );
+  return foldersIn(usable).filter(
+    (folder) => folder === MANAGED || folder.startsWith(`${MANAGED}/`),
   );
 });
 

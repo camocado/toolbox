@@ -75,13 +75,6 @@ export const readPartial = (root: string) =>
     }),
   );
 
-/** `text` with the list of `values` in it on one line, as a formatter writes a short list. */
-const withOnOneLine = (text: string, values: ReadonlyArray<string>) => {
-  const parts = values.map((value) => JSON.stringify(value));
-  const list = new RegExp(`\\[\\s*${parts.map(RegExp.escape).join("\\s*,\\s*")}\\s*\\]`);
-  return text.replace(list, () => `[${parts.join(", ")}]`);
-};
-
 /**
  * Holds `settings` in the settings file of the Repo at `root`, and returns its
  * path. In a file already there, only what differs changes; a new one also
@@ -101,11 +94,6 @@ export const hold = Effect.fn("SettingsFile.hold")(function* (
     yield* draft.writeFileString(path, `${JSON.stringify(contents, null, 2)}\n`);
   } else {
     yield* Json.edit(path, (json) => (isObject(json) ? { ...json, ...settings } : json));
-  }
-  const after = yield* draft.readFileString(path);
-  if (after !== before) {
-    const lists = [settings.workspaces, settings.aiDocs];
-    yield* draft.writeFileString(path, lists.reduce(withOnOneLine, after));
   }
   return path;
 });
