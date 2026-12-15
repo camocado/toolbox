@@ -1,6 +1,6 @@
 /**
  * The `no-extraneous-dependencies` rule: a file imports only packages its
- * package's `package.json` lists, and what a published package's `src/`
+ * package's `package.json` lists, and what a published Library's `src/`
  * imports must install with it.
  *
  * REMOVE when oxlint ships `import/no-extraneous-dependencies`: turn that on
@@ -25,9 +25,7 @@
  *   `devDependencies`. Tests and config files outside `src/` may import it as
  *   they like, and so may a package with `"private": true`, such as a Vite
  *   app, and a CLI: nobody installs the first, and what each ships is its
- *   bundle, with every dependency inside. A CLI has a `bin` and only
- *   `./package.json` in its `exports`; any other package is a Library, held
- *   to the rule.
+ *   bundle, with every dependency inside.
  * - A private package in a public package's `src/` is left to
  *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
  *   would only trade this report for that one.
@@ -50,7 +48,7 @@ export const rule = defineRule({
     type: "problem",
     docs: {
       description:
-        "A file imports only packages its package.json lists, and a published package's src/ only those that install with it.",
+        "A file imports only packages its package.json lists, and a published Library's src/ only those that install with it.",
     },
     messages: {
       unlisted:
@@ -70,7 +68,7 @@ export const rule = defineRule({
         devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
-          !listing.cli &&
+          !listing.isCli &&
           ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {

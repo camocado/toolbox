@@ -43,9 +43,9 @@ export interface PackageListing {
   /**
    * Whether it is a CLI, run and never imported, which ships one bundle with
    * every dependency inside: it has a `bin`, and `./package.json` is the only
-   * entry in its `exports`. Any other package is a Library.
+   * entry in its `exports`.
    */
-  readonly cli: boolean;
+  readonly isCli: boolean;
   /** Packages that install with it: `dependencies`, `peerDependencies` and `optionalDependencies`. */
   readonly shipped: ReadonlySet<string>;
   /** Packages only in `devDependencies`, which install for its own development alone. */
@@ -76,7 +76,7 @@ export const listingOf = (dir: string): PackageListing => {
       }),
     );
   const exports = fields["exports"];
-  const cli =
+  const isCli =
     fields["bin"] !== undefined &&
     isRecord(exports) &&
     Object.keys(exports).join() === "./package.json";
@@ -85,7 +85,7 @@ export const listingOf = (dir: string): PackageListing => {
     name: typeof name === "string" ? name : undefined,
     published: fields["private"] !== true,
     hasExports: exports !== undefined,
-    cli,
+    isCli,
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };

@@ -27,10 +27,7 @@ const web = inPackage({
   devDependencies: { effect: "catalog:effect" },
 })("src", "main.ts");
 
-/**
- * A CLI: a `bin`, and only `./package.json` in its `exports`. It ships one
- * bundle with every dependency inside, devDependencies too.
- */
+/** A CLI, which ships one bundle with every dependency inside, devDependencies too. */
 const cli = inPackage({
   name: "@acme/cli",
   bin: { acme: "./dist/bin.js" },
@@ -87,22 +84,6 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `import _ from "lodash";`, filename: inPackage(undefined)("src", "index.ts") },
   ],
   invalid: [
-    {
-      code: `import { Effect } from "effect";`,
-      filename: binLibrary,
-      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
-    },
-    {
-      code: `import { Effect } from "effect";`,
-      filename: binless,
-      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
-    },
-    {
-      // A CLI still lists what it imports.
-      code: `import _ from "lodash";`,
-      filename: cli,
-      errors: [{ messageId: "unlisted", data: { specifier: "lodash", name: "lodash" } }],
-    },
     {
       code: `import _ from "lodash";`,
       filename: web,
@@ -163,6 +144,24 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
       code: `export { describe } from "vitest";`,
       filename: shipped,
       errors: [{ messageId: "devOnly" }],
+    },
+    {
+      // A bin beside a "." export is a Library, held to the rule.
+      code: `import { Effect } from "effect";`,
+      filename: binLibrary,
+      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
+    },
+    {
+      // No bin is a Library too, whatever its exports.
+      code: `import { Effect } from "effect";`,
+      filename: binless,
+      errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
+    },
+    {
+      // A CLI still lists what it imports.
+      code: `import _ from "lodash";`,
+      filename: cli,
+      errors: [{ messageId: "unlisted", data: { specifier: "lodash", name: "lodash" } }],
     },
   ],
 });
