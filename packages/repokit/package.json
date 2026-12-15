@@ -18,7 +18,7 @@
     "templates/",
     "fragments/",
     "settings.schema.json",
-    "!templates/*/node_modules"
+    "!templates/pkg/*/node_modules"
   ],
   "type": "module",
   "imports": {

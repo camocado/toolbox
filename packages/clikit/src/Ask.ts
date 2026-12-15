@@ -27,6 +27,7 @@
 import { Context, Effect, Option } from "effect";
 import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
+import * as Style from "./Style.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 
 /**
@@ -672,12 +673,13 @@ const yesOrNo = (value: string) =>
  * **When to use**
  *
  * The strictest confirmation, for a change that can't be undone, such as
- * deleting data. Say in `message` what to type, such as `Type yes to delete
- * the widget`.
+ * deleting data.
  *
  * **Details**
  *
- * When nobody can answer, it fails with `MissingInput` naming the flag.
+ * `message` is the question alone: it adds ` Type yes to confirm:` after it,
+ * with `yes` styled as `code` by the run's `Style`, so the word to type stands
+ * out. When nobody can answer, it fails with `MissingInput` naming the flag.
  *
  * **Example** (Confirming a deletion that can't be undone)
  *
@@ -692,7 +694,7 @@ const yesOrNo = (value: string) =>
  * const deleting = Ask.ConfirmTyped({
  *   param: autoConfirm,
  *   provided: given,
- *   message: "Type yes to delete the widget and its data"
+ *   message: "Delete the widget and its data?"
  * })
  * ```
  *
@@ -702,10 +704,16 @@ const yesOrNo = (value: string) =>
 export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
   options: ConfirmTypedOptions<R>,
 ) {
+  // Optional, so it fits where any confirmation does; `CliKit.layer` always provides it.
+  const style = yield* Effect.serviceOption(Style.Style);
+  const yes = Option.match(style, { onNone: () => "yes", onSome: ({ code }) => code("yes") });
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
-    EffectPrompt.String({ ...effectOptions(options), default: "", validate: yesOrNo }).pipe(
-      EffectPrompt.map((answer) => answer === "yes"),
-    ),
+    EffectPrompt.String({
+      ...effectOptions(options),
+      message: `${options.message} Type ${yes} to confirm:`,
+      default: "",
+      validate: yesOrNo,
+    }).pipe(EffectPrompt.map((answer) => answer === "yes")),
   );
 });
 

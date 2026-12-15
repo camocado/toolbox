@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -18,7 +19,7 @@ import {
   Terminal,
 } from "effect";
 import { Command, TerminalCapabilities } from "effect/cli";
-import { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestConsole } from "effect/testing";
 import { rk } from "@camocado/repokit";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -45,6 +46,9 @@ import * as TestToolchain from "./TestToolchain.ts";
 const root = TestRepo.ROOT;
 
 const SETTINGS_FILE = "/repo/.rk/settings.json";
+
+/** The templates repokit ships, on the real disk. */
+const TEMPLATES_DIR = fileURLToPath(new URL("../templates", import.meta.url));
 
 /** The settings file of a Repo that is set up. */
 const SET_UP = {
@@ -298,6 +302,49 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {}) =>
   runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
+
+/**
+ * A Repo on the real disk, set up, holding `files`, each text by its path from
+ * the root: only a disk has symlinks, folders with nothing in them, and the
+ * templates repokit ships.
+ */
+const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
+  const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "rk-commands-" }));
+  const at = (file: string) => path.join(dir, file);
+  const all = {
+    [Repo.ROOT_MARKER]: "packages:\n  - packages/*\n",
+    "package.json": "{}",
+    ".rk/settings.json": SET_UP[SETTINGS_FILE],
+    ...files,
+  };
+  for (const [file, text] of Object.entries(all)) {
+    yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
+    yield* fs.writeFileString(at(file), text);
+  }
+  const layer = Repo.layerAt({ root: dir, templatesDir: TEMPLATES_DIR }).pipe(
+    Layer.provide(TestToolchain.layer({ root: dir })),
+    Layer.provide(NodeServices.layer),
+  );
+  const draft = yield* Effect.provide(
+    Draft.Draft,
+    Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)),
+  );
+  return {
+    dir,
+    at,
+    fs,
+    /** Run the CLI on `args` in it. */
+    run: (args: ReadonlyArray<string>, machine: Machine = {}) =>
+      runIn(layer, args, { draft, cwd: dir, onDisk: true, ...machine }),
+    read: (file: string) => fs.readFileString(at(file)),
+    /** Every file, folder and symlink in `folder`, from it, sorted. */
+    left: (folder: string) =>
+      Effect.map(fs.readDirectory(at(folder), { recursive: true }), (names) => names.toSorted()),
+  };
+}, Effect.provide(NodeServices.layer));
 
 /** A Draft of the Repo's packages and `files`, such as its settings, and what is in the settings file. */
 const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
@@ -1162,7 +1209,7 @@ describe("pkg rm", () => {
 
 describe("pkg add", () => {
   const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
-  const template = "/repo/packages/repokit/templates/pkg-effect";
+  const template = "/repo/packages/repokit/templates/pkg/pkg-effect";
   const created = [
     { _tag: "Copy", from: template, to: "/repo/packages/widget" },
     { _tag: "Create", path: "/repo/packages/widget/package.json" },
@@ -1250,7 +1297,7 @@ describe("pkg add", () => {
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
       expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
       expect(yield* stdoutLines).toEqual([
-        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
       ]);
       expect(yield* stderrLines).toEqual([
         "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -1385,7 +1432,7 @@ describe("pkg add --visibility public", () => {
       expect(created).not.toHaveProperty("private");
       expect(yield* exists("/repo/packages/widget/tsconfig.build.json")).toBe(true);
       expect(yield* stdoutLines).toEqual([
-        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg-effect",
+        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
       ]);
     }),
   );
@@ -2428,43 +2475,14 @@ describe("ai-doc check", () => {
 });
 
 describe("ai-doc clean", () => {
-  /**
-   * A Repo on the real disk, set up, holding `files`, each by its path from the
-   * root: only a disk has symlinks, and folders with nothing in them.
-   */
-  const repoInTempFolder = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
-    const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "rk-clean-" }));
-    const at = (file: string) => path.join(dir, file);
-    const write = Effect.fnUntraced(function* (file: string, text: string) {
-      yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
-      yield* fs.writeFileString(at(file), text);
-    });
-    yield* write(Repo.ROOT_MARKER, "packages:\n  - packages/*\n");
-    yield* write("package.json", "{}");
-    yield* write(".rk/settings.json", SET_UP[SETTINGS_FILE]);
-    yield* Effect.forEach(files, (file) => write(file, "text"));
-    const layer = Repo.layerAt({ root: dir }).pipe(
-      Layer.provide(TestToolchain.layer({ root: dir })),
-      Layer.provide(NodeServices.layer),
-    );
-    const draft = yield* Effect.provide(
-      Draft.Draft,
-      Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)),
-    );
-    return {
-      at,
-      fs,
+  /** A Repo on the real disk holding `files`, each by its path from the root. */
+  const repoInTempFolder = (files: ReadonlyArray<string>) =>
+    Effect.map(repoOnRealDisk(Object.fromEntries(files.map((file) => [file, "text"]))), (repo) => ({
+      ...repo,
       /** Run `rk ai-doc clean` in it. */
       clean: (args: ReadonlyArray<string>, machine: Machine = {}) =>
-        runIn(layer, ["ai-doc", "clean", ...args], { draft, cwd: dir, onDisk: true, ...machine }),
-      /** Every file, folder and symlink in `folder`, from it, sorted. */
-      left: (folder: string) =>
-        Effect.map(fs.readDirectory(at(folder), { recursive: true }), (names) => names.toSorted()),
-    };
-  }, Effect.provide(NodeServices.layer));
+        repo.run(["ai-doc", "clean", ...args], machine),
+    }));
 
   const FILES = [
     "ai-docs/ROUTER.md",
@@ -2736,6 +2754,388 @@ describe("ai-doc clean", () => {
   );
 });
 
+describe("ai-doc area add", () => {
+  const PURPOSE = "invoices and tax. Open for anything about money.";
+  const add = (name: string, purpose = PURPOSE) => [
+    ...["ai-doc", "area", "add", name],
+    ...["--purpose", purpose],
+  ];
+  const IGNORED = [
+    "work/*/_inbox/*",
+    "!work/*/_inbox/.gitkeep",
+    "work/*/_outbox/*",
+    "!work/*/_outbox/.gitkeep",
+    "work/*/_tmp/*",
+    "!work/*/_tmp/.gitkeep",
+    "",
+  ].join("\n");
+  const AREA = [
+    "_ai-docs",
+    "_ai-docs/GLOSSARY.md",
+    "_ai-docs/ROUTER.md",
+    "_inbox",
+    "_inbox/.gitkeep",
+    "_outbox",
+    "_outbox/.gitkeep",
+    "_tmp",
+    "_tmp/.gitkeep",
+  ];
+  const ROUTER = [
+    "# Work",
+    "",
+    "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area. Read before an area's own glossary.",
+    "",
+    "## Areas",
+    "",
+    `- [finance/](./finance/_ai-docs/ROUTER.md): ${PURPOSE}`,
+    "",
+  ].join("\n");
+
+  it.effect("the first area comes with work/, what git ignores, and the aiDocs patterns", () =>
+    Effect.gen(function* () {
+      const { left, read, run } = yield* repoOnRealDisk({});
+      expect(yield* run(add("finance"))).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[created] area finance at work/finance"]);
+      expect(yield* stderrLines).toEqual([]);
+      expect(yield* left("work")).toEqual(
+        [
+          "GLOSSARY.md",
+          "ROUTER.md",
+          "finance",
+          ...AREA.map((file) => `finance/${file}`),
+        ].toSorted(),
+      );
+      expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
+      expect(yield* read("work/GLOSSARY.md")).toBe("# Work\n\n## Language\n");
+      expect(yield* read("work/finance/_ai-docs/ROUTER.md")).toBe(
+        "# Finance\n\n- [GLOSSARY.md](./GLOSSARY.md): terms specific to finance. Read before naming a concept here.\n",
+      );
+      expect(yield* read("work/finance/_ai-docs/GLOSSARY.md")).toBe("# Finance\n\n## Language\n");
+      expect(yield* read("work/finance/_tmp/.gitkeep")).toBe("");
+      expect(yield* read(".gitignore")).toBe(IGNORED);
+      expect(JSON.parse(yield* read(".rk/settings.json")).aiDocs).toEqual([
+        "ai-docs/*",
+        "work/*.md",
+        "work/_adrs/*",
+        "work/*/_ai-docs/*",
+      ]);
+    }),
+  );
+
+  it.effect("a second area adds itself and its line, and changes nothing else", () =>
+    Effect.gen(function* () {
+      const { left, read, run } = yield* repoOnRealDisk({});
+      yield* run(add("finance"));
+      const shared = [".gitignore", ".rk/settings.json", "work/GLOSSARY.md"];
+      const before = yield* Effect.forEach(shared, read);
+      expect(yield* run(add("client-work", "briefs."))).toBe(0);
+      expect(yield* left("work/client-work")).toEqual(AREA);
+      expect(yield* read("work/client-work/_ai-docs/GLOSSARY.md")).toBe(
+        "# Client work\n\n## Language\n",
+      );
+      expect(yield* read("work/ROUTER.md")).toBe(
+        `${ROUTER}- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.\n`,
+      );
+      expect(yield* Effect.forEach(shared, read)).toEqual(before);
+    }),
+  );
+
+  it.effect("--dry-run lists every file it would create or change, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { fs, at, read, run } = yield* repoOnRealDisk({ ".gitignore": "dist\n" });
+      expect(yield* run([...add("finance"), "--dry-run"])).toBe(0);
+      const [first, ...changes] = yield* stdoutLines;
+      expect(first).toBe("[dry run] nothing written. Would:");
+      expect(changes.map((line) => line.trim().replace(/ +/, " ")).toSorted()).toEqual([
+        "create work/GLOSSARY.md",
+        "create work/ROUTER.md",
+        "create work/finance/_ai-docs/GLOSSARY.md",
+        "create work/finance/_ai-docs/ROUTER.md",
+        "create work/finance/_inbox/.gitkeep",
+        "create work/finance/_outbox/.gitkeep",
+        "create work/finance/_tmp/.gitkeep",
+        "update .gitignore",
+        "update .rk/settings.json",
+      ]);
+      expect(yield* fs.exists(at("work"))).toBe(false);
+      expect(yield* read(".gitignore")).toBe("dist\n");
+    }),
+  );
+
+  it.effect("--json gives the area and where it is", () =>
+    Effect.gen(function* () {
+      const { at, run } = yield* repoOnRealDisk({});
+      expect(yield* run([...add(" finance "), "--json"])).toBe(0);
+      expect(yield* json).toMatchObject({
+        dryRun: false,
+        runs: [],
+        userRuns: [],
+        areaName: "finance",
+        areaPath: at("work/finance"),
+      });
+    }),
+  );
+
+  it.effect("a name already in work/ is refused before it asks for the purpose", () =>
+    Effect.gen(function* () {
+      const { left, run } = yield* repoOnRealDisk({ "work/finance/notes.md": "mine" });
+      // Asking would meet an ended input and exit 130.
+      const asking = { terminal: true, cancelled: true };
+      expect(yield* run(["ai-doc", "area", "add", "finance"], asking)).toBe(1);
+      expect(yield* stderr).toContain("work/finance already exists");
+      expect(yield* left("work")).toEqual(["finance", "finance/notes.md"]);
+    }),
+  );
+
+  it.effect.each(["Finance", "client work", "client_work", "-tax", "a/b", "..", ""])(
+    "the malformed name %j is refused, and nothing is written",
+    (name) =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk({});
+        expect(yield* run(["ai-doc", "area", "add", "--purpose", PURPOSE, "--", name])).toBe(1);
+        expect(yield* stderr).toContain("is not a valid area name");
+        expect(yield* fs.exists(at("work"))).toBe(false);
+      }),
+  );
+
+  it.effect.each(["  ", "one\ntwo"])(
+    "the purpose %j, not one line of text, is refused",
+    (purpose) =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk({});
+        expect(yield* run(add("finance", purpose))).toBe(1);
+        expect(yield* stderr).toContain("The purpose must be one line");
+        expect(yield* fs.exists(at("work"))).toBe(false);
+      }),
+  );
+
+  it.effect("with nobody to ask, refuses naming both the name and the purpose", () =>
+    Effect.gen(function* () {
+      const { run } = yield* repoOnRealDisk({});
+      expect(yield* run(["ai-doc", "area", "add"])).toBe(1);
+      expect(yield* stderr).toContain("rk ai-doc area add <name> --purpose <purpose>");
+    }),
+  );
+
+  it.effect("at a terminal, asks for the name and the purpose", () =>
+    Effect.gen(function* () {
+      const { read, run } = yield* repoOnRealDisk({});
+      const keys = [...answer("finance"), ...answer(PURPOSE)];
+      expect(yield* run(["ai-doc", "area", "add"], { keys })).toBe(0);
+      expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
+    }),
+  );
+
+  it.effect("ai-doc check finds nothing once an area is added", () =>
+    Effect.gen(function* () {
+      const { dir, run } = yield* repoOnRealDisk({});
+      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
+        Effect.flatMap((spawner) =>
+          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
+        ),
+        Effect.provide(NodeServices.layer),
+      );
+      yield* run(add("finance"));
+      yield* run(add("client-work"));
+      expect(yield* run(["ai-doc", "check", "--json"])).toBe(0);
+      expect(JSON.parse((yield* stdoutLines).at(-1) ?? "")).toEqual({ checked: 6 });
+    }),
+  );
+
+  it.effect.each([
+    {
+      name: "another section after its areas",
+      before: "# Ours\n\n## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n\n## More\n\ntext\n",
+      after:
+        "# Ours\n\n## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\n## More\n\ntext\n",
+    },
+    {
+      name: "no areas section",
+      before: "# Ours\n\ntext\n",
+      after: "# Ours\n\ntext\n\n## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n",
+    },
+    {
+      name: "a section inside its areas",
+      before: "## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n\n### Archived\n\n- old\n",
+      after:
+        "## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\n### Archived\n\n- old\n",
+    },
+  ])("a work/ROUTER.md with $name only gains the area's line", ({ before, after }) =>
+    Effect.gen(function* () {
+      const { at, fs, read, run } = yield* repoOnRealDisk({ "work/ROUTER.md": before });
+      expect(yield* run(add("finance", "money."))).toBe(0);
+      expect(yield* read("work/ROUTER.md")).toBe(after);
+      expect(yield* fs.exists(at("work/GLOSSARY.md"))).toBe(false);
+    }),
+  );
+
+  it.effect("the line an area deleted since left in work/ROUTER.md is replaced", () =>
+    Effect.gen(function* () {
+      const { read, run } = yield* repoOnRealDisk({
+        "work/ROUTER.md":
+          "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): old.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+      });
+      expect(yield* run(add("finance", "money."))).toBe(0);
+      expect(yield* read("work/ROUTER.md")).toBe(
+        "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+      );
+    }),
+  );
+
+  it.effect("what git ignores and the aiDocs patterns gain only what is missing", () =>
+    Effect.gen(function* () {
+      const kept = [
+        ...["work/*/_inbox/*", "!work/*/_inbox/.gitkeep", "work/*/_outbox/*"],
+        // Before the line it makes an exception to, it would have no effect.
+        "!work/*/_tmp/.gitkeep",
+      ].join("\n");
+      const { read, run } = yield* repoOnRealDisk({
+        ".gitignore": kept,
+        ".rk/settings.json": SET_UP[SETTINGS_FILE].replace('"ai-docs/*"', '"work/*.md", "docs/*"'),
+      });
+      expect(yield* run(add("finance"))).toBe(0);
+      expect(yield* read(".gitignore")).toBe(
+        `${kept}\n\n!work/*/_outbox/.gitkeep\nwork/*/_tmp/*\n!work/*/_tmp/.gitkeep\n`,
+      );
+      expect(JSON.parse(yield* read(".rk/settings.json")).aiDocs).toEqual([
+        "work/*.md",
+        "docs/*",
+        "work/_adrs/*",
+        "work/*/_ai-docs/*",
+      ]);
+    }),
+  );
+});
+
+describe("ai-doc area rm", () => {
+  const ROUTER = [
+    "# Work",
+    "",
+    "## Areas",
+    "",
+    "- [finance/](./finance/_ai-docs/ROUTER.md): money.",
+    "- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.",
+    "",
+  ].join("\n");
+  const FILES = {
+    "work/ROUTER.md": ROUTER,
+    "work/finance/_ai-docs/ROUTER.md": "# Finance\n",
+    "work/finance/_tmp/draft.md": "text",
+    "work/client-work/_ai-docs/ROUTER.md": "# Client work\n",
+    "work/_adrs/0001-one.md": "# One\n",
+  };
+  const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
+
+  it.effect(
+    "--auto-confirm deletes the area and its line in work/ROUTER.md, and nothing else",
+    () =>
+      Effect.gen(function* () {
+        const { left, read, run } = yield* repoOnRealDisk(FILES);
+        const settings = yield* read(".rk/settings.json");
+        expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);
+        expect(yield* stdoutLines).toEqual(["[removed] area finance at work/finance"]);
+        expect(yield* left("work")).toEqual([
+          "ROUTER.md",
+          "_adrs",
+          "_adrs/0001-one.md",
+          "client-work",
+          "client-work/_ai-docs",
+          "client-work/_ai-docs/ROUTER.md",
+        ]);
+        expect(yield* read("work/ROUTER.md")).toBe(
+          "# Work\n\n## Areas\n\n- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.\n",
+        );
+        expect(yield* read(".rk/settings.json")).toBe(settings);
+      }),
+  );
+
+  it.effect("--dry-run lists what it would remove and change, and deletes nothing", () =>
+    Effect.gen(function* () {
+      const { at, fs, read, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("finance", "--dry-run"))).toBe(0);
+      expect((yield* stdoutLines).map((line) => line.trim().replace(/ +/, " "))).toEqual([
+        "[dry run] nothing written. Would:",
+        "remove work/finance",
+        "update work/ROUTER.md",
+      ]);
+      expect(yield* fs.exists(at("work/finance/_tmp/draft.md"))).toBe(true);
+      expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
+    }),
+  );
+
+  it.effect("asks for yes typed in full, and a no deletes nothing", () =>
+    Effect.gen(function* () {
+      const { at, fs, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("finance"), { keys: answer("no") })).toBe(0);
+      expect(yield* stdoutLines).toEqual(["[aborted] nothing deleted"]);
+      expect(yield* fs.exists(at("work/finance"))).toBe(true);
+      const again = yield* repoOnRealDisk(FILES);
+      expect(yield* again.run(rm("finance"), { keys: answer("yes") })).toBe(0);
+      expect(yield* again.fs.exists(again.at("work/finance"))).toBe(false);
+    }),
+  );
+
+  it.effect("at a terminal with no name, offers the areas to pick from", () =>
+    Effect.gen(function* () {
+      const { at, fs, run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm("--auto-confirm"), { keys: [ENTER] })).toBe(0);
+      expect(yield* fs.exists(at("work/client-work"))).toBe(false);
+      expect(yield* fs.exists(at("work/finance"))).toBe(true);
+    }),
+  );
+
+  it.effect("with nobody to ask, refuses listing the areas there are", () =>
+    Effect.gen(function* () {
+      const { run } = yield* repoOnRealDisk(FILES);
+      expect(yield* run(rm())).toBe(1);
+      expect(yield* stderr).toContain("Available: client-work, finance");
+      expect(yield* stderr).toContain("rk ai-doc area rm <name>");
+    }),
+  );
+
+  it.effect(
+    "without --auto-confirm and nobody to ask, refuses naming it, and deletes nothing",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk(FILES);
+        expect(yield* run(rm("finance"))).toBe(1);
+        expect(yield* stderr).toContain("rk ai-doc area rm finance --auto-confirm");
+        expect(yield* fs.exists(at("work/finance"))).toBe(true);
+      }),
+  );
+
+  it.effect.each(["accounts", "_adrs", "ROUTER.md"])(
+    "%s, not an area, is refused listing those there are",
+    (name) =>
+      Effect.gen(function* () {
+        const { left, run } = yield* repoOnRealDisk(FILES);
+        const before = yield* left("work");
+        expect(yield* run(rm(name, "--auto-confirm"))).toBe(1);
+        expect(yield* stderr).toContain(
+          `no area in work/ is named ${name}. Available: client-work, finance`,
+        );
+        expect(yield* left("work")).toEqual(before);
+      }),
+  );
+
+  it.effect("ai-doc check finds nothing once an area added is removed", () =>
+    Effect.gen(function* () {
+      const { dir, run } = yield* repoOnRealDisk({});
+      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
+        Effect.flatMap((spawner) =>
+          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
+        ),
+        Effect.provide(NodeServices.layer),
+      );
+      yield* run(["ai-doc", "area", "add", "finance", "--purpose", "money."]);
+      yield* run(["ai-doc", "area", "add", "client-work", "--purpose", "briefs."]);
+      expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);
+      expect(yield* run(["ai-doc", "check", "--json"])).toBe(0);
+      expect(JSON.parse((yield* stdoutLines).at(-1) ?? "")).toEqual({ checked: 4 });
+    }),
+  );
+});
+
 describe("doctor", () => {
   const manifest = "/repo/packages/foo/package.json";
   const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
@@ -2927,7 +3327,7 @@ describe("a group with no command", () => {
           ChildProcessSpawner.ChildProcessSpawner,
           ChildProcessSpawner.ChildProcessSpawner,
         ).pipe(Layer.provide(NodeServices.layer));
-        const repo = Repo.layer().pipe(Layer.provide(spawner));
+        const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(spawner));
         const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: {} }));
         expect(yield* runIn(repo, args, { cwd: "/elsewhere", draft })).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
@@ -2984,7 +3384,7 @@ describe("colour", () => {
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
-        `  ${green("copy")}   ${code("packages/repokit/templates/pkg-effect")} -> ${code("packages/widget")}`,
+        `  ${green("copy")}   ${code("packages/repokit/templates/pkg/pkg-effect")} -> ${code("packages/widget")}`,
         `  ${green("create")} ${code("packages/widget/package.json")}`,
         ...tools,
         heading,
@@ -3056,6 +3456,14 @@ describe("--help", () => {
     { args: ["config"], example: "rk config --public-scope @acme" },
     { args: ["pkg", "check"], example: "rk pkg check --fix" },
     { args: ["ai-doc"], example: "rk ai-doc check" },
+    {
+      args: ["ai-doc", "area"],
+      example:
+        'rk ai-doc area add finance --purpose "invoices and tax. Open for anything about money."',
+    },
+    { args: ["ai-doc", "area", "add"], example: "--dry-run" },
+    { args: ["ai-doc", "area"], example: "rk ai-doc area rm finance" },
+    { args: ["ai-doc", "area", "rm"], example: "rk ai-doc area rm finance --auto-confirm" },
     { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
     { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
     { args: ["doctor"], example: "rk doctor --fix" },

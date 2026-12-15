@@ -337,7 +337,7 @@ const flip = Command.make("flip", { autoConfirm: Confirmation.flag }, (options) 
 );
 
 /** A text prompt's options with a preset answer, which `Ask.ConfirmTyped` must ignore. */
-const typedOptions = { message: "Type yes to drop it", default: "yes" };
+const typedOptions = { message: "Drop it?", default: "yes" };
 
 /**
  * A confirmation through `Ask.ConfirmTyped`, which `--auto-confirm` skips, in a
@@ -533,6 +533,8 @@ interface Machine {
   readonly keys?: ReadonlyArray<Terminal.UserInput>;
   /** Where the terminal records that it showed a prompt, as `prompt`. */
   readonly screen?: Array<string>;
+  /** Every frame a prompt draws, as it draws it, escape codes and all. */
+  readonly frames?: Array<string>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in. */
@@ -582,6 +584,7 @@ const answeringTerminal = (
   keys: ReadonlyArray<Terminal.UserInput>,
   screen: Array<string>,
   quits: boolean,
+  frames: Array<string> = [],
 ) =>
   Layer.effect(
     Terminal.Terminal,
@@ -597,8 +600,9 @@ const answeringTerminal = (
         size: Effect.die("not used by this test"),
         readInput: Effect.succeed(input),
         readLine: Effect.die("not used by this test"),
-        display: () =>
+        display: (text) =>
           Effect.sync(() => {
+            frames.push(text);
             if (screen.at(-1) !== "prompt") {
               screen.push("prompt");
             }
@@ -625,7 +629,12 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     machine.cancelled === true && machine.keys === undefined ? cancellingTerminal : Layer.empty,
     machine.keys === undefined
       ? Layer.empty
-      : answeringTerminal(machine.keys, machine.screen ?? [], machine.cancelled === true),
+      : answeringTerminal(
+          machine.keys,
+          machine.screen ?? [],
+          machine.cancelled === true,
+          machine.frames,
+        ),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -1121,6 +1130,19 @@ describe("a typed confirmation", () => {
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual([answer]);
     }),
+  );
+
+  it.effect.each([
+    { colors: true, yes: "\x1b[36myes\x1b[39m" },
+    { colors: false, yes: "yes" },
+  ])(
+    "with colors $colors, says to type yes after its question, yes styled as code",
+    ({ colors, yes }) =>
+      Effect.gen(function* () {
+        const frames: Array<string> = [];
+        yield* onScreen(["typed"], type("no"), { colors, frames });
+        expect(frames[0]).toContain(`Drop it? Type ${yes} to confirm:`);
+      }),
   );
 
   it.effect("won't take Enter alone, even with a default given, and asks again", () =>

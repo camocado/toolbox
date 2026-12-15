@@ -2,6 +2,6 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   // Resolves from where the template sits. `pkg add` recomputes it for the
   // copy, which sits at another depth.
-  "extends": "../../../../tsconfig.base.json",
+  "extends": "../../../../../tsconfig.base.json",
   "include": ["src/**/*.ts", "test/**/*.ts", "test/**/*.json"]
 }

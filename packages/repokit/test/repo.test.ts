@@ -56,7 +56,7 @@ const TEMPLATE: Readonly<Record<string, string>> = {
     private: true,
     exports: { ".": "./src/index.ts" },
   }),
-  "tsconfig.json": '{ "extends": "../../../../tsconfig.base.json" }\n',
+  "tsconfig.json": '{ "extends": "../../../../../tsconfig.base.json" }\n',
   "src/index.ts": 'export * as Greeter from "./Greeter.ts";\n',
   "src/Greeter.ts": 'export const id = "@repo/pkg-effect/Greeter";\n',
   "test/Greeter.test.ts": 'import { Greeter } from "@repo/pkg-effect";\n\nGreeter.id;\n',
@@ -69,7 +69,7 @@ const templatesFixture = Effect.gen(function* () {
   const path = yield* Path.Path;
   const templatesDir = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-templates-" });
   for (const [file, contents] of Object.entries(TEMPLATE)) {
-    const full = path.join(templatesDir, "pkg-effect", file);
+    const full = path.join(templatesDir, "pkg/pkg-effect", file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);
   }
@@ -188,7 +188,9 @@ layer(NodeServices.layer)("Repo", (it) => {
   describe("the repo at CliKit's root", () => {
     /** The root `Repo.layer` loads, with `root` as CliKit's `Root`. */
     const loadedAt = Effect.fnUntraced(function* (root: string) {
-      const repo = Repo.layer().pipe(Layer.provide(Layer.succeed(CliKit.Root, root)));
+      const repo = Repo.layer({ templatesDir: yield* templatesFixture }).pipe(
+        Layer.provide(Layer.succeed(CliKit.Root, root)),
+      );
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
     });
 
@@ -639,7 +641,7 @@ layer(NodeServices.layer)("Repo", (it) => {
   describe("the names dep add and dep rm offer", () => {
     const files = {
       "pnpm-workspace.yaml":
-        "packages:\n  - apps/*\n  - packages/*\n  - packages/repokit/templates/*\n",
+        "packages:\n  - apps/*\n  - packages/*\n  - packages/repokit/templates/pkg/*\n",
       "packages/a/package.json": {
         name: "@repo/a",
         private: true,
@@ -655,7 +657,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         dependencies: { "@repo/gone": "workspace:*" },
       },
       "packages/repokit/package.json": { name: "@camocado/repokit", bin: { rk: "./src/bin.ts" } },
-      "packages/repokit/templates/pkg-effect/package.json": { name: "@repo/pkg-effect" },
+      "packages/repokit/templates/pkg/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
     it.effect("targets are the managed packages; never a template or the root", () =>
@@ -915,11 +917,11 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("are those with a wildcard, less what excludes and repokit's own templates", () =>
       Effect.gen(function* () {
         const patterns = yield* inRepo(
-          { "packages/repokit/templates/t/package.json": { name: "@repo/t" } },
+          { "packages/repokit/templates/pkg/t/package.json": { name: "@repo/t" } },
           (repo) => repo.manageablePatterns,
           {
             patterns: [
-              ...["ai-docs", "lib/*", "./tools/**", "packages/repokit/templates/*"],
+              ...["ai-docs", "lib/*", "./tools/**", "packages/repokit/templates/pkg/*"],
               ...["!lib/old-*", "packages/**", "scratchpad"],
             ],
             templatesIn: "packages/repokit/templates",

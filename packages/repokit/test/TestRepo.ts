@@ -15,6 +15,7 @@ import * as TestToolchain from "./TestToolchain.ts";
 
 export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
+const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
 
 /** The build config every public package starts with. */
 const BUILD_CONFIG = '{\n  "references": []\n}\n';
@@ -56,13 +57,16 @@ export const privatePackage = (folder: string, json: object = {}) => ({
 /** The root, and two templates, each with a file of its own. */
 export const EMPTY: Readonly<Record<string, string>> = {
   [`${ROOT}/package.json`]: JSON.stringify({ name: "monorepo", private: true }),
-  [`${TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({ name: "@repo/pkg-bare", private: true }),
-  [`${TEMPLATES}/pkg-bare/bare.ts`]: "export {};\n",
-  [`${TEMPLATES}/pkg-effect/package.json`]: JSON.stringify({
+  [`${PACKAGE_TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({
+    name: "@repo/pkg-bare",
+    private: true,
+  }),
+  [`${PACKAGE_TEMPLATES}/pkg-bare/bare.ts`]: "export {};\n",
+  [`${PACKAGE_TEMPLATES}/pkg-effect/package.json`]: JSON.stringify({
     name: "@repo/pkg-effect",
     private: true,
   }),
-  [`${TEMPLATES}/pkg-effect/src/index.ts`]: "export {};\n",
+  [`${PACKAGE_TEMPLATES}/pkg-effect/src/index.ts`]: "export {};\n",
 };
 
 /** `@acme/a` and `@acme/b`, public, and `@repo/foo`, private: none depends on another. */
@@ -73,12 +77,12 @@ export const PACKAGES: Readonly<Record<string, string>> = {
   ...privatePackage("foo"),
 };
 
-/** The templates in `files`, by name. */
+/** The templates `pkg add` copies in `files`, by name. */
 const templatesIn = (files: Readonly<Record<string, string>>) => {
   const found = new Map<string, Map<string, string>>();
   for (const [file, text] of Object.entries(files)) {
-    if (file.startsWith(`${TEMPLATES}/`)) {
-      const [name = "", ...inside] = file.slice(TEMPLATES.length + 1).split("/");
+    if (file.startsWith(`${PACKAGE_TEMPLATES}/`)) {
+      const [name = "", ...inside] = file.slice(PACKAGE_TEMPLATES.length + 1).split("/");
       found.set(name, (found.get(name) ?? new Map<string, string>()).set(inside.join("/"), text));
     }
   }
@@ -136,7 +140,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
             new RepoError.UnknownTemplate({ template: name, available: [...templates.keys()] }),
           )
         : Effect.succeed({
-            dir: `${TEMPLATES}/${name}`,
+            dir: `${PACKAGE_TEMPLATES}/${name}`,
             files: found,
             skipped: [],
           } satisfies Template.Template);

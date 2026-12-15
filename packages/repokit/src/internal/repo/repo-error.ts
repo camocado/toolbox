@@ -210,7 +210,82 @@ export class UnmanagedFolder extends Schema.TaggedError<
 }
 
 /**
- * A package directory that is already there, so `pkg add` won't overwrite it.
+ * An area's name that isn't lowercase and hyphenated.
+ *
+ * **Details**
+ *
+ * `Model.decodeAreaName` fails with it.
+ *
+ * @internal
+ */
+export class InvalidAreaName extends Schema.TaggedError<
+  InvalidAreaName,
+  { readonly brand: unique symbol }
+>()("InvalidAreaName", {
+  /** The name as it was given. */
+  input: Schema.String,
+}) {
+  override get message() {
+    return `${JSON.stringify(this.input)} is not a valid area name — use lowercase words joined by hyphens, e.g. client-work`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A name given for an area that no folder in `work/` is.
+ *
+ * **Details**
+ *
+ * Its message lists the areas there are.
+ *
+ * @internal
+ */
+export class UnknownArea extends Schema.TaggedError<
+  UnknownArea,
+  { readonly brand: unique symbol }
+>()("UnknownArea", {
+  /** The name as it was given. */
+  areaName: Schema.String,
+  /** The areas there are, by name. */
+  available: Schema.Array(Schema.String),
+}) {
+  override get message() {
+    const missing = `no area in work/ is named ${this.areaName}`;
+    return this.available.length === 0
+      ? `${missing}, and there are none`
+      : `${missing}. Available: ${this.available.join(", ")}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * An area's purpose that is empty, or more than one line.
+ *
+ * **Details**
+ *
+ * `Model.decodeAreaPurpose` fails with it.
+ *
+ * @internal
+ */
+export class InvalidAreaPurpose extends Schema.TaggedError<
+  InvalidAreaPurpose,
+  { readonly brand: unique symbol }
+>()("InvalidAreaPurpose", {}) {
+  override get message() {
+    return "The purpose must be one line saying what the area holds and when to open it";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A directory that is already there, so `pkg add` or `ai-doc area add` won't
+ * write into it.
  *
  * @internal
  */

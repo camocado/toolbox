@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
@@ -16,9 +17,10 @@ import { SETTINGS } from "./settings.ts";
  */
 
 const realRepo = (root: string) =>
-  Repo.layerAt({ root }).pipe(
-    Layer.provide(Repo.toolchain.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))),
-  );
+  Repo.layerAt({
+    root,
+    templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
+  }).pipe(Layer.provide(Repo.toolchain.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))));
 
 layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("fixes a repo opened through a symlink, then finds nothing to do", () =>

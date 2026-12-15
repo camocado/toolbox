@@ -100,7 +100,7 @@ export const clean = Command.make(
           question: Ask.ConfirmTyped,
           provided: options.autoConfirm,
           intro: listing(contents),
-          message: `Delete ${amount(contents)}? Type yes to confirm:`,
+          message: `Delete ${amount(contents)}?`,
         }));
       if (!confirmed) {
         return CleanResult.cases.Aborted.make({});

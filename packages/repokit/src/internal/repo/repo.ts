@@ -27,6 +27,7 @@ import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit-repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./ai-docs.ts";
+import * as Areas from "./areas.ts";
 import * as Clean from "./clean.ts";
 import * as GitFiles from "./git-files.ts";
 import * as Members from "./members.ts";
@@ -73,7 +74,7 @@ export interface InstallOption {
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** Template names `pkg add` offers, from the templates directory the CLI gave; none without one. */
+  /** Template names `pkg add` offers, from the templates directory the CLI gave. */
   readonly templates: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
   /** The template `pkg add` copies for `name`, read from disk. */
   readonly template: (
@@ -206,6 +207,33 @@ export interface Service {
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
   >;
+  /** `Areas.decodeNew` for the area a person named `input`. */
+  readonly newArea: (
+    input: string,
+  ) => Effect.Effect<
+    Areas.Area,
+    RepoError.InvalidAreaName | RepoError.AlreadyExists | PlatformError.PlatformError,
+    Draft.Draft
+  >;
+  /** `Areas.plan`. */
+  readonly planAddArea: (input: {
+    readonly area: Areas.Area;
+    readonly purpose: Model.AreaPurpose;
+  }) => Effect.Effect<
+    void,
+    Effect.Error<ReturnType<typeof Areas.plan>>,
+    Draft.Draft | Settings.Current
+  >;
+  /** The areas there are, by name, which `ai-doc area rm` offers. */
+  readonly areas: Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError, Draft.Draft>;
+  /** `Areas.decodeExisting` for the area a person named `input`. */
+  readonly existingArea: (
+    input: string,
+  ) => Effect.Effect<Areas.Area, RepoError.UnknownArea | PlatformError.PlatformError, Draft.Draft>;
+  /** `Areas.planRemove`. */
+  readonly planRemoveArea: (input: {
+    readonly area: Areas.Area;
+  }) => Effect.Effect<void, PlatformError.PlatformError, Draft.Draft>;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
     readonly folders: ReadonlyArray<Clean.Folder>;
@@ -298,20 +326,19 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.provideService(Path.Path, path),
     );
 
+  const packageTemplates = path.join(templatesDir, "pkg");
+
   /**
    * Every template directory that looks like a package. Read from disk so
    * adding a directory is all it takes to offer a new choice.
    */
   const templates = Effect.gen(function* () {
-    if (templatesDir === undefined) {
-      return [];
-    }
     const entries = yield* fs
-      .readDirectory(templatesDir)
-      .pipe(fileSystemFailed("read", templatesDir));
+      .readDirectory(packageTemplates)
+      .pipe(fileSystemFailed("read", packageTemplates));
     const found: Array<string> = [];
     for (const entry of [...entries].sort()) {
-      const manifest = path.join(templatesDir, entry, "package.json");
+      const manifest = path.join(packageTemplates, entry, "package.json");
       if (yield* fs.exists(manifest).pipe(fileSystemFailed("stat", manifest))) {
         found.push(entry);
       }
@@ -321,10 +348,10 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
 
   const template = Effect.fn("Repo.template")(function* (name: string) {
     const available = yield* templates;
-    if (templatesDir === undefined || !available.includes(name)) {
+    if (!available.includes(name)) {
       return yield* new RepoError.UnknownTemplate({ template: name, available });
     }
-    const dir = path.join(templatesDir, name);
+    const dir = path.join(packageTemplates, name);
     return yield* Template.read({ dir, skip: [...Rename.TEMPLATE_PRUNE] }).pipe(
       RepoError.draftFailed,
     );
@@ -505,6 +532,11 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
+    newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
+    planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
+    areas: inRepo(Areas.list(root)),
+    existingArea: (input) => inRepo(Areas.decodeExisting({ root, input })),
+    planRemoveArea: ({ area }) => inRepo(Areas.planRemove({ root, area })),
     planClean: ({ folders }) => Clean.plan({ root, folders }).pipe(Effect.provideContext(context)),
   });
 });
@@ -574,7 +606,7 @@ export const ROOT_MARKER = "pnpm-workspace.yaml";
  *
  * @internal
  */
-export const layer = (options: Options = {}) =>
+export const layer = (options: Options) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
