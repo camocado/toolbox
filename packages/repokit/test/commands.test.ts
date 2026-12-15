@@ -2195,7 +2195,7 @@ describe("jsdoc check", () => {
         expect(yield* stderr).toContain(
           [
             `  [.rk/settings.json]: "tsCompiler": "tsrs" runs tsrs, which isn't in node_modules/.bin`,
-            "    add tsrs to the root's devDependencies and run vp install, or set the compiler the Repo uses with rk config --ts-compiler <tsc|tsrs>",
+            "    add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>",
           ].join("\n"),
         );
       }),
@@ -2209,7 +2209,7 @@ describe("jsdoc check", () => {
         expect(errors).toContain(
           [
             `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
-            "    add @effect/tsgo to the root's devDependencies and run vp install, or run the compiler alone with rk config --no-effect-tsgo",
+            "    add @effect/tsgo to the root's devDependencies and run vp install, or change effectTsGo with rk config --no-effect-tsgo",
           ].join("\n"),
         );
         expect(errors).not.toContain('"tsCompiler"');

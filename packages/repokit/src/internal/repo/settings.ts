@@ -200,5 +200,5 @@ export class Current extends Context.Service<Current, Settings>()(
  *
  * @internal
  */
-export const asWritten = (key: keyof Settings, value?: string | boolean): string =>
+export const asWritten = (key: keyof Settings, value?: string): string =>
   `${value === undefined ? `"${key}"` : `"${key}": ${JSON.stringify(value)}`} in ${FILE}`;

@@ -54,7 +54,7 @@ export const privatePackage = (folder: string, json: object = {}) => ({
 });
 
 /** The compiler and effect-tsgo, as a root lists them and an install puts their bins. */
-export const COMPILER: Readonly<Record<string, string>> = {
+export const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   [`${ROOT}/package.json`]: JSON.stringify({
     name: "monorepo",
     private: true,
@@ -66,7 +66,7 @@ export const COMPILER: Readonly<Record<string, string>> = {
 
 /** The root, its compiler installed, and two templates, each with a file of its own. */
 export const EMPTY: Readonly<Record<string, string>> = {
-  ...COMPILER,
+  ...INSTALLED_COMPILER,
   [`${PACKAGE_TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({
     name: "@repo/pkg-bare",
     private: true,

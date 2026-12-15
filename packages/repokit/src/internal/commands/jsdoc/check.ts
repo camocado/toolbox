@@ -1,4 +1,4 @@
-import { Array, Effect, Schema } from "effect";
+import { Array, Effect, Option, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Ask from "@camocado/clikit/Ask";
@@ -40,13 +40,9 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
   });
 });
 
-/** How a person fixes `tool` missing, by `rk config` or an install. */
-const advice = (cli: string, tool: TsCompiler.Tool) => {
-  const install = `add ${tool.installedBy} to the root's devDependencies and run vp install`;
-  return tool.setting === "tsCompiler"
-    ? `${install}, or set the compiler the Repo uses with ${cli} config --ts-compiler <tsc|tsrs>`
-    : `${install}, or run the compiler alone with ${cli} config --no-effect-tsgo`;
-};
+/** How a person fixes `tool` missing: install it, or change the setting with `cli`'s `config`. */
+const advice = (options: { readonly cli: string; readonly tool: TsCompiler.Tool }) =>
+  `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
 
 /**
  * Typechecks the Repo's examples with `compiler`, or the Repo's own when it
@@ -62,7 +58,8 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   const repo = yield* Repo.Repo;
   const findings = yield* Findings.Findings;
   const settings = yield* Settings.Current;
-  if (!Array.isReadonlyArrayNonEmpty(compiler)) {
+  const given = Array.isReadonlyArrayNonEmpty(compiler) ? Option.some(compiler) : Option.none();
+  if (Option.isNone(given)) {
     const missing = yield* repo.missingTools(settings);
     if (Array.isReadonlyArrayNonEmpty(missing)) {
       const cli = yield* Ask.CommandTree;
@@ -73,7 +70,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
           findings.report({
             location,
             problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
-            fix: Findings.manual(advice(cli.name, tool)),
+            fix: Findings.manual(advice({ cli: cli.name, tool })),
           }),
         { discard: true },
       );
@@ -81,7 +78,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
     }
   }
   const { packages, failures } = yield* repo.checkExamples({
-    compiler: Array.isReadonlyArrayNonEmpty(compiler) ? compiler : TsCompiler.command(settings),
+    compiler: Option.getOrElse(given, () => TsCompiler.command(settings)),
   });
   yield* Effect.forEach(
     failures,

@@ -114,7 +114,7 @@ const SETTINGS = [
 ];
 
 /** The packages of the compiler the throwaway Repo lists, for `rk init` to find. */
-const COMPILER = ["tsrs", "@effect/tsgo"];
+const COMPILER_PACKAGES = ["tsrs", "@effect/tsgo"];
 
 const Manifest = Schema.Struct({
   name: Schema.String,
@@ -288,7 +288,7 @@ export const make = Effect.gen(function* () {
 
   // The compiler at the versions this Repo installed, which the store already holds.
   const compiler = Object.fromEntries(
-    yield* Effect.forEach(COMPILER, (name) =>
+    yield* Effect.forEach(COMPILER_PACKAGES, (name) =>
       fs.readFileString(path.join(root, "node_modules", name, "package.json")).pipe(
         Effect.flatMap(decodeManifest),
         Effect.map((manifest) => [name, manifest.version] as const),

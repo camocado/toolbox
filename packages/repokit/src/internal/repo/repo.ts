@@ -526,7 +526,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.withSpan("Repo.listedCompiler"),
     ),
     missingTools: (settings) =>
-      TsCompiler.missing(root, settings).pipe(Effect.provideContext(context)),
+      TsCompiler.missing({ root, settings }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),
     dependencyTargets: inRepo(Packages.managedPackages),

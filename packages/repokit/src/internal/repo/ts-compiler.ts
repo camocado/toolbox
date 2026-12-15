@@ -13,6 +13,13 @@ import { fileSystemFailed } from "./file-system.ts";
  */
 export interface CompilerSettings extends Pick<Settings.Settings, "tsCompiler" | "effectTsGo"> {}
 
+/** The package that installs each tool's bin, which the root lists to have it. */
+const PACKAGES = {
+  tsc: "typescript",
+  tsrs: "tsrs",
+  "effect-tsgo": "@effect/tsgo",
+} as const satisfies Record<Settings.TsCompiler | "effect-tsgo", string>;
+
 /** What a root lists its tools in: any field, so one malformed elsewhere doesn't matter here. */
 const Lists = Schema.Struct({
   dependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
@@ -36,12 +43,11 @@ export const listed = (manifest: unknown) => {
     [lists.dependencies, lists.devDependencies].flatMap((list) => Object.keys(list ?? {})),
   );
   return {
-    tsCompiler: names.has("tsrs")
-      ? Option.some<Settings.TsCompiler>("tsrs")
-      : names.has("typescript")
-        ? Option.some<Settings.TsCompiler>("tsc")
-        : Option.none<Settings.TsCompiler>(),
-    effectTsGo: names.has("@effect/tsgo"),
+    // tsrs first: a TypeScript 7 Repo can list typescript for its types alone.
+    tsCompiler: Option.fromUndefinedOr(
+      (["tsrs", "tsc"] as const).find((compiler) => names.has(PACKAGES[compiler])),
+    ),
+    effectTsGo: names.has(PACKAGES["effect-tsgo"]),
   };
 };
 
@@ -65,8 +71,8 @@ export const command = (settings: CompilerSettings): CompilerCommand =>
 
 /**
  * A tool the compiler settings make a check run: its bin in the root's
- * `node_modules/.bin`, the setting that asks for it, and the package that
- * installs it.
+ * `node_modules/.bin`, the setting that asks for it, the package that
+ * installs it, and the `config` flags that stop it being needed.
  *
  * @internal
  */
@@ -74,6 +80,7 @@ export interface Tool {
   readonly bin: string;
   readonly setting: keyof CompilerSettings;
   readonly installedBy: string;
+  readonly instead: string;
 }
 
 /**
@@ -86,10 +93,18 @@ export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<T
   {
     bin: settings.tsCompiler,
     setting: "tsCompiler",
-    installedBy: settings.tsCompiler === "tsc" ? "typescript" : "tsrs",
+    installedBy: PACKAGES[settings.tsCompiler],
+    instead: "--ts-compiler <tsc|tsrs>",
   },
   ...(settings.effectTsGo
-    ? [{ bin: "effect-tsgo", setting: "effectTsGo", installedBy: "@effect/tsgo" } as const]
+    ? [
+        {
+          bin: "effect-tsgo",
+          setting: "effectTsGo",
+          installedBy: PACKAGES["effect-tsgo"],
+          instead: "--no-effect-tsgo",
+        } satisfies Tool,
+      ]
     : []),
 ];
 
@@ -99,7 +114,11 @@ export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<T
  *
  * @internal
  */
-export const missing = Effect.fnUntraced(function* (root: string, settings: CompilerSettings) {
+export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
+  readonly root: string;
+  readonly settings: CompilerSettings;
+}) {
+  const { root, settings } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   return yield* Effect.filter(tools(settings), (tool) => {
