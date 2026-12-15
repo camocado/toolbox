@@ -6,7 +6,8 @@ import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 
 /**
  * What every public package's `package.json` is merged with. `PackageJson`
- * takes any field, so only those it names are allowed here.
+ * takes any field, so only those it names are allowed here, and in
+ * `publishConfig`.
  *
  * @internal
  */
@@ -21,10 +22,11 @@ export const publicManifest = {
   scripts: {
     build: "tsrs -b tsconfig.build.json",
   },
+  // `PublishConfig` takes any field too; pnpm's `imports` is the one more it uses.
   publishConfig: {
     access: "public",
     imports: {},
-  },
+  } satisfies OmitIndexSignature<PackageJson.PublishConfig> & { readonly imports: object },
   engines: {
     node: ">=26",
   },
@@ -34,10 +36,8 @@ export const publicManifest = {
  * The `tsconfig.build.json` written into a public package that lacks one: it
  * emits a publishable package. `pkg check --fix` owns its `references`, one
  * entry per public workspace package in dependencies or peerDependencies.
- *
- * @internal
  */
-export const buildConfig = {
+const buildConfig = {
   $schema: "https://json.schemastore.org/tsconfig",
   extends: "./tsconfig.json",
   include: ["src"],
@@ -59,7 +59,8 @@ export const buildConfig = {
 } satisfies TsConfigJson & { readonly $schema: string };
 
 /**
- * `buildConfig` as the text of the file.
+ * The text of the `tsconfig.build.json` written into a public package that
+ * lacks one.
  *
  * @internal
  */

@@ -11,7 +11,6 @@ import { Repo } from "@camocado/clikit-repo";
 import type * as Template from "@camocado/clikit-repo/Template";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
-import * as Fragments from "#src/internal/repo/fragments";
 import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
@@ -298,7 +297,10 @@ describe("Plan.check", () => {
     expect(manifest?.files).toEqual([
       "AGENTS.md",
       "dist/**/*.js",
-      ...Fragments.publicManifest.files.filter((entry) => entry !== "dist/**/*.js"),
+      "src/**/*.ts",
+      "dist/**/*.js.map",
+      "dist/**/*.d.ts",
+      "dist/**/*.d.ts.map",
     ]);
     expect(manifest?.publishConfig.access).toBe("public");
   });
@@ -377,7 +379,26 @@ describe("Plan.check", () => {
     expect(writes(repo)).toContainEqual({
       _tag: "Create",
       path: "packages/foo/tsconfig.build.json",
-      contents: Fragments.buildConfigText,
+      contents: `{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "include": [
+    "src"
+  ],
+  "compilerOptions": {
+    "noEmit": false,
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "stripInternal": true,
+    "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo"
+  },
+  "references": []
+}
+`,
     });
   });
 

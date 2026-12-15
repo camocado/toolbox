@@ -45,9 +45,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 
     it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
       Effect.gen(function* () {
-        const dir = "templates";
-        expect(yield* installedHas({ name: "@camocado/repokit", dir })).toBe(true);
-        expect(yield* installedHas({ name: "@camocado/clikit-repo", dir })).toBe(false);
+        expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);
+        expect(yield* installedHas({ name: "@camocado/clikit-repo", dir: "templates" })).toBe(
+          false,
+        );
       }),
     );
   });
