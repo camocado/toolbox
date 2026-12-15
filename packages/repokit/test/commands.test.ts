@@ -1607,6 +1607,96 @@ describe("pkg make-public", () => {
   );
 });
 
+describe("a public package's build script", () => {
+  const settingsWithTsc = SET_UP[SETTINGS_FILE].replace(
+    '"tsCompiler": "tsrs"',
+    '"tsCompiler": "tsc"',
+  );
+  const tscBin = { [`${root}/node_modules/.bin/tsc`]: "#!/bin/sh\n" };
+  /** A Repo set to build with tsc, which it has installed; effect-tsgo is on. */
+  const usingTsc = Effect.gen(function* () {
+    const { repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...tscBin } });
+    const { draft } = yield* draftWith({ ...tscBin, [SETTINGS_FILE]: settingsWithTsc });
+    const scriptOf = (dir: string) =>
+      Effect.map(
+        draft.readFileString(`${root}/${dir}/package.json`),
+        (text) => JSON.parse(text).scripts?.build,
+      );
+    return { repo, draft, scriptOf };
+  });
+
+  it.effect("pkg add --visibility public runs the Repo's compiler alone, never effect-tsgo", () =>
+    Effect.gen(function* () {
+      const { repo, draft, scriptOf } = yield* usingTsc;
+      const args = [
+        "pkg",
+        "add",
+        "@acme/widget",
+        "--template",
+        "pkg-effect",
+        "--visibility",
+        "public",
+      ];
+      expect(yield* run(repo, args, { draft })).toBe(0);
+      expect(yield* scriptOf("packages/widget")).toBe("tsc -b tsconfig.build.json");
+    }),
+  );
+
+  it.effect("pkg make-public runs the Repo's compiler", () =>
+    Effect.gen(function* () {
+      const { repo, draft, scriptOf } = yield* usingTsc;
+      expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"], { draft })).toBe(0);
+      expect(yield* scriptOf("packages/foo")).toBe("tsc -b tsconfig.build.json");
+    }),
+  );
+
+  it.effect("pkg check reports one that names another compiler, and --fix rewrites it", () =>
+    Effect.gen(function* () {
+      const { repo, draft, scriptOf } = yield* usingTsc;
+      expect(yield* run(repo, ["pkg", "check"], { draft })).toBe(1);
+      expect(yield* stderr).toContain(
+        "[packages/a/package.json]: publish fields don't match its exports and bin, or repokit's defaults",
+      );
+      expect(yield* scriptOf("packages/a")).toBe("tsrs -b tsconfig.build.json");
+      expect(yield* run(repo, ["pkg", "check", "--fix"], { draft })).toBe(0);
+      expect(yield* scriptOf("packages/a")).toBe("tsc -b tsconfig.build.json");
+      expect(yield* scriptOf("packages/b")).toBe("tsc -b tsconfig.build.json");
+    }),
+  );
+
+  describe("with the compiler missing from node_modules/.bin", () => {
+    const withoutTsrs = Object.fromEntries(
+      Object.entries(TestRepo.PACKAGES).filter(
+        ([file]) => file !== `${root}/node_modules/.bin/tsrs`,
+      ),
+    );
+    const refusal =
+      "A public package's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change it with config --ts-compiler <tsc|tsrs>";
+
+    it.effect.each([
+      {
+        args: ["pkg", "add", "@acme/widget", "--template", "pkg-effect", "--visibility", "public"],
+      },
+      { args: ["pkg", "make-public", "@repo/foo"] },
+    ])("$args fails naming tsCompiler, and writes nothing", ({ args }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({ files: withoutTsrs });
+        expect(yield* run(repo, args)).toBe(1);
+        expect(yield* stderr).toContain(refusal);
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("a private package, whose scripts it leaves alone, is still added", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({ files: withoutTsrs });
+        const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+        expect(yield* run(repo, args)).toBe(0);
+      }),
+    );
+  });
+});
+
 describe("pkg check", () => {
   const manifest = "/repo/packages/foo/package.json";
   const buildConfig = "/repo/packages/foo/tsconfig.build.json";
@@ -1709,7 +1799,7 @@ describe("pkg check", () => {
     {
       rule: "publish fields",
       files: TestRepo.publicPackage("c", {
-        json: { publishConfig: Fragments.publicManifest.publishConfig },
+        json: { publishConfig: Fragments.publicManifest("tsrs").publishConfig },
       }),
       finds: [
         "  [packages/c/package.json]: publish fields don't match its exports and bin, or repokit's defaults",

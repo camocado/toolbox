@@ -32,6 +32,8 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonOb
   const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": { name: "monorepo", private: true },
+    // The compiler SETTINGS name, as an install leaves it: a public package's build runs it.
+    "node_modules/.bin/tsrs": "#!/bin/sh\n",
     ...files,
   };
   for (const [file, contents] of Object.entries(all)) {
