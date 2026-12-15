@@ -84,6 +84,14 @@ _Avoid_: npm scope, publish scope
 A package published to npm under the Public scope, so other Repos can install it.
 _Avoid_: published package, external package
 
+**Library**:
+A package other code imports: it ships one module for each of its own, with their types and source beside them.
+_Avoid_: lib, module package
+
+**CLI**:
+A package that is only run, never imported: it ships one bundle with every dependency inside, so it installs with none.
+_Avoid_: tool, binary, executable, app
+
 **Release**:
 One new version of every Public package, staged on npm by CI and live only once the operator approves it.
 _Avoid_: publish, deploy
