@@ -1671,7 +1671,7 @@ describe("a public package's build script", () => {
       ),
     );
     const refusal =
-      "A public package's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change it with config --ts-compiler <tsc|tsrs>";
+      "A public package's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>";
 
     it.effect.each([
       {

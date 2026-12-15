@@ -12,6 +12,7 @@ import * as RepoError from "#src/internal/repo/repo-error";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
+import * as TsCompiler from "#src/internal/repo/ts-compiler";
 import { SETTINGS } from "./settings.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
@@ -32,8 +33,6 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonOb
   const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": { name: "monorepo", private: true },
-    // The compiler SETTINGS name, as an install leaves it: a public package's build runs it.
-    "node_modules/.bin/tsrs": "#!/bin/sh\n",
     ...files,
   };
   for (const [file, contents] of Object.entries(all)) {
@@ -288,7 +287,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Object.fromEntries(bins.map((bin) => [`node_modules/.bin/${bin}`, "#!/bin/sh\n"])),
           (repo) =>
             Effect.gen(function* () {
-              const tools = yield* repo.missingTools({ tsCompiler, effectTsGo });
+              const tools = yield* repo.missingTools(TsCompiler.tools({ tsCompiler, effectTsGo }));
               expect(tools.map((tool) => tool.bin)).toEqual(missing);
             }),
         ),

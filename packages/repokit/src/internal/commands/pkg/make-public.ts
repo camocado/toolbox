@@ -8,6 +8,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as PlanOutput from "../plan-output.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
+import * as Compiler from "./compiler.ts";
 
 /** @internal */
 export const MakePublicResult = Schema.Union([
@@ -50,6 +51,8 @@ export const makePublic = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
+      // Before any question: a public package's build script runs the compiler.
+      yield* Compiler.requireInstalled;
       const name = yield* Choices.choosePackage({
         provided: options.name,
         param: Options.nameArgument,

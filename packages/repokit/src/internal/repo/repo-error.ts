@@ -564,12 +564,12 @@ export class CompilerNotInstalled extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("CompilerNotInstalled", {
   /** The compiler the settings name. */
-  tsCompiler: Schema.String,
-  /** The package that installs it, such as `typescript` for `tsc`. */
-  installedBy: Schema.String,
+  tsCompiler: Settings.TsCompiler,
+  /** What to do: install it, or change the setting, naming the command with the CLI's own name. */
+  fix: Schema.String,
 }) {
   override get message() {
-    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten("tsCompiler", this.tsCompiler)}, which isn't in node_modules/.bin: add ${this.installedBy} to the root's devDependencies and run vp install, or change it with config --ts-compiler <tsc|tsrs>`;
+    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten("tsCompiler", this.tsCompiler)}, which isn't in node_modules/.bin: ${this.fix}`;
   }
 
   override get [CliError.userMessage]() {

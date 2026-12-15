@@ -39,7 +39,7 @@ import * as Template from "@camocado/clikit-repo/Template";
 import * as Toolchain from "@camocado/clikit-repo/Toolchain";
 import * as VitePlus from "@camocado/clikit-repo/VitePlus";
 import { Repo as LibraryRepo } from "@camocado/clikit-repo";
-import * as Settings from "./settings.ts";
+import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import * as Fragments from "./fragments.ts";
 import * as TsCompiler from "./ts-compiler.ts";
@@ -55,14 +55,6 @@ import * as Workspaces from "./workspaces.ts";
  * @internal
  */
 export type LoadError = Members.LoadError;
-
-/**
- * Why a command that writes a public package's `build` script refuses before
- * planning: the compiler it runs isn't installed, or that can't be told.
- *
- * @internal
- */
-export type CompilerRefusal = RepoError.CompilerNotInstalled | RepoError.FileSystemFailed;
 
 /**
  * Whether a command may install once its changes are written.
@@ -101,9 +93,9 @@ export interface Service {
     LoadError,
     Draft.Draft
   >;
-  /** `TsCompiler.missing` at the root: what a check would run that isn't installed. */
+  /** `TsCompiler.missing` at the root: those of `tools` that aren't installed. */
   readonly missingTools: (
-    settings: TsCompiler.CompilerSettings,
+    tools: ReadonlyArray<TsCompiler.Tool>,
   ) => Effect.Effect<ReadonlyArray<TsCompiler.Tool>, RepoError.FileSystemFailed>;
   /** The private managed packages, which `pkg make-public` may convert. */
   readonly privatePackages: Effect.Effect<
@@ -179,7 +171,7 @@ export interface Service {
     input: Plan.CreateInput & InstallOption,
   ) => Effect.Effect<
     Plan.Create,
-    Effect.Error<ReturnType<typeof Plan.create>> | CompilerRefusal,
+    Effect.Error<ReturnType<typeof Plan.create>>,
     Draft.Draft | Settings.Current
   >;
   /**
@@ -190,7 +182,7 @@ export interface Service {
     input: Plan.MakePublicInput & InstallOption,
   ) => Effect.Effect<
     Plan.MakePublic,
-    Effect.Error<ReturnType<typeof Plan.makePublic>> | CompilerRefusal,
+    Effect.Error<ReturnType<typeof Plan.makePublic>>,
     Draft.Draft | Settings.Current
   >;
   /**
@@ -409,21 +401,6 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   });
 
   const always = () => true;
-
-  /** Fails when the compiler a public package's `build` script runs isn't installed: effect-tsgo is never in it. */
-  const compilerInstalled = Effect.gen(function* () {
-    const { tsCompiler } = yield* Settings.Current;
-    const settings = { tsCompiler, effectTsGo: false };
-    const [missing] = yield* TsCompiler.missing({ root, settings }).pipe(
-      Effect.provideContext(context),
-    );
-    if (missing !== undefined) {
-      return yield* new RepoError.CompilerNotInstalled({
-        tsCompiler,
-        installedBy: missing.installedBy,
-      });
-    }
-  });
   /** A dependency plan that changed nothing has nothing to link. */
   const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
     change._tag !== "Unchanged";
@@ -548,8 +525,8 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),
     ),
-    missingTools: (settings) =>
-      TsCompiler.missing({ root, settings }).pipe(Effect.provideContext(context)),
+    missingTools: (tools) =>
+      TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),
     dependencyTargets: inRepo(Packages.managedPackages),
@@ -557,15 +534,9 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
     check: withTools(Plan.check(), { install: true, relinks: () => false }),
     planCreate: ({ install, ...input }) =>
-      Effect.andThen(
-        input.visibility === "public" ? compilerInstalled : Effect.void,
-        withTools(Plan.create(input), { install, relinks: always }),
-      ),
+      withTools(Plan.create(input), { install, relinks: always }),
     planMakePublic: ({ install, ...input }) =>
-      Effect.andThen(
-        compilerInstalled,
-        withTools(Plan.makePublic(input), { install, relinks: always }),
-      ),
+      withTools(Plan.makePublic(input), { install, relinks: always }),
     planRemove: ({ install, ...input }) =>
       withTools(Plan.remove(input), { install, relinks: always }),
     planAddDependency: ({ install, ...input }) =>
