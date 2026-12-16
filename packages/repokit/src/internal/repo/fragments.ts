@@ -7,11 +7,6 @@ import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Settings from "./settings.ts";
 import { BUILD_CONFIG, libraryEmit } from "./build-config.ts";
 
-/** A public Library's clean build, which runs its compiler as one task.
- * @internal
- */
-export const LIBRARY_BUILD_TEMPLATE = "build-library.mjs";
-
 /**
  * The `files` entries of a public Library: its source, and the build beside it.
  *
@@ -27,8 +22,9 @@ export const libraryFiles = [
 
 /**
  * The default fields for a public Library. Its build cleans and emits with
- * the Repo's compiler as one cacheable command. Watch mode emits in place so
- * the CLI's watcher can still read the previous build while it runs.
+ * the Repo's compiler in a shell group so Vite+ caches them as one command.
+ * Watch mode emits in place so the CLI's watcher can still read the previous
+ * build while it runs.
  *
  * @internal
  */
@@ -36,7 +32,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
   return {
     files: libraryFiles,
     scripts: {
-      build: `node ${LIBRARY_BUILD_TEMPLATE} ${tsCompiler}`,
+      build: `(rm -rf ./dist && ${tsCompiler} -b ${BUILD_CONFIG})`,
       dev: `${tsCompiler} -b ${BUILD_CONFIG} --watch`,
     },
     publishConfig: {

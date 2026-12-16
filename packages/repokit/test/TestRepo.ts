@@ -20,12 +20,12 @@ const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
 /** A file of the build templates repokit ships, as it is on the real disk. */
-export const buildTemplate = (file: "bin.mjs" | "build-library.mjs" | "vite.config.ts") =>
+export const buildTemplate = (file: "bin.mjs" | "vite.config.ts") =>
   readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
 
 /** The build templates, where the Repo in memory has repokit's templates. */
 export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
-  (["bin.mjs", "build-library.mjs", "vite.config.ts"] as const).map((file) => [
+  (["bin.mjs", "vite.config.ts"] as const).map((file) => [
     `${BUILD_TEMPLATES}/${file}`,
     buildTemplate(file),
   ]),
@@ -91,7 +91,7 @@ export const publicPackage = (
     imports: { "#src/*": "./src/*.ts" },
     // The compiler the test settings name.
     scripts: {
-      build: "node build-library.mjs tsrs",
+      build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
       dev: "tsrs -b tsconfig.build.json --watch",
     },
     publishConfig: { access: "public" },
@@ -104,7 +104,6 @@ export const publicPackage = (
       path: `../${to}/tsconfig.build.json`,
     })),
   }),
-  [`${ROOT}/packages/${folder}/build-library.mjs`]: buildTemplate("build-library.mjs"),
 });
 
 /** A private package's `package.json` in `packages/<folder>`. */

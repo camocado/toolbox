@@ -1320,7 +1320,6 @@ describe("pkg add --visibility public", () => {
 describe("pkg make-public", () => {
   const changes = [
     { _tag: "Update", path: "/repo/packages/foo/package.json" },
-    { _tag: "Create", path: "/repo/packages/foo/build-library.mjs" },
     { _tag: "Create", path: "/repo/packages/foo/tsconfig.build.json" },
   ];
 
@@ -1437,7 +1436,9 @@ describe("a public package's build script", () => {
         "public",
       ];
       expect(yield* run(repo, args, { draft })).toBe(0);
-      expect(yield* scriptOf("packages/widget")).toBe("node build-library.mjs tsc");
+      expect(yield* scriptOf("packages/widget")).toBe(
+        "(rm -rf ./dist && tsc -b tsconfig.build.json)",
+      );
     }),
   );
 
@@ -1445,7 +1446,7 @@ describe("a public package's build script", () => {
     Effect.gen(function* () {
       const { repo, draft, scriptOf } = yield* usingTsc;
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"], { draft })).toBe(0);
-      expect(yield* scriptOf("packages/foo")).toBe("node build-library.mjs tsc");
+      expect(yield* scriptOf("packages/foo")).toBe("(rm -rf ./dist && tsc -b tsconfig.build.json)");
     }),
   );
 
@@ -1456,10 +1457,10 @@ describe("a public package's build script", () => {
       expect(yield* stderr).toContain(
         "[packages/a/package.json]: fields don't match repokit's defaults for a public Library",
       );
-      expect(yield* scriptOf("packages/a")).toBe("node build-library.mjs tsrs");
+      expect(yield* scriptOf("packages/a")).toBe("(rm -rf ./dist && tsrs -b tsconfig.build.json)");
       expect(yield* run(repo, ["pkg", "check", "--fix"], { draft })).toBe(0);
-      expect(yield* scriptOf("packages/a")).toBe("node build-library.mjs tsc");
-      expect(yield* scriptOf("packages/b")).toBe("node build-library.mjs tsc");
+      expect(yield* scriptOf("packages/a")).toBe("(rm -rf ./dist && tsc -b tsconfig.build.json)");
+      expect(yield* scriptOf("packages/b")).toBe("(rm -rf ./dist && tsc -b tsconfig.build.json)");
     }),
   );
 
@@ -2004,7 +2005,7 @@ describe("pkg check", () => {
         });
         expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
         expect((yield* manifest("packages/c")).scripts).toEqual({
-          build: "node build-library.mjs tsrs",
+          build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
           dev: "tsrs -b tsconfig.build.json --watch",
         });
         expect(JSON.parse(yield* repo.draft.readFileString(BUILD_CONFIG))).toEqual({
@@ -2059,7 +2060,7 @@ describe("pkg check", () => {
         },
         finds: [
           "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
-          '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "node build-library.mjs tsrs"',
+          '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "(rm -rf ./dist && tsrs -b tsconfig.build.json)"',
         ],
       },
       {
@@ -2121,7 +2122,7 @@ describe("pkg check", () => {
           });
           expect(fixed.publishConfig).toEqual({ access: "public" });
           expect(fixed.scripts).toEqual({
-            build: "node build-library.mjs tsrs",
+            build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
             dev: "tsrs -b tsconfig.build.json --watch",
           });
           expect(JSON.parse(yield* repo.draft.readFileString(BUILD_CONFIG))).toEqual({
@@ -2131,16 +2132,14 @@ describe("pkg check", () => {
         }),
     );
 
-    it.effect("writes the clean build helper and retires the generated tsdown files", () =>
+    it.effect("retires the generated tsdown files", () =>
       Effect.gen(function* () {
-        const helper = "/repo/packages/c/build-library.mjs";
         const oldConfig = "/repo/packages/c/tsdown.config.ts";
         const shared = "/repo/tsdown.shared.ts";
-        const { [helper]: _helper, ...library } = TestRepo.publicPackage("c");
         const { repo, exists } = yield* inMemory({
           files: {
             ...TestRepo.PACKAGES,
-            ...library,
+            ...TestRepo.publicPackage("c"),
             [oldConfig]:
               'import { build } from "../../tsdown.shared.ts";\n\nexport default build("library");\n',
             [shared]:
@@ -2151,9 +2150,6 @@ describe("pkg check", () => {
         expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
         expect(yield* exists(oldConfig)).toBe(false);
         expect(yield* exists(shared)).toBe(false);
-        expect(yield* repo.draft.readFileString(helper)).toBe(
-          TestRepo.buildTemplate("build-library.mjs"),
-        );
         expect(yield* run(repo, ["pkg", "check"])).toBe(0);
       }),
     );
@@ -2180,7 +2176,7 @@ describe("pkg check", () => {
   });
 
   describe("a private package", () => {
-    it.effect("keeps source exports without a Library build helper or a Pack config", () =>
+    it.effect("keeps source exports without a public build config", () =>
       Effect.gen(function* () {
         const exports = { "./package.json": "./package.json", ".": "./src/index.ts" };
         const { repo, manifest, exists } = yield* inMemory({
@@ -2192,7 +2188,7 @@ describe("pkg check", () => {
         expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
         expect((yield* manifest("packages/foo")).exports).toEqual(exports);
         expect((yield* manifest("packages/foo")).scripts).toBeUndefined();
-        expect(yield* exists("/repo/packages/foo/build-library.mjs")).toBe(false);
+        expect(yield* exists("/repo/packages/foo/tsconfig.build.json")).toBe(false);
         expect(yield* exists("/repo/packages/foo/vite.config.ts")).toBe(false);
       }),
     );
@@ -3991,7 +3987,6 @@ describe("colour", () => {
         ...tools,
         heading,
         `  ${yellow("update")} ${code("packages/foo/package.json")}`,
-        `  ${green("create")} ${code("packages/foo/build-library.mjs")}`,
         `  ${green("create")} ${code("packages/foo/tsconfig.build.json")}`,
         ...tools,
         heading,

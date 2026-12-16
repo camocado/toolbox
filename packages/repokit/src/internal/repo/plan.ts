@@ -454,12 +454,6 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   ] as const;
   yield* fixFields({ manifest, rules });
   yield* addSourceImports(manifest);
-  yield* keepFile({
-    file: path.join(member.dir, Fragments.LIBRARY_BUILD_TEMPLATE),
-    text: yield* buildTemplate(Fragments.LIBRARY_BUILD_TEMPLATE),
-    missing: "a public Library has no clean build script",
-    different: "the clean build script isn't the one rk writes",
-  });
 
   const inRepoDeps = PackageJson.dependencies(
     member.manifest,

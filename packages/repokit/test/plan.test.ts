@@ -56,7 +56,7 @@ const ownBuildConfig = `{
 
 const ROOT_MANIFEST: Schema.JsonObject = { name: "monorepo", private: true };
 
-/** A Repo of packages, with the build helper beside each Library build config. */
+/** A Repo of packages with their build configs. */
 const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
   const all = [{ dir: "", json: ROOT_MANIFEST, buildConfig: undefined }, ...packages];
   return {
@@ -69,14 +69,6 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
           ...(buildConfig === undefined
             ? []
             : [[path.posix.join(at(dir), "tsconfig.build.json"), buildConfig]]),
-          ...(buildConfig === undefined || json["private"] === true
-            ? []
-            : [
-                [
-                  path.posix.join(at(dir), "build-library.mjs"),
-                  TestRepo.buildTemplate("build-library.mjs"),
-                ],
-              ]),
         ]),
       ),
     },
@@ -311,7 +303,7 @@ describe("Plan.check", () => {
     );
     const manifest = editedManifest(repo, "packages/foo");
     expect(manifest?.scripts).toEqual({
-      build: "node build-library.mjs tsrs",
+      build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
       test: "vitest",
       dev: "tsrs -b tsconfig.build.json --watch",
     });

@@ -29,7 +29,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node build-library.mjs tsrs",
+    "build": "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
     "dev": "tsrs -b tsconfig.build.json --watch"
   },
   "devDependencies": {

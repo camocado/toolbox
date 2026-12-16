@@ -61,10 +61,6 @@ layer(NodeServices.layer)("Toolchain", (it) => {
           },
           {
             _tag: "Create",
-            path: path.join(yield* fs.realPath(real), "packages/foo/build-library.mjs"),
-          },
-          {
-            _tag: "Create",
             path: path.join(yield* fs.realPath(real), "packages/foo/tsconfig.build.json"),
           },
         ]);
