@@ -8,9 +8,6 @@
  * For example, in `packages/clikit-repo/src/Plan.ts` the rule reports an import of
  * `../../clikit/src/CliKit.ts`, which leaves clikit-repo, and allows
  * `@camocado/clikit/CliKit`.
- *
- * One import may leave: a `tsdown.config.ts` calls the Repo's
- * `tsdown.shared.ts`, which rk writes at the root, where no name reaches it.
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
@@ -18,11 +15,6 @@ import { listingOf, ownerOf } from "../packages.ts";
 import { everySpecifier } from "../specifiers.ts";
 
 const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
-
-/** Whether `file` is a tsdown config importing the shared one at `resolved`. */
-const callsSharedBuild = (options: { readonly file: string; readonly resolved: string }) =>
-  path.basename(options.file) === "tsdown.config.ts" &&
-  path.basename(options.resolved) === "tsdown.shared.ts";
 
 /**
  * The rule, for a plugin's `rules`.
@@ -48,7 +40,7 @@ export const rule = defineRule({
         if (!isRelative(specifier) || from === undefined) return;
         const resolved = path.resolve(path.dirname(context.filename), specifier);
         const target = ownerOf(path.dirname(resolved));
-        if (target === from || callsSharedBuild({ file: context.filename, resolved })) return;
+        if (target === from) return;
         // Read only here, on the way to a report, so an import that stays costs nothing.
         const name = target === undefined ? undefined : listingOf(target).name;
         context.report({

@@ -19,14 +19,6 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
     },
     { code: `import * as Lib from "@repo/lib/Lib";`, filename: appFile },
     { code: `import * as fs from "node:fs";`, filename: appFile },
-    {
-      code: `import { build } from "../../tsdown.shared.ts";`,
-      filename: inPackages("app", "tsdown.config.ts"),
-    },
-    {
-      code: `import { build } from "../../../../tsdown.shared.ts";`,
-      filename: inPackages("app", "templates", "build", "tsdown.config.ts"),
-    },
   ],
   invalid: [
     {
@@ -60,12 +52,12 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
     },
     {
       code: `import { build } from "../../tsdown.shared.ts";`,
-      filename: inPackages("app", "src", "build.ts"),
+      filename: inPackages("app", "tsdown.config.ts"),
       errors: [{ messageId: "leavesPackage" }],
     },
     {
-      code: `import * as Lib from "../lib/tsdown.config.ts";`,
-      filename: inPackages("app", "tsdown.config.ts"),
+      code: `import * as Lib from "../lib/vite.config.ts";`,
+      filename: inPackages("app", "vite.config.ts"),
       errors: [{ messageId: "leavesPackage" }],
     },
     {

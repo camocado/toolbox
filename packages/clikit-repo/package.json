@@ -30,8 +30,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown --on-success \"tsrs -b tsconfig.build.json\"",
-    "dev": "tsdown --watch --on-success \"tsrs -b tsconfig.build.json\""
+    "build": "node build-library.mjs tsrs",
+    "dev": "tsrs -b tsconfig.build.json --watch"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:effect",

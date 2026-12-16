@@ -75,9 +75,9 @@ const templatesFixture = Effect.gen(function* () {
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);
   }
-  // The build templates a public package's tsdown configs are written from, as repokit ships them.
+  // The build templates for public packages, as repokit ships them.
   yield* fs.makeDirectory(path.join(templatesDir, "build"));
-  for (const file of ["bin.mjs", "tsdown.config.ts", "tsdown.shared.ts"] as const) {
+  for (const file of ["bin.mjs", "build-library.mjs", "vite.config.ts"] as const) {
     yield* fs.writeFileString(path.join(templatesDir, "build", file), TestRepo.buildTemplate(file));
   }
   return templatesDir;

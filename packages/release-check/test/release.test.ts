@@ -96,7 +96,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     it.effect(
-      "pkg check --fix writes a CLI's stub and tsdown configs from the templates it ships",
+      "pkg check --fix writes a CLI's stub and Pack config from the templates it ships",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -104,12 +104,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           const { root, rk, rkAlone } = yield* Consumer.Consumer;
           const dir = path.join(root, "packages/tool");
           // Every test shares the Repo.
-          yield* Effect.addFinalizer(() =>
-            Effect.all([
-              fs.remove(dir, { recursive: true }),
-              fs.remove(path.join(root, "tsdown.shared.ts")),
-            ]).pipe(Effect.ignore),
-          );
+          yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
           yield* fs.makeDirectory(dir, { recursive: true });
           yield* fs.writeFileString(
             path.join(dir, "package.json"),
@@ -127,11 +122,53 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
             yield* shipped("bin.mjs"),
           );
-          expect(yield* fs.readFileString(path.join(root, "tsdown.shared.ts"))).toBe(
-            yield* shipped("tsdown.shared.ts"),
+          expect(yield* fs.readFileString(path.join(dir, "vite.config.ts"))).toBe(
+            yield* shipped("vite.config.ts"),
           );
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
         }),
+    );
+
+    it.effect("loads existing Vite settings alongside a CLI's Pack block", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk, node } = yield* Consumer.Consumer;
+        const dir = path.join(root, "packages/with-vite");
+        yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "package.json"),
+          JSON.stringify({
+            name: "@acme-public/with-vite",
+            type: "module",
+            bin: { "with-vite": "./src/bin.ts" },
+            exports: { "./package.json": "./package.json" },
+          }),
+        );
+        yield* fs.writeFileString(
+          path.join(dir, "vite.config.mjs"),
+          'const name = await Promise.resolve("original");\n' +
+            "export default ({ mode }) => ({ test: { name: name + mode } });\n",
+        );
+        expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+        const config = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const { default: load } = await import("./packages/with-vite/vite.config.mjs");',
+            'process.chdir("./packages/with-vite");',
+            'const config = await load({ command: "serve", mode: "-test" });',
+            "process.stdout.write(JSON.stringify({ name: config.test.name, entry: config.pack.entry }));",
+          ].join("\n"),
+        ]);
+        expect(config.exitCode).toBe(0);
+        expect(JSON.parse(config.stdout)).toEqual({
+          name: "original-test",
+          entry: { bin: "src/bin.ts" },
+        });
+        expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
+      }),
     );
   });
 
@@ -284,7 +321,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("has a declaration map for each module, each leading into the src/ it ships", () =>
+    it.effect("has JavaScript and declaration maps for each module and ships their source", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -297,13 +334,19 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           const modules = built.filter((file) => file.endsWith(".js"));
           const declarations = built.filter((file) => file.endsWith(".d.ts"));
           const maps = built.filter((file) => file.endsWith(".d.ts.map"));
-          // One `.js`, `.d.ts` and `.d.ts.map` for each module.
-          expect({ name, declarations: declarations.length, maps: maps.length }).toEqual({
+          const jsMaps = built.filter((file) => file.endsWith(".js.map"));
+          expect({
+            name,
+            declarations: declarations.length,
+            maps: maps.length,
+            jsMaps: jsMaps.length,
+          }).toEqual({
             name,
             declarations: modules.length,
             maps: modules.length,
+            jsMaps: modules.length,
           });
-          for (const map of maps) {
+          for (const map of [...maps, ...jsMaps]) {
             const file = path.join(installed, "dist", map);
             const { sources } = JSON.parse(yield* fs.readFileString(file));
             for (const source of sources) {

@@ -20,40 +20,20 @@ const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
 /** A file of the build templates repokit ships, as it is on the real disk. */
-export const buildTemplate = (file: "bin.mjs" | "tsdown.config.ts" | "tsdown.shared.ts") =>
+export const buildTemplate = (file: "bin.mjs" | "build-library.mjs" | "vite.config.ts") =>
   readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
-
-/**
- * A public package's tsdown config as rk writes it: it builds a package of
- * `kind`, importing the shared config by `sharedImport`,
- * `../../tsdown.shared.ts` for one in `packages/<folder>`.
- */
-export const packageConfig = (
-  options: { readonly kind?: "cli" | "library"; readonly sharedImport?: string } = {},
-) => {
-  const { kind = "cli", sharedImport = "../../tsdown.shared.ts" } = options;
-  return buildTemplate("tsdown.config.ts")
-    .replace('"../../../../tsdown.shared.ts"', JSON.stringify(sharedImport))
-    .replace('build("cli")', `build(${JSON.stringify(kind)})`);
-};
 
 /** The build templates, where the Repo in memory has repokit's templates. */
 export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
-  (["bin.mjs", "tsdown.config.ts", "tsdown.shared.ts"] as const).map((file) => [
+  (["bin.mjs", "build-library.mjs", "vite.config.ts"] as const).map((file) => [
     `${BUILD_TEMPLATES}/${file}`,
     buildTemplate(file),
   ]),
 );
 
-/** The shared tsdown config at the root, as rk writes it. */
-export const SHARED_BUILD_CONFIG: Readonly<Record<string, string>> = {
-  [`${ROOT}/tsdown.shared.ts`]: buildTemplate("tsdown.shared.ts"),
-};
-
 /**
  * A public CLI's files in `packages/<folder>`, already as `pkg check` wants
- * them, run as `<folder>`. The root's shared tsdown config is
- * `SHARED_BUILD_CONFIG`.
+ * them, run as `<folder>`.
  */
 export const publicCli = (folder: string, json: object = {}) => ({
   [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
@@ -62,18 +42,32 @@ export const publicCli = (folder: string, json: object = {}) => ({
     files: [`bin/${folder}.mjs`, "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
     exports: { "./package.json": "./package.json" },
     imports: { "#src/*": "./src/*.ts" },
-    scripts: { build: "tsdown", dev: "tsdown --watch" },
+    scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
     publishConfig: { access: "public" },
     engines: { node: ">=26" },
     ...json,
   }),
   [`${ROOT}/packages/${folder}/bin/${folder}.mjs`]: buildTemplate("bin.mjs"),
-  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig(),
+  [`${ROOT}/packages/${folder}/vite.config.ts`]: buildTemplate("vite.config.ts"),
 });
+
+/** Compiler options a clean Library build needs. */
+export const libraryCompilerOptions = {
+  noEmit: false,
+  rootDir: "src",
+  outDir: "dist",
+  declaration: true,
+  declarationMap: true,
+  stripInternal: true,
+  sourceMap: true,
+  inlineSourceMap: false,
+  emitDeclarationOnly: false,
+  tsBuildInfoFile: "dist/tsconfig.build.tsbuildinfo",
+};
 
 /**
  * A public Library's files in `packages/<folder>`, already as `pkg check`
- * wants them. The root's shared tsdown config is `SHARED_BUILD_CONFIG`.
+ * wants them.
  */
 export const publicPackage = (
   folder: string,
@@ -97,20 +91,20 @@ export const publicPackage = (
     imports: { "#src/*": "./src/*.ts" },
     // The compiler the test settings name.
     scripts: {
-      build: 'tsdown --on-success "tsrs -b tsconfig.build.json"',
-      dev: 'tsdown --watch --on-success "tsrs -b tsconfig.build.json"',
+      build: "node build-library.mjs tsrs",
+      dev: "tsrs -b tsconfig.build.json --watch",
     },
     publishConfig: { access: "public" },
     engines: { node: ">=26" },
     ...options.json,
   }),
   [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
-    compilerOptions: { emitDeclarationOnly: true },
+    compilerOptions: libraryCompilerOptions,
     references: (options.references ?? []).map((to) => ({
       path: `../${to}/tsconfig.build.json`,
     })),
   }),
-  [`${ROOT}/packages/${folder}/tsdown.config.ts`]: packageConfig({ kind: "library" }),
+  [`${ROOT}/packages/${folder}/build-library.mjs`]: buildTemplate("build-library.mjs"),
 });
 
 /** A private package's `package.json` in `packages/<folder>`. */
@@ -154,11 +148,10 @@ export const EMPTY: Readonly<Record<string, string>> = {
 
 /**
  * `@acme/a` and `@acme/b`, public Libraries, and `@repo/foo`, private: none
- * depends on another. The root has the shared tsdown config they build with.
+ * depends on another.
  */
 export const PACKAGES: Readonly<Record<string, string>> = {
   ...EMPTY,
-  ...SHARED_BUILD_CONFIG,
   ...publicPackage("a"),
   ...publicPackage("b"),
   ...privatePackage("foo"),
