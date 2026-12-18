@@ -52,6 +52,26 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("each carry the Repo's MIT license", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, packages } = yield* Consumer.Consumer;
+        for (const name of packages) {
+          const installed = path.join(root, "node_modules", name);
+          const { license } = JSON.parse(
+            yield* fs.readFileString(path.join(installed, "package.json")),
+          );
+          const text = yield* fs.readFileString(path.join(installed, "LICENSE"));
+          expect({ name, license, mit: text.startsWith("MIT License") }).toEqual({
+            name,
+            license: "MIT",
+            mit: true,
+          });
+        }
+      }),
+    );
+
     it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
       Effect.gen(function* () {
         expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);
@@ -92,6 +112,31 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         expect(
           fromLibraries.filter((source: string) => !/\/clikit(-repo)?\/dist\//.test(source)),
         ).toEqual([]);
+      }),
+    );
+
+    it.effect("ships the notices of the third-party code its bundle holds, outside its build", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { rkAlone } = yield* Consumer.Consumer;
+        const installed = path.join(rkAlone, "node_modules/@camocado/repokit");
+        const notices = yield* fs.readFileString(path.join(installed, "THIRD_PARTY_NOTICES.md"));
+        expect(
+          (yield* filesUnder(path.join(installed, "dist"))).filter((file) =>
+            /licen[cs]e|notice/i.test(file),
+          ),
+        ).toEqual([]);
+        const sections = notices.split(/^## /m).slice(1);
+        const named = (name: string) => sections.find((section) => section.startsWith(`${name}@`));
+        // clikit and clikit-repo are the Repo's own: they ship under repokit's license.
+        expect(sections.map((section) => section.slice(0, section.lastIndexOf("@")))).toEqual([
+          "@effect/platform-node",
+          "@effect/platform-node-shared",
+          "effect",
+        ]);
+        expect(named("effect")).toContain("License: MIT");
+        expect(named("effect")).toContain("Permission is hereby granted, free of charge");
       }),
     );
 

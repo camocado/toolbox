@@ -1803,10 +1803,33 @@ describe("pkg check", () => {
         rule: "files",
         json: { files: ["src/**/*.ts", "dist/**/*.js", "dist/**/*.d.ts", "templates/"] },
         finds: [
-          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map and src/",
+          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
         ],
         fixed: {
-          files: ["src/**/*.ts", "templates/", "bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map"],
+          files: [
+            "src/**/*.ts",
+            "templates/",
+            "bin/c.mjs",
+            "dist/bin.mjs",
+            "dist/bin.mjs.map",
+            "THIRD_PARTY_NOTICES.md",
+          ],
+        },
+      },
+      {
+        rule: "files without the third-party notices",
+        json: { files: ["bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
+        finds: [
+          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
+        ],
+        fixed: {
+          files: [
+            "bin/c.mjs",
+            "dist/bin.mjs",
+            "dist/bin.mjs.map",
+            "src/**/*.ts",
+            "THIRD_PARTY_NOTICES.md",
+          ],
         },
       },
       {
@@ -1943,6 +1966,57 @@ describe("pkg check", () => {
         expect(problems).toEqual([
           "  [packages/b/package.json]: depends on private package @repo/foo",
         ]);
+      }),
+    );
+  });
+
+  describe("a public package's license", () => {
+    const ROOT_LICENSE = "MIT License\n\nCopyright (c) 2026 Acme\n";
+    /** The Repo with public Library `@acme/c`, its root licensed MIT, and `files` over it. */
+    const withLicensedRoot = (files: Readonly<Record<string, string>>) =>
+      inMemory({
+        files: {
+          ...TestRepo.PACKAGES,
+          ...TestRepo.publicPackage("c"),
+          "/repo/package.json": JSON.stringify({ name: "monorepo", private: true, license: "MIT" }),
+          "/repo/LICENSE": ROOT_LICENSE,
+          ...files,
+        },
+      });
+
+    it.effect("is the root's LICENSE and license field, which --fix copies in", () =>
+      Effect.gen(function* () {
+        const { repo, manifest } = yield* withLicensedRoot({
+          "/repo/packages/c/LICENSE": "ISC License\n",
+        });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+        const found = yield* stderr;
+        expect(found).toContain("[packages/c/LICENSE]: the LICENSE isn't the Repo root's");
+        expect(found).toContain("[packages/a/LICENSE]: a public package has no LICENSE");
+        expect(found).toContain(
+          "[packages/c/package.json]: the license field isn't the Repo root's",
+        );
+        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* repo.draft.readFileString("/repo/packages/c/LICENSE")).toBe(ROOT_LICENSE);
+        expect((yield* manifest("packages/c")).license).toBe("MIT");
+        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+      }),
+    );
+
+    it.effect("isn't asked of a private package", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* withLicensedRoot({});
+        yield* run(repo, ["pkg", "check"]);
+        expect(yield* stderr).not.toContain("packages/foo/");
+      }),
+    );
+
+    it.effect("isn't asked for when the root has no LICENSE or license field", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.publicPackage("c") },
+        });
+        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
       }),
     );
   });

@@ -1,6 +1,7 @@
 {
   "name": "@camocado/repokit",
   "version": "0.0.0",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camocado/toolbox.git",
@@ -16,7 +17,8 @@
     "!templates/pkg/*/node_modules",
     "bin/rk.mjs",
     "dist/bin.mjs",
-    "dist/bin.mjs.map"
+    "dist/bin.mjs.map",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "type": "module",
   "imports": {
