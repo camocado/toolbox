@@ -43,7 +43,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
       `bin/${folder}.mjs`,
       "dist/bin.mjs",
       "dist/bin.mjs.map",
-      "dist/licenses.md",
+      "THIRD_PARTY_NOTICES.md",
       "src/**/*.ts",
     ],
     exports: { "./package.json": "./package.json" },

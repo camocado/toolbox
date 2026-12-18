@@ -95,18 +95,22 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("ships the licenses of every package its bundle holds, and not its own", () =>
+    it.effect("ships the notices of the third-party code its bundle holds, outside its build", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const { rkAlone } = yield* Consumer.Consumer;
-        const file = path.join(rkAlone, "node_modules/@camocado/repokit/dist/licenses.md");
-        const licenses = yield* fs.readFileString(file);
-        const sections = licenses.split(/^## /m).slice(1);
+        const installed = path.join(rkAlone, "node_modules/@camocado/repokit");
+        const notices = yield* fs.readFileString(path.join(installed, "THIRD_PARTY_NOTICES.md"));
+        expect(
+          (yield* filesUnder(path.join(installed, "dist"))).filter((file) =>
+            /licen[cs]e|notice/i.test(file),
+          ),
+        ).toEqual([]);
+        const sections = notices.split(/^## /m).slice(1);
         const named = (name: string) => sections.find((section) => section.startsWith(`${name}@`));
+        // clikit and clikit-repo are the Repo's own: they ship under repokit's license.
         expect(sections.map((section) => section.slice(0, section.lastIndexOf("@")))).toEqual([
-          "@camocado/clikit",
-          "@camocado/clikit-repo",
           "@effect/platform-node",
           "@effect/platform-node-shared",
           "effect",

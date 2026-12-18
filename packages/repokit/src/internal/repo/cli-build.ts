@@ -90,7 +90,7 @@ export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
 
 /**
  * A manifest whose `files` hold the stub of each of `names`, the bundle, its
- * map, its licenses and `src/`, without a Library's build. Entries of its own stay.
+ * map, `src/` and its third-party notices, without a Library's build. Entries of its own stay.
  *
  * @internal
  */

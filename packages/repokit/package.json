@@ -17,7 +17,7 @@
     "bin/rk.mjs",
     "dist/bin.mjs",
     "dist/bin.mjs.map",
-    "dist/licenses.md"
+    "THIRD_PARTY_NOTICES.md"
   ],
   "type": "module",
   "imports": {

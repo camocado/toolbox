@@ -1803,7 +1803,7 @@ describe("pkg check", () => {
         rule: "files",
         json: { files: ["src/**/*.ts", "dist/**/*.js", "dist/**/*.d.ts", "templates/"] },
         finds: [
-          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, its licenses and src/",
+          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
         ],
         fixed: {
           files: [
@@ -1812,15 +1812,15 @@ describe("pkg check", () => {
             "bin/c.mjs",
             "dist/bin.mjs",
             "dist/bin.mjs.map",
-            "dist/licenses.md",
+            "THIRD_PARTY_NOTICES.md",
           ],
         },
       },
       {
-        rule: "files without the licenses file",
+        rule: "files without the third-party notices",
         json: { files: ["bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
         finds: [
-          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, its licenses and src/",
+          "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
         ],
         fixed: {
           files: [
@@ -1828,7 +1828,7 @@ describe("pkg check", () => {
             "dist/bin.mjs",
             "dist/bin.mjs.map",
             "src/**/*.ts",
-            "dist/licenses.md",
+            "THIRD_PARTY_NOTICES.md",
           ],
         },
       },

@@ -351,7 +351,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
     ],
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
-      "files don't hold the stub, the bundle, its map, its licenses and src/",
+      "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
       CliBuild.withFiles(bins),
     ],
     [

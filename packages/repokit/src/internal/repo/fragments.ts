@@ -49,12 +49,13 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
  * Vite+ Pack, which bundles it from `src/bin.ts` into `dist/bin.mjs`, the dev
  * script runs it again on every change, and nothing in `publishConfig` swaps
  * what it runs. `files` holds the bundle, its map, `src/`, which the map leads
- * to, and the licenses of what the bundle holds, beside the stub each bin runs.
+ * to, and the notices of the third-party code the bundle holds, beside the
+ * stub each bin runs.
  *
  * @internal
  */
 export const cliManifest = {
-  files: ["dist/bin.mjs", "dist/bin.mjs.map", "dist/licenses.md", "src/**/*.ts"],
+  files: ["dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts", "THIRD_PARTY_NOTICES.md"],
   scripts: {
     build: "vp pack",
     dev: "vp pack --watch --no-clean",

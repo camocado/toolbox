@@ -4,6 +4,7 @@ node_modules
 # Build output
 dist
 *.tsbuildinfo
+packages/**/THIRD_PARTY_NOTICES.md
 
 # Secrets
 .env

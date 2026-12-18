@@ -69,13 +69,16 @@ const bundleable = (dir: string): ReadonlyArray<string> => {
 const onlyBundle = (names: ReadonlyArray<string>) =>
   names.length === 0 ? [] : [new RegExp(`^(?:${names.map(RegExp.escape).join("|")})$`)];
 
-/** A package the bundle holds code of, as its manifest and license files give it. */
+/** A third-party package the bundle holds code of, as its manifest and license files give it. */
 interface BundledPackage {
   readonly name: string;
   readonly version: string | undefined;
   readonly license: string | undefined;
   readonly licenseTexts: ReadonlyArray<string>;
 }
+
+/** The file beside the CLI's manifest that lists the third-party code its bundle holds. */
+const NOTICES = "THIRD_PARTY_NOTICES.md";
 
 /** The name and version a package is listed under. */
 const idOf = (bundled: BundledPackage) => `${bundled.name}@${bundled.version ?? "unversioned"}`;
@@ -84,11 +87,11 @@ const idOf = (bundled: BundledPackage) => `${bundled.name}@${bundled.version ?? 
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.\-_]|$)/i;
 
 /**
- * Finds the package a folder is in: the nearest manifest with a name at or
- * above it. None for the CLI in `self`, whose own code is no dependency of it,
- * or for a folder in no package.
+ * Finds the third-party package a folder is in: the nearest manifest with a
+ * name at or above it, installed under `node_modules`. None for a package of
+ * the Repo itself, the CLI's own included, which ship under its own license.
  */
-const packageFinder = (self: string) => {
+const thirdPartyFinder = () => {
   const cache = new Map<string, BundledPackage | undefined>();
   const packageAt = (dir: string): BundledPackage | undefined => {
     if (cache.has(dir)) return cache.get(dir);
@@ -125,10 +128,9 @@ const packageFinder = (self: string) => {
     cache.set(dir, bundled);
     return bundled;
   };
-  const cli = packageAt(self);
   return (dir: string) => {
-    const bundled = packageAt(dir);
-    return bundled === cli ? undefined : bundled;
+    const real = Fs.realpathSync(dir);
+    return real.split(Path.sep).includes("node_modules") ? packageAt(real) : undefined;
   };
 };
 
@@ -139,11 +141,11 @@ const fenced = (text: string) => {
   return `${fence}text\n${text}\n${fence}`;
 };
 
-/** The licenses file: a section for each package, by name, with its license and their text. */
-const licensesFile = (packages: ReadonlyArray<BundledPackage>) =>
+/** The notices: a section for each package, by name, with its license and their text. */
+const noticesFile = (packages: ReadonlyArray<BundledPackage>) =>
   [
-    "# Licenses",
-    "The packages this CLI's bundle holds code of, with their licenses.",
+    "# Third-party notices",
+    "This CLI's bundle holds code of these packages, under these licenses.",
     ...packages.map((bundled) =>
       [
         `## ${idOf(bundled)}`,
@@ -154,21 +156,22 @@ const licensesFile = (packages: ReadonlyArray<BundledPackage>) =>
   ].join("\n\n") + "\n";
 
 /**
- * Writes `licenses.md` beside the bundle: every package it holds code of
- * other than the CLI in `dir`, with its license, from what the build put in.
+ * Writes `THIRD_PARTY_NOTICES.md` beside the manifest of the CLI in `dir`,
+ * never into its build: every third-party package the bundle holds code of,
+ * with its license, from the modules the build put in.
  */
-const licensesPlugin = (dir: string) =>
+const noticesPlugin = (dir: string) =>
   ({
-    name: "rk:licenses",
-    generateBundle(_options, bundle) {
-      const packageOf = packageFinder(Fs.realpathSync(dir));
+    name: "rk:third-party-notices",
+    writeBundle(_options, bundle) {
+      const thirdPartyOf = thirdPartyFinder();
       const packages = new Map<string, BundledPackage>();
       for (const output of Object.values(bundle)) {
         if (output.type !== "chunk") continue;
         for (const id of output.moduleIds) {
           // Rolldown's own modules have no file.
           if (!Path.isAbsolute(id)) continue;
-          const bundled = packageOf(Path.dirname(id.replace(/\?.*$/, "")));
+          const bundled = thirdPartyOf(Path.dirname(id.replace(/\?.*$/, "")));
           if (bundled === undefined) continue;
           packages.set(idOf(bundled), bundled);
         }
@@ -176,7 +179,7 @@ const licensesPlugin = (dir: string) =>
       const sorted = [...packages.values()].sort(
         (a, b) => a.name.localeCompare(b.name) || idOf(a).localeCompare(idOf(b)),
       );
-      this.emitFile({ type: "asset", fileName: "licenses.md", source: licensesFile(sorted) });
+      Fs.writeFileSync(Path.join(dir, NOTICES), noticesFile(sorted));
     },
   }) satisfies TsdownPlugin;
 
@@ -190,7 +193,7 @@ export const cliPack = {
   // License comments stay with the code they cover.
   outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
   dts: false,
-  plugins: [licensesPlugin(import.meta.dirname)],
+  plugins: [noticesPlugin(import.meta.dirname)],
   get deps() {
     return { onlyBundle: onlyBundle(bundleable(import.meta.dirname)), onlyImport: [] };
   },
