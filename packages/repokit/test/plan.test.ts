@@ -196,7 +196,7 @@ describe("Plan.check", () => {
       inRepo(repo, SETTINGS),
       Effect.orDie,
     );
-    expect(run(checked)).toEqual({ packages: 2 });
+    expect(run(checked)).toEqual({ packages: 2, relinks: false });
   });
 
   it("leaves an app alone: no Finding, and nothing fixed", () => {

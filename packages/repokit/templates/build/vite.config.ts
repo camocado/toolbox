@@ -1,3 +1,3 @@
-import { cliPack } from "@camocado/clikit/pack";
+import { Pack } from "@camocado/clikit/pack";
 
-export default { pack: cliPack };
+export default { pack: Pack.cliPack };

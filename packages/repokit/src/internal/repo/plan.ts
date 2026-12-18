@@ -17,6 +17,7 @@
 import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import clikitManifest from "@camocado/clikit/package.json" with { type: "json" };
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Template from "@camocado/clikit/repo/Template";
@@ -226,6 +227,8 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
   // What isn't the root or under packages/, such as an app, is left alone.
+  // Whether a fix adds a dependency, which only an install links.
+  let relinks = false;
   const covered = members.filter(
     (member) =>
       member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
@@ -248,7 +251,8 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
     const kind = Packages.kindOf(member);
     if (kind === "cli") {
-      yield* cliRules({ member, manifest });
+      const { addsClikit } = yield* cliRules({ member, manifest, byName });
+      relinks ||= addsClikit;
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
@@ -259,6 +263,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
   }
+  return { relinks };
 });
 
 /** The file a Repo's license is in, at its root and in each public package. */
@@ -360,16 +365,19 @@ const fixFields = Effect.fnUntraced(function* (options: {
 
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
- * a stub for each bin and its Pack options, as rk writes them, and a Vite
- * config, which rk writes only when it has none. It has no build config or
- * build references, and may depend on a private package, as a devDependency,
- * since it bundles it.
+ * CliKit among its devDependencies, since its Vite config takes its Pack
+ * options from `@camocado/clikit/pack`, a stub for each bin, as rk writes it,
+ * and a Vite config, which rk writes only when it has none. It has no build
+ * config or build references, and may depend on a private package, as a
+ * devDependency, since it bundles it. Gives whether it adds CliKit, which
+ * only an install links.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
+  readonly byName: ReadonlyMap<string, Members.Member>;
 }) {
-  const { member, manifest } = options;
+  const { member, manifest, byName } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
@@ -383,6 +391,10 @@ const cliRules = Effect.fnUntraced(function* (options: {
     [
       "a CLI has runtime dependencies, which its bundle holds instead",
       CliBuild.withoutRuntimeDependencies,
+    ],
+    [
+      `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
+      CliBuild.withClikit(clikitSpecifier(byName)),
     ],
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
@@ -423,7 +435,17 @@ const cliRules = Effect.fnUntraced(function* (options: {
       ),
     );
   }
+  return { addsClikit: !CliBuild.listsClikit(member.json) };
 });
+
+/**
+ * The specifier a CLI lists CliKit at: the Repo's own CliKit when it is a
+ * package of the Repo, else the version of the CliKit rk is built on.
+ */
+const clikitSpecifier = (byName: ReadonlyMap<string, Members.Member>) =>
+  byName.has(CliBuild.CLIKIT)
+    ? RepoDependencies.specifierFor("devDependencies")
+    : `^${clikitManifest.version}`;
 
 /**
  * The rules of a public Library: `exports` that lead to its build in `dist/`,
@@ -530,6 +552,8 @@ const sync = (options: { readonly created?: string } = {}) =>
 export interface Checked {
   /** How many managed packages the Repo has: those under `packages/`, never a template. */
   readonly packages: number;
+  /** Whether a fix adds a dependency, which only an install links. */
+  readonly relinks: boolean;
 }
 
 /**
@@ -544,15 +568,18 @@ export interface Checked {
  * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
- * packages it builds against. A public CLI builds with Pack, from the Pack
- * options rk keeps, and has a stub for each bin. What needs a decision, such
+ * packages it builds against. A public CLI lists CliKit, whose Pack options
+ * it builds with, and has a stub for each bin. What needs a decision, such
  * as a private package that still carries publish fields, is reported.
  *
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
-  yield* runRules();
-  return { packages: Packages.managed(yield* Packages.current).among.length } satisfies Checked;
+  const { relinks } = yield* runRules();
+  return {
+    packages: Packages.managed(yield* Packages.current).among.length,
+    relinks,
+  } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */

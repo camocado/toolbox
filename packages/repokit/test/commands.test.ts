@@ -888,7 +888,7 @@ describe("a Repo's settings file", () => {
               problem: `${privateScope} ${publicScope}`,
               fix: Findings.unknown,
             });
-            return { packages: 1 };
+            return { packages: 1, relinks: false };
           }),
         },
       });
@@ -1508,7 +1508,7 @@ describe("pkg check", () => {
     yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
     yield* findings.fix("has no build config", draft.writeFileString(buildConfig, "{}"));
     yield* draft.afterCommitAction("vp fmt", Effect.void);
-    return { packages: 1 };
+    return { packages: 1, relinks: false };
   });
   /** A Repo whose check finds something only a person can settle. */
   const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
@@ -1527,7 +1527,9 @@ describe("pkg check", () => {
 
   it.effect("finding nothing exits 0, saying what holds", () =>
     Effect.gen(function* () {
-      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 1 }) } });
+      const { repo } = yield* inMemory({
+        overrides: { check: Effect.succeed({ packages: 1, relinks: false }) },
+      });
       expect(yield* check(repo)).toBe(0);
       expect(yield* check(repo, "--fix")).toBe(0);
       const pass = "[pass] 1 package is set up correctly in package.json and tsconfig.build.json";
@@ -1537,7 +1539,9 @@ describe("pkg check", () => {
 
   it.effect("finding nothing, --json gives the Result alone", () =>
     Effect.gen(function* () {
-      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 1 }) } });
+      const { repo } = yield* inMemory({
+        overrides: { check: Effect.succeed({ packages: 1, relinks: false }) },
+      });
       expect(yield* check(repo, "--json")).toBe(0);
       expect(yield* json).toEqual({ dryRun: true, changes: [], runs: [], userRuns: [] });
     }).pipe(Effect.provide(draft)),
@@ -1777,15 +1781,30 @@ describe("pkg check", () => {
         rule: "runtime dependencies",
         json: {
           dependencies: { effect: "catalog:effect" },
-          devDependencies: { "@effect/vitest": "catalog:effect" },
+          devDependencies: { "@camocado/clikit": "^0.0.0", "@effect/vitest": "catalog:effect" },
         },
         finds: [
           "  [packages/c/package.json]: a CLI has runtime dependencies, which its bundle holds instead",
-          "    dependencies shouldn't be there",
           '    devDependencies.effect is missing; it should be "catalog:effect"',
+          "    dependencies shouldn't be there",
         ],
         fixed: {
-          devDependencies: { "@effect/vitest": "catalog:effect", effect: "catalog:effect" },
+          devDependencies: {
+            "@camocado/clikit": "^0.0.0",
+            "@effect/vitest": "catalog:effect",
+            effect: "catalog:effect",
+          },
+        },
+      },
+      {
+        rule: "CliKit",
+        json: { devDependencies: { "@effect/vitest": "catalog:effect" } },
+        finds: [
+          "  [packages/c/package.json]: a CLI doesn't list @camocado/clikit, whose Pack options its Vite config builds with",
+        ],
+        // The version of the CliKit rk is built on, as no package of the Repo is CliKit.
+        fixed: {
+          devDependencies: { "@camocado/clikit": "^0.0.0", "@effect/vitest": "catalog:effect" },
         },
       },
       {
@@ -1945,10 +1964,39 @@ describe("pkg check", () => {
       }),
     );
 
+    it.effect("lists the Repo's own CliKit when CliKit is a package of the Repo", () =>
+      Effect.gen(function* () {
+        const { repo, manifest } = yield* withCli({
+          [CLI_MANIFEST]: cliManifest({ devDependencies: {} }),
+          ...TestRepo.privatePackage("clikit", { name: "@camocado/clikit" }),
+        });
+        yield* run(repo, ["pkg", "check", "--fix"]);
+        expect(yield* manifest("packages/c")).toMatchObject({
+          devDependencies: { "@camocado/clikit": "workspace:*" },
+        });
+      }),
+    );
+
+    it.effect("--fix installs once it adds CliKit, and not when nothing needs linking", () =>
+      Effect.gen(function* () {
+        const added = yield* withCli({ [CLI_MANIFEST]: cliManifest({ devDependencies: {} }) });
+        expect(yield* run(added.repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* added.commits).toMatchObject([{ runs: ["vp install", "vp fmt"] }]);
+
+        const listed = yield* withCli({
+          [CLI_MANIFEST]: cliManifest({ bin: { c: "./src/bin.ts" } }),
+        });
+        expect(yield* run(listed.repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* listed.commits).toMatchObject([{ runs: ["vp fmt"] }]);
+      }),
+    );
+
     it.effect("may depend on a private package, which it bundles, where a Library may not", () =>
       Effect.gen(function* () {
         const { repo } = yield* withCli({
-          [CLI_MANIFEST]: cliManifest({ devDependencies: { "@repo/foo": "workspace:*" } }),
+          [CLI_MANIFEST]: cliManifest({
+            devDependencies: { "@camocado/clikit": "^0.0.0", "@repo/foo": "workspace:*" },
+          }),
           ...TestRepo.publicPackage("b", {
             json: { dependencies: { "@repo/foo": "workspace:*" } },
           }),
@@ -3715,7 +3763,7 @@ describe("doctor", () => {
     const findings = yield* Findings.Findings;
     yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
     yield* draft.afterCommitAction("vp fmt", Effect.void);
-    return { packages: 1 };
+    return { packages: 1, relinks: false };
   });
   /** A package check that also finds something only a person can settle. */
   const fixesAndReports = Effect.gen(function* () {
@@ -3749,7 +3797,9 @@ describe("doctor", () => {
 
   it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
     Effect.gen(function* () {
-      const { repo } = yield* inMemory({ overrides: { check: Effect.succeed({ packages: 2 }) } });
+      const { repo } = yield* inMemory({
+        overrides: { check: Effect.succeed({ packages: 2, relinks: false }) },
+      });
       expect(yield* doctor(repo)).toBe(0);
       expect(yield* stdoutLines).toEqual([
         "(pkg)    [pass] All 2 packages are set up correctly in package.json and tsconfig.build.json",

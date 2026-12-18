@@ -49,6 +49,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     exports: { "./package.json": "./package.json" },
     imports: { "#src/*": "./src/*.ts" },
     scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
+    devDependencies: { "@camocado/clikit": "^0.0.0" },
     publishConfig: { access: "public" },
     engines: { node: ">=26" },
     ...json,

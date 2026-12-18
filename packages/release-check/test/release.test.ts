@@ -141,10 +141,13 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const { sources } = JSON.parse(yield* fs.readFileString(map));
         expect(sources).toContain("../src/internal/run.ts");
         expect(sources.filter((source: string) => /(^|\/)test\//.test(source))).toEqual([]);
-        // It bundles the Library it is built on as it ships: its build, never its source.
+        // It bundles the Library it is built on as it ships: its build, and the
+        // manifest rk reads CliKit's version from, never its source.
         const fromClikit = sources.filter((source: string) => /\/clikit\//.test(source));
         expect(fromClikit.length).toBeGreaterThan(0);
-        expect(fromClikit.filter((source: string) => !/\/clikit\/dist\//.test(source))).toEqual([]);
+        expect(
+          fromClikit.filter((source: string) => !/\/clikit\/(dist\/|package\.json$)/.test(source)),
+        ).toEqual([]);
         // Its Pack options are only its Vite config's, so it holds none of them.
         expect(
           fromClikit.filter((source: string) => /\/clikit\/dist\/pack\//.test(source)),
@@ -244,6 +247,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
               type: "module",
               bin: { "with-vite": "./src/bin.ts" },
               exports: { "./package.json": "./package.json" },
+              // Listed, so no fix adds it and installs.
+              devDependencies: { "@camocado/clikit": "*" },
             }),
           );
           const fix = () => rk(["pkg", "check", "--fix", "--no-input"]);

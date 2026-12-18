@@ -1,7 +1,8 @@
 /**
  * What a public CLI carries to build as one bundle and run it: the fields of
- * its manifest, and a stub for each bin, which rk writes from its build
- * templates, alongside the CLI's package-local Pack config.
+ * its manifest, CliKit among its devDependencies, whose Pack options its Vite
+ * config builds with, and a stub for each bin, which rk writes from its build
+ * templates.
  *
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
@@ -74,6 +75,43 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
     }),
   );
 };
+
+/**
+ * The package a CLI's Vite config takes its Pack options from.
+ *
+ * @internal
+ */
+export const CLIKIT = "@camocado/clikit";
+
+/**
+ * Whether a manifest lists CliKit as a dependency or a devDependency; the
+ * rules move one from the first to the second.
+ *
+ * @internal
+ */
+export const listsClikit = (json: Schema.JsonObject): boolean =>
+  (["dependencies", "devDependencies"] as const).some((field) => {
+    const listed = json[field];
+    return isObject(listed) && CLIKIT in listed;
+  });
+
+/**
+ * A manifest whose devDependencies list CliKit, at `specifier` when they
+ * didn't, sorted by name. One already listed keeps its specifier.
+ *
+ * @internal
+ */
+export const withClikit =
+  (specifier: string) =>
+  (json: Schema.JsonObject): Schema.JsonObject => {
+    const dev = json["devDependencies"];
+    const current = isObject(dev) ? dev : {};
+    if (CLIKIT in current) return json;
+    const devDependencies = Object.fromEntries(
+      Object.entries({ ...current, [CLIKIT]: specifier }).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    return { ...json, devDependencies };
+  };
 
 /**
  * A manifest whose build scripts run Vite+ Pack.
