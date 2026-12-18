@@ -6,7 +6,7 @@ Amended in #113: the `FileSystem` layer and JSON editing were first a package of
 
 Amended in #95: the Repo primitives were first everything in repokit but its handlers and templates, planners, settings and publish fields included. Those are repokit's conventions, which another CLI would have to work around, so they went back. The line is now: a module belongs in `repo` only if a CLI with different conventions could use it unchanged. Moving one in later is cheap; taking one out after a Release breaks its users.
 
-Amended in #176: the Repo primitives were first a package of their own beside CliKit, with CliKit as its peer. They are CliKit's `repo` submodule now, as test support is its `testing` one. A CLI has one dependency and one import path; no second such package exists or is planned; and CliKit is `sideEffects: false` and its root leaves `repo` out, so a CLI that never imports `@camocado/clikit/repo` bundles none of it, which the release check proves.
+Amended in #176: the Repo primitives were first a package of their own beside CliKit, with CliKit as its peer, chosen over putting them in CliKit. That choice is reversed. They are CliKit's `repo` submodule now, as test support is its `testing` one. A CLI has one dependency and one import path; no second such package exists or is planned; and CliKit is `sideEffects: false` and its root leaves `repo` out, so a CLI that never imports `@camocado/clikit/repo` bundles none of it, which the release check proves.
 
 ## Consequences
 

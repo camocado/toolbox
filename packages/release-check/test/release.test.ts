@@ -435,30 +435,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         expect(JSON.parse(result.stdout)).toEqual({ draft: "object", tsConfig: "function" });
       }),
     );
-  });
-
-  describe("clikit's repo modules from node_modules", () => {
-    it.effect("import from @camocado/clikit/repo, and not from the root", () =>
-      Effect.gen(function* () {
-        const { node } = yield* Consumer.Consumer;
-        const result = yield* node([
-          "--input-type=module",
-          "-e",
-          [
-            'const repo = await import("@camocado/clikit/repo");',
-            'const packageJson = await import("@camocado/clikit/repo/PackageJson");',
-            'const root = await import("@camocado/clikit");',
-            "console.log(JSON.stringify({",
-            "  same: repo.PackageJson.edit === packageJson.edit,",
-            "  repo: typeof repo.Repo.layer,",
-            '  inRoot: "PackageJson" in root,',
-            "}));",
-          ].join("\n"),
-        ]);
-        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual({ same: true, repo: "object", inRoot: false });
-      }),
-    );
 
     it.effect("has JavaScript and declaration maps for each module and ships their source", () =>
       Effect.gen(function* () {
@@ -535,15 +511,27 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 
     it.effect("keeps its internal modules its own", () =>
       Effect.gen(function* () {
-        const { node, packages } = yield* Consumer.Consumer;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, node, packages } = yield* Consumer.Consumer;
         const libraries = packages.filter((name) => name !== REPOKIT);
+        // An internal module each Library has, so the block, not a missing file, refuses it.
+        const specifiers: Array<string> = [];
+        for (const name of libraries) {
+          const internal = path.join(root, "node_modules", name, "dist/internal");
+          const [module] = (yield* fs.readDirectory(internal)).filter((file) =>
+            file.endsWith(".js"),
+          );
+          expect(module, name).toBeDefined();
+          specifiers.push(`${name}/internal/${module?.slice(0, -3)}`);
+        }
         const result = yield* node([
           "--input-type=module",
           "-e",
           [
-            `const names = ${JSON.stringify(libraries)};`,
+            `const specifiers = ${JSON.stringify(specifiers)};`,
             "const codes = await Promise.all(",
-            "  names.map((name) => import(`${name}/internal/json`).then(() => 'imported', (error) => error.code)),",
+            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
             ");",
             "console.log(JSON.stringify(codes));",
           ].join("\n"),
@@ -552,6 +540,30 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         expect(JSON.parse(result.stdout)).toEqual(
           libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
         );
+      }),
+    );
+  });
+
+  describe("clikit's repo modules from node_modules", () => {
+    it.effect("import from @camocado/clikit/repo, and not from the root", () =>
+      Effect.gen(function* () {
+        const { node } = yield* Consumer.Consumer;
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const repo = await import("@camocado/clikit/repo");',
+            'const packageJson = await import("@camocado/clikit/repo/PackageJson");',
+            'const root = await import("@camocado/clikit");',
+            "console.log(JSON.stringify({",
+            "  same: repo.PackageJson.edit === packageJson.edit,",
+            "  repo: typeof repo.Repo.layer,",
+            '  inRoot: "PackageJson" in root,',
+            "}));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({ same: true, repo: "object", inRoot: false });
       }),
     );
   });

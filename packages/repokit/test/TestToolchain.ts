@@ -48,7 +48,7 @@ export interface TestService extends Toolchain.Service {
  * @since 1.0.0
  */
 export class TestToolchain extends Context.Service<TestToolchain, TestService>()(
-  "@camocado/repokit/test/TestToolchain",
+  "@camocado/repokit/TestToolchain",
 ) {}
 
 /**
