@@ -52,6 +52,26 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("each carry the Repo's MIT license", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, packages } = yield* Consumer.Consumer;
+        for (const name of packages) {
+          const installed = path.join(root, "node_modules", name);
+          const { license } = JSON.parse(
+            yield* fs.readFileString(path.join(installed, "package.json")),
+          );
+          const text = yield* fs.readFileString(path.join(installed, "LICENSE"));
+          expect({ name, license, mit: text.startsWith("MIT License") }).toEqual({
+            name,
+            license: "MIT",
+            mit: true,
+          });
+        }
+      }),
+    );
+
     it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
       Effect.gen(function* () {
         expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);

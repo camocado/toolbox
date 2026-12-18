@@ -252,11 +252,46 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
+    yield* licenseRules({ member, manifest, root });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
+  }
+});
+
+/** The file a Repo's license is in, at its root and in each public package. */
+const LICENSE = "LICENSE";
+
+/**
+ * The license of a public package: the `LICENSE` and the manifest's `license`
+ * field the Repo's root has, copied in. What the root lacks, it isn't asked.
+ */
+const licenseRules = Effect.fnUntraced(function* (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+  readonly root: string;
+}) {
+  const { member, manifest, root } = options;
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  const rootLicense = path.join(root, LICENSE);
+  if (yield* draft.exists(rootLicense)) {
+    yield* keepFile({
+      file: path.join(member.dir, LICENSE),
+      text: yield* draft.readFileString(rootLicense),
+      missing: "a public package has no LICENSE, which the Repo's root has",
+      different: "the LICENSE isn't the Repo root's",
+    });
+  }
+  const { json } = yield* PackageJson.read(path.join(root, "package.json"));
+  const license = json["license"];
+  if (typeof license === "string") {
+    yield* fixFields({
+      manifest,
+      rules: [["the license field isn't the Repo root's", (fields) => ({ ...fields, license })]],
+    });
   }
 });
 
