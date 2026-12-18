@@ -61,15 +61,18 @@ const AskedTypeId: "~@camocado/clikit/Ask/Asked" = "~@camocado/clikit/Ask/Asked"
  * @since 1.0.0
  */
 export interface Asked {
-  readonly [AskedTypeId]: CommandToRun.AskWhen;
+  readonly [AskedTypeId]: typeof AskedTypeId;
 }
 
-/** Marks `self` with `when`, for the command to run and in its type. */
+/**
+ * Marks `self` with `when` for the command to run, which reads it from the
+ * annotation, and as `Asked` in its type.
+ */
 const marked = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
   when: CommandToRun.AskWhen,
 ): Param.Param<Kind, A> & Asked => {
-  const asked: Asked = { [AskedTypeId]: when };
+  const asked: Asked = { [AskedTypeId]: AskedTypeId };
   return Object.assign(Param.annotate(self, CommandToRun.AskWhen, when), asked);
 };
 

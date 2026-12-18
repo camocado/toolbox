@@ -2,8 +2,9 @@
  * The lint rules of `@camocado` Repos, as the oxlint plugin `camocado`.
  *
  * The rules keep packages apart: packages reach each other only by name, only
- * when declared, and a public package never through a private one. One more
- * has a module's file name say whether it is public.
+ * when declared, and a public package never through a private one. Two more
+ * keep public modules public: a module's file name says whether it is public,
+ * and a public one's exported declarations name no internal type.
  *
  * @since 1.0.0
  */
@@ -12,12 +13,14 @@ import type { OxlintConfig } from "vite-plus/lint";
 import * as ModuleFileNames from "./internal/rules/module-file-names.ts";
 import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
+import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 
 /** Every rule, under its name. */
 const rules = {
   "module-file-names": ModuleFileNames.rule,
   "no-extraneous-dependencies": NoExtraneousDependencies.rule,
+  "no-internal-in-public-types": NoInternalInPublicTypes.rule,
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
 };
@@ -66,6 +69,9 @@ export const recommended = {
     "camocado/no-private-imports": "error",
     // Public modules are PascalCase files, and internal ones kebab-case.
     "camocado/module-file-names": "error",
+    // A public module's exported declarations name no type from an internal module, whose
+    // types the build strips from what ships.
+    "camocado/no-internal-in-public-types": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
 } satisfies OxlintConfig;
