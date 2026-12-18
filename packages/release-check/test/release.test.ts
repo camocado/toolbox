@@ -145,6 +145,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const fromClikit = sources.filter((source: string) => /\/clikit\//.test(source));
         expect(fromClikit.length).toBeGreaterThan(0);
         expect(fromClikit.filter((source: string) => !/\/clikit\/dist\//.test(source))).toEqual([]);
+        // Its Pack options are only its Vite config's, so it holds none of them.
+        expect(
+          fromClikit.filter((source: string) => /\/clikit\/dist\/pack\//.test(source)),
+        ).toEqual([]);
         // It works in a Repo, so it holds clikit's repo modules.
         expect(fromClikit.some((source: string) => /\/clikit\/dist\/repo\//.test(source))).toBe(
           true,
