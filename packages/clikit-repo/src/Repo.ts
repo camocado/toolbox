@@ -22,6 +22,8 @@ import * as PackageJson from "./PackageJson.ts";
 import type * as PackageManager from "./PackageManager.ts";
 import * as Toolchain from "./Toolchain.ts";
 
+const TypeId = "~@camocado/clikit-repo/Repo";
+
 /**
  * One package in the Repo.
  *
@@ -54,15 +56,17 @@ export type ReadError =
  * @category errors
  * @since 1.0.0
  */
-export class UnknownPackage extends Schema.TaggedError<
-  UnknownPackage,
-  { readonly brand: unique symbol }
->()("UnknownPackage", {
-  /** The name given. */
-  packageName: Schema.String,
-  /** The name of every package in the Repo. */
-  available: Schema.Array(Schema.String),
-}) {
+export class UnknownPackage extends Schema.TaggedError<UnknownPackage>(`${TypeId}/UnknownPackage`)(
+  "UnknownPackage",
+  {
+    /** The name given. */
+    packageName: Schema.String,
+    /** The name of every package in the Repo. */
+    available: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `no package in the Repo is named ${this.packageName}. Available: ${this.available.join(", ")}`;
   }

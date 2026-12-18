@@ -119,7 +119,7 @@ export interface File extends Schema.Schema.Type<typeof File> {}
  * @internal
  */
 export class Current extends Context.Service<Current, Settings>()(
-  "@camocado/repokit/internal/repo/Settings/Current",
+  "@camocado/repokit/Settings/Current",
 ) {}
 
 /**

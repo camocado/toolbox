@@ -84,9 +84,7 @@ export interface Options {
  * @effect-expect-leaking Draft
  * @internal
  */
-export class Members extends Context.Service<Members, Service>()(
-  "@camocado/repokit/internal/repo/Members",
-) {}
+export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
 
 /** @internal */
 export const make = Effect.fnUntraced(function* (options: Options) {

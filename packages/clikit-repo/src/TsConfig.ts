@@ -8,6 +8,8 @@ import { CliError } from "effect/cli";
 import * as Json from "@camocado/clikit/Json";
 import { isObject } from "./internal/json.ts";
 
+const TypeId = "~@camocado/clikit-repo/TsConfig";
+
 /**
  * The parts of a tsconfig a Repo CLI most often reads. Compiler options stay as
  * written: which exist is the compiler's to say.
@@ -39,15 +41,16 @@ export interface TsConfig extends Schema.Schema.Type<typeof TsConfig> {}
  * @category errors
  * @since 1.0.0
  */
-export class InvalidTsConfig extends Schema.TaggedError<
-  InvalidTsConfig,
-  { readonly brand: unique symbol }
->()("InvalidTsConfig", {
+export class InvalidTsConfig extends Schema.TaggedError<InvalidTsConfig>(
+  `${TypeId}/InvalidTsConfig`,
+)("InvalidTsConfig", {
   /** The file, absolute. */
   path: Schema.String,
   /** What is wrong with it, as the decoder reported it. */
   issue: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} is not a valid tsconfig: ${this.issue}`;
   }

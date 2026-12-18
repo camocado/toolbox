@@ -25,6 +25,8 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+const TypeId = "~@repo/release-check/Consumer";
+
 /**
  * How a process run in the throwaway Repo ended.
  *
@@ -98,7 +100,7 @@ export class Consumer extends Context.Service<Consumer, Service>()(
  * @category errors
  * @since 1.0.0
  */
-export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand: unique symbol }>()(
+export class StepFailed extends Schema.TaggedError<StepFailed>(`${TypeId}/StepFailed`)(
   "StepFailed",
   {
     /** The command line of the step, as typed. */
@@ -109,6 +111,8 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
     output: Schema.String,
   },
 ) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const how = this.exitCode === undefined ? "couldn't run" : `exited ${this.exitCode}`;
     return `${this.step} ${how}\n${this.output}`;

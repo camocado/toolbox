@@ -1,0 +1,107 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as EffectIds from "#src/internal/rules/effect-ids";
+import { inPackage, tester } from "./tester.ts";
+
+/** A package's files on disk, since the rule reads which public modules it has. */
+const withFiles = (
+  at: (...segments: ReadonlyArray<string>) => string,
+  files: ReadonlyArray<string>,
+) => {
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(at(file)), { recursive: true });
+    fs.writeFileSync(at(file), "");
+  }
+  return at;
+};
+
+/** A Library with public modules Ask, Spacing and cli/Prompt, and an internal one. */
+const library = withFiles(inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } }), [
+  "src/Ask.ts",
+  "src/Spacing.ts",
+  "src/cli/Prompt.ts",
+  "src/internal/spacing.ts",
+]);
+const ask = library("src", "Ask.ts");
+const prompt = library("src", "cli", "Prompt.ts");
+const internal = library("src", "internal", "spacing.ts");
+const testFile = library("test", "Ask.test.ts");
+
+/** A CLI: no public modules, so an internal one names its own. */
+const cli = withFiles(
+  inPackage({
+    name: "@acme/tool",
+    bin: { tool: "./bin/tool.mjs" },
+    exports: { "./package.json": "./package.json" },
+  }),
+  ["src/internal/repo/members.ts"],
+)("src", "internal", "repo", "members.ts");
+
+const key = (id: string, expected: string) => ({ messageId: "key", data: { id, expected } });
+const typeId = (id: string, expected: string) => ({ messageId: "typeId", data: { id, expected } });
+
+tester.run("effect-ids", EffectIds.rule, {
+  valid: [
+    // A public module's own type IDs and keys, as effect's are: "~effect/cli/CliError".
+    { code: 'const TypeId = "~@acme/a/Ask";', filename: ask },
+    { code: 'const AskedTypeId: "~@acme/a/Ask/Asked" = "~@acme/a/Ask/Asked";', filename: ask },
+    { code: 'class Ask extends Context.Service<Ask, Service>()("@acme/a/Ask") {}', filename: ask },
+    {
+      code: 'class Tree extends Context.Service<Tree, Root>()("@acme/a/Ask/CommandTree") {}',
+      filename: ask,
+    },
+    { code: 'const TypeId = "~@acme/a/cli/Prompt";', filename: prompt },
+    // An internal module's keys, named for the public module they serve.
+    {
+      code: 'const AskWhen = Context.Service<never, string>("@acme/a/Ask/AskWhen");',
+      filename: internal,
+    },
+    {
+      code: 'const Spacer = Context.Reference<Spacer>("@acme/a/Spacing/Spacer", { defaultValue });',
+      filename: internal,
+    },
+    // A CLI's internal module names its own namespace.
+    {
+      code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/Members") {}',
+      filename: cli,
+    },
+    // Tests are left alone.
+    {
+      code: 'class EnvVar extends Context.Service<EnvVar, string>()("app/EnvVar") {}',
+      filename: testFile,
+    },
+  ],
+  invalid: [
+    {
+      code: 'class Ask extends Context.Service<Ask, Service>()("@acme/a/Asks") {}',
+      filename: ask,
+      errors: [key("@acme/a/Asks", "@acme/a/Ask")],
+    },
+    {
+      code: 'const TypeId = "~@acme/a/Spacing";',
+      filename: ask,
+      errors: [typeId("~@acme/a/Spacing", "~@acme/a/Ask")],
+    },
+    {
+      code: 'const TypeId = "@acme/a/Ask";',
+      filename: ask,
+      errors: [typeId("@acme/a/Ask", "~@acme/a/Ask")],
+    },
+    // An internal module's key, named for its file, or for no public module.
+    {
+      code: 'const Spacer = Context.Reference<Spacer>("@acme/a/internal/Spacer", { defaultValue });',
+      filename: internal,
+      errors: [key("@acme/a/internal/Spacer", "@acme/a/<Ask|Spacing|cli/Prompt>")],
+    },
+    {
+      code: 'const Watch = Context.Service<never, string>("@acme/a/Watch");',
+      filename: internal,
+      errors: [key("@acme/a/Watch", "@acme/a/<Ask|Spacing|cli/Prompt>")],
+    },
+    {
+      code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/internal/repo/Members") {}',
+      filename: cli,
+      errors: [key("@acme/tool/internal/repo/Members", "@acme/tool/Members")],
+    },
+  ],
+});

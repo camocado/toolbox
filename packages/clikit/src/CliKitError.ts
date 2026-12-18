@@ -7,8 +7,9 @@
  * default code of 1. `Json.InvalidJson` is the exception: it lives in `Json`,
  * and `isCliKitError` doesn't recognise it.
  *
- * An application's own errors are plain `Schema.TaggedError`s that set
- * `userMessage` the same way, with no CliKit base.
+ * An application's own errors are `Schema.TaggedError`s of the same form,
+ * with its own type ID, that set `userMessage` the same way, with no CliKit
+ * base.
  *
  * @since 1.0.0
  */
@@ -88,19 +89,19 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  * @category errors
  * @since 1.0.0
  */
-export class MissingInput extends Schema.TaggedError<
-  MissingInput,
-  { readonly brand: unique symbol }
->()("MissingInput", {
-  /** The name of the flag or argument that answers the prompt. */
-  param: Schema.String,
-  /** Whether `param` is a flag or an argument. */
-  kind: Schema.Literals([Param.flagKind, Param.argumentKind]),
-  /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
-  usage: Schema.String,
-  /** The values the prompt would have offered, when it was a choice. */
-  available: Schema.optional(Schema.Array(Schema.String)),
-}) {
+export class MissingInput extends Schema.TaggedError<MissingInput>(`${TypeId}/MissingInput`)(
+  "MissingInput",
+  {
+    /** The name of the flag or argument that answers the prompt. */
+    param: Schema.String,
+    /** Whether `param` is a flag or an argument. */
+    kind: Schema.Literals([Param.flagKind, Param.argumentKind]),
+    /** The whole command to run instead: what was given, with `<placeholders>` for what is missing. */
+    usage: Schema.String,
+    /** The values the prompt would have offered, when it was a choice. */
+    available: Schema.optional(Schema.Array(Schema.String)),
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
@@ -133,13 +134,13 @@ export class MissingInput extends Schema.TaggedError<
  * @category errors
  * @since 1.0.0
  */
-export class EmptyChoices extends Schema.TaggedError<
-  EmptyChoices,
-  { readonly brand: unique symbol }
->()("EmptyChoices", {
-  /** What was looked for, such as `packages`. */
-  what: Schema.String,
-}) {
+export class EmptyChoices extends Schema.TaggedError<EmptyChoices>(`${TypeId}/EmptyChoices`)(
+  "EmptyChoices",
+  {
+    /** What was looked for, such as `packages`. */
+    what: Schema.String,
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
@@ -157,10 +158,9 @@ export class EmptyChoices extends Schema.TaggedError<
  * @category errors
  * @since 1.0.0
  */
-export class ProcessNotStarted extends Schema.TaggedError<
-  ProcessNotStarted,
-  { readonly brand: unique symbol }
->()("ProcessNotStarted", {
+export class ProcessNotStarted extends Schema.TaggedError<ProcessNotStarted>(
+  `${TypeId}/ProcessNotStarted`,
+)("ProcessNotStarted", {
   /** How the tool is named in the message, such as `vp install`. */
   command: Schema.String,
   /** The platform error. */
@@ -183,15 +183,15 @@ export class ProcessNotStarted extends Schema.TaggedError<
  * @category errors
  * @since 1.0.0
  */
-export class ProcessExited extends Schema.TaggedError<
-  ProcessExited,
-  { readonly brand: unique symbol }
->()("ProcessExited", {
-  /** How the tool is named in the message, such as `vp install`. */
-  command: Schema.String,
-  /** The tool's exit code. */
-  exitCode: Schema.Int,
-}) {
+export class ProcessExited extends Schema.TaggedError<ProcessExited>(`${TypeId}/ProcessExited`)(
+  "ProcessExited",
+  {
+    /** How the tool is named in the message, such as `vp install`. */
+    command: Schema.String,
+    /** The tool's exit code. */
+    exitCode: Schema.Int,
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
@@ -243,17 +243,17 @@ const fixLines = Findings.Fix.match({
  * @category errors
  * @since 1.0.0
  */
-export class CheckFailed extends Schema.TaggedError<
-  CheckFailed,
-  { readonly brand: unique symbol }
->()("CheckFailed", {
-  /** Every Finding left, the fixable ones first. */
-  findings: Schema.Array(Findings.Finding),
-  /** The command that checked, by its path, such as `rk pkg check`. */
-  command: Schema.String,
-  /** The whole command that fixes the fixable Findings, when there are any. */
-  fixCommand: Schema.optional(Schema.String),
-}) {
+export class CheckFailed extends Schema.TaggedError<CheckFailed>(`${TypeId}/CheckFailed`)(
+  "CheckFailed",
+  {
+    /** Every Finding left, the fixable ones first. */
+    findings: Schema.Array(Findings.Finding),
+    /** The command that checked, by its path, such as `rk pkg check`. */
+    command: Schema.String,
+    /** The whole command that fixes the fixable Findings, when there are any. */
+    fixCommand: Schema.optional(Schema.String),
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {

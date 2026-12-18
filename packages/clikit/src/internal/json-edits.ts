@@ -19,7 +19,7 @@ interface Edit {
  * @internal
  */
 export const RecordEdit = Context.Reference<(path: string) => Effect.Effect<void>>(
-  "@camocado/clikit/internal/json-edits/RecordEdit",
+  "@camocado/clikit/Json/RecordEdit",
   { defaultValue: () => () => Effect.void },
 );
 

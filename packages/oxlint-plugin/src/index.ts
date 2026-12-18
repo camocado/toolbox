@@ -4,25 +4,33 @@
  * The rules keep packages apart: packages reach each other only by name, only
  * when declared, and a public package never through a private one. Two more
  * keep public modules public: a module's file name says whether it is public,
- * and a public one's exported declarations name no internal type.
+ * and a public one's exported declarations name no internal type. The rest
+ * hold Effect code to the form Effect's own library modules use: tagged
+ * errors, type IDs and context keys.
  *
  * @since 1.0.0
  */
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
+import * as EffectIds from "./internal/rules/effect-ids.ts";
 import * as ModuleFileNames from "./internal/rules/module-file-names.ts";
 import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
 import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
+import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
+import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
 
 /** Every rule, under its name. */
 const rules = {
+  "effect-ids": EffectIds.rule,
   "module-file-names": ModuleFileNames.rule,
   "no-extraneous-dependencies": NoExtraneousDependencies.rule,
   "no-internal-in-public-types": NoInternalInPublicTypes.rule,
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
+  "tagged-errors": TaggedErrors.rule,
+  "type-id-identity": TypeIdIdentity.rule,
 };
 
 /**
@@ -72,6 +80,10 @@ export const recommended = {
     // A public module's exported declarations name no type from an internal module, whose
     // types the build strips from what ships.
     "camocado/no-internal-in-public-types": "error",
+    // Errors, type IDs and context keys take the form Effect's own library modules give theirs.
+    "camocado/tagged-errors": "error",
+    "camocado/effect-ids": "error",
+    "camocado/type-id-identity": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
 } satisfies OxlintConfig;

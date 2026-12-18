@@ -38,7 +38,7 @@ export interface Service {
  *
  * @internal
  */
-export const Watch = Context.Reference<Service>("@camocado/clikit/internal/draft-watch/Watch", {
+export const Watch = Context.Reference<Service>("@camocado/clikit/Draft/Watch", {
   defaultValue: () => ({ beforeChange: () => Effect.void, beforeCommit: () => Effect.void }),
 });
 

@@ -26,7 +26,7 @@ interface Service {
  *
  * @internal
  */
-export class Spacer extends Context.Reference<Service>("@camocado/clikit/internal/Spacer", {
+export class Spacer extends Context.Reference<Service>("@camocado/clikit/Spacing/Spacer", {
   defaultValue: () => ({ spaced: (question) => question, close: Effect.void }),
 }) {}
 

@@ -1,0 +1,99 @@
+/**
+ * The module a file is, in its package's `src/`: its path there, whether it
+ * is public, and the package's other public modules. A Library's public
+ * modules are its PascalCase files outside `internal/`; a CLI or an app has
+ * none, since nothing imports it.
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { listingOf, ownerOf } from "./packages.ts";
+
+/**
+ * A module in a package's `src/`.
+ *
+ * @internal
+ */
+export interface Module {
+  /** The package's name. */
+  readonly packageName: string;
+  /** Its path under `src/`, with `/` and no extension: `Ask`, `cli/Prompt`, `internal/spacing`. */
+  readonly path: string;
+  /** Whether it is one of the package's public modules. */
+  readonly isPublic: boolean;
+  /** The package's public modules, by path, as `path` gives them. */
+  readonly publicModules: ReadonlySet<string>;
+  /** The namespace it is imported as: `Spacing` for `internal/spacing.ts`. */
+  readonly namespace: string;
+}
+
+const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/;
+const ENTRY_POINTS: ReadonlySet<string> = new Set(["index", "bin"]);
+
+/** The name a file's module has, up to its first dot: `Draft` for `Draft.test.ts`. */
+const nameOf = (file: string) => path.basename(file).split(".", 1)[0] ?? "";
+
+const isLibrary = (owner: string) => {
+  const listing = listingOf(owner);
+  return listing.hasExports && !listing.isCli;
+};
+
+const publicModules = new Map<string, ReadonlySet<string>>();
+
+/** The public modules under `src`, read once for the lint run. */
+const publicModulesIn = (src: string): ReadonlySet<string> => {
+  const cached = publicModules.get(src);
+  if (cached !== undefined) return cached;
+  const found = new Set<string>();
+  const visit = (dir: string, prefix: ReadonlyArray<string>) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (entry.name !== "internal") visit(path.join(dir, entry.name), [...prefix, entry.name]);
+      } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".d.ts")) {
+        const name = nameOf(entry.name);
+        if (PASCAL_CASE.test(name) && entry.name === `${name}.ts`) {
+          found.add([...prefix, name].join("/"));
+        }
+      }
+    }
+  };
+  visit(src, []);
+  publicModules.set(src, found);
+  return found;
+};
+
+/**
+ * The module `filename` is, or `undefined` for a file outside a named
+ * package's `src/`, a declaration file or an entry point.
+ *
+ * @internal
+ */
+export const moduleAt = (filename: string): Module | undefined => {
+  const owner = ownerOf(path.dirname(filename));
+  if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
+  const packageName = listingOf(owner).name;
+  const src = path.join(owner, "src");
+  const relative = path.relative(src, filename);
+  if (packageName === undefined || relative.startsWith("..") || path.isAbsolute(relative)) {
+    return undefined;
+  }
+  const name = nameOf(filename);
+  if (ENTRY_POINTS.has(name)) return undefined;
+  const folders = path
+    .dirname(relative)
+    .split(path.sep)
+    .filter((folder) => folder !== ".");
+  const modulePath = [...folders, name].join("/");
+  const library = isLibrary(owner);
+  const modules = library ? publicModulesIn(src) : new Set<string>();
+  return {
+    packageName,
+    path: modulePath,
+    isPublic: library && !folders.includes("internal") && PASCAL_CASE.test(name),
+    publicModules: modules,
+    namespace: name
+      .split("-")
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(""),
+  };
+};

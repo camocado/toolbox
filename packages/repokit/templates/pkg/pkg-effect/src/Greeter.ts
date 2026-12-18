@@ -11,19 +11,20 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { format } from "./internal/format.ts";
 
+const TypeId = "~@repo/pkg-effect/Greeter";
+
 /**
  * There was nobody to greet.
  *
  * @category errors
  * @since 1.0.0
  */
-export class EmptyName extends Schema.TaggedError<EmptyName, { readonly brand: unique symbol }>()(
-  "EmptyName",
-  {
-    /** The name as it was given. */
-    input: Schema.String,
-  },
-) {
+export class EmptyName extends Schema.TaggedError<EmptyName>(`${TypeId}/EmptyName`)("EmptyName", {
+  /** The name as it was given. */
+  input: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `Cannot greet ${JSON.stringify(this.input)}: the name is empty`;
   }
