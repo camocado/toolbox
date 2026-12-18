@@ -5,8 +5,8 @@
  * can't follow.
  */
 import { Effect, Graph, Option } from "effect";
-import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Members from "./members.ts";
 import type * as Model from "./model.ts";
 import * as Dependencies from "./dependencies.ts";

@@ -6,7 +6,7 @@
  */
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import { Context, Data, Effect, Layer, Option, Path, Ref } from "effect";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 
 /**
  * A tool that changes the Repo, as a test sees it was run.
@@ -48,7 +48,7 @@ export interface TestService extends Toolchain.Service {
  * @since 1.0.0
  */
 export class TestToolchain extends Context.Service<TestToolchain, TestService>()(
-  "@camocado/clikit-repo/testing/TestToolchain",
+  "@camocado/repokit/TestToolchain",
 ) {}
 
 /**

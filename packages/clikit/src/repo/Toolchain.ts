@@ -16,14 +16,14 @@ import {
 } from "effect";
 import { CliError } from "effect/cli";
 import { type ChildProcess, ChildProcessSpawner } from "effect/process";
-import * as CliKit from "@camocado/clikit/CliKit";
-import type * as CliKitError from "@camocado/clikit/CliKitError";
-import type * as Draft from "@camocado/clikit/Draft";
-import * as Subprocess from "@camocado/clikit/Subprocess";
+import * as CliKit from "../CliKit.ts";
+import type * as CliKitError from "../CliKitError.ts";
+import type * as Draft from "../Draft.ts";
+import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
 import * as PackageManager from "./PackageManager.ts";
 
-const TypeId = "~@camocado/clikit-repo/Toolchain";
+const TypeId = "~@camocado/clikit/repo/Toolchain";
 
 /**
  * How a tool run to its end went.
@@ -84,7 +84,7 @@ export interface Service {
  * @since 1.0.0
  */
 export class Toolchain extends Context.Service<Toolchain, Service>()(
-  "@camocado/clikit-repo/Toolchain",
+  "@camocado/clikit/repo/Toolchain",
 ) {}
 
 /**
@@ -184,8 +184,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
  * **Example** (A CLI for Repos on pnpm and Vite+)
  *
  * ```ts
- * import * as Toolchain from "@camocado/clikit-repo/Toolchain"
- * import * as VitePlus from "@camocado/clikit-repo/VitePlus"
+ * import * as Toolchain from "@camocado/clikit/repo/Toolchain"
+ * import * as VitePlus from "@camocado/clikit/repo/VitePlus"
  *
  * const tools = Toolchain.layer({
  *   packageManagers: [VitePlus.pnpm],

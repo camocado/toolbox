@@ -41,8 +41,8 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  *
  * ```ts
  * import { Effect, Graph } from "effect"
- * import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph"
- * import * as Repo from "@camocado/clikit-repo/Repo"
+ * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
+ * import * as Repo from "@camocado/clikit/repo/Repo"
  *
  * const buildable = Effect.gen(function* () {
  *   const packages = yield* (yield* Repo.Repo).packages

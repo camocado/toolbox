@@ -1,4 +1,4 @@
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 
 /**
  * The fields whose `workspace:` entries the build needs: devDependencies only

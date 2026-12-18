@@ -1,5 +1,5 @@
 /**
- * The errors the commands raise themselves; those about the Repo are clikit-repo's.
+ * The errors the commands raise themselves; those about the Repo are CliKit's, from `@camocado/clikit/repo`.
  */
 import { Schema } from "effect";
 import { CliError } from "effect/cli";

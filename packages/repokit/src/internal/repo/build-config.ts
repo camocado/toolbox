@@ -1,5 +1,5 @@
 import { Effect, Path, type Schema } from "effect";
-import * as TsConfig from "@camocado/clikit-repo/TsConfig";
+import * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import { isObject } from "./json.ts";
 
 /**

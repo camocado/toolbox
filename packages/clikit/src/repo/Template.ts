@@ -5,7 +5,7 @@
  * @since 1.0.0
  */
 import { Effect, FileSystem, Path, type PlatformError } from "effect";
-import * as Draft from "@camocado/clikit/Draft";
+import * as Draft from "../Draft.ts";
 
 /**
  * A template, read and ready to copy.
@@ -86,7 +86,7 @@ export interface File {
  *
  * ```ts
  * import { Effect } from "effect"
- * import * as Template from "@camocado/clikit-repo/Template"
+ * import * as Template from "@camocado/clikit/repo/Template"
  *
  * const add = Effect.gen(function* () {
  *   const template = yield* Template.read({ dir: "/cli/templates/lib", skip: ["node_modules"] })

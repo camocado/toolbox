@@ -72,12 +72,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("carry what repokit adds to a package, and clikit-repo none of it", () =>
+    it.effect("carry what repokit adds to a package, and clikit none of it", () =>
       Effect.gen(function* () {
         expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);
-        expect(yield* installedHas({ name: "@camocado/clikit-repo", dir: "templates" })).toBe(
-          false,
-        );
+        expect(yield* installedHas({ name: "@camocado/clikit", dir: "templates" })).toBe(false);
       }),
     );
   });
@@ -106,12 +104,14 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const { sources } = JSON.parse(yield* fs.readFileString(map));
         expect(sources).toContain("../src/internal/run.ts");
         expect(sources.filter((source: string) => /(^|\/)test\//.test(source))).toEqual([]);
-        // It bundles the Libraries it is built on as they ship: their build, never their source.
-        const fromLibraries = sources.filter((source: string) => /\/clikit(-repo)?\//.test(source));
-        expect(fromLibraries.length).toBeGreaterThan(0);
-        expect(
-          fromLibraries.filter((source: string) => !/\/clikit(-repo)?\/dist\//.test(source)),
-        ).toEqual([]);
+        // It bundles the Library it is built on as it ships: its build, never its source.
+        const fromClikit = sources.filter((source: string) => /\/clikit\//.test(source));
+        expect(fromClikit.length).toBeGreaterThan(0);
+        expect(fromClikit.filter((source: string) => !/\/clikit\/dist\//.test(source))).toEqual([]);
+        // It works in a Repo, so it holds clikit's repo modules.
+        expect(fromClikit.some((source: string) => /\/clikit\/dist\/repo\//.test(source))).toBe(
+          true,
+        );
       }),
     );
 
@@ -129,7 +129,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         ).toEqual([]);
         const sections = notices.split(/^## /m).slice(1);
         const named = (name: string) => sections.find((section) => section.startsWith(`${name}@`));
-        // clikit and clikit-repo are the Repo's own: they ship under repokit's license.
+        // clikit is the Repo's own: it ships under repokit's license.
         expect(sections.map((section) => section.slice(0, section.lastIndexOf("@")))).toEqual([
           "@effect/platform-node",
           "@effect/platform-node-shared",
@@ -424,7 +424,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           "-e",
           [
             'const draft = await import("@camocado/clikit/Draft");',
-            'const tsConfig = await import("@camocado/clikit-repo/TsConfig");',
+            'const tsConfig = await import("@camocado/clikit/repo/TsConfig");',
             "console.log(JSON.stringify({",
             "  draft: typeof draft.layerFileSystem,",
             "  tsConfig: typeof tsConfig.edit,",
@@ -511,15 +511,27 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 
     it.effect("keeps its internal modules its own", () =>
       Effect.gen(function* () {
-        const { node, packages } = yield* Consumer.Consumer;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, node, packages } = yield* Consumer.Consumer;
         const libraries = packages.filter((name) => name !== REPOKIT);
+        // An internal module each Library has, so the block, not a missing file, refuses it.
+        const specifiers: Array<string> = [];
+        for (const name of libraries) {
+          const internal = path.join(root, "node_modules", name, "dist/internal");
+          const [module] = (yield* fs.readDirectory(internal)).filter((file) =>
+            file.endsWith(".js"),
+          );
+          expect(module, name).toBeDefined();
+          specifiers.push(`${name}/internal/${module?.slice(0, -3)}`);
+        }
         const result = yield* node([
           "--input-type=module",
           "-e",
           [
-            `const names = ${JSON.stringify(libraries)};`,
+            `const specifiers = ${JSON.stringify(specifiers)};`,
             "const codes = await Promise.all(",
-            "  names.map((name) => import(`${name}/internal/json`).then(() => 'imported', (error) => error.code)),",
+            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
             ");",
             "console.log(JSON.stringify(codes));",
           ].join("\n"),
@@ -528,6 +540,30 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         expect(JSON.parse(result.stdout)).toEqual(
           libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
         );
+      }),
+    );
+  });
+
+  describe("clikit's repo modules from node_modules", () => {
+    it.effect("import from @camocado/clikit/repo, and not from the root", () =>
+      Effect.gen(function* () {
+        const { node } = yield* Consumer.Consumer;
+        const result = yield* node([
+          "--input-type=module",
+          "-e",
+          [
+            'const repo = await import("@camocado/clikit/repo");',
+            'const packageJson = await import("@camocado/clikit/repo/PackageJson");',
+            'const root = await import("@camocado/clikit");',
+            "console.log(JSON.stringify({",
+            "  same: repo.PackageJson.edit === packageJson.edit,",
+            "  repo: typeof repo.Repo.layer,",
+            '  inRoot: "PackageJson" in root,',
+            "}));",
+          ].join("\n"),
+        ]);
+        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+        expect(JSON.parse(result.stdout)).toEqual({ same: true, repo: "object", inRoot: false });
       }),
     );
   });
@@ -579,7 +615,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 
-  describe("a read-only CLI on clikit-repo, from node_modules", () => {
+  describe("a read-only CLI on clikit's repo modules, from node_modules", () => {
     it.effect("finds the Repo's tools and packages, through a Draft layer", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -621,6 +657,48 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         );
       }),
     );
+
+    it.effect("bundles none of clikit's repo modules, built with the Pack options rk writes", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk, vp } = yield* Consumer.Consumer;
+        const dir = path.join(root, "packages/edit-config");
+        // Every test shares the Repo.
+        yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+        yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "package.json"),
+          JSON.stringify({
+            name: "@acme-public/edit-config",
+            version: "0.0.0",
+            type: "module",
+            bin: { "edit-config": "./src/bin.ts" },
+            exports: { "./package.json": "./package.json" },
+            devDependencies: {
+              "@camocado/clikit": "*",
+              "@effect/platform-node": "catalog:effect",
+              effect: "catalog:effect",
+            },
+          }),
+        );
+        yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
+        const fixed = yield* rk(["pkg", "check", "--fix", "--no-input"]);
+        expect(fixed, fixed.stdout + fixed.stderr).toMatchObject({ exitCode: 0 });
+        const built = yield* vp(["run", "--filter", "@acme-public/edit-config", "build"]);
+        expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+        const map = path.join(dir, "dist/bin.mjs.map");
+        const { sources } = JSON.parse(yield* fs.readFileString(map));
+        const fromClikit = sources.filter((source: string) =>
+          /\/@camocado\/clikit\/dist\//.test(source),
+        );
+        // It holds clikit's modules, so a bundle without the repo ones is tree-shaking's doing.
+        expect(fromClikit.length).toBeGreaterThan(0);
+        expect(
+          fromClikit.filter((source: string) => /\/@camocado\/clikit\/dist\/repo\//.test(source)),
+        ).toEqual([]);
+      }),
+    );
   });
 });
 
@@ -646,13 +724,13 @@ console.log(JSON.stringify(await Effect.runPromise(program)));
 `;
 
 /**
- * A script of a CLI built on clikit-repo without repokit: prints the package
+ * A script of a CLI built on clikit's repo modules without repokit: prints the package
  * manager of the Repo it is given, and what its root is, as JSON.
  */
 const READ_REPO = `
 import { NodeServices } from "@effect/platform-node";
 import { CliKit, Draft } from "@camocado/clikit";
-import { Repo, Toolchain, VitePlus } from "@camocado/clikit-repo";
+import { Repo, Toolchain, VitePlus } from "@camocado/clikit/repo";
 import { Effect, Layer } from "effect";
 
 const [root] = process.argv.slice(2);

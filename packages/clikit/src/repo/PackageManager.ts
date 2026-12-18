@@ -10,10 +10,10 @@
 import { Effect, FileSystem, Option, Path, type PlatformError, Schema, type Stdio } from "effect";
 import { CliError } from "effect/cli";
 import type { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type * as CliKitError from "@camocado/clikit/CliKitError";
-import type * as Draft from "@camocado/clikit/Draft";
+import type * as CliKitError from "../CliKitError.ts";
+import type * as Draft from "../Draft.ts";
 
-const TypeId = "~@camocado/clikit-repo/PackageManager";
+const TypeId = "~@camocado/clikit/repo/PackageManager";
 
 /**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.

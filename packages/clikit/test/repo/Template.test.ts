@@ -3,14 +3,14 @@ import { expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Template from "@camocado/clikit-repo/Template";
+import * as Template from "@camocado/clikit/repo/Template";
 
 layer(NodeServices.layer)("Template", (it) => {
   it.effect("copies what it doesn't skip, with each file's text as the CLI changes it", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-template-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-template-" });
       const dir = path.join(root, "template");
       const image = new Uint8Array([0xff, 0xfe, 0x00, 0x80]);
       for (const inside of ["src", "test", "node_modules/x", "src/dist"]) {
@@ -57,7 +57,7 @@ layer(NodeServices.layer)("Template", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-template-" });
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-template-" });
       const put = Effect.fnUntraced(function* (file: string, text: string) {
         yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
         yield* fs.writeFileString(path.join(root, file), text);

@@ -27,7 +27,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const real = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-toolchain-" });
+      const real = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-toolchain-" });
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
         "package.json": JSON.stringify({ name: "monorepo", private: true }),
@@ -84,7 +84,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-docs-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
       );
       const greeter = [
         "/**",
@@ -177,7 +177,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-docs-" }),
+        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
       );
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",

@@ -17,10 +17,10 @@
 import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
-import * as Template from "@camocado/clikit-repo/Template";
-import * as TsConfig from "@camocado/clikit-repo/TsConfig";
+import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import * as Template from "@camocado/clikit/repo/Template";
+import * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import * as Manifest from "./manifest.ts";
 import * as Members from "./members.ts";
 import * as Rename from "./rename.ts";

@@ -5,7 +5,7 @@
  */
 import type { Effect, FileSystem, Path, PlatformError, Stdio } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
-import type * as CliKitError from "@camocado/clikit/CliKitError";
+import type * as CliKitError from "../CliKitError.ts";
 
 /**
  * A formatter a CLI supports. `root` is the Repo's root, absolute.

@@ -6,8 +6,8 @@
  */
 import { readFileSync } from "node:fs";
 import * as CliKit from "@camocado/clikit/CliKit";
-import { Repo as LibraryRepo } from "@camocado/clikit-repo";
-import type * as Template from "@camocado/clikit-repo/Template";
+import { Repo as LibraryRepo } from "@camocado/clikit/repo";
+import type * as Template from "@camocado/clikit/repo/Template";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
 import * as Repo from "#src/internal/repo/repo";

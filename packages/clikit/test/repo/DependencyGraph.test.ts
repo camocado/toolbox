@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Graph } from "effect";
-import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
-import type * as PackageJson from "@camocado/clikit-repo/PackageJson";
-import type * as Repo from "@camocado/clikit-repo/Repo";
+import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
+import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import type * as Repo from "@camocado/clikit/repo/Repo";
 
 const pkg = (name: string, manifest: PackageJson.PackageJson = {}): Repo.Package => ({
   dir: `/repo/packages/${name}`,

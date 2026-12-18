@@ -5,7 +5,7 @@
  */
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess } from "effect/process";
-import * as Subprocess from "@camocado/clikit/Subprocess";
+import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
 import type * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";

@@ -1,7 +1,8 @@
 /**
- * CliKit's extension for working in a Repo: primitives any CLI can use,
- * whatever its conventions. Each module is also importable on its own, as
- * `@camocado/clikit-repo/<Module>`.
+ * Working in a Repo: primitives any CLI can use, whatever its conventions.
+ * Imported from `@camocado/clikit/repo`, and left out of the root, so a CLI
+ * that never imports it bundles none of it. Each module is also importable on
+ * its own, as `@camocado/clikit/repo/<Module>`.
  *
  * @since 1.0.0
  */
