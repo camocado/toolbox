@@ -16,7 +16,8 @@
     "!templates/pkg/*/node_modules",
     "bin/rk.mjs",
     "dist/bin.mjs",
-    "dist/bin.mjs.map"
+    "dist/bin.mjs.map",
+    "dist/licenses.md"
   ],
   "type": "module",
   "imports": {

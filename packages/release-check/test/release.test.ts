@@ -95,6 +95,27 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("ships the licenses of every package its bundle holds, and not its own", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { rkAlone } = yield* Consumer.Consumer;
+        const file = path.join(rkAlone, "node_modules/@camocado/repokit/dist/licenses.md");
+        const licenses = yield* fs.readFileString(file);
+        const sections = licenses.split(/^## /m).slice(1);
+        const named = (name: string) => sections.find((section) => section.startsWith(`${name}@`));
+        expect(sections.map((section) => section.slice(0, section.lastIndexOf("@")))).toEqual([
+          "@camocado/clikit",
+          "@camocado/clikit-repo",
+          "@effect/platform-node",
+          "@effect/platform-node-shared",
+          "effect",
+        ]);
+        expect(named("effect")).toContain("License: MIT");
+        expect(named("effect")).toContain("Permission is hereby granted, free of charge");
+      }),
+    );
+
     it.effect(
       "pkg check --fix writes a CLI's stub and Pack config from the templates it ships",
       () =>

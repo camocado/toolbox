@@ -39,7 +39,13 @@ export const publicCli = (folder: string, json: object = {}) => ({
   [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
     name: `@acme/${folder}`,
     bin: { [folder]: `./bin/${folder}.mjs` },
-    files: [`bin/${folder}.mjs`, "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
+    files: [
+      `bin/${folder}.mjs`,
+      "dist/bin.mjs",
+      "dist/bin.mjs.map",
+      "dist/licenses.md",
+      "src/**/*.ts",
+    ],
     exports: { "./package.json": "./package.json" },
     imports: { "#src/*": "./src/*.ts" },
     scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },

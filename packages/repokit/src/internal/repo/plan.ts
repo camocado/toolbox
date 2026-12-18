@@ -350,7 +350,10 @@ const cliRules = Effect.fnUntraced(function* (options: {
       CliBuild.withoutRuntimeDependencies,
     ],
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
-    ["files don't hold the stub, the bundle, its map and src/", CliBuild.withFiles(bins)],
+    [
+      "files don't hold the stub, the bundle, its map, its licenses and src/",
+      CliBuild.withFiles(bins),
+    ],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
       CliBuild.withCliPublishConfig,
