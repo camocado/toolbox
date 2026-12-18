@@ -18,3 +18,12 @@ Entry points, `index.ts` and `bin.ts`, stay lowercase.
 ## The package boundary
 
 `rk pkg check` keeps internal modules unreachable: a package that exports `./*` must block `./internal/*`, and `--fix` adds the block. So don't write the `BoundaryGuard` type the skill's `references/PACKAGES.md` describes: it stops guarding, silently, once the module it names is renamed.
+
+## Public types name no internal one
+
+Every export of an internal module carries `@internal`, and `stripInternal` leaves it out of the shipped `.d.ts`. So a public declaration whose type names one ships a reference to nothing. A type a public declaration names is API, and goes in a public module. When the internal module also needs it and importing it back would be a cycle, write its values out there, and let the public module pass its type to the internal one, as `Ask.When` does for the `AskWhen` mark: a value the public type gains that the internal one doesn't take fails to compile.
+
+The tag goes on each export, never on the module's header: TypeScript reads a header comment as the first import's, and strips the import with it.
+
+- `camocado/no-internal-in-public-types` in `@camocado/oxlint` reports an internal type written in a public module's exported declaration.
+- The release check type-checks every shipped `.d.ts` with `skipLibCheck: false`, which also catches an inferred type and a stripped import.

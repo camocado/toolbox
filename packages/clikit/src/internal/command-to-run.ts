@@ -7,22 +7,20 @@ import { Command, CommandSpec, Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * When a command asks for a flag or argument: `ifMissing`, whenever it wasn't
- * given, or `conditionally`, only when the handler decides to.
- *
- * @internal
- */
-export type AskWhen = "ifMissing" | "conditionally";
-
-/**
  * Marks a flag or argument with when its command asks for it. Set by
  * `Ask.ifMissing` and `Ask.conditionally`, read from `CommandSpec`: the
  * command to run names an `ifMissing` one as a placeholder whenever it is
  * missing, and a `conditionally` one only when it is the one asked.
  *
+ * Its values are `Ask.When`'s, written out: importing the type from `Ask`,
+ * which imports this module, would be a cycle. `Ask` sets the mark from an
+ * `Ask.When`, so a value `Ask.When` gains and this doesn't take fails to compile.
+ *
  * @internal
  */
-export const AskWhen = Context.Service<never, AskWhen>("@camocado/clikit/Ask/AskWhen");
+export const AskWhen = Context.Service<never, "ifMissing" | "conditionally">(
+  "@camocado/clikit/Ask/AskWhen",
+);
 
 /**
  * Marks a flag whose given value is replaced in the suggested command when

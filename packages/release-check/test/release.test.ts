@@ -426,6 +426,44 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("has declarations that type-check without skipLibCheck", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, packages, vp } = yield* Consumer.Consumer;
+        const libraries = packages.filter((name) => name !== REPOKIT);
+        const files: Array<string> = [];
+        for (const name of libraries) {
+          const dist = path.join(root, "node_modules", name, "dist");
+          for (const file of yield* filesUnder(dist)) {
+            if (file.endsWith(".d.ts")) files.push(path.join(dist, file));
+          }
+        }
+        expect(files.length).toBeGreaterThan(0);
+        // A consumer's own check, with each shipped declaration checked, as skipLibCheck skips it.
+        const dir = path.join(root, "declarations-check");
+        yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify({
+            compilerOptions: {
+              module: "nodenext",
+              target: "es2025",
+              strict: true,
+              noEmit: true,
+              skipLibCheck: false,
+              types: [],
+            },
+            files,
+          }),
+        );
+        const checked = yield* vp(["exec", "tsrs", "-p", path.join(dir, "tsconfig.json")]);
+        expect(`${checked.stdout}${checked.stderr}`.replaceAll(root, "")).toBe("");
+        expect(checked.exitCode).toBe(0);
+      }),
+    );
+
     it.effect("keeps its internal modules its own", () =>
       Effect.gen(function* () {
         const { node, packages } = yield* Consumer.Consumer;

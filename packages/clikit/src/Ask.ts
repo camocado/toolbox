@@ -53,6 +53,15 @@ export class CommandTree extends Context.Service<CommandTree, Command.Command.An
 const AskedTypeId: "~@camocado/clikit/Ask/Asked" = "~@camocado/clikit/Ask/Asked";
 
 /**
+ * When a command asks for a flag or argument: `ifMissing`, whenever it wasn't
+ * given, or `conditionally`, only when the handler decides to.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type When = "ifMissing" | "conditionally";
+
+/**
  * A flag or argument marked with when its command asks for it, by
  * `Ask.ifMissing` or `Ask.conditionally`. Every question takes only a marked
  * parameter, so one asked without a mark doesn't compile.
@@ -61,13 +70,13 @@ const AskedTypeId: "~@camocado/clikit/Ask/Asked" = "~@camocado/clikit/Ask/Asked"
  * @since 1.0.0
  */
 export interface Asked {
-  readonly [AskedTypeId]: CommandToRun.AskWhen;
+  readonly [AskedTypeId]: When;
 }
 
 /** Marks `self` with `when`, for the command to run and in its type. */
 const marked = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
-  when: CommandToRun.AskWhen,
+  when: When,
 ): Param.Param<Kind, A> & Asked => {
   const asked: Asked = { [AskedTypeId]: when };
   return Object.assign(Param.annotate(self, CommandToRun.AskWhen, when), asked);
