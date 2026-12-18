@@ -9,24 +9,34 @@ import { isObject } from "./json.ts";
  */
 export const BUILD_CONFIG = "tsconfig.build.json";
 
-/** The options that make a build config emit source maps, which tsdown writes instead. */
-const NOT_EMITTED = new Set(["sourceMap", "inlineSourceMap", "inlineSources"]);
+/** Compiler options the Library build requires, including overrides of inherited options.
+ * @internal
+ */
+export const libraryEmit = {
+  noEmit: false,
+  rootDir: "src",
+  outDir: "dist",
+  declaration: true,
+  declarationMap: true,
+  stripInternal: true,
+  sourceMap: true,
+  inlineSourceMap: false,
+  emitDeclarationOnly: false,
+  // The clean build removes this along with the emitted files.
+  tsBuildInfoFile: "dist/tsconfig.build.tsbuildinfo",
+};
 
 /**
- * A build config that emits only declarations and their maps: tsdown writes
- * the JavaScript, with its own source maps. Its other options stay as they are.
+ * A build config that emits JavaScript and external source maps alongside
+ * its declarations and their maps.
  *
  * @internal
  */
-export const withDeclarationsOnly = (json: Schema.JsonObject): Schema.JsonObject => {
+export const withLibraryEmit = (json: Schema.JsonObject): Schema.JsonObject => {
   const options = json["compilerOptions"];
-  const current = isObject(options) ? options : {};
   return {
     ...json,
-    compilerOptions: {
-      ...Object.fromEntries(Object.entries(current).filter(([key]) => !NOT_EMITTED.has(key))),
-      emitDeclarationOnly: true,
-    },
+    compilerOptions: { ...(isObject(options) ? options : {}), ...libraryEmit },
   };
 };
 

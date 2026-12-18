@@ -96,7 +96,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     it.effect(
-      "pkg check --fix writes a CLI's stub and tsdown configs from the templates it ships",
+      "pkg check --fix writes a CLI's stub and Pack config from the templates it ships",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -104,12 +104,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           const { root, rk, rkAlone } = yield* Consumer.Consumer;
           const dir = path.join(root, "packages/tool");
           // Every test shares the Repo.
-          yield* Effect.addFinalizer(() =>
-            Effect.all([
-              fs.remove(dir, { recursive: true }),
-              fs.remove(path.join(root, "tsdown.shared.ts")),
-            ]).pipe(Effect.ignore),
-          );
+          yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
           yield* fs.makeDirectory(dir, { recursive: true });
           yield* fs.writeFileString(
             path.join(dir, "package.json"),
@@ -127,11 +122,123 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
             yield* shipped("bin.mjs"),
           );
-          expect(yield* fs.readFileString(path.join(root, "tsdown.shared.ts"))).toBe(
-            yield* shipped("tsdown.shared.ts"),
+          expect(yield* fs.readFileString(path.join(dir, "vite.config.ts"))).toBe(
+            yield* shipped("vite.config.ts"),
           );
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
         }),
+    );
+
+    it.effect(
+      "preserves a local setting added to the generated Vite config across repeated fixes",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, rk, node } = yield* Consumer.Consumer;
+          const dir = path.join(root, "packages/with-vite");
+          yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+          yield* fs.makeDirectory(dir, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(dir, "package.json"),
+            JSON.stringify({
+              name: "@acme-public/with-vite",
+              type: "module",
+              bin: { "with-vite": "./src/bin.ts" },
+              exports: { "./package.json": "./package.json" },
+            }),
+          );
+          const fix = () => rk(["pkg", "check", "--fix", "--no-input"]);
+          expect(yield* fix()).toMatchObject({ exitCode: 0 });
+          const file = path.join(dir, "vite.config.ts");
+          const entry = yield* fs.readFileString(file);
+          const local = entry.replace("export default ", "const defaults = ");
+          yield* fs.writeFileString(
+            file,
+            local + '\nexport default { ...defaults, test: { name: "original-test" } };\n',
+          );
+          expect(yield* fix()).toMatchObject({ exitCode: 0 });
+          expect(yield* fix()).toMatchObject({ exitCode: 0 });
+          const config = yield* node([
+            "--input-type=module",
+            "-e",
+            [
+              'const { default: config } = await import("./packages/with-vite/vite.config.ts");',
+              "process.stdout.write(JSON.stringify({ name: config.test?.name, entry: config.pack.entry }));",
+            ].join("\n"),
+          ]);
+          expect(config.exitCode).toBe(0);
+          expect(JSON.parse(config.stdout)).toEqual({
+            name: "original-test",
+            entry: { bin: "src/bin.ts" },
+          });
+          expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
+        }),
+    );
+  });
+
+  describe("a public Library rk sets up", () => {
+    it.effect("builds as one cached step, which drops a deleted module's output", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, rk, vp } = yield* Consumer.Consumer;
+        const dir = path.join(root, "packages/lib");
+        // Every test shares the Repo.
+        yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+        yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+        yield* fs.writeFileString(
+          path.join(dir, "package.json"),
+          JSON.stringify({
+            name: "@acme-public/lib",
+            version: "0.0.0",
+            type: "module",
+            exports: { "./package.json": "./package.json", "./*": "./src/*.ts" },
+          }),
+        );
+        yield* fs.writeFileString(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify({
+            extends: "../../tsconfig.base.json",
+            include: ["src"],
+            compilerOptions: { module: "nodenext", target: "es2025", noEmit: true, types: [] },
+          }),
+        );
+        yield* fs.writeFileString(path.join(dir, "src/kept.ts"), "export const kept = 1;\n");
+        yield* fs.writeFileString(path.join(dir, "src/gone.ts"), "export const gone = 1;\n");
+        expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+
+        // Cached as one step, so a replayed build can't keep a clean it skipped, or skip one it kept.
+        const plan = yield* vp([
+          "run",
+          "--dry-run",
+          "--json",
+          "--filter",
+          "@acme-public/lib",
+          "build",
+        ]);
+        expect(plan, plan.stderr).toMatchObject({ exitCode: 0 });
+        expect(JSON.parse(plan.stdout).plan["packages/lib#build"].steps).toHaveLength(1);
+
+        // Whether a build runs or replays from the cache, which a vp run under
+        // another never does, what it leaves in dist/ is the same.
+        const build = Effect.gen(function* () {
+          const ran = yield* vp(["run", "--filter", "@acme-public/lib", "build"]);
+          expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
+          const built = yield* fs.readDirectory(path.join(dir, "dist"));
+          return built.filter((file) => !file.endsWith(".tsbuildinfo")).toSorted();
+        });
+        const outputs = (module: string) =>
+          [".d.ts", ".d.ts.map", ".js", ".js.map"].map((extension) => module + extension);
+        const both = [...outputs("gone"), ...outputs("kept")];
+
+        expect(yield* build).toEqual(both);
+        expect(yield* build).toEqual(both);
+        yield* fs.remove(path.join(dir, "src/gone.ts"));
+        expect(yield* build).toEqual(outputs("kept"));
+        yield* fs.remove(path.join(dir, "dist"), { recursive: true });
+        expect(yield* build).toEqual(outputs("kept"));
+      }),
     );
   });
 
@@ -284,7 +391,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("has a declaration map for each module, each leading into the src/ it ships", () =>
+    it.effect("has JavaScript and declaration maps for each module and ships their source", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -294,26 +401,26 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         for (const name of libraries) {
           const installed = path.join(root, "node_modules", name);
           const built = yield* filesUnder(path.join(installed, "dist"));
-          const modules = built.filter((file) => file.endsWith(".js"));
-          const declarations = built.filter((file) => file.endsWith(".d.ts"));
-          const maps = built.filter((file) => file.endsWith(".d.ts.map"));
-          // One `.js`, `.d.ts` and `.d.ts.map` for each module.
-          expect({ name, declarations: declarations.length, maps: maps.length }).toEqual({
-            name,
-            declarations: modules.length,
-            maps: modules.length,
-          });
-          for (const map of maps) {
+          const sources = (yield* filesUnder(path.join(installed, "src"))).filter(
+            (file) => file.endsWith(".ts") && !file.endsWith(".d.ts"),
+          );
+          expect(sources.length).toBeGreaterThan(0);
+          for (const extension of [".js", ".d.ts", ".js.map", ".d.ts.map"]) {
+            const expected = sources.map((file) => file.slice(0, -3) + extension).sort();
+            const actual = built.filter((file) => file.endsWith(extension)).sort();
+            expect(actual, `${name} ${extension}`).toEqual(expected);
+          }
+          for (const map of built.filter((file) => file.endsWith(".map"))) {
             const file = path.join(installed, "dist", map);
+            const source = path.join(
+              installed,
+              "src",
+              map.replace(/(?:\.d\.ts|\.js)\.map$/, ".ts"),
+            );
             const { sources } = JSON.parse(yield* fs.readFileString(file));
-            for (const source of sources) {
-              const target = path.resolve(path.dirname(file), source);
-              expect({ map, source: path.relative(installed, target) }).toEqual({
-                map,
-                source: expect.stringMatching(/^src\/.+\.ts$/),
-              });
-              expect({ map, exists: yield* fs.exists(target) }).toEqual({ map, exists: true });
-            }
+            expect(sources, `${name}/dist/${map}`).toEqual([
+              path.relative(path.dirname(file), source).split(path.sep).join("/"),
+            ]);
           }
         }
       }),

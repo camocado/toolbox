@@ -16,7 +16,9 @@
     "stripInternal": true,
     // Inside dist, so deleting the build deletes its incremental cache too.
     "tsBuildInfoFile": "dist/tsconfig.build.tsbuildinfo",
-    "emitDeclarationOnly": true
+    "sourceMap": true,
+    "inlineSourceMap": false,
+    "emitDeclarationOnly": false
   },
   "references": [{ "path": "../clikit/tsconfig.build.json" }]
 }

@@ -29,8 +29,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown",
-    "dev": "tsdown --watch"
+    "build": "vp pack",
+    "dev": "vp pack --watch --no-clean"
   },
   "devDependencies": {
     "@camocado/clikit": "workspace:*",
@@ -38,8 +38,8 @@
     "@effect/platform-node": "catalog:effect",
     "@effect/vitest": "catalog:effect",
     "effect": "catalog:effect",
-    "tsdown": "catalog:tooling",
-    "type-fest": "catalog:tooling"
+    "type-fest": "catalog:tooling",
+    "vite-plus": "catalog:tooling"
   },
   "engines": {
     "node": ">=26"

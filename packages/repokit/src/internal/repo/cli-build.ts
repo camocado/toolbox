@@ -1,7 +1,7 @@
 /**
  * What a public CLI carries to build as one bundle and run it: the fields of
  * its manifest, and a stub for each bin, which rk writes from its build
- * templates. Its tsdown configs are every public package's (`tsdown-configs.ts`).
+ * templates, alongside the CLI's package-local Pack config.
  *
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
@@ -76,7 +76,7 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
 };
 
 /**
- * A manifest whose build script runs tsdown, and its dev script tsdown in watch mode.
+ * A manifest whose build scripts run Vite+ Pack.
  *
  * @internal
  */

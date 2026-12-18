@@ -5,6 +5,7 @@
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Settings from "./settings.ts";
+import { BUILD_CONFIG, libraryEmit } from "./build-config.ts";
 
 /**
  * The `files` entries of a public Library: its source, and the build beside it.
@@ -20,27 +21,19 @@ export const libraryFiles = [
 ];
 
 /**
- * What every public Library's `package.json` is merged with. Its build script
- * runs tsdown, which writes a JavaScript file for each module and then runs
- * `tsCompiler` to write their declarations beside them: the compiler alone,
- * never effect-tsgo, whose checks run in the Repo's own check. Its dev script
- * does the same on every change. `PackageJson` takes any field, so only those
- * it names are allowed here, and in `publishConfig`.
- *
- * The build is one command because the task runner caches each command apart:
- * the compiler's declarations in `dist/` would change tsdown's inputs, and
- * tsdown, run again, would delete declarations the compiler, cached, never
- * writes back.
+ * The default fields for a public Library. Its build cleans and emits with
+ * the Repo's compiler in a shell group so Vite+ caches them as one command.
+ * Watch mode emits in place so the CLI's watcher can still read the previous
+ * build while it runs.
  *
  * @internal
  */
 export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
-  const declarations = `${tsCompiler} -b tsconfig.build.json`;
   return {
     files: libraryFiles,
     scripts: {
-      build: `tsdown --on-success ${JSON.stringify(declarations)}`,
-      dev: `tsdown --watch --on-success ${JSON.stringify(declarations)}`,
+      build: `(rm -rf ./dist && ${tsCompiler} -b ${BUILD_CONFIG})`,
+      dev: `${tsCompiler} -b ${BUILD_CONFIG} --watch`,
     },
     publishConfig: {
       access: "public",
@@ -53,7 +46,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
 
 /**
  * What every public CLI's `package.json` is merged with: the build script runs
- * tsdown, which bundles it from `src/bin.ts` into `dist/bin.mjs`, the dev
+ * Vite+ Pack, which bundles it from `src/bin.ts` into `dist/bin.mjs`, the dev
  * script runs it again on every change, and nothing in `publishConfig` swaps
  * what it runs. `files` holds the bundle, its map and `src/`, which the map
  * leads to, beside the stub each bin runs.
@@ -63,8 +56,8 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
 export const cliManifest = {
   files: ["dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"],
   scripts: {
-    build: "tsdown",
-    dev: "tsdown --watch",
+    build: "vp pack",
+    dev: "vp pack --watch --no-clean",
   },
   publishConfig: {
     access: "public",
@@ -76,7 +69,7 @@ export const cliManifest = {
 
 /**
  * The `tsconfig.build.json` written into a public Library that lacks one: it
- * emits the declarations, and their maps, that tsdown's JavaScript ships with.
+ * emits JavaScript, declarations, and maps from the same source modules.
  * `pkg check --fix` owns its `references`, one entry per public workspace
  * package in dependencies or peerDependencies.
  */
@@ -85,19 +78,8 @@ const buildConfig = {
   extends: "./tsconfig.json",
   include: ["src"],
   compilerOptions: {
-    noEmit: false,
     composite: true,
-    rootDir: "src",
-    outDir: "dist",
-    declaration: true,
-    declarationMap: true,
-    // tsdown writes the JavaScript, with its source maps.
-    emitDeclarationOnly: true,
-    // Leaves declarations tagged `@internal` out of the emitted `.d.ts`: exported
-    // for the package's own modules, not part of its public types.
-    stripInternal: true,
-    // Inside dist, so deleting the build deletes its incremental cache too.
-    tsBuildInfoFile: "dist/tsconfig.build.tsbuildinfo",
+    ...libraryEmit,
   },
   references: [],
 } satisfies TsConfigJson & { readonly $schema: string };

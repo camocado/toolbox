@@ -37,7 +37,7 @@ import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
-import * as TsdownConfigs from "./tsdown-configs.ts";
+import * as ViteConfigs from "./vite-configs.ts";
 
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
@@ -105,7 +105,7 @@ const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
     field: dependent.dependency.field,
   }));
 
-/** A check never deletes, so what a private package should not carry is reported instead. */
+/** Files and fields a private package may need a person to remove. */
 const privateLeftovers = (
   member: Members.Member,
   path: Path.Path,
@@ -225,7 +225,6 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  let hasPublic = false;
   // What isn't the root or under packages/, such as an app, is left alone.
   const covered = members.filter(
     (member) =>
@@ -247,28 +246,17 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       yield* addSourceImports(manifest);
       continue;
     }
-    hasPublic = true;
     const kind = Packages.kindOf(member);
     if (kind === "cli") {
       yield* cliRules({ member, manifest });
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
-    yield* keepPackageConfig({ member, kind });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
-  }
-  // Only a Repo that builds a public package calls the shared config.
-  if (hasPublic) {
-    yield* keepFile({
-      file: path.join(root, TsdownConfigs.SHARED_CONFIG),
-      text: yield* buildTemplate(TsdownConfigs.SHARED_CONFIG),
-      missing: "the Repo has a public package, but no shared tsdown config",
-      different: "shared tsdown config isn't the one rk writes",
-    });
   }
 });
 
@@ -295,7 +283,7 @@ const buildTemplate = Effect.fnUntraced(function* (file: string) {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const { templatesDir } = yield* Members.Members;
-  return yield* draft.readFileString(path.join(templatesDir, TsdownConfigs.TEMPLATES, file));
+  return yield* draft.readFileString(path.join(templatesDir, "build", file));
 });
 
 /**
@@ -335,41 +323,19 @@ const fixFields = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** Keeps a public package's tsdown config, which builds it as `kind`, as rk writes it. */
-const keepPackageConfig = Effect.fnUntraced(function* (options: {
-  readonly member: Members.Member;
-  readonly kind: Packages.Kind;
-}) {
-  const { member, kind } = options;
-  const { root } = yield* Members.Members;
-  const path = yield* Path.Path;
-  yield* keepFile({
-    file: path.join(member.dir, TsdownConfigs.PACKAGE_CONFIG),
-    text: TsdownConfigs.packageConfigText({
-      template: yield* buildTemplate(TsdownConfigs.PACKAGE_CONFIG),
-      kind,
-      // Written into the file, so relative to the package and with `/` on every platform.
-      sharedImport: BuildConfig.toPosix(
-        path,
-        path.relative(member.dir, path.join(root, TsdownConfigs.SHARED_CONFIG)),
-      ),
-    }),
-    missing: "a public package has no tsdown config",
-    different: "tsdown config isn't the one rk writes",
-  });
-});
-
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
- * and a stub for each bin, as rk writes it. It has no build config or build
- * references, and may depend on a private package, as a devDependency, since
- * it bundles it.
+ * a stub for each bin and its Pack options, as rk writes them, and a Vite
+ * config, which rk writes only when it has none. It has no build config or
+ * build references, and may depend on a private package, as a devDependency,
+ * since it bundles it.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
 }) {
   const { member, manifest } = options;
+  const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const bins = Packages.binNames(member);
@@ -383,7 +349,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
       "a CLI has runtime dependencies, which its bundle holds instead",
       CliBuild.withoutRuntimeDependencies,
     ],
-    ["build or dev script doesn't run tsdown", CliBuild.withBuildScript],
+    ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     ["files don't hold the stub, the bundle, its map and src/", CliBuild.withFiles(bins)],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
@@ -396,7 +362,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   if (member.hasBuildConfig) {
     yield* findings.report({
       location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
-      problem: "a CLI has a build config, which its tsdown build doesn't read",
+      problem: "a CLI has a compiler build config, which Pack doesn't read",
       fix: Findings.manual("delete it"),
     });
   }
@@ -409,13 +375,29 @@ const cliRules = Effect.fnUntraced(function* (options: {
       different: `the stub for bin ${bin} isn't the one rk writes`,
     });
   }
+  yield* keepFile({
+    file: path.join(member.dir, ViteConfigs.PACK),
+    text: yield* buildTemplate(ViteConfigs.PACK),
+    missing: "a CLI has no Pack options",
+    different: "the Pack options aren't the ones rk writes",
+  });
+  // The Vite config is the package's: written once, then never read or rewritten.
+  if (!(yield* ViteConfigs.hasConfig(member.dir))) {
+    yield* findings.fix(
+      "a CLI has no Vite config",
+      draft.writeFileString(
+        path.join(member.dir, ViteConfigs.FILE),
+        yield* buildTemplate(ViteConfigs.FILE),
+      ),
+    );
+  }
 });
 
 /**
  * The rules of a public Library: `exports` that lead to its build in `dist/`,
  * with no `publishConfig` swap, repokit's defaults, no private package in a
- * field its consumers install, and a build config that emits only
- * declarations and references each public package it builds against.
+ * field its consumers install, and a compiler build that references each
+ * public package it builds against.
  *
  * Their order matters. Internals are blocked while `exports` still name
  * `src/`, before they lead to `dist/`, and the defaults may add the `exports`
@@ -479,8 +461,8 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const keepBuildConfig = member.hasBuildConfig
     ? Effect.gen(function* () {
         yield* findings.fix(
-          "build config emits JavaScript, which tsdown writes instead",
-          TsConfig.edit(buildConfig, BuildConfig.withDeclarationsOnly),
+          "build config doesn't emit JavaScript with external source maps",
+          TsConfig.edit(buildConfig, BuildConfig.withLibraryEmit),
         );
         yield* findings.fix("build references don't match its dependencies", setReferences);
       })
@@ -529,13 +511,10 @@ export interface Checked {
  * A package with `exports` has the `#src/*` import its tests use, and one that
  * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
- * defaults and a build config that emits only declarations, referencing each
- * public package in the Repo it builds against. A public CLI carries a CLI's
- * fields instead, with a stub for each bin. Every public package has its own
- * tsdown config, and the Repo the shared one, as repokit's build templates
- * have them. A private package doesn't build. What needs a decision, such as
- * a private package that still carries publish fields, is reported, since a
- * check never deletes.
+ * defaults and a compiler build config with references to the public
+ * packages it builds against. A public CLI builds with Pack, from the Pack
+ * options rk keeps, and has a stub for each bin. What needs a decision, such
+ * as a private package that still carries publish fields, is reported.
  *
  * @internal
  */

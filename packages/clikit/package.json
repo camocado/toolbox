@@ -31,8 +31,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsdown --on-success \"tsrs -b tsconfig.build.json\"",
-    "dev": "tsdown --watch --on-success \"tsrs -b tsconfig.build.json\""
+    "build": "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
+    "dev": "tsrs -b tsconfig.build.json --watch"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:effect",

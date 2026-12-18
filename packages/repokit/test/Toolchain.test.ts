@@ -63,11 +63,6 @@ layer(NodeServices.layer)("Toolchain", (it) => {
             _tag: "Create",
             path: path.join(yield* fs.realPath(real), "packages/foo/tsconfig.build.json"),
           },
-          {
-            _tag: "Create",
-            path: path.join(yield* fs.realPath(real), "packages/foo/tsdown.config.ts"),
-          },
-          { _tag: "Create", path: path.join(yield* fs.realPath(real), "tsdown.shared.ts") },
         ]);
         expect(service.root).toBe(yield* fs.realPath(real));
         const found = yield* (yield* Findings.Findings).reported;
