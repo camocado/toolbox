@@ -8,6 +8,7 @@
  * points at what it runs here as on npm, with no `publishConfig` swap.
  */
 import type { Schema } from "effect";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";
 import * as PublishFields from "./publish-fields.ts";
@@ -84,34 +85,28 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
 export const CLIKIT = "@camocado/clikit";
 
 /**
- * Whether a manifest lists CliKit as a dependency or a devDependency; the
- * rules move one from the first to the second.
+ * Whether a manifest's devDependencies list CliKit, where a CLI lists what its
+ * bundle holds.
  *
  * @internal
  */
-export const listsClikit = (json: Schema.JsonObject): boolean =>
-  (["dependencies", "devDependencies"] as const).some((field) => {
-    const listed = json[field];
-    return isObject(listed) && CLIKIT in listed;
-  });
+export const listsClikit = (json: Schema.JsonObject): boolean => {
+  const dev = json["devDependencies"];
+  return isObject(dev) && CLIKIT in dev;
+};
 
 /**
  * A manifest whose devDependencies list CliKit, at `specifier` when they
- * didn't, sorted by name. One already listed keeps its specifier.
+ * didn't. One already listed keeps its specifier.
  *
  * @internal
  */
 export const withClikit =
   (specifier: string) =>
-  (json: Schema.JsonObject): Schema.JsonObject => {
-    const dev = json["devDependencies"];
-    const current = isObject(dev) ? dev : {};
-    if (CLIKIT in current) return json;
-    const devDependencies = Object.fromEntries(
-      Object.entries({ ...current, [CLIKIT]: specifier }).sort(([a], [b]) => a.localeCompare(b)),
-    );
-    return { ...json, devDependencies };
-  };
+  (json: Schema.JsonObject): Schema.JsonObject =>
+    listsClikit(json)
+      ? json
+      : PackageJson.withDependency({ field: "devDependencies", name: CLIKIT, specifier })(json);
 
 /**
  * A manifest whose build scripts run Vite+ Pack.

@@ -1983,6 +1983,19 @@ describe("pkg check", () => {
         expect(yield* run(added.repo, ["pkg", "check", "--fix"])).toBe(0);
         expect(yield* added.commits).toMatchObject([{ runs: ["vp install", "vp fmt"] }]);
 
+        // Listed at run time, it moves to devDependencies, which needs no install.
+        const moved = yield* withCli({
+          [CLI_MANIFEST]: cliManifest({
+            dependencies: { "@camocado/clikit": "^0.0.0" },
+            devDependencies: {},
+          }),
+        });
+        expect(yield* run(moved.repo, ["pkg", "check", "--fix"])).toBe(0);
+        expect(yield* moved.manifest("packages/c")).toMatchObject({
+          devDependencies: { "@camocado/clikit": "^0.0.0" },
+        });
+        expect(yield* moved.commits).toMatchObject([{ runs: ["vp fmt"] }]);
+
         const listed = yield* withCli({
           [CLI_MANIFEST]: cliManifest({ bin: { c: "./src/bin.ts" } }),
         });

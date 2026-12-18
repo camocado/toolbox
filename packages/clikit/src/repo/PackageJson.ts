@@ -219,6 +219,43 @@ const without = (json: Schema.JsonObject, name: string): Schema.JsonObject =>
   );
 
 /**
+ * A manifest that lists a dependency in `field` alone, taken out of any other,
+ * with the field's entries sorted by name as package managers write them.
+ *
+ * **When to use**
+ *
+ * Inside an `edit` that changes more than the dependency; `setDependency`
+ * edits a file for it alone.
+ *
+ * **Example** (Adding a devDependency)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const added = PackageJson.withDependency({
+ *   field: "devDependencies",
+ *   name: "effect",
+ *   specifier: "^4.2.1"
+ * })({ name: "@acme/tool" })
+ * // => { name: "@acme/tool", devDependencies: { effect: "^4.2.1" } }
+ * ```
+ *
+ * @category transforming
+ * @since 1.0.0
+ */
+export const withDependency =
+  ({ field, name, specifier }: Dependency) =>
+  (json: Schema.JsonObject): Schema.JsonObject => {
+    const entries = { ...(isObject(json[field]) ? json[field] : {}), [name]: specifier };
+    const sorted = Object.fromEntries(
+      Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    // The field keeps its place when the dependency was its only entry.
+    const others = without({ ...json, [field]: {} }, name);
+    return { ...others, [field]: sorted };
+  };
+
+/**
  * Lists a dependency in `field` alone, taking it out of any other, with the
  * field's entries sorted by name as package managers write them.
  *
@@ -227,17 +264,9 @@ const without = (json: Schema.JsonObject, name: string): Schema.JsonObject =>
  */
 export const setDependency = Effect.fn("PackageJson.setDependency")(function* (
   file: string,
-  { field, name, specifier }: Dependency,
+  dependency: Dependency,
 ) {
-  yield* edit(file, (json) => {
-    const entries = { ...(isObject(json[field]) ? json[field] : {}), [name]: specifier };
-    const sorted = Object.fromEntries(
-      Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)),
-    );
-    // The field keeps its place when the dependency was its only entry.
-    const others = without({ ...json, [field]: {} }, name);
-    return { ...others, [field]: sorted };
-  });
+  yield* edit(file, withDependency(dependency));
 });
 
 /**

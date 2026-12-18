@@ -223,13 +223,13 @@ const cliPlugin = (): TsdownPlugin => {
  * ```ts
  * import { Pack } from "@camocado/clikit/pack"
  *
- * export default { pack: Pack.cliPack }
+ * export default { pack: Pack.cli }
  * ```
  *
  * @category constants
  * @since 1.0.0
  */
-export const cliPack = {
+export const cli = {
   entry: { bin: "src/bin.ts" },
   outDir: "dist",
   format: "esm",

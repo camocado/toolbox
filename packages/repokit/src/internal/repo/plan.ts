@@ -17,7 +17,6 @@
 import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import clikitManifest from "@camocado/clikit/package.json" with { type: "json" };
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Template from "@camocado/clikit/repo/Template";
@@ -39,6 +38,7 @@ import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 import * as ViteConfigs from "./vite-configs.ts";
+import repokitManifest from "../../../package.json" with { type: "json" };
 
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
@@ -226,20 +226,14 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  // What isn't the root or under packages/, such as an app, is left alone.
-  // Whether a fix adds a dependency, which only an install links.
-  let relinks = false;
-  const covered = members.filter(
-    (member) =>
-      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
-  );
-  for (const member of covered) {
+  /** One member's rules; gives whether a fix adds a dependency, which only an install links. */
+  const memberRules = Effect.fnUntraced(function* (member: Members.Member) {
     yield* Effect.forEach(
       unresolvedWorkspaceDependencies({ member, names, path }),
       findings.report,
     );
     if (member.kind === "root") {
-      continue;
+      return false;
     }
     const manifest = Packages.manifestPath({ path, member });
     yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
@@ -247,23 +241,27 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       yield* Effect.forEach(privateLeftovers(member, path), findings.report);
       yield* blockInternals(manifest);
       yield* addSourceImports(manifest);
-      continue;
+      return false;
     }
-    const kind = Packages.kindOf(member);
-    if (kind === "cli") {
-      const { addsClikit } = yield* cliRules({ member, manifest, byName });
-      relinks ||= addsClikit;
-    } else {
-      yield* libraryRules({ member, manifest, byName, publicManifest });
-    }
+    const addsClikit =
+      Packages.kindOf(member) === "cli"
+        ? (yield* cliRules({ member, manifest, byName })).addsClikit
+        : yield* libraryRules({ member, manifest, byName, publicManifest }).pipe(Effect.as(false));
     yield* licenseRules({ member, manifest, root });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
-  }
-  return { relinks };
+    return addsClikit;
+  });
+  // What isn't the root or under packages/, such as an app, is left alone.
+  const covered = members.filter(
+    (member) =>
+      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
+  );
+  const relinked = yield* Effect.forEach(covered, memberRules);
+  return { relinks: relinked.some(Boolean) };
 });
 
 /** The file a Repo's license is in, at its root and in each public package. */
@@ -382,7 +380,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const bins = Packages.binNames(member);
-  const rules = [
+  const fields = [
     ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
@@ -392,10 +390,15 @@ const cliRules = Effect.fnUntraced(function* (options: {
       "a CLI has runtime dependencies, which its bundle holds instead",
       CliBuild.withoutRuntimeDependencies,
     ],
-    [
-      `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
-      CliBuild.withClikit(clikitSpecifier(byName)),
-    ],
+  ] as const;
+  yield* fixFields({ manifest, rules: fields });
+  // Read once its runtime dependencies are devDependencies, so the fix and the install agree.
+  const addsClikit = !CliBuild.listsClikit((yield* PackageJson.read(manifest)).json);
+  yield* findings.fix(
+    `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
+    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(byName))),
+  );
+  const build = [
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
       "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
@@ -406,7 +409,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
       CliBuild.withCliPublishConfig,
     ],
   ] as const;
-  yield* fixFields({ manifest, rules });
+  yield* fixFields({ manifest, rules: build });
   yield* addSourceImports(manifest);
 
   if (member.hasBuildConfig) {
@@ -435,17 +438,18 @@ const cliRules = Effect.fnUntraced(function* (options: {
       ),
     );
   }
-  return { addsClikit: !CliBuild.listsClikit(member.json) };
+  return { addsClikit };
 });
 
 /**
  * The specifier a CLI lists CliKit at: the Repo's own CliKit when it is a
- * package of the Repo, else the version of the CliKit rk is built on.
+ * package of the Repo, else rk's version, which every Public package shares
+ * (ADR-0003), so the CliKit rk is built on.
  */
 const clikitSpecifier = (byName: ReadonlyMap<string, Members.Member>) =>
   byName.has(CliBuild.CLIKIT)
     ? RepoDependencies.specifierFor("devDependencies")
-    : `^${clikitManifest.version}`;
+    : `^${repokitManifest.version}`;
 
 /**
  * The rules of a public Library: `exports` that lead to its build in `dist/`,
