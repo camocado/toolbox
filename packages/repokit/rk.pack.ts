@@ -70,12 +70,15 @@ const onlyBundle = (names: ReadonlyArray<string>) =>
   names.length === 0 ? [] : [new RegExp(`^(?:${names.map(RegExp.escape).join("|")})$`)];
 
 /** A package the bundle holds code of, as its manifest and license files give it. */
-interface Bundled {
+interface BundledPackage {
   readonly name: string;
   readonly version: string | undefined;
   readonly license: string | undefined;
-  readonly texts: ReadonlyArray<string>;
+  readonly licenseTexts: ReadonlyArray<string>;
 }
+
+/** The name and version a package is listed under. */
+const idOf = (bundled: BundledPackage) => `${bundled.name}@${bundled.version ?? "unversioned"}`;
 
 /** The files beside a manifest that carry a package's license and its notices. */
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.\-_]|$)/i;
@@ -86,16 +89,21 @@ const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.\-_]|$)/i;
  * or for a folder in no package.
  */
 const packageFinder = (self: string) => {
-  const cache = new Map<string, Bundled | undefined>();
-  const found = (dir: string): Bundled | undefined => {
+  const cache = new Map<string, BundledPackage | undefined>();
+  const packageAt = (dir: string): BundledPackage | undefined => {
     if (cache.has(dir)) return cache.get(dir);
     const file = Path.join(dir, "package.json");
     const manifest: unknown = Fs.existsSync(file)
       ? JSON.parse(Fs.readFileSync(file, "utf8"))
       : undefined;
+    if (
+      manifest !== undefined &&
+      (typeof manifest !== "object" || manifest === null || Array.isArray(manifest))
+    ) {
+      throw new Error(`${file} isn't a JSON object`);
+    }
     const field = (key: string) => {
-      const value: unknown =
-        typeof manifest === "object" && manifest !== null ? Reflect.get(manifest, key) : undefined;
+      const value: unknown = manifest === undefined ? undefined : Reflect.get(manifest, key);
       return typeof value === "string" ? value : undefined;
     };
     const name = field("name");
@@ -106,20 +114,20 @@ const packageFinder = (self: string) => {
             name,
             version: field("version"),
             license: field("license"),
-            texts: Fs.readdirSync(dir)
+            licenseTexts: Fs.readdirSync(dir)
               .filter((entry) => LICENSE_FILE.test(entry))
               .sort()
               .map((entry) => Fs.readFileSync(Path.join(dir, entry), "utf8").trim()),
           }
         : parent === dir
           ? undefined
-          : found(parent);
+          : packageAt(parent);
     cache.set(dir, bundled);
     return bundled;
   };
-  const cli = found(self);
+  const cli = packageAt(self);
   return (dir: string) => {
-    const bundled = found(dir);
+    const bundled = packageAt(dir);
     return bundled === cli ? undefined : bundled;
   };
 };
@@ -132,15 +140,15 @@ const fenced = (text: string) => {
 };
 
 /** The licenses file: a section for each package, by name, with its license and their text. */
-const licensesFile = (packages: ReadonlyArray<Bundled>) =>
+const licensesFile = (packages: ReadonlyArray<BundledPackage>) =>
   [
     "# Licenses",
     "The packages this CLI's bundle holds code of, with their licenses.",
     ...packages.map((bundled) =>
       [
-        `## ${bundled.name}@${bundled.version ?? "unversioned"}`,
+        `## ${idOf(bundled)}`,
         `License: ${bundled.license ?? "none declared"}`,
-        ...bundled.texts.map(fenced),
+        ...bundled.licenseTexts.map(fenced),
       ].join("\n\n"),
     ),
   ].join("\n\n") + "\n";
@@ -149,12 +157,12 @@ const licensesFile = (packages: ReadonlyArray<Bundled>) =>
  * Writes `licenses.md` beside the bundle: every package it holds code of
  * other than the CLI in `dir`, with its license, from what the build put in.
  */
-const licenses = (dir: string) =>
+const licensesPlugin = (dir: string) =>
   ({
     name: "rk:licenses",
     generateBundle(_options, bundle) {
       const packageOf = packageFinder(Fs.realpathSync(dir));
-      const packages = new Map<string, Bundled>();
+      const packages = new Map<string, BundledPackage>();
       for (const output of Object.values(bundle)) {
         if (output.type !== "chunk") continue;
         for (const id of output.moduleIds) {
@@ -162,11 +170,11 @@ const licenses = (dir: string) =>
           if (!Path.isAbsolute(id)) continue;
           const bundled = packageOf(Path.dirname(id.replace(/\?.*$/, "")));
           if (bundled === undefined) continue;
-          packages.set(`${bundled.name}@${bundled.version ?? ""}`, bundled);
+          packages.set(idOf(bundled), bundled);
         }
       }
       const sorted = [...packages.values()].sort(
-        (a, b) => a.name.localeCompare(b.name) || (a.version ?? "").localeCompare(b.version ?? ""),
+        (a, b) => a.name.localeCompare(b.name) || idOf(a).localeCompare(idOf(b)),
       );
       this.emitFile({ type: "asset", fileName: "licenses.md", source: licensesFile(sorted) });
     },
@@ -182,7 +190,7 @@ export const cliPack = {
   // License comments stay with the code they cover.
   outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
   dts: false,
-  plugins: [licenses(import.meta.dirname)],
+  plugins: [licensesPlugin(import.meta.dirname)],
   get deps() {
     return { onlyBundle: onlyBundle(bundleable(import.meta.dirname)), onlyImport: [] };
   },
