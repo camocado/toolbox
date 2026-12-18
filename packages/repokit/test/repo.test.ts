@@ -28,9 +28,7 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonOb
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
-  const root = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-repo-" }),
-  );
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "repokit-repo-" }));
   const all: Record<string, Schema.JsonObject | string> = {
     "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": { name: "monorepo", private: true },
@@ -69,7 +67,7 @@ const TEMPLATE: Readonly<Record<string, string>> = {
 const templatesFixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const templatesDir = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-templates-" });
+  const templatesDir = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-templates-" });
   for (const [file, contents] of Object.entries(TEMPLATE)) {
     const full = path.join(templatesDir, "pkg/pkg-effect", file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });

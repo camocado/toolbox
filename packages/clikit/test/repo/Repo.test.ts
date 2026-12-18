@@ -4,11 +4,11 @@ import { Effect, FileSystem, Layer, Option, Path } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import { TestDraft } from "@camocado/clikit/testing";
-import * as PackageManager from "@camocado/clikit-repo/PackageManager";
-import * as Pnpm from "@camocado/clikit-repo/Pnpm";
-import * as Repo from "@camocado/clikit-repo/Repo";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
-import * as VitePlus from "@camocado/clikit-repo/VitePlus";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import * as Pnpm from "@camocado/clikit/repo/Pnpm";
+import * as Repo from "@camocado/clikit/repo/Repo";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 
 /**
  * The Repo and its tools over a real folder and the real `vp ls`: nothing here
@@ -28,7 +28,7 @@ const PNPM = {
 const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-repo-" });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-" });
   for (const [file, text] of Object.entries(files)) {
     yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
     yield* fs.writeFileString(path.join(root, file), text);

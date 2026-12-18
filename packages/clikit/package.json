@@ -23,6 +23,7 @@
     "./package.json": "./package.json",
     ".": "./dist/index.js",
     "./testing": "./dist/testing/index.js",
+    "./repo": "./dist/repo/index.js",
     "./*": "./dist/*.js",
     "./internal/*": null,
     "./index": null,

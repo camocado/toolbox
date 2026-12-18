@@ -4,7 +4,7 @@ import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../../repo/model.ts";
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";

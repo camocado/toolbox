@@ -36,7 +36,6 @@
   },
   "devDependencies": {
     "@camocado/clikit": "workspace:*",
-    "@camocado/clikit-repo": "workspace:*",
     "@effect/platform-node": "catalog:effect",
     "@effect/vitest": "catalog:effect",
     "effect": "catalog:effect",

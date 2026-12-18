@@ -12,10 +12,6 @@ _Avoid_: dev CLI, repo CLI
 The base a command-line tool is built on: how a run starts, prints, prompts, changes files and fails, whatever its commands do.
 _Avoid_: CLI core, framework, CLI base
 
-**Extension**:
-A package that builds on CliKit for one kind of work, such as working in a Repo, which a CLI adds alongside it.
-_Avoid_: plugin, add-on, module
-
 **Draft**:
 The changes a command has made to files but not yet written: a dry run shows it, a commit writes it.
 _Avoid_: plan, changeset, diff, staging
@@ -41,7 +37,7 @@ What a command gives back when it succeeds: printed as text for people, or as on
 _Avoid_: output, response
 
 **Repo**:
-The repository repokit, or another CLI on clikit-repo, works in: one root, its packages, and how they depend on each other.
+The repository repokit, or another CLI on CliKit, works in: one root, its packages, and how they depend on each other.
 _Avoid_: workspace, monorepo, project
 
 **Repo dependency**:

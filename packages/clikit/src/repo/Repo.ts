@@ -15,14 +15,14 @@ import {
   Schema,
 } from "effect";
 import { CliError } from "effect/cli";
-import * as CliKit from "@camocado/clikit/CliKit";
-import type * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Draft from "@camocado/clikit/Draft";
+import * as CliKit from "../CliKit.ts";
+import type * as CliKitError from "../CliKitError.ts";
+import * as Draft from "../Draft.ts";
 import * as PackageJson from "./PackageJson.ts";
 import type * as PackageManager from "./PackageManager.ts";
 import * as Toolchain from "./Toolchain.ts";
 
-const TypeId = "~@camocado/clikit-repo/Repo";
+const TypeId = "~@camocado/clikit/repo/Repo";
 
 /**
  * One package in the Repo.
@@ -105,7 +105,7 @@ export interface Service {
  *
  * ```ts
  * import { Effect } from "effect"
- * import * as Repo from "@camocado/clikit-repo/Repo"
+ * import * as Repo from "@camocado/clikit/repo/Repo"
  *
  * const apps = Effect.gen(function* () {
  *   const repo = yield* Repo.Repo
@@ -117,7 +117,7 @@ export interface Service {
  * @category services
  * @since 1.0.0
  */
-export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit-repo/Repo") {}
+export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit/repo/Repo") {}
 
 /**
  * Builds `Repo` at CliKit's `Root`, on the `Toolchain` that lists its packages.

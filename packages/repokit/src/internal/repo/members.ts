@@ -5,10 +5,10 @@
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
-import { Repo as LibraryRepo } from "@camocado/clikit-repo";
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
-import type * as PackageManager from "@camocado/clikit-repo/PackageManager";
-import * as Toolchain from "@camocado/clikit-repo/Toolchain";
+import { Repo as LibraryRepo } from "@camocado/clikit/repo";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Manifest from "./manifest.ts";
 import * as RepoError from "./repo-error.ts";
 import { BUILD_CONFIG } from "./build-config.ts";

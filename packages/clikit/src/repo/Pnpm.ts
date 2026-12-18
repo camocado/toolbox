@@ -6,8 +6,8 @@
 import { Effect, Path, Schema } from "effect";
 import * as Yaml from "effect/encoding/Yaml";
 import { ChildProcess } from "effect/process";
-import * as Draft from "@camocado/clikit/Draft";
-import * as Subprocess from "@camocado/clikit/Subprocess";
+import * as Draft from "../Draft.ts";
+import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty `packages:`, are null in YAML; pnpm takes both.

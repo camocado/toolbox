@@ -3,7 +3,7 @@
  * replaces when it publishes.
  */
 import { Effect, Schema } from "effect";
-import * as PackageJson from "@camocado/clikit-repo/PackageJson";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as RepoError from "./repo-error.ts";
 
 /** @internal */

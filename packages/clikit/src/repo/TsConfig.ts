@@ -5,10 +5,10 @@
  */
 import { Effect, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as Json from "@camocado/clikit/Json";
-import { isObject } from "./internal/json.ts";
+import * as Json from "../Json.ts";
+import { isObject } from "../internal/json-text.ts";
 
-const TypeId = "~@camocado/clikit-repo/TsConfig";
+const TypeId = "~@camocado/clikit/repo/TsConfig";
 
 /**
  * The parts of a tsconfig a Repo CLI most often reads. Compiler options stay as
@@ -82,7 +82,7 @@ export const read = Effect.fn("TsConfig.read")(function* (file: string) {
  * **Example** (Checking only the source)
  *
  * ```ts
- * import * as TsConfig from "@camocado/clikit-repo/TsConfig"
+ * import * as TsConfig from "@camocado/clikit/repo/TsConfig"
  *
  * const edit = TsConfig.edit("/repo/tsconfig.json", (json) => ({ ...json, include: ["src"] }))
  * ```

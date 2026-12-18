@@ -8,11 +8,11 @@
  */
 import { Effect, Schema } from "effect";
 import { CliError } from "effect/cli";
-import * as Draft from "@camocado/clikit/Draft";
-import * as Json from "@camocado/clikit/Json";
-import { isObject } from "./internal/json.ts";
+import * as Draft from "../Draft.ts";
+import * as Json from "../Json.ts";
+import { isObject } from "../internal/json-text.ts";
 
-const TypeId = "~@camocado/clikit-repo/PackageJson";
+const TypeId = "~@camocado/clikit/repo/PackageJson";
 
 /**
  * A field of `package.json` that lists dependencies.
@@ -142,7 +142,7 @@ export const read = Effect.fn("PackageJson.read")(function* (file: string) {
  * **Example** (Making a package ES modules)
  *
  * ```ts
- * import * as PackageJson from "@camocado/clikit-repo/PackageJson"
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
  *
  * const edit = PackageJson.edit("/repo/package.json", (json) => ({ ...json, type: "module" }))
  * ```

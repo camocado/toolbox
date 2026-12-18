@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import { TestDraft } from "@camocado/clikit/testing";
-import * as TsConfig from "@camocado/clikit-repo/TsConfig";
+import * as TsConfig from "@camocado/clikit/repo/TsConfig";
 
 const FILE = "/repo/tsconfig.json";
 const config = `{
