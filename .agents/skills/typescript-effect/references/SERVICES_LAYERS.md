@@ -10,6 +10,8 @@ tag is a class named after the module, `make` builds the implementation, and `la
 
 ```ts
 // UserRepo.ts
+const TypeId = "~@app/UserRepo"
+
 export interface Service {
   readonly get: (id: UserId) => Effect.Effect<User, NotFound | PersistenceError>
 }
@@ -30,10 +32,11 @@ export const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(UserRepo, make)
 
-export class NotFound extends Schema.TaggedError<NotFound>()(
-  "UserRepo.NotFound",
-  { id: UserId },
-) {}
+export class NotFound extends Schema.TaggedError<NotFound>(`${TypeId}/NotFound`)("NotFound", {
+  id: UserId,
+}) {
+  readonly [TypeId] = TypeId
+}
 ```
 
 Consumers import the module as a namespace, so the tag reads `UserRepo.UserRepo` and the

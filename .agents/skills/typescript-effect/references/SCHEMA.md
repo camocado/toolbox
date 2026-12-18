@@ -123,17 +123,25 @@ Guidance:
 
 ## Errors
 
-`Schema.TaggedError` is the explicit class exception for typed Effect errors.
+`Schema.TaggedError` is the explicit class exception for typed Effect errors. Each takes its module's
+type ID as its identifier and as a property, as Effect's own errors do in `effect/src/cli/CliError.ts`:
 
 ```ts
-export class PersistenceError extends Schema.TaggedError<PersistenceError>()(
-  "UserRepo.PersistenceError",
-  {
-    operation: Schema.String,
-    cause: Schema.Defect(),
-  },
-) {}
+const TypeId = "~@app/UserRepo"
+
+export class PersistenceError extends Schema.TaggedError<PersistenceError>(
+  `${TypeId}/PersistenceError`,
+)("PersistenceError", {
+  operation: Schema.String,
+  cause: Schema.Defect(),
+}) {
+  readonly [TypeId] = TypeId
+}
 ```
+
+The type ID tells two errors with one tag and the same fields apart, so an error takes no brand type
+argument. Effect's language service suggests one (`schemaClassMissingBrand`), and Effect's own repo
+leaves that a suggestion its check never shows.
 
 Guidance:
 

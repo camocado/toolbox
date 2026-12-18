@@ -38,6 +38,8 @@ An Oxlint rule can be set to `"error"` and still never fire, because the analyze
 
 ## Prefer an allowlist over a path exception
 
+A repo where every package uses one Effect version may instead turn `unstable-api-usage` and `experimental-api-usage` off, as Effect's own repo does: its tests meet a break in an unstable module before anything ships it, so the lists only repeat what the imports say.
+
 When a rule fires on sanctioned usage, the narrower fix is usually a fact. List the API in `allowedUnstableApis` (a subtree like `effect/cli`, or one export as `package/module#export`) and the rule stays on everywhere: anything unstable not on the list still warns, even in the package that needed the exception. Switching the rule off for a path hides everything else in that path too. The same pattern covers `allowedExperimentalApis` for `experimental-api-usage` and `allowedDuplicatedPackages` for `duplicate-package`.
 
 ## Scoping
