@@ -1848,12 +1848,12 @@ describe("pkg check", () => {
         different: "the stub for bin c isn't the one rk writes",
       },
       {
-        file: "package's Vite config",
-        path: "/repo/packages/c/vite.config.ts",
-        location: "packages/c/vite.config.ts",
-        text: TestRepo.buildTemplate("vite.config.ts"),
-        missing: "a public CLI has no Pack config",
-        different: "the Pack config isn't the one rk writes",
+        file: "package's Pack options",
+        path: "/repo/packages/c/rk.pack.ts",
+        location: "packages/c/rk.pack.ts",
+        text: TestRepo.buildTemplate("rk.pack.ts"),
+        missing: "a CLI has no Pack options",
+        different: "the Pack options aren't the ones rk writes",
       },
     ])(
       "reports the $file missing or changed, and --fix writes it",
@@ -1895,54 +1895,22 @@ describe("pkg check", () => {
         expect(yield* repo.draft.readFileString(`${dir}/vite.config.ts`)).toBe(
           TestRepo.buildTemplate("vite.config.ts"),
         );
+        expect(yield* repo.draft.readFileString(`${dir}/rk.pack.ts`)).toBe(
+          TestRepo.buildTemplate("rk.pack.ts"),
+        );
       }),
     );
 
-    it.effect("preserves existing Vite settings alongside the managed Pack config", () =>
+    it.effect("keeps its own Vite config as it is, under any name Vite reads", () =>
       Effect.gen(function* () {
         const dir = "/repo/packages/c";
-        const existing = "export default ({ mode }) => ({ test: { name: mode } });\n";
+        const own = "export default { test: { name: 'own' } };\n";
+        const { [`${dir}/vite.config.ts`]: _generated, ...cli } = TestRepo.publicCli("c");
         const { repo, exists } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            ...TestRepo.publicCli("c"),
-            [`${dir}/vite.config.ts`]: existing,
-          },
+          files: { ...TestRepo.PACKAGES, ...cli, [`${dir}/vite.config.mjs`]: own },
         });
         expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* repo.draft.readFileString(`${dir}/vite.settings.ts`)).toBe(existing);
-        const config = yield* repo.draft.readFileString(`${dir}/vite.config.ts`);
-        expect(config).toContain('import userConfig from "./vite.settings.ts"');
-        expect(config).toContain('entry: { bin: "src/bin.ts" }');
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* repo.draft.readFileString(`${dir}/vite.config.ts`)).toBe(config);
-        expect(yield* exists(`${dir}/vite.settings-2.ts`)).toBe(false);
-      }),
-    );
-
-    it.effect("reports multiple Vite configs without selecting a different one on retry", () =>
-      Effect.gen(function* () {
-        const dir = "/repo/packages/c";
-        const js = "export default { test: { name: 'first' } };\n";
-        const mjs = "export default { test: { name: 'second' } };\n";
-        const { [`${dir}/vite.config.ts`]: _generated, ...cli } = TestRepo.publicCli("c", {
-          scripts: { build: "tsdown", dev: "tsdown --watch" },
-        });
-        const { repo, manifest, exists } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            ...cli,
-            [`${dir}/vite.config.js`]: js,
-            [`${dir}/vite.config.mjs`]: mjs,
-          },
-        });
-        for (const _attempt of [1, 2]) {
-          expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
-          expect(yield* stderr).toContain("a public CLI has more than one Vite config");
-        }
-        expect((yield* manifest("packages/c")).scripts?.build).toBe("tsdown");
-        expect(yield* repo.draft.readFileString(`${dir}/vite.config.js`)).toBe(js);
-        expect(yield* repo.draft.readFileString(`${dir}/vite.config.mjs`)).toBe(mjs);
+        expect(yield* repo.draft.readFileString(`${dir}/vite.config.mjs`)).toBe(own);
         expect(yield* exists(`${dir}/vite.config.ts`)).toBe(false);
       }),
     );
@@ -2130,48 +2098,6 @@ describe("pkg check", () => {
             references: [],
           });
         }),
-    );
-
-    it.effect("retires the generated tsdown files", () =>
-      Effect.gen(function* () {
-        const oldConfig = "/repo/packages/c/tsdown.config.ts";
-        const shared = "/repo/tsdown.shared.ts";
-        const { repo, exists } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            ...TestRepo.publicPackage("c"),
-            [oldConfig]:
-              'import { build } from "../../tsdown.shared.ts";\n\nexport default build("library");\n',
-            [shared]:
-              "/**\n * How each Public package builds, by its kind. rk writes and keeps this file:\n */\n",
-          },
-        });
-        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* exists(oldConfig)).toBe(false);
-        expect(yield* exists(shared)).toBe(false);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
-      }),
-    );
-
-    it.effect("keeps the shared tsdown config while another package still has a config", () =>
-      Effect.gen(function* () {
-        const shared = "/repo/tsdown.shared.ts";
-        const original =
-          "/**\n * How each Public package builds, by its kind. rk writes and keeps this file:\n */\n";
-        const { repo } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            ...TestRepo.publicPackage("c"),
-            [shared]: original,
-            "/repo/apps/tool/package.json": '{"name":"@repo/tool","private":true}',
-            "/repo/apps/tool/tsdown.config.ts": 'export { build } from "../../tsdown.shared.ts";\n',
-          },
-          patterns: ["packages/*", "apps/*"],
-        });
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* repo.draft.readFileString(shared)).toBe(original);
-      }),
     );
   });
 

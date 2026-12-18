@@ -51,8 +51,8 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
       ],
     },
     {
-      code: `import { build } from "../../tsdown.shared.ts";`,
-      filename: inPackages("app", "tsdown.config.ts"),
+      code: `import rootConfig from "../../vite.config.ts";`,
+      filename: inPackages("app", "vite.config.ts"),
       errors: [{ messageId: "leavesPackage" }],
     },
     {

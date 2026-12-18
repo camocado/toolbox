@@ -14,7 +14,7 @@
  * messages shown to people (relative to the root). Planners take the platform's
  * `Path` service from context, the same one the disk work uses.
  */
-import { Effect, Option, Path, Schema } from "effect";
+import { Effect, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit-repo/DependencyGraph";
@@ -248,40 +248,14 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
     const kind = Packages.kindOf(member);
     if (kind === "cli") {
-      const configured = yield* ViteConfigs.keep({
-        dir: member.dir,
-        template: yield* buildTemplate(ViteConfigs.FILE),
-      });
-      if (!configured) continue;
       yield* cliRules({ member, manifest });
     } else {
       yield* libraryRules({ member, manifest, byName, publicManifest });
     }
-    yield* removePackageTsdownConfig({ dir: member.dir, kind, root });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
-    }
-  }
-  const draft = yield* Draft.Draft;
-  const shared = path.join(root, "tsdown.shared.ts");
-  if (
-    (yield* draft.exists(shared)) &&
-    (yield* draft.readFileString(shared)).startsWith(
-      "/**\n * How each Public package builds, by its kind. rk writes and keeps this file:",
-    )
-  ) {
-    const remaining = yield* Effect.findFirst(
-      members.flatMap(({ dir }) =>
-        ["ts", "mts", "cts", "js", "mjs", "cjs"].map((extension) =>
-          path.join(dir, `tsdown.config.${extension}`),
-        ),
-      ),
-      draft.exists,
-    );
-    if (Option.isNone(remaining)) {
-      yield* findings.fix("the generated shared tsdown config is obsolete", draft.remove(shared));
     }
   }
 });
@@ -349,36 +323,19 @@ const fixFields = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** Retires the old generated config when the package's new build takes over. */
-const removePackageTsdownConfig = Effect.fnUntraced(function* (options: {
-  readonly dir: string;
-  readonly kind: Packages.Kind;
-  readonly root: string;
-}) {
-  const { dir, kind, root } = options;
-  const draft = yield* Draft.Draft;
-  const findings = yield* Findings.Findings;
-  const path = yield* Path.Path;
-  const file = path.join(dir, "tsdown.config.ts");
-  if (!(yield* draft.exists(file))) return;
-  const shared = BuildConfig.toPosix(path, path.relative(dir, path.join(root, "tsdown.shared.ts")));
-  const generated = `import { build } from ${JSON.stringify(shared)};\n\nexport default build("${kind}");`;
-  if ((yield* draft.readFileString(file)).trim() === generated) {
-    yield* findings.fix("the generated tsdown config is obsolete", draft.remove(file));
-  }
-});
-
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
- * and a stub for each bin, as rk writes it. It has no build config or build
- * references, and may depend on a private package, as a devDependency, since
- * it bundles it.
+ * a stub for each bin and its Pack options, as rk writes them, and a Vite
+ * config, which rk writes only when it has none. It has no build config or
+ * build references, and may depend on a private package, as a devDependency,
+ * since it bundles it.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
 }) {
   const { member, manifest } = options;
+  const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const bins = Packages.binNames(member);
@@ -417,6 +374,22 @@ const cliRules = Effect.fnUntraced(function* (options: {
       missing: `a CLI has no stub for its bin ${bin}`,
       different: `the stub for bin ${bin} isn't the one rk writes`,
     });
+  }
+  yield* keepFile({
+    file: path.join(member.dir, ViteConfigs.PACK),
+    text: yield* buildTemplate(ViteConfigs.PACK),
+    missing: "a CLI has no Pack options",
+    different: "the Pack options aren't the ones rk writes",
+  });
+  // The Vite config is the package's: written once, then never read or rewritten.
+  if (!(yield* ViteConfigs.hasConfig(member.dir))) {
+    yield* findings.fix(
+      "a CLI has no Vite config",
+      draft.writeFileString(
+        path.join(member.dir, ViteConfigs.FILE),
+        yield* buildTemplate(ViteConfigs.FILE),
+      ),
+    );
   }
 });
 
@@ -539,9 +512,9 @@ export interface Checked {
  * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
- * packages it builds against. A public CLI uses Pack with a stub for
- * each bin. The check migrates the old generated tsdown configs and
- * reports conditions that need a decision, such as private publish fields.
+ * packages it builds against. A public CLI builds with Pack, from the Pack
+ * options rk keeps, and has a stub for each bin. What needs a decision, such
+ * as a private package that still carries publish fields, is reported.
  *
  * @internal
  */

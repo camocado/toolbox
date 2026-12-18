@@ -18,7 +18,7 @@ questions, trade-offs and tickets.
 | `packages/oxlint-plugin` | `@camocado/oxlint`, this repo's own lint rules, as the `camocado` plugin; `oxlint.config.ts` extends its `recommended` config |
 | `packages/release-check` | the release check: the Public packages packed, installed into a throwaway Repo and run from `node_modules`, as a `vp test` suite |
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
-| `packages/repokit/templates/build/` | the CLI Pack config and launcher that `rk` writes |
+| `packages/repokit/templates/build/` | a CLI's Pack options, starting Vite config and launcher, which `rk` writes |
 | `scratchpad/` | throwaway playground, outside the conventions |
 
 ## AI docs

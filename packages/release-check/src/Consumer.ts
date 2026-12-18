@@ -65,6 +65,8 @@ export interface Service {
    * and `@effect/platform-node` beside them.
    */
   readonly node: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
+  /** Run the throwaway Repo's own `vp` in it, as a separate process. */
+  readonly vp: (args: ReadonlyArray<string>) => Effect.Effect<Ran, StepFailed>;
 }
 
 /**
@@ -116,8 +118,12 @@ export class StepFailed extends Schema.TaggedError<StepFailed, { readonly brand:
 /** The settings the throwaway Repo is set up with, as `rk init` takes them. */
 const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
 
-/** The packages of the compiler the throwaway Repo lists, for `rk init` to find. */
-const COMPILER_PACKAGES = ["tsrs", "@effect/tsgo"];
+/**
+ * The tools the throwaway Repo lists, as a Repo rk works in does: the
+ * compiler, for `rk init` to find, and Vite+, which runs and caches the
+ * scripts rk writes.
+ */
+const TOOL_PACKAGES = ["tsrs", "@effect/tsgo", "vite-plus"];
 
 const Manifest = Schema.Struct({
   name: Schema.String,
@@ -225,8 +231,9 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
  * The files of a Repo in the layout repokit expects: `packages/*`, a root
  * `tsconfig.base.json`, and the `effect` and `tooling` catalogs. The settings
  * are left to the packed `rk init`, which finds the compiler in the root's
- * devDependencies: `tsrs` and `@effect/tsgo`, at the versions this Repo has
- * installed. Each Public package is a dependency, and an
+ * devDependencies: `tsrs` and `@effect/tsgo`, beside `vite-plus`, each at the
+ * version this Repo has installed. Its Vite config caches each script, as
+ * this Repo's does. Each Public package is a dependency, and an
  * override, by its tarball, so one depending on another resolves to the
  * tarball too, not to npm. `effect` and `@effect/platform-node` are
  * dependencies too, as they are of a CLI built on the Public packages.
@@ -234,8 +241,8 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 const layoutFiles = (options: {
   readonly tarballs: ReadonlyMap<string, string>;
   readonly effectVersion: string;
-  /** The compiler's packages, by name, each at its version here. */
-  readonly compiler: Readonly<Record<string, string>>;
+  /** The tools' packages, by name, each at its version here. */
+  readonly tools: Readonly<Record<string, string>>;
 }): Record<string, string> => {
   const byTarball = Object.fromEntries(
     [...options.tarballs].map(([name, file]) => [name, `file:${file}`]),
@@ -253,7 +260,7 @@ const layoutFiles = (options: {
           ...byTarball,
           effect: "catalog:effect",
           "@effect/platform-node": "catalog:effect",
-          ...options.compiler,
+          ...options.tools,
         },
       },
       null,
@@ -272,6 +279,7 @@ const layoutFiles = (options: {
       "",
     ].join("\n"),
     "tsconfig.base.json": `${JSON.stringify({ compilerOptions: { strict: true } }, null, 2)}\n`,
+    "vite.config.ts": "export default { run: { cache: true } };\n",
     "packages/.gitkeep": "",
   };
 };
@@ -327,9 +335,9 @@ export const make = Effect.gen(function* () {
   const effectManifest = createRequire(import.meta.url).resolve("effect/package.json");
   const effectVersion = (yield* decodeManifest(yield* fs.readFileString(effectManifest))).version;
 
-  // The compiler at the versions this Repo installed, which the store already holds.
-  const compiler = Object.fromEntries(
-    yield* Effect.forEach(COMPILER_PACKAGES, (name) =>
+  // The tools at the versions this Repo installed, which the store already holds.
+  const tools = Object.fromEntries(
+    yield* Effect.forEach(TOOL_PACKAGES, (name) =>
       fs.readFileString(path.join(root, "node_modules", name, "package.json")).pipe(
         Effect.flatMap(decodeManifest),
         Effect.map((manifest) => [name, manifest.version] as const),
@@ -338,7 +346,7 @@ export const make = Effect.gen(function* () {
   );
 
   const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
-  const layout = layoutFiles({ tarballs, effectVersion, compiler });
+  const layout = layoutFiles({ tarballs, effectVersion, tools });
   for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
@@ -360,6 +368,10 @@ export const make = Effect.gen(function* () {
     }),
     node: Effect.fn("Consumer.node")(function* (args: ReadonlyArray<string>) {
       return yield* inConsumer(ChildProcess.make("node", args, { cwd: consumer }));
+    }),
+    vp: Effect.fn("Consumer.vp")(function* (args: ReadonlyArray<string>) {
+      const vp = path.join(consumer, "node_modules/.bin/vp");
+      return yield* inConsumer(ChildProcess.make(vp, args, { cwd: consumer }));
     }),
   });
 });
