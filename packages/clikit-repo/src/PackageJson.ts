@@ -12,6 +12,8 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Json from "@camocado/clikit/Json";
 import { isObject } from "./internal/json.ts";
 
+const TypeId = "~@camocado/clikit-repo/PackageJson";
+
 /**
  * A field of `package.json` that lists dependencies.
  *
@@ -79,15 +81,16 @@ export interface PackageJson extends Schema.Schema.Type<typeof PackageJson> {}
  * @category errors
  * @since 1.0.0
  */
-export class InvalidPackageJson extends Schema.TaggedError<
-  InvalidPackageJson,
-  { readonly brand: unique symbol }
->()("InvalidPackageJson", {
+export class InvalidPackageJson extends Schema.TaggedError<InvalidPackageJson>(
+  `${TypeId}/InvalidPackageJson`,
+)("InvalidPackageJson", {
   /** The file, absolute. */
   path: Schema.String,
   /** What is wrong with it, as the decoder reported it. */
   issue: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} is not a valid manifest: ${this.issue}`;
   }

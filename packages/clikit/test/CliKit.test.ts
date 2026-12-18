@@ -45,7 +45,7 @@ import * as Style from "@camocado/clikit/Style";
  */
 
 /** An error meant for people: Effect prints its `userMessage`. */
-class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbol }>()("Refused", {
+class Refused extends Schema.TaggedError<Refused>()("Refused", {
   what: Schema.String,
 }) {
   override get message() {
@@ -57,7 +57,7 @@ class Refused extends Schema.TaggedError<Refused, { readonly brand: unique symbo
 }
 
 /** An error naming paths, one inside the toy's root and one outside it. */
-class Lost extends Schema.TaggedError<Lost, { readonly brand: unique symbol }>()("Lost", {
+class Lost extends Schema.TaggedError<Lost>()("Lost", {
   paths: Schema.Array(Schema.String),
 }) {
   override get message() {
@@ -69,12 +69,12 @@ class Lost extends Schema.TaggedError<Lost, { readonly brand: unique symbol }>()
 }
 
 /** A plain error: no `userMessage`, no exit code of its own. */
-class Plain extends Schema.TaggedError<Plain, { readonly brand: unique symbol }>()("Plain", {
+class Plain extends Schema.TaggedError<Plain>()("Plain", {
   message: Schema.String,
 }) {}
 
 /** An error declaring its own code. */
-class Teapot extends Schema.TaggedError<Teapot, { readonly brand: unique symbol }>()("Teapot", {
+class Teapot extends Schema.TaggedError<Teapot>()("Teapot", {
   message: Schema.String,
 }) {
   override get [Runtime.errorExitCode]() {

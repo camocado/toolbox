@@ -10,6 +10,8 @@ import { Effect, PlatformError, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Settings from "./settings.ts";
 
+const TypeId = "~@camocado/repokit/RepoError";
+
 /**
  * How to write a valid package name, shown wherever a name is rejected:
  * at the prompt as well as after it.
@@ -27,13 +29,15 @@ export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-p
  *
  * @internal
  */
-export class InvalidName extends Schema.TaggedError<
-  InvalidName,
-  { readonly brand: unique symbol }
->()("InvalidName", {
-  /** The name as it was given. */
-  input: Schema.String,
-}) {
+export class InvalidName extends Schema.TaggedError<InvalidName>(`${TypeId}/InvalidName`)(
+  "InvalidName",
+  {
+    /** The name as it was given. */
+    input: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.input} is not a valid package name — ${nameHint}`;
   }
@@ -51,13 +55,15 @@ export class InvalidName extends Schema.TaggedError<
  *
  * @internal
  */
-export class InvalidScope extends Schema.TaggedError<
-  InvalidScope,
-  { readonly brand: unique symbol }
->()("InvalidScope", {
-  /** The scope as it was given. */
-  input: Schema.String,
-}) {
+export class InvalidScope extends Schema.TaggedError<InvalidScope>(`${TypeId}/InvalidScope`)(
+  "InvalidScope",
+  {
+    /** The scope as it was given. */
+    input: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.input} is not a valid scope — use a lowercase name such as @your-org`;
   }
@@ -72,10 +78,11 @@ export class InvalidScope extends Schema.TaggedError<
  *
  * @internal
  */
-export class NoCompilerListed extends Schema.TaggedError<
-  NoCompilerListed,
-  { readonly brand: unique symbol }
->()("NoCompilerListed", {}) {
+export class NoCompilerListed extends Schema.TaggedError<NoCompilerListed>(
+  `${TypeId}/NoCompilerListed`,
+)("NoCompilerListed", {}) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `The root package.json lists neither tsrs nor typescript, so init can't tell whether the Repo compiles with tsrs or tsc for ${Settings.asWritten("tsCompiler")}: add the one it builds with to the root's devDependencies, such as with vp add -D tsrs, and run init again`;
   }
@@ -89,7 +96,7 @@ export class NoCompilerListed extends Schema.TaggedError<
  *
  * @internal
  */
-export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand: unique symbol }>()(
+export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot>(`${TypeId}/NoRepoRoot`)(
   "NoRepoRoot",
   {
     /** The file that marks a repo root. */
@@ -98,6 +105,8 @@ export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand:
     start: Schema.String,
   },
 ) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `Could not find ${this.marker} in ${this.start} or any parent directory`;
   }
@@ -115,15 +124,16 @@ export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot, { readonly brand:
  *
  * @internal
  */
-export class UnknownTemplate extends Schema.TaggedError<
-  UnknownTemplate,
-  { readonly brand: unique symbol }
->()("UnknownTemplate", {
+export class UnknownTemplate extends Schema.TaggedError<UnknownTemplate>(
+  `${TypeId}/UnknownTemplate`,
+)("UnknownTemplate", {
   /** The template name given. */
   template: Schema.String,
   /** The Repo's templates. */
   available: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `Unknown template ${this.template}. Available: ${this.available.join(", ")}`;
   }
@@ -138,15 +148,16 @@ export class UnknownTemplate extends Schema.TaggedError<
  *
  * @internal
  */
-export class UnmanagedFolder extends Schema.TaggedError<
-  UnmanagedFolder,
-  { readonly brand: unique symbol }
->()("UnmanagedFolder", {
+export class UnmanagedFolder extends Schema.TaggedError<UnmanagedFolder>(
+  `${TypeId}/UnmanagedFolder`,
+)("UnmanagedFolder", {
   /** The folder as it was given. */
   folder: Schema.String,
   /** The folders a new package can go in, from the root. */
   available: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.folder} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
   }
@@ -164,13 +175,14 @@ export class UnmanagedFolder extends Schema.TaggedError<
  *
  * @internal
  */
-export class InvalidAreaName extends Schema.TaggedError<
-  InvalidAreaName,
-  { readonly brand: unique symbol }
->()("InvalidAreaName", {
+export class InvalidAreaName extends Schema.TaggedError<InvalidAreaName>(
+  `${TypeId}/InvalidAreaName`,
+)("InvalidAreaName", {
   /** The name as it was given. */
   input: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${JSON.stringify(this.input)} is not a valid area name — use lowercase words joined by hyphens, e.g. client-work`;
   }
@@ -188,15 +200,17 @@ export class InvalidAreaName extends Schema.TaggedError<
  *
  * @internal
  */
-export class UnknownArea extends Schema.TaggedError<
-  UnknownArea,
-  { readonly brand: unique symbol }
->()("UnknownArea", {
-  /** The name as it was given. */
-  areaName: Schema.String,
-  /** The areas there are, by name. */
-  available: Schema.Array(Schema.String),
-}) {
+export class UnknownArea extends Schema.TaggedError<UnknownArea>(`${TypeId}/UnknownArea`)(
+  "UnknownArea",
+  {
+    /** The name as it was given. */
+    areaName: Schema.String,
+    /** The areas there are, by name. */
+    available: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const missing = `no area in work/ is named ${this.areaName}`;
     return this.available.length === 0
@@ -217,10 +231,11 @@ export class UnknownArea extends Schema.TaggedError<
  *
  * @internal
  */
-export class InvalidAreaPurpose extends Schema.TaggedError<
-  InvalidAreaPurpose,
-  { readonly brand: unique symbol }
->()("InvalidAreaPurpose", {}) {
+export class InvalidAreaPurpose extends Schema.TaggedError<InvalidAreaPurpose>(
+  `${TypeId}/InvalidAreaPurpose`,
+)("InvalidAreaPurpose", {}) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return "The purpose must be one line saying what the area holds and when to open it";
   }
@@ -235,13 +250,15 @@ export class InvalidAreaPurpose extends Schema.TaggedError<
  *
  * @internal
  */
-export class AlreadyExists extends Schema.TaggedError<
-  AlreadyExists,
-  { readonly brand: unique symbol }
->()("AlreadyExists", {
-  /** The directory that is already there. */
-  dir: Schema.String,
-}) {
+export class AlreadyExists extends Schema.TaggedError<AlreadyExists>(`${TypeId}/AlreadyExists`)(
+  "AlreadyExists",
+  {
+    /** The directory that is already there. */
+    dir: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.dir} already exists`;
   }
@@ -256,15 +273,17 @@ export class AlreadyExists extends Schema.TaggedError<
  *
  * @internal
  */
-export class HasDependents extends Schema.TaggedError<
-  HasDependents,
-  { readonly brand: unique symbol }
->()("HasDependents", {
-  /** The name of the package still depended on. */
-  packageName: Schema.String,
-  /** Each manifest that still lists it, and the dependency field it is in. */
-  dependents: Schema.Array(Schema.Struct({ path: Schema.String, field: Schema.String })),
-}) {
+export class HasDependents extends Schema.TaggedError<HasDependents>(`${TypeId}/HasDependents`)(
+  "HasDependents",
+  {
+    /** The name of the package still depended on. */
+    packageName: Schema.String,
+    /** Each manifest that still lists it, and the dependency field it is in. */
+    dependents: Schema.Array(Schema.Struct({ path: Schema.String, field: Schema.String })),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const list = this.dependents.map(({ path, field }) => `  ${path} (${field})`).join("\n");
     return `${this.packageName} is still a dependency. Remove it from these first:\n${list}`;
@@ -279,15 +298,14 @@ export class HasDependents extends Schema.TaggedError<
  *
  * @internal
  */
-export class NotSetUp extends Schema.TaggedError<NotSetUp, { readonly brand: unique symbol }>()(
-  "NotSetUp",
-  {
-    /** The settings file it looked for. */
-    path: Schema.String,
-    /** The command that sets the Repo up, such as `rk init`. */
-    initCommand: Schema.String,
-  },
-) {
+export class NotSetUp extends Schema.TaggedError<NotSetUp>(`${TypeId}/NotSetUp`)("NotSetUp", {
+  /** The settings file it looked for. */
+  path: Schema.String,
+  /** The command that sets the Repo up, such as `rk init`. */
+  initCommand: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `This repo isn't set up: ${this.path} doesn't exist. Run ${this.initCommand} first`;
   }
@@ -301,15 +319,16 @@ export class NotSetUp extends Schema.TaggedError<NotSetUp, { readonly brand: uni
  *
  * @internal
  */
-export class InvalidSettings extends Schema.TaggedError<
-  InvalidSettings,
-  { readonly brand: unique symbol }
->()("InvalidSettings", {
+export class InvalidSettings extends Schema.TaggedError<InvalidSettings>(
+  `${TypeId}/InvalidSettings`,
+)("InvalidSettings", {
   /** The settings file. */
   path: Schema.String,
   /** What is wrong with it, and in which field, as the decoder reported it. */
   issue: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} doesn't hold valid settings: ${this.issue}`;
   }
@@ -328,13 +347,14 @@ export class InvalidSettings extends Schema.TaggedError<
  *
  * @internal
  */
-export class RefusedAlreadyPublic extends Schema.TaggedError<
-  RefusedAlreadyPublic,
-  { readonly brand: unique symbol }
->()("RefusedAlreadyPublic", {
+export class RefusedAlreadyPublic extends Schema.TaggedError<RefusedAlreadyPublic>(
+  `${TypeId}/RefusedAlreadyPublic`,
+)("RefusedAlreadyPublic", {
   /** The package's directory. */
   dir: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.dir} is already public`;
   }
@@ -348,15 +368,16 @@ export class RefusedAlreadyPublic extends Schema.TaggedError<
  *
  * @internal
  */
-export class DependsOnPrivate extends Schema.TaggedError<
-  DependsOnPrivate,
-  { readonly brand: unique symbol }
->()("DependsOnPrivate", {
+export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(
+  `${TypeId}/DependsOnPrivate`,
+)("DependsOnPrivate", {
   /** The package's directory. */
   dir: Schema.String,
   /** The names of the private packages it depends on. */
   dependencies: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.dir} depends on private packages, make them public first: ${this.dependencies.join(", ")}`;
   }
@@ -370,13 +391,15 @@ export class DependsOnPrivate extends Schema.TaggedError<
  *
  * @internal
  */
-export class MissingName extends Schema.TaggedError<
-  MissingName,
-  { readonly brand: unique symbol }
->()("MissingName", {
-  /** The manifest's path. */
-  path: Schema.String,
-}) {
+export class MissingName extends Schema.TaggedError<MissingName>(`${TypeId}/MissingName`)(
+  "MissingName",
+  {
+    /** The manifest's path. */
+    path: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} has no "name" field`;
   }
@@ -390,15 +413,16 @@ export class MissingName extends Schema.TaggedError<
  *
  * @internal
  */
-export class InvalidManifest extends Schema.TaggedError<
-  InvalidManifest,
-  { readonly brand: unique symbol }
->()("InvalidManifest", {
+export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
+  `${TypeId}/InvalidManifest`,
+)("InvalidManifest", {
   /** The manifest's path. */
   path: Schema.String,
   /** What is wrong with it, as the decoder reported it. */
   issue: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} is not a valid manifest: ${this.issue}`;
   }
@@ -430,10 +454,9 @@ const messageOf = (cause: unknown): string =>
  *
  * @internal
  */
-export class FileSystemFailed extends Schema.TaggedError<
-  FileSystemFailed,
-  { readonly brand: unique symbol }
->()("FileSystemFailed", {
+export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
+  `${TypeId}/FileSystemFailed`,
+)("FileSystemFailed", {
   /** What was being done, such as `read` or `write`. */
   operation: Schema.String,
   /** The path it was being done to. */
@@ -441,6 +464,8 @@ export class FileSystemFailed extends Schema.TaggedError<
   /** The platform's error. */
   cause: Schema.Defect(),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `Failed to ${this.operation} ${this.path}: ${messageOf(this.cause)}`;
   }
@@ -508,15 +533,16 @@ export interface ExampleFailure {
  *
  * @internal
  */
-export class CompilerNotInstalled extends Schema.TaggedError<
-  CompilerNotInstalled,
-  { readonly brand: unique symbol }
->()("CompilerNotInstalled", {
+export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalled>(
+  `${TypeId}/CompilerNotInstalled`,
+)("CompilerNotInstalled", {
   /** The compiler the settings name. */
   tsCompiler: Settings.TsCompiler,
   /** What to do: install it, or change the setting, naming the command with the CLI's own name. */
   fix: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `A public package's build script runs the Repo's compiler, ${Settings.asWritten("tsCompiler", this.tsCompiler)}, which isn't in node_modules/.bin: ${this.fix}`;
   }
@@ -532,15 +558,17 @@ export class CompilerNotInstalled extends Schema.TaggedError<
  *
  * @internal
  */
-export class CompilerFailed extends Schema.TaggedError<
-  CompilerFailed,
-  { readonly brand: unique symbol }
->()("CompilerFailed", {
-  /** The compiler as it was given, such as `effect-tsgo tsrs`. */
-  compiler: Schema.String,
-  /** Its exit code. */
-  exitCode: Schema.Int,
-}) {
+export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId}/CompilerFailed`)(
+  "CompilerFailed",
+  {
+    /** The compiler as it was given, such as `effect-tsgo tsrs`. */
+    compiler: Schema.String,
+    /** Its exit code. */
+    exitCode: Schema.Int,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`;
   }
@@ -556,17 +584,19 @@ export class CompilerFailed extends Schema.TaggedError<
  *
  * @internal
  */
-export class UnknownPackage extends Schema.TaggedError<
-  UnknownPackage,
-  { readonly brand: unique symbol }
->()("UnknownPackage", {
-  /** The name given. */
-  packageName: Schema.String,
-  /** Where the command looked, such as `packages/*`. */
-  where: Schema.String,
-  /** The packages it could have been, each as `<name> (<path from the root>)`. */
-  available: Schema.Array(Schema.String),
-}) {
+export class UnknownPackage extends Schema.TaggedError<UnknownPackage>(`${TypeId}/UnknownPackage`)(
+  "UnknownPackage",
+  {
+    /** The name given. */
+    packageName: Schema.String,
+    /** Where the command looked, such as `packages/*`. */
+    where: Schema.String,
+    /** The packages it could have been, each as `<name> (<path from the root>)`. */
+    available: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const missing = `no package in ${this.where} is named ${this.packageName}`;
     return this.available.length === 0
@@ -584,13 +614,15 @@ export class UnknownPackage extends Schema.TaggedError<
  *
  * @internal
  */
-export class NothingToUse extends Schema.TaggedError<
-  NothingToUse,
-  { readonly brand: unique symbol }
->()("NothingToUse", {
-  /** The package's name. */
-  packageName: Schema.String,
-}) {
+export class NothingToUse extends Schema.TaggedError<NothingToUse>(`${TypeId}/NothingToUse`)(
+  "NothingToUse",
+  {
+    /** The package's name. */
+    packageName: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.packageName} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`;
   }
@@ -604,13 +636,15 @@ export class NothingToUse extends Schema.TaggedError<
  *
  * @internal
  */
-export class SelfDependency extends Schema.TaggedError<
-  SelfDependency,
-  { readonly brand: unique symbol }
->()("SelfDependency", {
-  /** The package's name. */
-  packageName: Schema.String,
-}) {
+export class SelfDependency extends Schema.TaggedError<SelfDependency>(`${TypeId}/SelfDependency`)(
+  "SelfDependency",
+  {
+    /** The package's name. */
+    packageName: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.packageName} can't depend on itself; name another package as the dependency`;
   }
@@ -625,15 +659,16 @@ export class SelfDependency extends Schema.TaggedError<
  *
  * @internal
  */
-export class PrivateDependency extends Schema.TaggedError<
-  PrivateDependency,
-  { readonly brand: unique symbol }
->()("PrivateDependency", {
+export class PrivateDependency extends Schema.TaggedError<PrivateDependency>(
+  `${TypeId}/PrivateDependency`,
+)("PrivateDependency", {
   /** The public package's name. */
   target: Schema.String,
   /** The private package's name. */
   dependency: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.target} is public and ${this.dependency} is private; make ${this.dependency} public, or add it with --dev if only tests use it`;
   }
@@ -648,13 +683,14 @@ export class PrivateDependency extends Schema.TaggedError<
  *
  * @internal
  */
-export class DependencyCycle extends Schema.TaggedError<
-  DependencyCycle,
-  { readonly brand: unique symbol }
->()("DependencyCycle", {
+export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
+  `${TypeId}/DependencyCycle`,
+)("DependencyCycle", {
   /** The package names around the cycle, the first repeated last. */
   cycle: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.cycle.join(" -> ")} would be a cycle through dependencies and peerDependencies, which builds can't follow; move what they share into a package both depend on, or add it with --dev if only tests use it`;
   }
@@ -669,10 +705,9 @@ export class DependencyCycle extends Schema.TaggedError<
  *
  * @internal
  */
-export class InstalledFromNpm extends Schema.TaggedError<
-  InstalledFromNpm,
-  { readonly brand: unique symbol }
->()("InstalledFromNpm", {
+export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
+  `${TypeId}/InstalledFromNpm`,
+)("InstalledFromNpm", {
   /** The package that lists it. */
   target: Schema.String,
   /** The dependency's name. */
@@ -682,6 +717,8 @@ export class InstalledFromNpm extends Schema.TaggedError<
   /** What was asked: adding it as a Repo dependency, or removing one. */
   operation: Schema.Literals(["add", "rm"]),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const installs = `${this.target} installs ${this.dependency} from npm (${this.specifier})`;
     return this.operation === "add"
@@ -699,10 +736,9 @@ export class InstalledFromNpm extends Schema.TaggedError<
  *
  * @internal
  */
-export class OutsidePublicScope extends Schema.TaggedError<
-  OutsidePublicScope,
-  { readonly brand: unique symbol }
->()("OutsidePublicScope", {
+export class OutsidePublicScope extends Schema.TaggedError<OutsidePublicScope>(
+  `${TypeId}/OutsidePublicScope`,
+)("OutsidePublicScope", {
   /** The scope the name was given in. */
   given: Schema.String,
   /** The Repo's public scope. */
@@ -710,6 +746,8 @@ export class OutsidePublicScope extends Schema.TaggedError<
   /** The package's name without a scope, which is its folder. */
   unscoped: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten("publicScope")}`;
   }

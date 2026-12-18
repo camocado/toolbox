@@ -27,6 +27,10 @@ packages share that version. Inside the package:
 - `ai-docs/src/`: worked examples grouped by area (streams, schedules, testing, HTTP, SQL, CLI, AI)
 - `src/`: the module source, to confirm a signature or import path before you use it
 
+`AGENTS.md` and `ai-docs/` show application code. Where they differ from `src/`, follow `src/`.
+Each error passes its module's type ID as its identifier, `` `${TypeId}/<Tag>` ``, and carries it
+as `readonly [TypeId] = TypeId`, as in `src/cli/CliError.ts`.
+
 Check these before guessing:
 
 - the nearest `AGENTS.md` and any project-local Effect practices doc

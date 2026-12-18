@@ -35,7 +35,17 @@
     "allowJs": false,
     "checkJs": false,
     "skipLibCheck": true,
-    "types": [] // No ambient @types/*; each project opts in, e.g. ["node"].
-  },
-  "extends": "./tsconfig.effect.json"
+    "types": [], // No ambient @types/*; each project opts in, e.g. ["node"].
+    // The Effect language service supplies hovers, completions and refactors.
+    // Its diagnostics stay off so Oxlint reports the Effect rules once, with
+    // their severities in oxlint.config.ts. `effectFn` makes the quick fix for
+    // effect-fn-opportunity offer `Effect.fnUntraced`, as Effect's own repo does.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        "effectFn": ["untraced"]
+      }
+    ]
+  }
 }

@@ -4,18 +4,21 @@
 import { Schema } from "effect";
 import { CliError } from "effect/cli";
 
+const TypeId = "~@camocado/repokit/Errors";
+
 /**
  * Two flags given together that each choose the same thing.
  *
  * @internal
  */
-export class ConflictingFlags extends Schema.TaggedError<
-  ConflictingFlags,
-  { readonly brand: unique symbol }
->()("ConflictingFlags", {
+export class ConflictingFlags extends Schema.TaggedError<ConflictingFlags>(
+  `${TypeId}/ConflictingFlags`,
+)("ConflictingFlags", {
   /** The flags given together, as typed, such as `--dev`. */
   flags: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.flags.join(" and ")} can't be given together; pass only one: --dev for a package only tests and tools use, --peer for one the consumer provides`;
   }
@@ -29,13 +32,15 @@ export class ConflictingFlags extends Schema.TaggedError<
  *
  * @internal
  */
-export class NoFolderChosen extends Schema.TaggedError<
-  NoFolderChosen,
-  { readonly brand: unique symbol }
->()("NoFolderChosen", {
-  /** The flags that each choose one folder, such as `--tmp`. */
-  flags: Schema.Array(Schema.String),
-}) {
+export class NoFolderChosen extends Schema.TaggedError<NoFolderChosen>(`${TypeId}/NoFolderChosen`)(
+  "NoFolderChosen",
+  {
+    /** The flags that each choose one folder, such as `--tmp`. */
+    flags: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `No folder to clear: pass ${this.flags.join(", ")} or --all`;
   }
@@ -49,10 +54,12 @@ export class NoFolderChosen extends Schema.TaggedError<
  *
  * @internal
  */
-export class FoldersChanged extends Schema.TaggedError<
-  FoldersChanged,
-  { readonly brand: unique symbol }
->()("FoldersChanged", {}) {
+export class FoldersChanged extends Schema.TaggedError<FoldersChanged>(`${TypeId}/FoldersChanged`)(
+  "FoldersChanged",
+  {},
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return "What is in the folders changed while this ran, so nothing was deleted. Run it again to see the new list";
   }

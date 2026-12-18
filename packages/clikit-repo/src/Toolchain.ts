@@ -23,6 +23,8 @@ import * as Subprocess from "@camocado/clikit/Subprocess";
 import type * as Formatter from "./Formatter.ts";
 import * as PackageManager from "./PackageManager.ts";
 
+const TypeId = "~@camocado/clikit-repo/Toolchain";
+
 /**
  * How a tool run to its end went.
  *
@@ -91,10 +93,9 @@ export class Toolchain extends Context.Service<Toolchain, Service>()(
  * @category errors
  * @since 1.0.0
  */
-export class UnsupportedPackageManager extends Schema.TaggedError<
-  UnsupportedPackageManager,
-  { readonly brand: unique symbol }
->()("UnsupportedPackageManager", {
+export class UnsupportedPackageManager extends Schema.TaggedError<UnsupportedPackageManager>(
+  `${TypeId}/UnsupportedPackageManager`,
+)("UnsupportedPackageManager", {
   /** The Repo's root. */
   root: Schema.String,
   /** The one found, if any. */
@@ -102,6 +103,8 @@ export class UnsupportedPackageManager extends Schema.TaggedError<
   /** Those the CLI supports. */
   supported: Schema.Array(Schema.String),
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     const supported = `supported: ${this.supported.join(", ")}`;
     return this.found === undefined

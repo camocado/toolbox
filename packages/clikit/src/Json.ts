@@ -20,21 +20,25 @@ import * as JsonEdits from "./internal/json-edits.ts";
 import * as JsonText from "./internal/json-text.ts";
 import { withoutTrailingSeparator } from "./internal/paths.ts";
 
+const TypeId = "~@camocado/clikit/Json";
+
 /**
  * A file read as JSON that isn't.
  *
  * @category errors
  * @since 1.0.0
  */
-export class InvalidJson extends Schema.TaggedError<
-  InvalidJson,
-  { readonly brand: unique symbol }
->()("InvalidJson", {
-  /** The file, absolute. */
-  path: Schema.String,
-  /** What the parser reported. */
-  problem: Schema.String,
-}) {
+export class InvalidJson extends Schema.TaggedError<InvalidJson>(`${TypeId}/InvalidJson`)(
+  "InvalidJson",
+  {
+    /** The file, absolute. */
+    path: Schema.String,
+    /** What the parser reported. */
+    problem: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} isn't valid JSON: ${this.problem}`;
   }

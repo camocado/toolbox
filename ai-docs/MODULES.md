@@ -23,7 +23,7 @@ Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
 Every export of an internal module carries `@internal`, and `stripInternal` leaves it out of the shipped `.d.ts`. So a public declaration whose type names one ships a reference to nothing. A type a public declaration names is API, and goes in a public module.
 
-Before making one public, check the public type needs it. A type ID's property marks identity, as Effect's do: `readonly [TypeId]: typeof TypeId`, or a variance struct of phantom type parameters, never runtime data. `Ask.Asked` once stored when its parameter is asked under its type ID, which made an internal type public; the annotation the command to run reads already holds that.
+Before making one public, check the public type needs it. A type ID's property marks identity, as Effect's do: `readonly [TypeId]: typeof TypeId`, or a variance struct of phantom type parameters, never runtime data: see [EFFECT-PATTERNS.md](./EFFECT-PATTERNS.md). `Ask.Asked` once stored when its parameter is asked under its type ID, which made an internal type public; the annotation the command to run reads already holds that.
 
 The tag goes on each export, never on the module's header: TypeScript reads a header comment as the first import's, and strips the import with it.
 

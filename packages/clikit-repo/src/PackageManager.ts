@@ -13,6 +13,8 @@ import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import type * as Draft from "@camocado/clikit/Draft";
 
+const TypeId = "~@camocado/clikit-repo/PackageManager";
+
 /**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.
  *
@@ -64,15 +66,16 @@ export interface PackageManager {
  * @category errors
  * @since 1.0.0
  */
-export class UnexpectedOutput extends Schema.TaggedError<
-  UnexpectedOutput,
-  { readonly brand: unique symbol }
->()("UnexpectedOutput", {
+export class UnexpectedOutput extends Schema.TaggedError<UnexpectedOutput>(
+  `${TypeId}/UnexpectedOutput`,
+)("UnexpectedOutput", {
   /** The command, such as `vp ls`. */
   command: Schema.String,
   /** What it printed. */
   output: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.command} printed unexpected output: ${this.output}`;
   }
@@ -87,15 +90,16 @@ export class UnexpectedOutput extends Schema.TaggedError<
  * @category errors
  * @since 1.0.0
  */
-export class InvalidWorkspace extends Schema.TaggedError<
-  InvalidWorkspace,
-  { readonly brand: unique symbol }
->()("InvalidWorkspace", {
+export class InvalidWorkspace extends Schema.TaggedError<InvalidWorkspace>(
+  `${TypeId}/InvalidWorkspace`,
+)("InvalidWorkspace", {
   /** The file, absolute. */
   path: Schema.String,
   /** What is wrong with it. */
   issue: Schema.String,
 }) {
+  readonly [TypeId] = TypeId;
+
   override get message() {
     return `${this.path} doesn't list the Repo's packages: ${this.issue}`;
   }

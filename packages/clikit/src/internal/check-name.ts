@@ -6,10 +6,9 @@ import { Context } from "effect";
  *
  * @internal
  */
-export const CheckName = Context.Reference<string | undefined>(
-  "@camocado/clikit/internal/check-name/CheckName",
-  { defaultValue: () => undefined },
-);
+export const CheckName = Context.Reference<string | undefined>("@camocado/clikit/Check/CheckName", {
+  defaultValue: () => undefined,
+});
 
 /**
  * How a line says which of `names` it came from: `(pkg) `, padded so what

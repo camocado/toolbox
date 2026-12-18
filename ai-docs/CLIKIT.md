@@ -60,21 +60,7 @@ Command.run(cli.pipe(Command.provide(appLayer), CliKit.withRunMode), { version }
 
 ## Errors
 
-Errors are Effect's (ADR-0005). An error is a plain `Schema.TaggedError` with a plain-text `message` built from its fields. One meant for people also sets Effect's `[CliError.userMessage]` to that message, and `Command.run` prints it under its `ERROR` heading on stderr, under `--json` too. No error carries styled text, an exit code of CliKit's, or a sentence beyond `message`:
-
-```ts
-class AlreadyExists extends Schema.TaggedError<AlreadyExists, { readonly brand: unique symbol }>()(
-  "AlreadyExists",
-  { dir: Schema.String },
-) {
-  override get message() {
-    return `${this.dir} already exists`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-```
+Errors are Effect's (ADR-0005), in the form [EFFECT-PATTERNS.md](./EFFECT-PATTERNS.md) gives: a `Schema.TaggedError` with its module's type ID, and `CliKitError.ts` as the example. What CliKit adds is how one reaches a person. Its `message` is plain text built from its fields. One meant for people also sets Effect's `[CliError.userMessage]` to that message, and `Command.run` prints it under its `ERROR` heading on stderr, under `--json` too. No error carries styled text, an exit code of CliKit's, or a sentence beyond `message`.
 
 - **Exit codes are Effect's:** an error's own `Runtime.errorExitCode`, otherwise 1; 130 on interruption, including a quit at a prompt. CliKit adds no exit-code model.
 - **An error without `userMessage`**, and a defect, are left to the runtime, which reports them as unexpected failures and exits 1.
