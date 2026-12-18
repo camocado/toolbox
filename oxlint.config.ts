@@ -19,6 +19,13 @@ export default {
     "vite-plus/prefer-vite-plus-imports": "error",
     // Owned here rather than in tsconfig: this is what Oxlint reads.
     "effecttsgo/effect-fn-opportunity": "error",
+    // Off, as Effect's own repo has them in its tsconfig.base.json. An error's
+    // identity is its module's type ID (ai-docs/EFFECT-PATTERNS.md), not a brand.
+    // Every package uses Effect's unstable and experimental modules, at the one
+    // version the catalog pins, so the tests meet any break first.
+    "effecttsgo/schema-class-missing-brand": "off",
+    "effecttsgo/unstable-api-usage": "off",
+    "effecttsgo/experimental-api-usage": "off",
     // Modules never import each other in a cycle, inside a package or across packages.
     "import/no-cycle": "error",
   },

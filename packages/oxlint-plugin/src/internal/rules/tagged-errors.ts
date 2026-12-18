@@ -7,9 +7,8 @@
  * The type ID is what tells an error apart from another with the same tag
  * and fields, such as two packages' `UnknownPackage`: a plain object can't
  * pass for an error, whose type holds `YieldableError`'s members. So errors
- * take no brand type argument, and `tsconfig.effect.json` leaves them out of
- * the classes `effecttsgo/schema-class-missing-brand` asks one of. Data
- * classes keep it. A test's errors are its own.
+ * take no brand type argument, as in Effect's source, and
+ * `effecttsgo/schema-class-missing-brand` is off. A test's errors are its own.
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import { moduleAt } from "../modules.ts";

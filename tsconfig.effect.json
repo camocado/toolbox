@@ -8,13 +8,7 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "effectFn": ["untraced"],
-        // Errors get their identity from their module's type ID, as Effect's own
-        // library errors do, so only data classes take the brand
-        // schema-class-missing-brand asks for: a plain object passes for one.
-        "brandedSchemaClasses": ["Class", "TaggedClass", "Opaque"],
-        // @effect/vitest is unstable in its entirety and every test uses it.
-        "allowedUnstableApis": ["@effect/vitest"]
+        "effectFn": ["untraced"]
       }
     ]
   }
