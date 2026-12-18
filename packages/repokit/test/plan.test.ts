@@ -776,9 +776,10 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
       const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
       const files = Object.fromEntries(
-        ["packages/foo/bin/foo.mjs", "packages/foo/vite.config.ts", "packages/foo/rk.pack.ts"].map(
-          (file) => [at(file), written(plan, file) ?? ""],
-        ),
+        ["packages/foo/bin/foo.mjs", "packages/foo/vite.config.ts"].map((file) => [
+          at(file),
+          written(plan, file) ?? "",
+        ]),
       );
       expect(run(check({ ...after, files: { ...after.files, ...files } }))).toEqual(NOTHING);
     }),

@@ -413,12 +413,6 @@ const cliRules = Effect.fnUntraced(function* (options: {
       different: `the stub for bin ${bin} isn't the one rk writes`,
     });
   }
-  yield* keepFile({
-    file: path.join(member.dir, ViteConfigs.PACK),
-    text: yield* buildTemplate(ViteConfigs.PACK),
-    missing: "a CLI has no Pack options",
-    different: "the Pack options aren't the ones rk writes",
-  });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
     yield* findings.fix(

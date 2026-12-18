@@ -75,7 +75,7 @@ const templatesFixture = Effect.gen(function* () {
   }
   // The build templates for public packages, as repokit ships them.
   yield* fs.makeDirectory(path.join(templatesDir, "build"));
-  for (const file of ["bin.mjs", "vite.config.ts", "rk.pack.ts"] as const) {
+  for (const file of ["bin.mjs", "vite.config.ts"] as const) {
     yield* fs.writeFileString(path.join(templatesDir, "build", file), TestRepo.buildTemplate(file));
   }
   return templatesDir;

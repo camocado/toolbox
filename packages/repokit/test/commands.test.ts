@@ -1870,14 +1870,6 @@ describe("pkg check", () => {
         missing: "a CLI has no stub for its bin c",
         different: "the stub for bin c isn't the one rk writes",
       },
-      {
-        file: "package's Pack options",
-        path: "/repo/packages/c/rk.pack.ts",
-        location: "packages/c/rk.pack.ts",
-        text: TestRepo.buildTemplate("rk.pack.ts"),
-        missing: "a CLI has no Pack options",
-        different: "the Pack options aren't the ones rk writes",
-      },
     ])(
       "reports the $file missing or changed, and --fix writes it",
       ({ path, location, text, missing, different }) =>
@@ -1900,28 +1892,28 @@ describe("pkg check", () => {
         }),
     );
 
-    it.effect("a nested CLI gets a stub for each bin and a package-local Pack config", () =>
-      Effect.gen(function* () {
-        const dir = "/repo/packages/tools/c";
-        const { repo, exists } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            [`${dir}/package.json`]: cliManifest({
-              bin: { c: "./bin/c.mjs", cc: "./bin/cc.mjs" },
-            }),
-          },
-          patterns: ["packages/*", "packages/tools/*"],
-        });
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
-        expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
-        expect(yield* repo.draft.readFileString(`${dir}/vite.config.ts`)).toBe(
-          TestRepo.buildTemplate("vite.config.ts"),
-        );
-        expect(yield* repo.draft.readFileString(`${dir}/rk.pack.ts`)).toBe(
-          TestRepo.buildTemplate("rk.pack.ts"),
-        );
-      }),
+    it.effect(
+      "a nested CLI gets a stub for each bin and a Vite config on CliKit's Pack options",
+      () =>
+        Effect.gen(function* () {
+          const dir = "/repo/packages/tools/c";
+          const { repo, exists } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              [`${dir}/package.json`]: cliManifest({
+                bin: { c: "./bin/c.mjs", cc: "./bin/cc.mjs" },
+              }),
+            },
+            patterns: ["packages/*", "packages/tools/*"],
+          });
+          expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+          expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
+          expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
+          const config = yield* repo.draft.readFileString(`${dir}/vite.config.ts`);
+          expect(config).toBe(TestRepo.buildTemplate("vite.config.ts"));
+          expect(config).toContain('from "@camocado/clikit/pack"');
+          expect(yield* exists(`${dir}/rk.pack.ts`)).toBe(false);
+        }),
     );
 
     it.effect("keeps its own Vite config as it is, under any name Vite reads", () =>

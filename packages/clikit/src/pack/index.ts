@@ -1,4 +1,15 @@
-// rk writes and keeps this file. Configure Vite in vite.config.ts.
+/**
+ * The Vite+ Pack options a CLI builds with: one Node bundle from `src/bin.ts`
+ * that holds only what the CLI's devDependencies reach, with the notices of
+ * the third-party code inside it written beside the CLI's manifest.
+ *
+ * A CLI's Vite config imports them, and nothing else does: they run at build
+ * time and read the disk with `node:fs`, so no CLI's bundle holds them
+ * (ADR-0006). They find the CLI from the folder Pack runs in, the one `entry`
+ * and `outDir` resolve against, so every option agrees on one package.
+ *
+ * @since 1.0.0
+ */
 import * as Fs from "node:fs";
 import * as Path from "node:path";
 import type { PackUserConfig, TsdownPlugin } from "vite-plus/pack";
@@ -156,14 +167,25 @@ const noticesFile = (packages: ReadonlyArray<BundledPackage>) =>
   ].join("\n\n") + "\n";
 
 /**
- * Writes `THIRD_PARTY_NOTICES.md` beside the manifest of the CLI in `dir`,
- * never into its build: every third-party package the bundle holds code of,
- * with its license, from the modules the build put in.
+ * The plugin that holds a CLI's bundle to its devDependencies' tree, and writes
+ * its notices after. Both find the CLI from Pack's `cwd`: in the config, for
+ * the allowlist, which has to be set before Pack resolves its options, and
+ * resolved, for the notices. Pack calls neither hook for `vp test` or `vp lint`,
+ * so they never walk the dependencies.
  */
-const noticesPlugin = (dir: string) =>
-  ({
-    name: "rk:third-party-notices",
+const cliPlugin = (): TsdownPlugin => {
+  let dir: string | undefined;
+  return {
+    name: "clikit:cli",
+    tsdownConfig(config) {
+      const names = bundleable(Path.resolve(config.cwd ?? process.cwd()));
+      config.deps = { ...config.deps, onlyBundle: onlyBundle(names), onlyImport: [] };
+    },
+    tsdownConfigResolved(resolved) {
+      dir = resolved.cwd;
+    },
     writeBundle(_options, bundle) {
+      if (dir === undefined) throw new Error("Pack wrote a bundle before it resolved its config");
       const thirdPartyOf = thirdPartyFinder();
       const packages = new Map<string, BundledPackage>();
       for (const output of Object.values(bundle)) {
@@ -181,8 +203,32 @@ const noticesPlugin = (dir: string) =>
       );
       Fs.writeFileSync(Path.join(dir, NOTICES), noticesFile(sorted));
     },
-  }) satisfies TsdownPlugin;
+  } satisfies TsdownPlugin;
+};
 
+/**
+ * The Pack options of a CLI: a CLI's Vite config gives them as its `pack`.
+ *
+ * **Details**
+ *
+ * They bundle `src/bin.ts` to `dist/bin.mjs`, ESM for Node, with its source map
+ * and the legal comments of the code inside it. The build fails on anything
+ * the bundle would hold from outside the CLI's devDependencies and what they
+ * depend on, and on anything it would import but Node's own modules. It writes
+ * `THIRD_PARTY_NOTICES.md` beside the CLI's manifest, never into `dist/`: each
+ * package from `node_modules` the bundle holds code of, with its license.
+ *
+ * **Example** (A CLI's Vite config)
+ *
+ * ```ts
+ * import { cliPack } from "@camocado/clikit/pack"
+ *
+ * export default { pack: cliPack }
+ * ```
+ *
+ * @category constants
+ * @since 1.0.0
+ */
 export const cliPack = {
   entry: { bin: "src/bin.ts" },
   outDir: "dist",
@@ -193,8 +239,5 @@ export const cliPack = {
   // License comments stay with the code they cover.
   outputOptions: { comments: { legal: true, annotation: false, jsdoc: false } },
   dts: false,
-  plugins: [noticesPlugin(import.meta.dirname)],
-  get deps() {
-    return { onlyBundle: onlyBundle(bundleable(import.meta.dirname)), onlyImport: [] };
-  },
+  plugins: [cliPlugin()],
 } satisfies PackUserConfig;

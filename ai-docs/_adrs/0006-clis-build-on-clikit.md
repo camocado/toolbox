@@ -8,6 +8,8 @@ Amended in #95: the Repo primitives were first everything in repokit but its han
 
 Amended in #176: the Repo primitives were first a package of their own beside CliKit, with CliKit as its peer, chosen over putting them in CliKit. That choice is reversed. They are CliKit's `repo` submodule now, as test support is its `testing` one. A CLI has one dependency and one import path; no second such package exists or is planned; and CliKit is `sideEffects: false` and its root leaves `repo` out, so a CLI that never imports `@camocado/clikit/repo` bundles none of it, which the release check proves.
 
+Amended in #175: CliKit's `pack` submodule, `@camocado/clikit/pack`, holds the Vite+ Pack options a CLI builds with, which every CLI first held a copy of, as `rk.pack.ts`, that rk kept identical to its template. repokit is a CLI and can't be imported, and CliKit is what every CLI already depends on. `pack` reads the disk with `node:fs`, the one exception to CliKit importing no platform package: it runs only at build time, only a CLI's Vite config imports it, and CliKit is `sideEffects: false`, so no CLI's bundle holds it, which the release check proves of repokit's. Vite+ is an optional peer, for its types alone, so a CLI that never imports `pack` needn't have it.
+
 ## Consequences
 
 - `repo` names no folder, scope, flag or command. A package carries the Workspace pattern that matched it, and the CLI decides what the pattern means.
@@ -15,4 +17,5 @@ Amended in #176: the Repo primitives were first a package of their own beside Cl
 - A program that changes files without providing a `Draft` layer doesn't compile: the missing service is in its type.
 - A program depends on CliKit alone for both, and on `effect` beside it: `effect` is CliKit's peer, so the two share one copy.
 - An error lives with the code that raises it. CliKit owns the failure a check raises, `Subprocess`'s errors and `Json.InvalidJson`; `repo` owns the Repo's; programs own theirs.
+- `pack` finds the CLI from the folder Pack runs in, the one its `entry` and `outDir` resolve against, so its options agree on one package; its plugin sets the allowlist in tsdown's `tsdownConfig` hook, which tsdown skips for a plugin loaded through `fromVite`.
 - Spawning a process stays Effect's. CliKit's `Subprocess` only keeps a tool's output off stdout, which carries the Result.
