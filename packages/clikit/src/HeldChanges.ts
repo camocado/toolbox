@@ -15,7 +15,7 @@
  * @since 1.0.0
  */
 import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
-import type * as Change from "./Change.ts";
+import * as Change from "./Change.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
 import { Committed } from "./internal/committed.ts";
@@ -214,9 +214,10 @@ const withoutWrite = (held: ReadonlyArray<HeldChange>, path: string) => {
 };
 
 const changeOf = HeldChange.$match({
-  Write: ({ path, created }): Change.Change => ({ _tag: created ? "Create" : "Update", path }),
-  Copy: ({ from, to }): Change.Change => ({ _tag: "Copy", from, to }),
-  Remove: ({ path }): Change.Change => ({ _tag: "Remove", path }),
+  Write: ({ path, created }): Change.Change =>
+    created ? Change.Change.cases.Create.make({ path }) : Change.Change.cases.Update.make({ path }),
+  Copy: ({ from, to }): Change.Change => Change.Change.cases.Copy.make({ from, to }),
+  Remove: ({ path }): Change.Change => Change.Change.cases.Remove.make({ path }),
 });
 
 type Action = Data.TaggedEnum<{

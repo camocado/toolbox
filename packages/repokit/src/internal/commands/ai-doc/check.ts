@@ -32,6 +32,7 @@ export const check = Command.make("check", {}, () =>
   Effect.flatMap(Repo.Repo, (repo) => repo.checkAiDocs).pipe(
     RepoError.draftFailed,
     Check.failOnFindings,
+    Effect.map((checked) => AiDocCheckResult.make(checked)),
     Output.command({ result: AiDocCheckResult, text }),
   ),
 ).pipe(
