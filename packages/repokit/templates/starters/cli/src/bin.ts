@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The executable: the command in `internal/cli.ts`, run on Node.
+ * The executable: the CLI in `internal/cli.ts`, run on Node.
  *
  * @since 1.0.0
  */

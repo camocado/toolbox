@@ -596,17 +596,18 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
             yield* typechecksAndPasses(command);
           }
 
-          const greet = (command: string) => vp(["exec", command, "Ada", "--json"]);
+          const greet = (command: string) => vp(["exec", command, "greet", "Ada", "--json"]);
           // The private one runs from source; the public one's stub says to build first.
           const fromSource = yield* greet("cli-private");
           expect(fromSource, fromSource.stderr).toMatchObject({ exitCode: 0 });
           expect(JSON.parse(fromSource.stdout)).toEqual({ greeting: "Hello, Ada!" });
           // Its help goes by the same name, not the Starter's placeholder.
           const help = yield* succeeds(["exec", "cli-private", "--help"]);
-          expect(help.stdout).toContain("cli-private Ada --json");
+          expect(help.stdout).toContain("cli-private <subcommand>");
+          expect(help.stdout).toContain("greet");
           expect(help.stdout).not.toContain("mycli");
           // By its path too, as pkg add says to try it.
-          const byPath = yield* node(["packages/cli-private/src/bin.ts", "Ada", "--json"]);
+          const byPath = yield* node(["packages/cli-private/src/bin.ts", "greet", "Ada", "--json"]);
           expect(byPath, byPath.stderr).toMatchObject({ exitCode: 0 });
           const unbuilt = yield* greet("cli-public");
           expect(unbuilt.exitCode).toBe(1);
@@ -614,7 +615,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
 
           const built = yield* buildCli("cli-public");
           expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
-          const stubByPath = yield* node(["packages/cli-public/bin/bin.mjs", "Ada"]);
+          const stubByPath = yield* node(["packages/cli-public/bin/bin.mjs", "greet", "Ada"]);
           expect(stubByPath, stubByPath.stderr).toMatchObject({ exitCode: 0 });
           const fromBundle = yield* greet("cli-public");
           expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });

@@ -160,7 +160,7 @@ export const STARTER_FILES = {
     "test/Greeter.test.ts",
     "test/fixtures/sample.json",
   ],
-  cli: ["src/bin.ts", "src/internal/cli.ts", "test/cli.test.ts"],
+  cli: ["src/bin.ts", "src/internal/cli.ts", "src/internal/commands/greet.ts", "test/cli.test.ts"],
 } satisfies Record<Model.NewKind, ReadonlyArray<string>>;
 
 /** The Starter for `kind`, read from the real disk as repokit reads it. */

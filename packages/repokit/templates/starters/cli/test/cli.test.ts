@@ -15,8 +15,8 @@ const run = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return (yield* TestConsole.logLines).join("\n");
 });
 
-it.effect("greets the name it is given, as JSON under --json", () =>
+it.effect("greet greets the name it is given, as JSON under --json", () =>
   Effect.gen(function* () {
-    expect(JSON.parse(yield* run(["Ada", "--json"]))).toEqual({ greeting: "Hello, Ada!" });
+    expect(JSON.parse(yield* run(["greet", "Ada", "--json"]))).toEqual({ greeting: "Hello, Ada!" });
   }),
 );
