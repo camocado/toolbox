@@ -632,6 +632,28 @@ export class NothingToUse extends Schema.TaggedError<NothingToUse>(`${TypeId}/No
 }
 
 /**
+ * An app named as a dependency, which nothing may depend on.
+ *
+ * @internal
+ */
+export class AppDependency extends Schema.TaggedError<AppDependency>(`${TypeId}/AppDependency`)(
+  "AppDependency",
+  {
+    /** The app's name. */
+    packageName: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.packageName} can't be a dependency: it is an app, under apps/, and nothing may depend on one; move what others need into a package under packages/, and name that`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A package named as its own dependency.
  *
  * @internal

@@ -678,7 +678,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect(
-      "dep add offers what has exports or bin, but the target and what is already in the field",
+      "dep add offers what has exports or bin, but an app, the target and what is already in the field",
       () =>
         inRepo(files, (repo) =>
           Effect.gen(function* () {
@@ -686,12 +686,10 @@ layer(NodeServices.layer)("Repo", (it) => {
               repo.addableDependencies({ target: ref(target), field });
             expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
               "@camocado/repokit",
-              "@repo/api",
               "@repo/c",
             ]);
             expect(names(yield* offered("@repo/a", "dependencies"))).toEqual([
               "@camocado/repokit",
-              "@repo/api",
               "@repo/b",
               "@repo/c",
             ]);

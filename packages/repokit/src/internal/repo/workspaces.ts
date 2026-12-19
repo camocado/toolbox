@@ -1,7 +1,7 @@
 /**
  * Which packages `rk` manages, by convention: every one under `packages/`, at
- * any depth, so a group such as `packages/tooling/oxlint` too. And the folders
- * a new one can go in.
+ * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
+ * every one under `apps/`. And the folders a new package can go in.
  */
 import { Effect, Path } from "effect";
 import * as Members from "./members.ts";
@@ -54,13 +54,33 @@ export const isUnderManaged = (options: {
   readonly root: string;
   readonly dir: string;
   readonly path: Pick<Path.Path, "relative" | "sep">;
-}) => isBelow(options.path.relative(options.root, options.dir).split(options.path.sep));
+}) => isBelow({ ...options, folder: MANAGED });
 
-/** Whether the folder of `segments`, from the root, is `packages/` or below it. */
-const isAtOrBelow = (segments: ReadonlyArray<string>) => segments[0] === MANAGED;
+/** The folder every app is under, from the root. */
+const APPS = "apps";
 
-/** Whether the folder of `segments`, from the root, is below `packages/`. */
-const isBelow = (segments: ReadonlyArray<string>) => isAtOrBelow(segments) && segments.length > 1;
+/**
+ * Whether the package in `dir` is under `apps/`, at any depth.
+ *
+ * @internal
+ */
+export const isUnderApps = (options: {
+  readonly root: string;
+  readonly dir: string;
+  readonly path: Pick<Path.Path, "relative" | "sep">;
+}) => isBelow({ ...options, folder: APPS });
+
+/** Whether `dir` is below `folder`, one of the root's. */
+const isBelow = (options: {
+  readonly root: string;
+  readonly dir: string;
+  readonly path: Pick<Path.Path, "relative" | "sep">;
+  readonly folder: string;
+}) => {
+  const { root, dir, path, folder } = options;
+  const segments = path.relative(root, dir).split(path.sep);
+  return segments[0] === folder && segments.length > 1;
+};
 
 /**
  * The folders under `packages/` a new package can go in, from the root, in
@@ -76,7 +96,7 @@ export const newPackageFolders = Effect.gen(function* () {
   const usable = (yield* patterns).filter(
     (pattern) => WILDCARD.test(pattern) && !inTemplates(path.join(root, split(pattern).folder)),
   );
-  return foldersIn(usable).filter((folder) => isAtOrBelow(folder.split("/")));
+  return foldersIn(usable).filter((folder) => folder.split("/")[0] === MANAGED);
 });
 
 /**

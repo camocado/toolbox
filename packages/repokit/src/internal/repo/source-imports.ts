@@ -21,13 +21,23 @@ export const SOURCE_TARGET = "./src/*.ts";
  *
  * @internal
  */
-export const withSourceImports = (json: Schema.JsonObject): Schema.JsonObject => {
+export const withSourceImports = (json: Schema.JsonObject): Schema.JsonObject =>
+  "exports" in json ? withSourcePattern(json) : json;
+
+/**
+ * A manifest with `#src/*` in its `imports` whether or not it has `exports`,
+ * for an app, which has none: last when `imports` is new and there are none to
+ * follow.
+ *
+ * @internal
+ */
+export const withSourcePattern = (json: Schema.JsonObject): Schema.JsonObject => {
   const current = json["imports"];
-  if (!("exports" in json) || (isObject(current) && current[SOURCE_PATTERN] === SOURCE_TARGET)) {
+  if (isObject(current) && current[SOURCE_PATTERN] === SOURCE_TARGET) {
     return json;
   }
   const imports = { ...(isObject(current) ? current : {}), [SOURCE_PATTERN]: SOURCE_TARGET };
-  if ("imports" in json) {
+  if ("imports" in json || !("exports" in json)) {
     return { ...json, imports };
   }
   return Object.fromEntries(

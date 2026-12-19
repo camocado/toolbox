@@ -1508,6 +1508,34 @@ describe("a public package's build script", () => {
   });
 });
 
+describe("an app", () => {
+  const withApp = (json: object) => ({
+    ...TestRepo.PACKAGES,
+    [`${root}/apps/web/package.json`]: JSON.stringify({ name: "@repo/web", ...json }),
+  });
+  const exports = { ".": "./src/index.ts" };
+
+  it.effect("pkg check --fix reports one that isn't private or has exports, and fails", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* inMemory({ files: withApp({ exports }) });
+      expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+      const errors = yield* stderr;
+      expect(errors).toContain("[apps/web/package.json]: an app isn't private");
+      expect(errors).toContain("[apps/web/package.json]: an app has exports");
+      expect(yield* manifest("apps/web")).toEqual({ name: "@repo/web", exports });
+    }),
+  );
+
+  it.effect("dep add refuses one as the dependency, saying why, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory({ files: withApp({ private: true, exports }) });
+      expect(yield* run(repo, ["dep", "add", "@repo/foo", "@repo/web", "--dev"])).toBe(1);
+      expect(yield* stderr).toContain("@repo/web can't be a dependency: it is an app");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+});
+
 describe("pkg check", () => {
   const manifest = "/repo/packages/foo/package.json";
   const buildConfig = "/repo/packages/foo/tsconfig.build.json";

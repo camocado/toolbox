@@ -136,14 +136,17 @@ const privateLeftovers = (
  */
 const unresolvedWorkspaceDependencies = (options: {
   readonly member: Members.Member;
+  /** Every member's name. */
   readonly names: ReadonlySet<string>;
+  /** Those an entry may name: never an app's. */
+  readonly dependable: ReadonlyMap<string, Members.Member>;
   readonly path: Path.Path;
 }): ReadonlyArray<Findings.Reported> => {
-  const { member, names, path } = options;
+  const { member, names, dependable, path } = options;
   return Dependencies.workspaceEntries(member.manifest)
     .filter(({ name }) => !names.has(name))
     .map(({ field, name, specifier }) => {
-      const candidates = [...names].filter(
+      const candidates = [...dependable.keys()].filter(
         (candidate) =>
           candidate !== name &&
           Packages.splitName(candidate).unscoped === Packages.splitName(name).unscoped,
@@ -204,9 +207,56 @@ const outsideScope = (options: {
   };
 };
 
+/** Each Repo dependency a member has on an app, which nothing may depend on. */
+const dependenciesOnApps = (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+  readonly apps: ReadonlySet<string>;
+}): ReadonlyArray<Findings.Reported> =>
+  Dependencies.workspaceEntries(options.member.manifest)
+    .filter(({ name }) => options.apps.has(name))
+    .map(({ field, name }) => ({
+      location: options.manifest,
+      problem: `${field} has ${name}, an app, which nothing may depend on`,
+      fix: Findings.manual("move what it uses into a package under packages/, and depend on that"),
+    }));
+
+/**
+ * The rules of an app: it is private and has no `exports`, each a person's to
+ * mend, and one with a `src/` folder has the `#src/*` import its tests use.
+ */
+const appRules = Effect.fnUntraced(function* (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+}) {
+  const { member, manifest } = options;
+  const findings = yield* Findings.Findings;
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  if (!Packages.isPrivate(member)) {
+    yield* findings.report({
+      location: manifest,
+      problem: "an app isn't private",
+      fix: Findings.manual('set "private": true, since an app is deployed, never published'),
+    });
+  }
+  if ("exports" in member.json) {
+    yield* findings.report({
+      location: manifest,
+      problem: "an app has exports, but nothing may depend on an app",
+      fix: Findings.manual(
+        "move what others import into a package under packages/, and delete exports",
+      ),
+    });
+  }
+  if (yield* draft.exists(path.join(member.dir, "src"))) {
+    yield* addSourceImports(manifest, SourceImports.withSourcePattern);
+  }
+});
+
 /**
  * The rules every package is held to, run on each in turn: a public one's
- * by its kind. `created` is a package this run created, which the Repo
+ * by its kind, and an app's of its own. `created` is a package this run created, which the Repo
  * doesn't list yet.
  */
 const runRules = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
@@ -226,16 +276,29 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
+  const isApp = (member: Members.Member) => Packages.isApp({ root, path, member });
+  const apps = new Set([...byName].flatMap(([name, member]) => (isApp(member) ? [name] : [])));
+  /** What a package may depend on. A dependency on an app is reported as that, and as nothing else. */
+  const dependable = new Map([...byName].filter(([name]) => !apps.has(name)));
   /** One member's rules; gives whether a fix adds a dependency, which only an install links. */
   const memberRules = Effect.fnUntraced(function* (member: Members.Member) {
+    const manifest = Packages.manifestPath({ path, member });
+    yield* Effect.forEach(dependenciesOnApps({ member, manifest, apps }), findings.report);
+    if (isApp(member)) {
+      yield* appRules({ member, manifest });
+      return false;
+    }
+    // A package outside packages/ and apps/ is left alone.
+    if (member.kind !== "root" && !Workspaces.isUnderManaged({ root, dir: member.dir, path })) {
+      return false;
+    }
     yield* Effect.forEach(
-      unresolvedWorkspaceDependencies({ member, names, path }),
+      unresolvedWorkspaceDependencies({ member, names, dependable, path }),
       findings.report,
     );
     if (member.kind === "root") {
       return false;
     }
-    const manifest = Packages.manifestPath({ path, member });
     yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
     if (Packages.isPrivate(member)) {
       yield* Effect.forEach(privateLeftovers(member, path), findings.report);
@@ -246,7 +309,9 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     const addsClikit =
       Packages.kindOf(member) === "cli"
         ? (yield* cliRules({ member, manifest, byName })).addsClikit
-        : yield* libraryRules({ member, manifest, byName, publicManifest }).pipe(Effect.as(false));
+        : yield* libraryRules({ member, manifest, byName: dependable, publicManifest }).pipe(
+            Effect.as(false),
+          );
     yield* licenseRules({ member, manifest, root });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
@@ -255,12 +320,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
     return addsClikit;
   });
-  // What isn't the root or under packages/, such as an app, is left alone.
-  const covered = members.filter(
-    (member) =>
-      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
-  );
-  const relinked = yield* Effect.forEach(covered, memberRules);
+  const relinked = yield* Effect.forEach(members, memberRules);
   return { relinks: relinked.some(Boolean) };
 });
 
@@ -307,13 +367,10 @@ const blockInternals = (manifest: string) =>
     ),
   );
 
-/** Fixes a manifest whose tests can't import its modules as `#src/*`. */
-const addSourceImports = (manifest: string) =>
+/** Fixes a manifest whose tests can't import its modules as `#src/*`, with `edit`. */
+const addSourceImports = (manifest: string, edit = SourceImports.withSourceImports) =>
   Effect.flatMap(Findings.Findings, (findings) =>
-    findings.fix(
-      "tests can't import its modules as #src/*",
-      PackageJson.edit(manifest, SourceImports.withSourceImports),
-    ),
+    findings.fix("tests can't import its modules as #src/*", PackageJson.edit(manifest, edit)),
   );
 
 /** The text of the build template `file`, which rk writes as it is, or nearly. */
@@ -563,8 +620,8 @@ export interface Checked {
 /**
  * Checks the manifest and build config of every package under `packages/`,
  * templates included, against the Repo: fixes what can be derived, in the
- * Draft, and reports the rest, all through `Findings`. A package elsewhere,
- * such as an app, is left alone.
+ * Draft, and reports the rest, all through `Findings`. An app, a package under
+ * `apps/`, has rules of its own, and a package elsewhere is left alone.
  *
  * **Details**
  *
@@ -575,6 +632,9 @@ export interface Checked {
  * packages it builds against. A public CLI lists CliKit, whose Pack options
  * it builds with, and has a stub for each bin. What needs a decision, such
  * as a private package that still carries publish fields, is reported.
+ *
+ * An app is private and has no `exports`, and no package, wherever it is,
+ * depends on one. One with a `src/` folder has the `#src/*` import.
  *
  * @internal
  */
@@ -897,7 +957,7 @@ export interface RemoveDependency extends DependencyParties {
 export interface AddDependencyInput {
   /** The managed package that gains the dependency. */
   readonly target: Model.PackageRef;
-  /** The package it depends on, in any folder, with `exports` or `bin`. */
+  /** The package it depends on, in any folder but `apps/`, with `exports` or `bin`. */
   readonly dependency: Model.PackageRef;
   /** The field to list it in. */
   readonly field: AddableField;
@@ -935,6 +995,7 @@ const partiesOf = (options: {
  * - a target that isn't a managed package, and a dependency
  *   that isn't a package in the Repo, with `UnknownPackage`;
  * - a package depending on itself, with `SelfDependency`;
+ * - an app as the dependency, with `AppDependency`;
  * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
  * - a dependency the target installs from npm, with `InstalledFromNpm`;
  * - a public target and a private dependency in a field its consumers install,
@@ -960,6 +1021,10 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     side: "dependency",
     name: input.dependency,
   });
+  // First, so an app is told this, not to add `exports` and try again.
+  if (Packages.isApp({ ...repo, member: dependency.member })) {
+    return yield* new RepoError.AppDependency({ packageName: dependency.name });
+  }
   if (!RepoDependencies.isUsable(dependency.member)) {
     return yield* new RepoError.NothingToUse({ packageName: dependency.name });
   }

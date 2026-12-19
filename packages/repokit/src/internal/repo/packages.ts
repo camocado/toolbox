@@ -49,6 +49,18 @@ export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
 });
 
 /**
+ * Whether a member is an app, a package under `apps/`: it is deployed, and
+ * nothing may depend on it.
+ *
+ * @internal
+ */
+export const isApp = (
+  options: Pick<Current, "root" | "path"> & { readonly member: Members.Member },
+) =>
+  options.member.kind === "package" &&
+  Workspaces.isUnderApps({ root: options.root, dir: options.member.dir, path: options.path });
+
+/**
  * A member's `package.json`, joined with the platform's `path` service.
  *
  * @internal
