@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import { describe, expect, layer } from "@effect/vitest";
+import { describe, expect, layer, vi } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Consumer from "@repo/release-check/Consumer";
 
@@ -16,8 +16,8 @@ const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
 /** The CLI among the Public packages; the others are Libraries. */
 const REPOKIT = "@camocado/repokit";
 
-/** For a test that installs, typechecks, tests and builds new packages: past 5 seconds, the default, on CI. */
-const ADD_TIMEOUT = 60_000;
+// Each test runs real processes, such as an install or a build, which can pass the 5-second default on CI.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Every file under `dir`, relative to it. */
 const filesUnder = Effect.fnUntraced(function* (dir: string) {
@@ -615,7 +615,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });
           expect(JSON.parse(fromBundle.stdout)).toEqual({ greeting: "Hello, Ada!" });
         }),
-      ADD_TIMEOUT,
     );
 
     it.effect(
@@ -660,7 +659,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           ]);
           expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
         }),
-      ADD_TIMEOUT,
     );
   });
 
