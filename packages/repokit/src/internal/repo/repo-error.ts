@@ -116,33 +116,6 @@ export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot>(`${TypeId}/NoRepo
 }
 
 /**
- * A template name that isn't one of the Repo's templates.
- *
- * **Details**
- *
- * Its message lists the templates there are.
- *
- * @internal
- */
-export class UnknownTemplate extends Schema.TaggedError<UnknownTemplate>(
-  `${TypeId}/UnknownTemplate`,
-)("UnknownTemplate", {
-  /** The template name given. */
-  template: Schema.String,
-  /** The Repo's templates. */
-  available: Schema.Array(Schema.String),
-}) {
-  readonly [TypeId] = TypeId;
-
-  override get message() {
-    return `Unknown template ${this.template}. Available: ${this.available.join(", ")}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A folder given for a new package that isn't one under `packages/` a
  * Workspace pattern puts one in.
  *
@@ -411,28 +384,6 @@ export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/De
 }
 
 /**
- * A manifest with no `name` field, where the plan needs one.
- *
- * @internal
- */
-export class MissingName extends Schema.TaggedError<MissingName>(`${TypeId}/MissingName`)(
-  "MissingName",
-  {
-    /** The manifest's path. */
-    path: Schema.String,
-  },
-) {
-  readonly [TypeId] = TypeId;
-
-  override get message() {
-    return `${this.path} has no "name" field`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * A manifest that isn't JSON, or whose known fields have the wrong shape.
  *
  * @internal
@@ -454,17 +405,6 @@ export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
     return this.message;
   }
 }
-
-/**
- * A manifest's contents from its text, failing with `InvalidManifest`, naming
- * `path`, when it isn't a JSON object.
- *
- * @internal
- */
-export const decodeManifestText = (text: string, path: string) =>
-  Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(text).pipe(
-    Effect.mapError((error) => new InvalidManifest({ path, issue: error.message })),
-  );
 
 const messageOf = (cause: unknown): string =>
   Predicate.isError(cause) ? cause.message : String(cause);

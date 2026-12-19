@@ -17,7 +17,7 @@ const commands = [add, makePublic, check, rm];
 export const pkg = Command.make("pkg").pipe(
   Command.withDescription("Manage the repo's packages"),
   Options.examples([
-    { args: "add @repo/widget --template pkg-effect", description: "Add a private package" },
+    { args: "add @repo/widget --kind library", description: "Add a private Library" },
     { args: "make-public @repo/widget", description: "Make it publishable to npm" },
     {
       args: "check --fix",

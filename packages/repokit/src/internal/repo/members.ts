@@ -1,6 +1,6 @@
 /**
  * The Repo's packages as repokit sees them: the library's, each told apart as
- * the root, a template or a package, with its build config.
+ * the root or a package, with its build config.
  */
 import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
@@ -20,8 +20,8 @@ import * as SourceFiles from "./source-files.ts";
 export interface Member {
   /** Absolute; the Repo's `root` for the root itself. */
   readonly dir: string;
-  /** Whether it is the repo root, a template `pkg add` copies, or a package. */
-  readonly kind: "root" | "template" | "package";
+  /** Whether it is the repo root or a package. */
+  readonly kind: "root" | "package";
   /** Every Workspace pattern that matches it; none for the root, and for one this run created. */
   readonly patterns: ReadonlyArray<string>;
   /** The manifest's exact contents. */
@@ -55,10 +55,8 @@ export interface Service {
   readonly patterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** The Repo's catalogs, and the file they are in. */
   readonly catalogs: Effect.Effect<PackageManager.Catalogs, LoadError, Draft.Draft>;
-  /** The folder repokit's templates are in, absolute: a folder for each command group that copies them. */
+  /** The folder the files repokit copies are in, absolute. */
   readonly templatesDir: string;
-  /** Whether `dir`, absolute, is the folder repokit's templates are in, or is inside it. */
-  readonly inTemplates: (dir: string) => boolean;
   /** Every member as this run has left it, the root included. */
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
   /** The package in `dir`, such as one this run created, which isn't listed yet. */
@@ -74,8 +72,8 @@ export interface Service {
  */
 export interface Options {
   /**
-   * Where repokit's templates are, in a folder for each command group that
-   * copies them, such as `pkg`: a package anywhere in it is a template.
+   * Where the files repokit copies are: in `build`, those it keeps in a public
+   * CLI, and in `starters`, a Starter for each kind of package.
    */
   readonly templatesDir: string;
   /** Every source file on the disk a Repo-wide rename may touch, absolute. */
@@ -95,7 +93,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const repo = yield* LibraryRepo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
   const { root } = repo;
-  const inTemplates = (dir: string) => !path.relative(templatesDir, dir).startsWith("..");
 
   const memberOf = Effect.fnUntraced(function* (one: {
     readonly dir: string;
@@ -107,7 +104,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     const buildConfig = path.join(dir, BUILD_CONFIG);
     return {
       dir,
-      kind: dir === root ? "root" : inTemplates(dir) ? "template" : "package",
+      kind: dir === root ? "root" : "package",
       patterns,
       json,
       manifest: yield* Manifest.decode(json, path.join(dir, "package.json")),
@@ -123,7 +120,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
     catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
     templatesDir,
-    inTemplates,
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf)),
       RepoError.draftFailed,

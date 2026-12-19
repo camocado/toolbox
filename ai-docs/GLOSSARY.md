@@ -49,7 +49,7 @@ One of the folder patterns a Repo lists its packages with, such as `packages/*`.
 _Avoid_: glob, workspace glob, package folder
 
 **Managed package**:
-A package `rk` may create, make public or remove: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template.
+A package `rk` may create, make public or remove: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too.
 _Avoid_: managed pattern, managed folder, managed workspace
 
 **App**:
@@ -91,6 +91,10 @@ _Avoid_: lib, module package
 **CLI**:
 A package that is only run, never imported: it ships one bundle with every dependency inside, so it installs with none.
 _Avoid_: tool, binary, executable, app
+
+**Starter**:
+The starting files for a new package of one kind: its source and tests, never its config.
+_Avoid_: template, scaffold, boilerplate
 
 **Release**:
 One new version of every Public package, staged on npm by CI and live only once the operator approves it.

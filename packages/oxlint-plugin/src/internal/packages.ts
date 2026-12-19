@@ -1,7 +1,7 @@
 /**
  * Which package a file belongs to, and what that package's `package.json`
  * says. A package is the nearest directory with a `package.json`, so a
- * package nested in another, such as a template, is its own. Both are read
+ * package nested in another, such as a Starter, is its own. Both are read
  * once per directory for the whole lint run.
  */
 import * as fs from "node:fs";

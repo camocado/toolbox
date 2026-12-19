@@ -47,7 +47,7 @@ const root = TestRepo.ROOT;
 
 const SETTINGS_FILE = "/repo/.rk/settings.json";
 
-/** The templates repokit ships, on the real disk. */
+/** The folder of the files repokit copies, on the real disk. */
 const TEMPLATES_DIR = fileURLToPath(new URL("../templates", import.meta.url));
 
 /** The settings file of a Repo that is set up. */
@@ -305,7 +305,7 @@ const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {})
 /**
  * A Repo on the real disk, set up, holding `files`, each text by its path from
  * the root: only a disk has symlinks, folders with nothing in them, and the
- * templates repokit ships.
+ * files repokit ships.
  */
 const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const fs = yield* FileSystem.FileSystem;
@@ -809,7 +809,7 @@ describe("a Repo's settings file", () => {
     ["config"],
     ["pkg"],
     ["pkg", "check"],
-    ["pkg", "add", "@repo/widget", "--template", "pkg-effect"],
+    ["pkg", "add", "@repo/widget", "--kind", "library"],
     ["pkg", "make-public", "@repo/foo"],
     ["pkg", "rm", "@repo/foo", "--auto-confirm"],
     ["dep", "add", "@acme/a", "@acme/b"],
@@ -1100,41 +1100,171 @@ describe("pkg rm", () => {
 });
 
 describe("pkg add", () => {
-  const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
-  const template = "/repo/packages/repokit/templates/pkg/pkg-effect";
+  const args = ["pkg", "add", "@repo/widget", "--kind", "library"];
+  const widget = "/repo/packages/widget";
+  const create = (file: string) => ({ _tag: "Create", path: `${widget}/${file}` });
+  /** Every file of a private Library. */
   const created = [
-    { _tag: "Copy", from: template, to: "/repo/packages/widget" },
-    { _tag: "Create", path: "/repo/packages/widget/package.json" },
-  ];
+    "package.json",
+    "tsconfig.json",
+    "src/Greeter.ts",
+    "src/index.ts",
+    "src/internal/format.ts",
+    "test/Greeter.test.ts",
+    "test/fixtures/sample.json",
+  ].map(create);
+  const dependencies = {
+    peerDependencies: { effect: "catalog:peers" },
+    devDependencies: {
+      "@effect/platform-node": "catalog:effect",
+      "@effect/vitest": "catalog:effect",
+      "@types/node": "catalog:tooling",
+      effect: "catalog:effect",
+    },
+  };
 
-  it.effect("without --template and without a terminal, refuses listing the templates", () =>
+  it.effect.each([
+    {
+      visibility: "private",
+      name: "@repo/widget",
+      files: created,
+      manifest: {
+        name: "@repo/widget",
+        version: "0.0.0",
+        private: true,
+        type: "module",
+        exports: {
+          "./package.json": "./package.json",
+          ".": "./src/index.ts",
+          "./*": "./src/*.ts",
+          "./internal/*": null,
+          "./index": null,
+          "./*/index": null,
+        },
+        imports: { "#src/*": "./src/*.ts" },
+        ...dependencies,
+      },
+    },
+    {
+      visibility: "public",
+      name: "@acme/widget",
+      files: [...created, create("tsconfig.build.json")],
+      manifest: {
+        name: "@acme/widget",
+        version: "0.0.0",
+        type: "module",
+        files: [
+          "src/**/*.ts",
+          "dist/**/*.js",
+          "dist/**/*.js.map",
+          "dist/**/*.d.ts",
+          "dist/**/*.d.ts.map",
+        ],
+        exports: {
+          "./package.json": "./package.json",
+          ".": "./dist/index.js",
+          "./*": "./dist/*.js",
+          "./internal/*": null,
+          "./index": null,
+          "./*/index": null,
+        },
+        imports: { "#src/*": "./src/*.ts" },
+        scripts: {
+          build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
+          dev: "tsrs -b tsconfig.build.json --watch",
+        },
+        publishConfig: { access: "public" },
+        engines: { node: ">=26" },
+        ...dependencies,
+      },
+    },
+  ])(
+    "a $visibility Library has exactly its files, and pkg check finds nothing in them",
+    ({ visibility, name, files, manifest: expected }) =>
+      Effect.gen(function* () {
+        const { commits, manifest, repo } = yield* inMemory();
+        const given = ["pkg", "add", name, "--kind", "library", "--visibility", visibility];
+        expect(yield* run(repo, given)).toBe(0);
+        const [commit] = yield* commits;
+        const changes = commit?.changes ?? [];
+        const byPath = (all: ReadonlyArray<object>) => all.map((one) => JSON.stringify(one)).sort();
+        expect(byPath(changes)).toEqual(byPath(files));
+        expect(yield* manifest("packages/widget")).toEqual(expected);
+        const text = (file: string) => repo.draft.readFileString(`${widget}/${file}`);
+        expect(JSON.parse(yield* text("tsconfig.json"))).toEqual({
+          $schema: "https://json.schemastore.org/tsconfig",
+          extends: "../../tsconfig.base.json",
+          include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json"],
+          compilerOptions: { types: ["node"] },
+        });
+        // The package's name is in its IDs, its imports and its doc examples.
+        expect(yield* text("src/Greeter.ts")).toContain(`"~${name}/Greeter"`);
+        expect(yield* text("src/Greeter.ts")).toContain(`from "${name}/Greeter"`);
+        expect(yield* text("test/Greeter.test.ts")).toContain(`from "${name}"`);
+
+        const written = yield* Effect.forEach(files, ({ path }) =>
+          Effect.map(repo.draft.readFileString(path), (contents) => [path, contents] as const),
+        );
+        expect(written.filter(([, contents]) => contents.includes("@starter/"))).toEqual([]);
+        const after = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
+        });
+        expect(yield* run(after.repo, ["pkg", "check"])).toBe(0);
+      }),
+  );
+
+  it.effect("without --kind and without a terminal, refuses naming it", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "add", "@repo/widget"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --template. Available: pkg-bare, pkg-effect\n  rk pkg add @repo/widget --template <template>",
+        "so pass --kind. Available: library\n  rk pkg add @repo/widget --kind <kind>",
       );
     }),
   );
 
-  it.effect("copies the template named, under the new package's name", () =>
+  it.effect("no longer takes --template", () =>
     Effect.gen(function* () {
-      const { exists, manifest, repo } = yield* inMemory();
-      const given = ["pkg", "add", "@repo/widget", "--template", "pkg-bare"];
-      expect(yield* run(repo, given)).toBe(0);
-      expect(yield* manifest("packages/widget")).toEqual({ name: "@repo/widget", private: true });
-      expect(yield* exists("/repo/packages/widget/bare.ts")).toBe(true);
-      expect(yield* exists("/repo/packages/widget/src")).toBe(false);
+      const { commits, repo } = yield* inMemory();
+      expect(yield* run(repo, [...args, "--template", "pkg-effect"])).toBe(1);
+      expect(yield* stderr).toContain("--template");
+      expect(yield* commits).toEqual([]);
     }),
   );
 
-  it.effect("without --visibility, adds a private package and never asks, even at a terminal", () =>
+  it.effect.each([
+    { keys: [ENTER, ENTER], name: "widget", packageName: "@repo/widget", visibility: "private" },
+    {
+      keys: [ENTER, DOWN, ENTER],
+      name: "widget",
+      packageName: "@acme/widget",
+      visibility: "public",
+    },
+  ])(
+    "at a terminal, asks for the kind, then the visibility, private first: $visibility",
+    ({ keys, name, packageName, visibility }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        expect(yield* run(repo, ["pkg", "add", name, "--json"], { keys })).toBe(0);
+        expect(yield* json).toMatchObject({ kind: "library", visibility, packageName });
+      }),
+  );
+
+  it.effect("without --visibility and without a terminal, adds a private package", () =>
     Effect.gen(function* () {
       const { manifest, repo } = yield* inMemory();
-      // Asking would meet an ended input and exit 130.
-      expect(yield* run(repo, [...args, "--json"], { terminal: true, cancelled: true })).toBe(0);
+      expect(yield* run(repo, [...args, "--json"])).toBe(0);
       expect(yield* json).toMatchObject({ visibility: "private" });
       expect(yield* manifest("packages/widget")).toMatchObject({ private: true });
+    }),
+  );
+
+  it.effect("a private package changes nothing in another, even one pkg check would fix", () =>
+    Effect.gen(function* () {
+      const drifted = TestRepo.privatePackage("foo", { exports: { "./*": "./src/*.ts" } });
+      const { commits, repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...drifted } });
+      expect(yield* run(repo, args)).toBe(0);
+      expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
     }),
   );
 
@@ -1177,19 +1307,16 @@ describe("pkg add", () => {
           terminal: true,
         }),
       ).toBe(1);
-      expect(yield* stderr).toContain(
-        "rk pkg add @repo/widget --json --no-input --template <template>",
-      );
+      expect(yield* stderr).toContain("rk pkg add @repo/widget --json --no-input --kind <kind>");
     }),
   );
 
   it.effect("reports what it created, as text on stdout", () =>
     Effect.gen(function* () {
-      const { commits, repo } = yield* inMemory();
+      const { repo } = yield* inMemory();
       expect(yield* run(repo, [...args, "--no-install"])).toBe(0);
-      expect((yield* commits).map((commit) => commit.changes)).toEqual([created]);
       expect(yield* stdoutLines).toEqual([
-        "[created] private package @repo/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
+        "[created] private library @repo/widget at packages/widget",
       ]);
       expect(yield* stderrLines).toEqual([
         "[next] run vp install to relink the repo's packages, then vp fmt to format what it wrote",
@@ -1200,7 +1327,7 @@ describe("pkg add", () => {
   it.effect.each([
     { flags: ["--dry-run"], dryRun: true },
     { flags: ["--visibility", "private"], dryRun: false },
-  ])("with $flags --json, reports what it creates and the tools it runs", ({ flags, dryRun }) =>
+  ])("with $flags --json, reports each file and the tools it runs", ({ flags, dryRun }) =>
     Effect.gen(function* () {
       const { exists, repo } = yield* inMemory();
       expect(yield* run(repo, [...args, ...flags, "--json"])).toBe(0);
@@ -1210,17 +1337,19 @@ describe("pkg add", () => {
         runs: ["vp install", "vp fmt"],
         userRuns: [],
         packageName: "@repo/widget",
-        packagePath: "/repo/packages/widget",
+        packagePath: widget,
+        kind: "library",
         visibility: "private",
-        template,
       });
-      expect(yield* exists("/repo/packages/widget")).toBe(!dryRun);
+      expect(yield* exists(widget)).toBe(!dryRun);
     }),
   );
 });
 
 describe("pkg add's folder", () => {
-  const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+  // With its visibility, so the folder is all there is to ask.
+  const given = "pkg add @repo/widget --kind library --visibility private";
+  const args = given.split(" ");
   /** A Repo whose workspace has `patterns`. */
   const having = (...patterns: ReadonlyArray<string>) => inMemory({ patterns });
 
@@ -1257,7 +1386,7 @@ describe("pkg add's folder", () => {
       const { draft } = yield* draftWith(SET_UP);
       expect(yield* run(repo, args, { draft })).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --folder. Available: packages, packages/tooling\n  rk pkg add @repo/widget --template pkg-effect --folder <folder>",
+        `so pass --folder. Available: packages, packages/tooling\n  rk ${given} --folder <folder>`,
       );
       const folder = ["--folder", "./packages/tooling/"];
       expect(yield* run(repo, [...args, ...folder], { draft })).toBe(0);
@@ -1288,7 +1417,7 @@ describe("pkg add's folder", () => {
 describe("pkg add --visibility public", () => {
   /** Run `pkg add` for a public package named `name`. */
   const addPublic = (repo: InMemory, name: string) =>
-    run(repo, ["pkg", "add", name, "--template", "pkg-effect", "--visibility", "public"]);
+    run(repo, ["pkg", "add", name, "--kind", "library", "--visibility", "public"]);
 
   it.effect("adds a package npm can publish", () =>
     Effect.gen(function* () {
@@ -1299,7 +1428,7 @@ describe("pkg add --visibility public", () => {
       expect(created).not.toHaveProperty("private");
       expect(yield* exists("/repo/packages/widget/tsconfig.build.json")).toBe(true);
       expect(yield* stdoutLines).toEqual([
-        "[created] public package @acme/widget at packages/widget from the template -> packages/repokit/templates/pkg/pkg-effect",
+        "[created] public library @acme/widget at packages/widget",
       ]);
     }),
   );
@@ -1426,15 +1555,7 @@ describe("a public package's build script", () => {
   it.effect("pkg add --visibility public runs the Repo's compiler alone, never effect-tsgo", () =>
     Effect.gen(function* () {
       const { repo, draft, scriptOf } = yield* usingTsc;
-      const args = [
-        "pkg",
-        "add",
-        "@acme/widget",
-        "--template",
-        "pkg-effect",
-        "--visibility",
-        "public",
-      ];
+      const args = ["pkg", "add", "@acme/widget", "--kind", "library", "--visibility", "public"];
       expect(yield* run(repo, args, { draft })).toBe(0);
       expect(yield* scriptOf("packages/widget")).toBe(
         "(rm -rf ./dist && tsc -b tsconfig.build.json)",
@@ -1475,7 +1596,7 @@ describe("a public package's build script", () => {
 
     it.effect.each([
       {
-        args: ["pkg", "add", "@acme/widget", "--template", "pkg-effect", "--visibility", "public"],
+        args: ["pkg", "add", "@acme/widget", "--kind", "library", "--visibility", "public"],
       },
       { args: ["pkg", "make-public", "@repo/foo"] },
     ])("$args fails naming tsCompiler, and writes nothing", ({ args }) =>
@@ -1498,10 +1619,21 @@ describe("a public package's build script", () => {
       }),
     );
 
+    it.effect(
+      "pkg add fails naming tsCompiler once public is picked, before the name is asked",
+      () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({ files: withoutTsrs });
+          const picked = { keys: [ENTER, DOWN, ENTER] };
+          expect(yield* run(repo, ["pkg", "add"], picked)).toBe(1);
+          expect(yield* stderr).toContain(refusal);
+        }),
+    );
+
     it.effect("a private package, whose scripts it leaves alone, is still added", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({ files: withoutTsrs });
-        const args = ["pkg", "add", "@repo/widget", "--template", "pkg-effect"];
+        const args = ["pkg", "add", "@repo/widget", "--kind", "library"];
         expect(yield* run(repo, args)).toBe(0);
       }),
     );
@@ -4128,7 +4260,7 @@ describe("colour", () => {
   it.effect("styles a dry run's changes by what they do to the Repo", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      const add = ["pkg", "add", "@repo/widget", "--template", "pkg-effect", "--dry-run"];
+      const add = ["pkg", "add", "@repo/widget", "--kind", "library", "--dry-run"];
       expect(yield* run(repo, add, { colors: true })).toBe(0);
       const { repo: other } = yield* inMemory();
       const publish = ["pkg", "make-public", "@repo/foo", "--dry-run"];
@@ -4143,8 +4275,15 @@ describe("colour", () => {
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
-        `  ${green("copy")}   ${code("packages/repokit/templates/pkg/pkg-effect")} -> ${code("packages/widget")}`,
-        `  ${green("create")} ${code("packages/widget/package.json")}`,
+        ...[
+          "package.json",
+          "tsconfig.json",
+          "src/Greeter.ts",
+          "src/index.ts",
+          "src/internal/format.ts",
+          "test/Greeter.test.ts",
+          "test/fixtures/sample.json",
+        ].map((file) => `  ${green("create")} ${code(`packages/widget/${file}`)}`),
         ...tools,
         heading,
         `  ${yellow("update")} ${code("packages/foo/package.json")}`,
@@ -4205,7 +4344,7 @@ describe("--help", () => {
     { args: ["pkg"], example: "rk pkg make-public @repo/widget" },
     {
       args: ["pkg", "add"],
-      example: "rk pkg add @acme/widget --template pkg-effect --visibility public",
+      example: "rk pkg add @acme/widget --kind library --visibility public",
     },
     { args: ["dep"], example: "rk dep rm @repo/widget @repo/core" },
     { args: ["dep", "add"], example: "rk dep add @repo/widget @repo/core" },

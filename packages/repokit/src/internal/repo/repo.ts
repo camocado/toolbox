@@ -31,11 +31,9 @@ import * as Areas from "./areas.ts";
 import * as Clean from "./clean.ts";
 import * as GitFiles from "./git-files.ts";
 import * as Members from "./members.ts";
-import * as Rename from "./rename.ts";
 import type * as Model from "./model.ts";
 import * as RepoError from "./repo-error.ts";
 import * as Plan from "./plan.ts";
-import * as Template from "@camocado/clikit/repo/Template";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import { Repo as LibraryRepo } from "@camocado/clikit/repo";
@@ -44,6 +42,7 @@ import { fileSystemFailed } from "./file-system.ts";
 import * as Fragments from "./fragments.ts";
 import * as TsCompiler from "./ts-compiler.ts";
 import * as SourceFiles from "./source-files.ts";
+import * as Starters from "./starters.ts";
 import * as DocExamples from "./doc-examples.ts";
 import * as Packages from "./packages.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
@@ -74,15 +73,6 @@ export interface InstallOption {
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** Template names `pkg add` offers, from the templates directory the CLI gave. */
-  readonly templates: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
-  /** The template `pkg add` copies for `name`, read from disk. */
-  readonly template: (
-    name: string,
-  ) => Effect.Effect<
-    Template.Template,
-    RepoError.UnknownTemplate | RepoError.FileSystemFailed | PlatformError.PlatformError
-  >;
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
   /** The folders under `packages/` a new package can go in, which `pkg add` offers. */
@@ -164,11 +154,11 @@ export interface Service {
     Draft.Draft | Findings.Findings | Settings.Current
   >;
   /**
-   * `Plan.create`, with `vp install` and `vp fmt` queued to run once the Draft
-   * is committed.
+   * `Plan.create` from the kind's Starter, with `vp install` and `vp fmt`
+   * queued to run once the Draft is committed.
    */
   readonly planCreate: (
-    input: Plan.CreateInput & InstallOption,
+    input: Omit<Plan.CreateInput, "starter"> & InstallOption,
   ) => Effect.Effect<
     Plan.Create,
     Effect.Error<ReturnType<typeof Plan.create>>,
@@ -300,18 +290,17 @@ export interface Options extends Pick<Members.Options, "templatesDir"> {}
  *
  * @internal
  */
-export interface MakeOptions extends Options {
+export interface MakeOptions {
   /** Every file in the Repo git doesn't ignore, from the root. */
   readonly keptFiles: Effect.Effect<ReadonlyArray<string>, CliKitError.ProcessFailed>;
+  /** The Starter `pkg add` copies for a kind. */
+  readonly starter: (
+    kind: Model.NewKind,
+  ) => Effect.Effect<Starters.Starter, PlatformError.PlatformError>;
 }
 
 /**
  * Builds the `Repo` service over the Repo's `Members`.
- *
- * **Gotchas**
- *
- * `Members` tells templates from packages by its own `templatesDir`, so give
- * both the same one. `layerAt` and `layer` do.
  *
  * @internal
  */
@@ -321,7 +310,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const toolchain = yield* Toolchain.Toolchain;
   const members = yield* Members.Members;
   const { root } = members;
-  const { templatesDir, keptFiles } = options;
+  const { keptFiles, starter } = options;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   /** Planners read this Repo's members, with the same platform path service the disk work uses. */
@@ -330,37 +319,6 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.provideService(Members.Members, members),
       Effect.provideService(Path.Path, path),
     );
-
-  const packageTemplates = path.join(templatesDir, "pkg");
-
-  /**
-   * Every template directory that looks like a package. Read from disk so
-   * adding a directory is all it takes to offer a new choice.
-   */
-  const templates = Effect.gen(function* () {
-    const entries = yield* fs
-      .readDirectory(packageTemplates)
-      .pipe(fileSystemFailed("read", packageTemplates));
-    const found: Array<string> = [];
-    for (const entry of [...entries].sort()) {
-      const manifest = path.join(packageTemplates, entry, "package.json");
-      if (yield* fs.exists(manifest).pipe(fileSystemFailed("stat", manifest))) {
-        found.push(entry);
-      }
-    }
-    return found;
-  });
-
-  const template = Effect.fn("Repo.template")(function* (name: string) {
-    const available = yield* templates;
-    if (!available.includes(name)) {
-      return yield* new RepoError.UnknownTemplate({ template: name, available });
-    }
-    const dir = path.join(packageTemplates, name);
-    return yield* Template.read({ dir, skip: [...Rename.TEMPLATE_PRUNE] }).pipe(
-      RepoError.draftFailed,
-    );
-  }, Effect.provideContext(context));
 
   /**
    * Runs a planner, then queues the tools that follow what it held: the one
@@ -517,8 +475,6 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
 
   return Repo.of({
     root,
-    templates,
-    template,
     scopesInUse: inRepo(Packages.scopesInUse),
     newPackageFolders: inRepo(Workspaces.newPackageFolders),
     listedCompiler: members.at(root).pipe(
@@ -534,7 +490,10 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
     check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
     planCreate: ({ install, ...input }) =>
-      withTools(Plan.create(input), { install, relinks: always }),
+      withTools(
+        Effect.flatMap(starter(input.kind), (starter) => Plan.create({ ...input, starter })),
+        { install, relinks: always },
+      ),
     planMakePublic: ({ install, ...input }) =>
       withTools(Plan.makePublic(input), { install, relinks: always }),
     planRemove: ({ install, ...input }) =>
@@ -571,10 +530,12 @@ export const layerAt = ({ root, ...options }: RootOptions) =>
     Repo,
     Effect.gen(function* () {
       const context = yield* Effect.context<
-        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio
+        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | FileSystem.FileSystem | Path.Path
       >();
-      const keptFiles = Effect.provideContext(GitFiles.keptIn(root), context);
-      return yield* make({ ...options, keptFiles });
+      return yield* make({
+        keptFiles: Effect.provideContext(GitFiles.keptIn(root), context),
+        starter: (kind) => Effect.provideContext(Starters.read({ ...options, kind }), context),
+      });
     }),
   ).pipe(
     Layer.provideMerge(Members.layerFileSystem(options)),

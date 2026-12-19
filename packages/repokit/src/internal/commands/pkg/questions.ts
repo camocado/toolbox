@@ -1,13 +1,15 @@
 /**
- * The `pkg` commands' own questions: a new package's name, and its folder.
+ * The `pkg` commands' own questions: a new package's kind, visibility, folder
+ * and name.
  */
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Options from "../options.ts";
 
 /**
@@ -26,6 +28,62 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
       ),
     ),
 };
+
+/** @internal */
+export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
+  Flag.withDescription("library: a package other code imports (prompts when omitted)"),
+  Flag.optional,
+  Ask.ifMissing,
+);
+
+/**
+ * A new package's kind: the one given, or else one picked.
+ *
+ * @internal
+ */
+export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<Model.NewKind>) {
+  const kind = yield* Ask.Select({
+    provided,
+    param: kindFlag,
+    message: "Which kind of package?",
+    choices: Effect.succeed(Model.NewKind.literals),
+    what: "kinds of package",
+  });
+  // One of the choices, so decoding only gives it back its type.
+  return yield* Schema.decodeUnknownEffect(Model.NewKind)(kind).pipe(Effect.orDie);
+});
+
+/** @internal */
+export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
+  Flag.withDescription(
+    "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted; private when nobody can answer)",
+  ),
+  Flag.optional,
+  Ask.conditionally,
+);
+
+/**
+ * A new package's visibility: the one given, or else one picked, private
+ * first. When nobody can answer it is private, so nothing is made public by
+ * accident.
+ *
+ * @internal
+ */
+export const chooseVisibility = Effect.fnUntraced(function* (
+  provided: Option.Option<Model.Visibility>,
+) {
+  const visibility = yield* Ask.Select({
+    provided,
+    param: visibilityFlag,
+    message: "Private or public?",
+    choices: Effect.succeed([
+      { title: "private", value: "private", description: "used only inside the repo" },
+      { title: "public", value: "public", description: "published to npm" },
+    ]),
+    what: "visibilities",
+  }).pipe(Effect.catchIf(Schema.is(CliKitError.MissingInput), () => Effect.succeed("private")));
+  return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
+});
 
 /** @internal */
 export const folderFlag = Flag.String("folder").pipe(

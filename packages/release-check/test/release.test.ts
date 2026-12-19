@@ -512,31 +512,66 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
-    it.effect("pkg add creates a package in the Repo, in the scope init set", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const { root, rk } = yield* Consumer.Consumer;
-        // Every test shares the Repo, and this package's examples can't typecheck uninstalled.
-        yield* Effect.addFinalizer(() =>
-          fs.remove(path.join(root, "packages/widget"), { recursive: true }).pipe(Effect.ignore),
-        );
-        const result = yield* rk([
-          "pkg",
-          "add",
-          "widget",
-          "--template",
-          "pkg-effect",
-          "--visibility",
-          "private",
-          "--no-install",
-          "--no-input",
-        ]);
-        expect(result).toMatchObject({ exitCode: 0 });
-        const manifest = yield* fs.readFileString(path.join(root, "packages/widget/package.json"));
-        expect(JSON.parse(manifest)).toMatchObject({ name: "@acme/widget", private: true });
-        expect(yield* fs.exists(path.join(root, "packages/widget/src/index.ts"))).toBe(true);
-      }),
+    it.effect(
+      "pkg add creates Libraries, private and public, that typecheck, pass their tests and build",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, rk, vp } = yield* Consumer.Consumer;
+          /** Runs `vp`, whose output says what went wrong when it fails. */
+          const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+            const ran = yield* vp(args);
+            expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
+            return ran;
+          });
+          const libraries = [
+            { folder: "lib-private", name: "@acme/lib-private", visibility: "private" },
+            { folder: "lib-public", name: "@acme-public/lib-public", visibility: "public" },
+          ];
+          for (const { folder, name, visibility } of libraries) {
+            // Every test shares the Repo.
+            yield* Effect.addFinalizer(() =>
+              fs
+                .remove(path.join(root, "packages", folder), { recursive: true })
+                .pipe(Effect.ignore),
+            );
+            const added = yield* rk([
+              ...["pkg", "add", folder, "--kind", "library", "--visibility", visibility],
+              ...["--no-install", "--no-input", "--json"],
+            ]);
+            expect(added, added.stderr).toMatchObject({ exitCode: 0 });
+            expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind: "library" });
+          }
+          // CI installs with a frozen lockfile unless told not to.
+          yield* succeeds(["install", "--no-frozen-lockfile"]);
+          expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
+
+          // The public one runs its build, so it is built before anything imports it.
+          yield* succeeds(["run", "--filter", "@acme-public/lib-public", "build"]);
+          for (const { folder } of libraries) {
+            yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", folder)]);
+            yield* succeeds(["test", "run", `packages/${folder}`]);
+          }
+          const examples = yield* rk(["jsdoc", "check", "--json"]);
+          expect(examples, examples.stderr).toMatchObject({ exitCode: 0 });
+          expect(JSON.parse(examples.stdout).packages).toEqual(
+            expect.arrayContaining(
+              libraries.map(({ name }) =>
+                expect.objectContaining({ packageName: name, examples: 1 }),
+              ),
+            ),
+          );
+
+          const packs = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-library-" });
+          const dir = path.join(root, "packages/lib-public");
+          yield* succeeds(["exec", "pnpm", "-C", dir, "pack", "--pack-destination", packs]);
+          const [tarball = ""] = yield* fs.readDirectory(packs);
+          const packed = yield* succeeds([
+            ...["exec", "tar", "-xOf", path.join(packs, tarball), "package/package.json"],
+          ]);
+          expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
+        }),
     );
   });
 

@@ -12,7 +12,7 @@ import { rk } from "./commands/rk.ts";
 import * as Repo from "./repo/repo.ts";
 
 /**
- * The Repo, with the templates this package ships. They are found through the
+ * The Repo, with the files this package ships for commands to copy. They are found through the
  * package's own manifest, by its name, so from `src/` or a bundle alike.
  */
 const RepoLive = Layer.unwrap(

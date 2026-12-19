@@ -232,8 +232,8 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 });
 
 /**
- * The files of a Repo in the layout repokit expects: `packages/*`, a root
- * `tsconfig.base.json`, and the `effect` and `tooling` catalogs. The settings
+ * The files of a Repo in the layout repokit expects: `packages/*`, this Repo's
+ * own `tsconfig.base.json`, and the `effect`, `peers` and `tooling` catalogs. The settings
  * are left to the packed `rk init`, which finds the compiler in the root's
  * devDependencies: `tsrs` and `@effect/tsgo`, beside `vite-plus`, each at the
  * version this Repo has installed. Its Vite config caches each script, as
@@ -245,6 +245,11 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
 const layoutFiles = (options: {
   readonly tarballs: ReadonlyMap<string, string>;
   readonly effectVersion: string;
+  readonly nodeTypesVersion: string;
+  /** The version of Vite+'s core, which stands in for Vite. */
+  readonly viteVersion: string;
+  /** The text of the `tsconfig.base.json` every package extends. */
+  readonly tsconfigBase: string;
   /** The tools' packages, by name, each at its version here. */
   readonly tools: Readonly<Record<string, string>>;
 }): Record<string, string> => {
@@ -278,11 +283,16 @@ const layoutFiles = (options: {
       `    effect: ${yaml(options.effectVersion)}`,
       `    "@effect/vitest": ${yaml(options.effectVersion)}`,
       `    "@effect/platform-node": ${yaml(options.effectVersion)}`,
-      "  tooling: {}",
-      `overrides: ${yaml(byTarball)}`,
+      "  peers:",
+      `    effect: ${yaml(`~${options.effectVersion}`)}`,
+      "  tooling:",
+      `    "@types/node": ${yaml(options.nodeTypesVersion)}`,
+      // As a Repo on Vite+ has it: without it, @effect/vitest gets a vitest of its own,
+      // apart from the one `vp test` runs.
+      `overrides: ${yaml({ ...byTarball, "vite@*": `npm:@voidzero-dev/vite-plus-core@${options.viteVersion}` })}`,
       "",
     ].join("\n"),
-    "tsconfig.base.json": `${JSON.stringify({ compilerOptions: { strict: true } }, null, 2)}\n`,
+    "tsconfig.base.json": options.tsconfigBase,
     "vite.config.ts": "export default { run: { cache: true } };\n",
     "packages/.gitkeep": "",
   };
@@ -340,17 +350,26 @@ export const make = Effect.gen(function* () {
   const effectVersion = (yield* decodeManifest(yield* fs.readFileString(effectManifest))).version;
 
   // The tools at the versions this Repo installed, which the store already holds.
+  const installedVersion = (name: string) =>
+    fs.readFileString(path.join(root, "node_modules", name, "package.json")).pipe(
+      Effect.flatMap(decodeManifest),
+      Effect.map((manifest) => manifest.version),
+    );
   const tools = Object.fromEntries(
     yield* Effect.forEach(TOOL_PACKAGES, (name) =>
-      fs.readFileString(path.join(root, "node_modules", name, "package.json")).pipe(
-        Effect.flatMap(decodeManifest),
-        Effect.map((manifest) => [name, manifest.version] as const),
-      ),
+      Effect.map(installedVersion(name), (version) => [name, version] as const),
     ),
   );
 
   const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
-  const layout = layoutFiles({ tarballs, effectVersion, tools });
+  const layout = layoutFiles({
+    tarballs,
+    effectVersion,
+    nodeTypesVersion: yield* installedVersion("@types/node"),
+    viteVersion: yield* installedVersion("vite"),
+    tsconfigBase: yield* fs.readFileString(path.join(root, "tsconfig.base.json")),
+    tools,
+  });
   for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });

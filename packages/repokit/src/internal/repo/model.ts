@@ -222,6 +222,19 @@ export const Visibility = Schema.Literals(["public", "private"]);
 export type Visibility = typeof Visibility.Type;
 
 /**
+ * The kinds of package `pkg add` makes.
+ *
+ * @internal
+ */
+export const NewKind = Schema.Literals(["library"]);
+/**
+ * The kinds of package `pkg add` makes.
+ *
+ * @internal
+ */
+export type NewKind = typeof NewKind.Type;
+
+/**
  * A package as a command offers it to pick: by the name naming it gives back,
  * with where it is beside it.
  *
