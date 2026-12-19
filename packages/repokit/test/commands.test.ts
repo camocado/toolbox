@@ -1341,128 +1341,126 @@ describe("pkg add", () => {
       ...["--visibility", visibility],
     ];
     const dir = "/repo/packages/my-cli";
-    const clis = {
-      private: {
-        files: [
-          "package.json",
-          "tsconfig.json",
-          "src/bin.ts",
-          "src/internal/cli.ts",
-          "test/cli.test.ts",
-        ],
-        manifest: {
-          name: "@repo/my-cli",
-          version: "0.0.0",
-          private: true,
-          type: "module",
-          bin: { "my-cli": "./src/bin.ts" },
-          exports: { "./package.json": "./package.json" },
-          imports: { "#src/*": "./src/*.ts" },
-          devDependencies: {
-            "@camocado/clikit": "^0.0.0",
-            "@effect/platform-node": "catalog:effect",
-            "@effect/vitest": "catalog:effect",
-            "@types/node": "catalog:tooling",
-            effect: "catalog:effect",
-          },
-        },
-      },
-      public: {
-        files: [
-          "package.json",
-          "tsconfig.json",
-          "src/bin.ts",
-          "src/internal/cli.ts",
-          "test/cli.test.ts",
-          "bin/my-cli.mjs",
-          "vite.config.ts",
-        ],
-        manifest: {
-          name: "@acme/my-cli",
-          version: "0.0.0",
-          type: "module",
-          bin: { "my-cli": "./bin/my-cli.mjs" },
-          files: [
-            "bin/my-cli.mjs",
-            "dist/bin.mjs",
-            "dist/bin.mjs.map",
-            "src/**/*.ts",
-            "THIRD_PARTY_NOTICES.md",
-          ],
-          exports: { "./package.json": "./package.json" },
-          imports: { "#src/*": "./src/*.ts" },
-          scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
-          publishConfig: { access: "public" },
-          engines: { node: ">=26" },
-          devDependencies: {
-            "@camocado/clikit": "^0.0.0",
-            "@effect/platform-node": "catalog:effect",
-            "@effect/vitest": "catalog:effect",
-            "@types/node": "catalog:tooling",
-            effect: "catalog:effect",
-          },
-        },
+    /** What a private and a public one's `package.json` share. */
+    const shared = {
+      version: "0.0.0",
+      type: "module",
+      exports: { "./package.json": "./package.json" },
+      imports: { "#src/*": "./src/*.ts" },
+      devDependencies: { "@camocado/clikit": "^0.0.0", ...dependencies.devDependencies },
+    };
+    const privateFiles = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.cli];
+    const privateCli = {
+      visibility: "private",
+      files: privateFiles,
+      manifest: {
+        ...shared,
+        name: "@repo/my-cli",
+        private: true,
+        bin: { "my-cli": "./src/bin.ts" },
       },
     };
-    /** What is in each of `files` of the new CLI, as the run left it. */
+    const publicCli = {
+      visibility: "public",
+      files: [...privateFiles, "bin/my-cli.mjs", "vite.config.ts"],
+      manifest: {
+        ...shared,
+        name: "@acme/my-cli",
+        bin: { "my-cli": "./bin/my-cli.mjs" },
+        files: [
+          "bin/my-cli.mjs",
+          "dist/bin.mjs",
+          "dist/bin.mjs.map",
+          "src/**/*.ts",
+          "THIRD_PARTY_NOTICES.md",
+        ],
+        scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
+        publishConfig: { access: "public" },
+        engines: { node: ">=26" },
+      },
+    };
+    const clis = [privateCli, publicCli];
+    /** The text of each of `files` of the new CLI, by its absolute path, as the run left it. */
     const read = (repo: InMemory, files: ReadonlyArray<string>) =>
       Effect.map(
         Effect.forEach(files, (file) =>
-          Effect.map(repo.draft.readFileString(`${dir}/${file}`), (text) => [file, text] as const),
+          Effect.map(
+            repo.draft.readFileString(`${dir}/${file}`),
+            (text) => [`${dir}/${file}`, text] as const,
+          ),
         ),
         (entries): Readonly<Record<string, string>> => Object.fromEntries(entries),
       );
 
-    it.effect.each([
-      { visibility: "private", ...clis.private },
-      { visibility: "public", ...clis.public },
-    ])(
-      "that is $visibility has exactly its files, and pkg check finds nothing in them",
-      ({ visibility, files, manifest: expected }) =>
-        Effect.gen(function* () {
-          const { commits, manifest, repo } = yield* inMemory();
-          expect(yield* run(repo, addCli(visibility))).toBe(0);
-          expect(yield* stdoutLines).toEqual([
-            `[created] ${visibility} CLI ${expected.name} at packages/my-cli`,
-          ]);
-          const changes = (yield* commits).flatMap((commit) => commit.changes);
-          expect(changes.map((change) => JSON.stringify(change)).sort()).toEqual(
-            files.map((file) => JSON.stringify({ _tag: "Create", path: `${dir}/${file}` })).sort(),
-          );
-          expect(yield* manifest("packages/my-cli")).toEqual(expected);
+    it.effect.each(clis)("that is $visibility has exactly its files", ({ visibility, files }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, addCli(visibility))).toBe(0);
+        const changes = (yield* commits).flatMap((commit) => commit.changes);
+        expect(changes.map((change) => JSON.stringify(change)).sort()).toEqual(
+          files.map((file) => JSON.stringify({ _tag: "Create", path: `${dir}/${file}` })).sort(),
+        );
+      }),
+    );
 
-          const written = yield* read(repo, files);
-          expect(JSON.parse(written["tsconfig.json"] ?? "")).toMatchObject({
+    it.effect.each(clis)(
+      "that is $visibility has the config of its kind",
+      ({ visibility, manifest: expected }) =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          expect(yield* manifest("packages/my-cli")).toEqual(expected);
+          expect(JSON.parse(yield* repo.draft.readFileString(`${dir}/tsconfig.json`))).toEqual({
+            $schema: "https://json.schemastore.org/tsconfig",
             extends: "../../tsconfig.base.json",
+            include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json", "vite.config.ts"],
             compilerOptions: { types: ["node"] },
           });
-          // The command goes by the package's name, and nothing is left of the placeholders.
-          expect(written["src/internal/cli.ts"]).toMatch(/Command\.make\(\s*"my-cli"/);
-          expect(
-            Object.values(written).filter((text) => /@starter|starter-cli/.test(text)),
-          ).toEqual([]);
+        }),
+    );
+
+    it.effect.each(clis)(
+      "that is $visibility leaves pkg check nothing to find",
+      ({ visibility, files }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
           const after = yield* inMemory({
-            files: {
-              ...TestRepo.PACKAGES,
-              ...Object.fromEntries(
-                Object.entries(written).map(([file, text]) => [`${dir}/${file}`, text]),
-              ),
-            },
+            files: { ...TestRepo.PACKAGES, ...(yield* read(repo, files)) },
           });
           expect(yield* run(after.repo, ["pkg", "check"])).toBe(0);
         }),
+    );
+
+    it.effect.each([{ name: "my-cli" }, { name: "mycli-tools" }])(
+      "named $name has a command of that name, and no placeholder left",
+      ({ name }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli("private", name))).toBe(0);
+          const texts = yield* Effect.forEach(privateFiles, (file) =>
+            repo.draft.readFileString(`/repo/packages/${name}/${file}`),
+          );
+          expect(texts.join("\n")).toMatch(new RegExp(`Command\\.make\\(\\s*"${name}"`));
+          expect(texts.filter((text) => /@starter|"mycli"/.test(text))).toEqual([]);
+        }),
+    );
+
+    it.effect("is reported as a CLI, in text", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        expect(yield* run(repo, addCli("private"))).toBe(0);
+        expect(yield* stdoutLines).toEqual([
+          "[created] private CLI @repo/my-cli at packages/my-cli",
+        ]);
+      }),
     );
 
     it.effect("made public is the same as one created public", () =>
       Effect.gen(function* () {
         const added = yield* inMemory();
         expect(yield* run(added.repo, addCli("private"))).toBe(0);
-        const before = Object.fromEntries(
-          Object.entries(yield* read(added.repo, clis.private.files)).map(([file, text]) => [
-            `${dir}/${file}`,
-            text,
-          ]),
-        );
+        const before = yield* read(added.repo, privateCli.files);
         const made = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...before } });
         expect(yield* run(made.repo, ["pkg", "make-public", "@repo/my-cli"])).toBe(0);
         const created = yield* inMemory();
@@ -1470,10 +1468,10 @@ describe("pkg add", () => {
 
         const parsed = (files: Readonly<Record<string, string>>) => ({
           ...files,
-          "package.json": JSON.parse(files["package.json"] ?? ""),
+          [`${dir}/package.json`]: JSON.parse(files[`${dir}/package.json`] ?? ""),
         });
-        expect(parsed(yield* read(made.repo, clis.public.files))).toEqual(
-          parsed(yield* read(created.repo, clis.public.files)),
+        expect(parsed(yield* read(made.repo, publicCli.files))).toEqual(
+          parsed(yield* read(created.repo, publicCli.files)),
         );
       }),
     );
@@ -1493,12 +1491,20 @@ describe("pkg add", () => {
         }),
     );
 
-    it.effect("is the second kind a terminal offers, and the Result gives it", () =>
+    it.effect("gives its kind in the JSON Result", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
-        const keys = [DOWN, ENTER, ENTER];
-        expect(yield* run(repo, ["pkg", "add", "my-cli", "--json"], { keys })).toBe(0);
+        expect(yield* run(repo, [...addCli("private"), "--json"])).toBe(0);
         expect(yield* json).toMatchObject({ kind: "cli", packageName: "@repo/my-cli" });
+      }),
+    );
+
+    it.effect("is the second kind a terminal offers", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        const keys = [DOWN, ENTER, ENTER];
+        expect(yield* run(repo, ["pkg", "add", "my-cli"], { keys })).toBe(0);
+        expect(yield* manifest("packages/my-cli")).toHaveProperty("bin");
       }),
     );
   });

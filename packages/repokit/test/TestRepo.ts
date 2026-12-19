@@ -5,13 +5,15 @@
  * Starters read from disk.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { NodeServices } from "@effect/platform-node";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit/repo";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
 import type * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";
-import type * as Starters from "#src/internal/repo/starters";
+import * as Starters from "#src/internal/repo/starters";
 import * as TestToolchain from "./TestToolchain.ts";
 
 export const ROOT = "/repo";
@@ -161,21 +163,12 @@ export const STARTER_FILES = {
   cli: ["src/bin.ts", "src/internal/cli.ts", "test/cli.test.ts"],
 } satisfies Record<Model.NewKind, ReadonlyArray<string>>;
 
-/** The text of each of a Starter's files, as it is on the real disk. */
-const starterFiles = (kind: Model.NewKind) =>
-  new Map(
-    STARTER_FILES[kind].map((file) => [
-      file,
-      readFileSync(new URL(`../templates/starters/${kind}/${file}`, import.meta.url), "utf8"),
-    ]),
-  );
-
-/** The Starter for `kind`, as it is on the real disk. */
-const starter = (kind: Model.NewKind): Starters.Starter => ({
-  packageName: `@starter/${kind}`,
-  command: kind === "cli" ? "starter-cli" : undefined,
-  files: starterFiles(kind),
-});
+/** The Starter for `kind`, read from the real disk as repokit reads it. */
+const starter = (kind: Model.NewKind) =>
+  Starters.read({
+    templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
+    kind,
+  }).pipe(Effect.provide(NodeServices.layer));
 
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
   /** Each file, absolute: the same ones the run's Draft holds. */
@@ -191,7 +184,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
   return yield* Repo.make({
-    starter: (kind) => Effect.sync(() => starter(kind)),
+    starter,
     keptFiles: Effect.succeed(
       Object.keys(files)
         .filter((file) => !ignored.includes(file))

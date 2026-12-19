@@ -885,14 +885,15 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const manifest = NewPackage.manifest({
     name: packageName,
     kind,
-    command: name,
     clikit: clikitSpecifier(members),
   });
   /** A Starter's text, its placeholders replaced by the package's names. */
-  const named = (text: string) => {
-    const renamed = text.replaceAll(starter.packageName, packageName);
-    return starter.command === undefined ? renamed : renamed.replaceAll(starter.command, name);
-  };
+  const named = (text: string) =>
+    // The command first: a package's name may hold its placeholder, as `mycli-tools` does.
+    (starter.command === undefined ? text : text.replaceAll(starter.command, name)).replaceAll(
+      starter.packageName,
+      packageName,
+    );
   const files = [
     ["package.json", jsonText(manifest)],
     ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],

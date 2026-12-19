@@ -13,6 +13,10 @@ const Greeting = Schema.Struct({
   /** The greeting, such as `Hello, Ada!`. */
   greeting: Schema.String,
 });
+/** What the command gives back: the whole of its JSON. */
+interface Greeting extends Schema.Schema.Type<typeof Greeting> {}
+
+const text = ({ greeting }: Greeting) => Effect.succeed([greeting]);
 
 /**
  * The root command. `CliKit.withRunMode` goes last: it adds `--json` and
@@ -21,14 +25,11 @@ const Greeting = Schema.Struct({
  * @internal
  */
 export const cli = Command.make(
-  "starter-cli",
+  "mycli",
   { name: Argument.String("name").pipe(Argument.withDescription("Who to greet")) },
   ({ name }) =>
     Effect.succeed({ greeting: `Hello, ${name}!` }).pipe(
-      Output.command({
-        result: Greeting,
-        text: ({ greeting }) => Effect.succeed([greeting]),
-      }),
+      Output.command({ result: Greeting, text }),
     ),
 ).pipe(
   Command.withDescription("Greet someone by name"),

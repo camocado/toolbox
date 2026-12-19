@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "bin": {
-    "starter-cli": "./src/bin.ts"
+    "mycli": "./src/bin.ts"
   },
   "type": "module",
   "imports": {

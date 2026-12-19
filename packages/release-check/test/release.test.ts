@@ -16,6 +16,9 @@ const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
 /** The CLI among the Public packages; the others are Libraries. */
 const REPOKIT = "@camocado/repokit";
 
+/** For a test that installs, typechecks, tests and builds new packages: past 5 seconds, the default, on CI. */
+const ADD_TIMEOUT = 60_000;
+
 /** Every file under `dir`, relative to it. */
 const filesUnder = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -92,6 +95,38 @@ const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const ran = yield* vp(args);
   expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
   return ran;
+});
+
+/**
+ * Runs `rk pkg add` for `packages/<folder>`, named `name`, without installing,
+ * and removes it when the test ends, since every test shares the Repo.
+ */
+const addPackage = Effect.fnUntraced(function* (options: {
+  readonly folder: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly visibility: string;
+}) {
+  const { folder, kind, name, visibility } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root, rk } = yield* Consumer.Consumer;
+  const dir = path.join(root, "packages", folder);
+  yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+  const added = yield* rk([
+    ...["pkg", "add", folder, "--kind", kind, "--visibility", visibility],
+    ...["--no-install", "--no-input", "--json"],
+  ]);
+  expect(added, added.stderr).toMatchObject({ exitCode: 0 });
+  expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind });
+});
+
+/** Typechecks `packages/<folder>` and runs its tests. */
+const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
+  const path = yield* Path.Path;
+  const { root } = yield* Consumer.Consumer;
+  yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", folder)]);
+  yield* succeeds(["test", "run", `packages/${folder}`]);
 });
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
@@ -537,19 +572,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           yield* Effect.addFinalizer(() =>
             fs.writeFileString(rootManifest, before).pipe(Effect.ignore),
           );
-          for (const { command, name, visibility } of clis) {
-            yield* Effect.addFinalizer(() =>
-              fs
-                .remove(path.join(root, "packages", command), { recursive: true })
-                .pipe(Effect.ignore),
-            );
-            const added = yield* rk([
-              ...["pkg", "add", command, "--kind", "cli", "--visibility", visibility],
-              ...["--no-install", "--no-input", "--json"],
-            ]);
-            expect(added, added.stderr).toMatchObject({ exitCode: 0 });
-            expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind: "cli" });
-          }
+          yield* Effect.forEach(clis, ({ command, name, visibility }) =>
+            addPackage({ folder: command, kind: "cli", name, visibility }),
+          );
           // pnpm links the bin of a package something depends on.
           const manifest = JSON.parse(before);
           yield* fs.writeFileString(
@@ -568,8 +593,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(checked, checked.stderr).toMatchObject({ exitCode: 0 });
 
           for (const { command } of clis) {
-            yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", command)]);
-            yield* succeeds(["test", "run", `packages/${command}`]);
+            yield* typechecksAndPasses(command);
           }
 
           const greet = (command: string) => vp(["exec", command, "Ada", "--json"]);
@@ -580,7 +604,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           // Its help goes by the same name, not the Starter's placeholder.
           const help = yield* succeeds(["exec", "cli-private", "--help"]);
           expect(help.stdout).toContain("cli-private Ada --json");
-          expect(help.stdout).not.toContain("starter-cli");
+          expect(help.stdout).not.toContain("mycli");
           const unbuilt = yield* greet("cli-public");
           expect(unbuilt.exitCode).toBe(1);
           expect(unbuilt.stderr).toContain("cli-public isn't built: run vpr build");
@@ -591,6 +615,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });
           expect(JSON.parse(fromBundle.stdout)).toEqual({ greeting: "Hello, Ada!" });
         }),
+      ADD_TIMEOUT,
     );
 
     it.effect(
@@ -604,20 +629,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
             { folder: "lib-private", name: "@acme/lib-private", visibility: "private" },
             { folder: "lib-public", name: "@acme-public/lib-public", visibility: "public" },
           ];
-          for (const { folder, name, visibility } of libraries) {
-            // Every test shares the Repo.
-            yield* Effect.addFinalizer(() =>
-              fs
-                .remove(path.join(root, "packages", folder), { recursive: true })
-                .pipe(Effect.ignore),
-            );
-            const added = yield* rk([
-              ...["pkg", "add", folder, "--kind", "library", "--visibility", visibility],
-              ...["--no-install", "--no-input", "--json"],
-            ]);
-            expect(added, added.stderr).toMatchObject({ exitCode: 0 });
-            expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind: "library" });
-          }
+          yield* Effect.forEach(libraries, (library) =>
+            addPackage({ ...library, kind: "library" }),
+          );
           // CI installs with a frozen lockfile unless told not to.
           yield* succeeds(["install", "--no-frozen-lockfile"]);
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
@@ -625,8 +639,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           // The public one runs its build, so it is built before anything imports it.
           yield* succeeds(["run", "--filter", "@acme-public/lib-public", "build"]);
           for (const { folder } of libraries) {
-            yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", folder)]);
-            yield* succeeds(["test", "run", `packages/${folder}`]);
+            yield* typechecksAndPasses(folder);
           }
           const examples = yield* rk(["jsdoc", "check", "--json"]);
           expect(examples, examples.stderr).toMatchObject({ exitCode: 0 });
@@ -647,6 +660,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           ]);
           expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
         }),
+      ADD_TIMEOUT,
     );
   });
 
