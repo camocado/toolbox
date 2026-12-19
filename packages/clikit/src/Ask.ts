@@ -264,6 +264,30 @@ export interface Answering<A> {
  */
 export interface StringOptions extends Answering<Option.Option<string>>, EffectPrompt.TextOptions {}
 
+/**
+ * What each side of a switch does, shown under the question as `- yes: …`,
+ * named by its `active` or `inactive` label. A side without one isn't listed.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface SwitchDescriptions {
+  /** What the `active` side does. */
+  readonly active?: string;
+  /** What the `inactive` side does. */
+  readonly inactive?: string;
+}
+
+/** Both sides of a switch, as they are listed under its question. */
+const sides = (options: {
+  readonly active: string;
+  readonly inactive: string;
+  readonly descriptions?: SwitchDescriptions;
+}) => [
+  { label: options.active, description: options.descriptions?.active },
+  { label: options.inactive, description: options.descriptions?.inactive },
+];
+
 /** What `Ask` adds to a question's prompt, as `PromptOptions` takes it. */
 const answeredBy = (options: {
   readonly param: Param.Any & Asked;
@@ -286,7 +310,7 @@ const givenOrAsked = <A>(
 
 /**
  * Effect's own options for a question's prompt: all but what `Ask` adds, with
- * `after`, its `textAfter` laid out, as lines of the message, which Effect
+ * `after`, its `textAfter` and descriptions laid out, as lines of the message, which Effect
  * draws again with it.
  */
 const effectOptions = <
@@ -297,6 +321,7 @@ const effectOptions = <
     readonly message?: string | undefined;
     readonly textBefore?: unknown;
     readonly textAfter?: string | undefined;
+    readonly descriptions?: unknown;
     readonly what?: unknown;
     readonly choices?: unknown;
   },
@@ -309,6 +334,7 @@ const effectOptions = <
     provided: _provided,
     textBefore: _textBefore,
     textAfter: _textAfter,
+    descriptions: _descriptions,
     what: _what,
     choices: _choices,
     ...effect
@@ -630,7 +656,10 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* (options: ConfirmOptio
  * @since 1.0.0
  */
 export interface ConfirmToggleOptions
-  extends Answering<boolean>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
+  extends Answering<boolean>, Omit<EffectPrompt.ToggleOptions, "initial"> {
+  /** What each side does, listed under the question as it is asked. */
+  readonly descriptions?: SwitchDescriptions;
+}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
@@ -667,12 +696,12 @@ export interface ConfirmToggleOptions
 export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* (
   options: ConfirmToggleOptions,
 ) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
+  const labels = { active: options.active ?? "yes", inactive: options.inactive ?? "no" };
+  const after = yield* TextAfter.laidOut(options.textAfter, sides({ ...options, ...labels }));
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.Toggle({
-      active: "yes",
-      inactive: "no",
       ...effectOptions(options, after),
+      ...labels,
       initial: false,
     }),
   );
@@ -752,7 +781,10 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: Co
  * @since 1.0.0
  */
 export interface ToggleOptions
-  extends Answering<Option.Option<boolean>>, EffectPrompt.ToggleOptions {}
+  extends Answering<Option.Option<boolean>>, EffectPrompt.ToggleOptions {
+  /** What each side does, listed under the question as it is asked. */
+  readonly descriptions?: SwitchDescriptions;
+}
 
 /**
  * Returns a boolean flag's value when it was given, and otherwise asks at
@@ -782,15 +814,22 @@ export interface ToggleOptions
  *
  * declare const given: Option.Option<boolean>
  *
- * const watching = Ask.Toggle({ param: watch, provided: given, message: "Watch for changes?" })
+ * const watching = Ask.Toggle({
+ *   param: watch,
+ *   provided: given,
+ *   message: "Watch for changes?",
+ *   descriptions: { active: "builds again on each change", inactive: "builds once" }
+ * })
  * ```
  *
  * @category constructors
  * @since 1.0.0
  */
 export const Toggle = Effect.fn("Ask.Toggle")(function* (options: ToggleOptions) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
+  // Effect's own labels for a switch that gives none.
+  const labels = { active: options.active ?? "on", inactive: options.inactive ?? "off" };
+  const after = yield* TextAfter.laidOut(options.textAfter, sides({ ...options, ...labels }));
   return yield* givenOrAsked(options.provided, options, () =>
-    EffectPrompt.Toggle(effectOptions(options, after)),
+    EffectPrompt.Toggle({ ...effectOptions(options, after), ...labels }),
   );
 });

@@ -1,5 +1,6 @@
 /**
- * Laying out a question's `textAfter`, which is drawn as lines of its message.
+ * Laying out what goes between a question and its answer, its `textAfter` and its
+ * choices' descriptions, which are drawn as lines of its message.
  */
 import { Effect, Option, Terminal } from "effect";
 import { TerminalCapabilities } from "effect/cli";
@@ -29,8 +30,18 @@ const wrapped = (line: string, width: number): ReadonlyArray<string> => {
   return [...pieces, piece];
 };
 
+/** A choice as it is shown under its question. */
+interface Described {
+  /** What the choice is called, such as `yes`. */
+  readonly label: string;
+  /** What picking it does; a choice without one isn't listed. */
+  readonly description: string | undefined;
+}
+
 /**
- * `text` indented, not bold, and wrapped to the terminal; nothing for none.
+ * What goes between a question and its answer: `text`, then a line for each of
+ * `choices` that has a description, `- yes: …`. Indented, not bold, and wrapped
+ * to the terminal; nothing when there is neither.
  *
  * **Details**
  *
@@ -39,8 +50,18 @@ const wrapped = (line: string, width: number): ReadonlyArray<string> => {
  *
  * @internal
  */
-export const laidOut = Effect.fnUntraced(function* (text: string | undefined) {
-  if (text === undefined) return undefined;
+export const laidOut = Effect.fnUntraced(function* (
+  text: string | undefined,
+  choices: ReadonlyArray<Described> = [],
+) {
+  /** Each line, with what its wrapped lines start with, to sit under its own text. */
+  const lines = [
+    ...(text === undefined ? [] : text.split("\n").map((line) => ({ line, hang: "" }))),
+    ...choices.flatMap(({ label, description }) =>
+      description === undefined ? [] : [{ line: `- ${label}: ${description}`, hang: "  " }],
+    ),
+  ];
+  if (lines.length === 0) return undefined;
   // Optional, so a question needs no more than `Ask`; a CLI that prompts always has both.
   const terminal = yield* Effect.serviceOption(Terminal.Terminal);
   const capabilities = yield* Effect.serviceOption(TerminalCapabilities.TerminalCapabilities);
@@ -50,9 +71,11 @@ export const laidOut = Effect.fnUntraced(function* (text: string | undefined) {
     : INDENT;
   // A terminal that doesn't know its width says 0.
   const width = columns === 0 ? Infinity : columns - start.length;
-  return text
-    .split("\n")
-    .flatMap((line) => wrapped(line, width))
-    .map((line) => `${start}${line}`)
+  return lines
+    .flatMap(({ line, hang }) =>
+      wrapped(line, width - hang.length).map(
+        (piece, index) => `${start}${index === 0 ? "" : hang}${piece}`,
+      ),
+    )
     .join("\n");
 });

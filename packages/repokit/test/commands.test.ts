@@ -1601,7 +1601,7 @@ describe("pkg add", () => {
         expect(yield* json).toMatchObject({ linked });
         expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
         expect(shown.join("")).toContain(
-          "Yes lists my-cli in the root's package.json, so vp exec my-cli runs it.",
+          "- yes: lists my-cli in the root's package.json, so vp exec my-cli runs it",
         );
       }),
     );

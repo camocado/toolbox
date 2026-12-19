@@ -1389,6 +1389,55 @@ describe("questions", () => {
     }),
   );
 
+  const descriptions = { active: "does it", inactive: "leaves it" };
+  it.effect.each([
+    {
+      what: "a Toggle, under its textAfter",
+      ask: Ask.Toggle({ param: onFlag, provided: Option.none(), ...about, descriptions }),
+      flag: onFlag,
+      lines: ["? Sure?", "  Yes does it.", "  - on: does it", "  - off: leaves it", "  › on / off"],
+    },
+    {
+      what: "a ConfirmToggle",
+      ask: Ask.ConfirmToggle({ param: yesFlag, provided: false, message: "Sure?", descriptions }),
+      flag: yesFlag,
+      lines: ["? Sure?", "  - yes: does it", "  - no: leaves it", "  › yes / no"],
+    },
+    {
+      what: "one side alone, by its own label",
+      ask: Ask.Toggle({
+        param: onFlag,
+        provided: Option.none(),
+        message: "Sure?",
+        active: "go",
+        descriptions: { active: "does it" },
+      }),
+      flag: onFlag,
+      lines: ["? Sure?", "  - go: does it", "  › go / off"],
+    },
+    {
+      what: "a long one, wrapped under its own text",
+      ask: Ask.Toggle({
+        param: onFlag,
+        provided: Option.none(),
+        message: "Sure?",
+        descriptions: { active: `${"word ".repeat(14)}end` },
+      }),
+      flag: onFlag,
+      lines: ["? Sure?", `  - on: ${"word ".repeat(14)}`.trimEnd(), "    end", "  › on / off"],
+    },
+  ])("lists what each choice does: $what", ({ ask, flag, lines }) =>
+    Effect.gen(function* () {
+      const frames: Array<string> = [];
+      const command = Command.make("toy", { flag }, () => Effect.asVoid(ask));
+      const machine = { terminal: true, keys: [], cancelled: true, frames };
+      yield* runCliExit({ command, args: [], machine });
+      // oxlint-disable-next-line no-control-regex
+      const shown = (frames[0] ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
+      expect(shown.map((line) => line.trimEnd())).toEqual(lines);
+    }),
+  );
+
   it.effect("textAfter isn't bold, and wraps between words within the terminal", () =>
     Effect.gen(function* () {
       const frames: Array<string> = [];
