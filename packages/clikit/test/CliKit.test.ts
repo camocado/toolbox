@@ -1389,17 +1389,25 @@ describe("questions", () => {
     }),
   );
 
-  const descriptions = { active: "does it", inactive: "leaves it" };
+  const sides = (active: string, inactive: string) => ({
+    active: { label: active, description: "does it" },
+    inactive: { label: inactive, description: "leaves it" },
+  });
   it.effect.each([
     {
       what: "a Toggle, under its textAfter",
-      ask: Ask.Toggle({ param: onFlag, provided: Option.none(), ...about, descriptions }),
+      ask: Ask.Toggle({ param: onFlag, provided: Option.none(), ...about, ...sides("on", "off") }),
       flag: onFlag,
       lines: ["? Sure?", "  Yes does it.", "  - on: does it", "  - off: leaves it", "  › on / off"],
     },
     {
       what: "a ConfirmToggle",
-      ask: Ask.ConfirmToggle({ param: yesFlag, provided: false, message: "Sure?", descriptions }),
+      ask: Ask.ConfirmToggle({
+        param: yesFlag,
+        provided: false,
+        message: "Sure?",
+        ...sides("yes", "no"),
+      }),
       flag: yesFlag,
       lines: ["? Sure?", "  - yes: does it", "  - no: leaves it", "  › yes / no"],
     },
@@ -1409,11 +1417,11 @@ describe("questions", () => {
         param: onFlag,
         provided: Option.none(),
         message: "Sure?",
-        active: "go",
-        descriptions: { active: "does it" },
+        active: { label: "go", description: "does it" },
+        inactive: "stop",
       }),
       flag: onFlag,
-      lines: ["? Sure?", "  - go: does it", "  › go / off"],
+      lines: ["? Sure?", "  - go: does it", "  › go / stop"],
     },
     {
       what: "a long one, wrapped under its own text",
@@ -1421,7 +1429,7 @@ describe("questions", () => {
         param: onFlag,
         provided: Option.none(),
         message: "Sure?",
-        descriptions: { active: `${"word ".repeat(14)}end` },
+        active: { label: "on", description: `${"word ".repeat(14)}end` },
       }),
       flag: onFlag,
       lines: ["? Sure?", `  - on: ${"word ".repeat(14)}`.trimEnd(), "    end", "  › on / off"],
@@ -1462,9 +1470,68 @@ describe("questions", () => {
       // Whole words, in order, each line within the terminal's 80 columns.
       const plain = shown.map((line) => line.split("\u001b")[0] ?? "");
       expect(plain.join(" ")).toBe(text);
-      expect(Math.max(...plain.map((line) => start.length + line.length))).toBeLessThanOrEqual(80);
+      expect(Math.max(...plain.map((line) => line.length + 2))).toBeLessThanOrEqual(80);
     }),
   );
+
+  describe("a styled description", () => {
+    const cyan = "\u001b[36m";
+    const yellow = "\u001b[33m";
+    /** The frames of a switch, moved once, whose description has a command in `code`. */
+    const framesOf = Effect.fnUntraced(function* (colors: boolean, before = "") {
+      const frames: Array<string> = [];
+      const command = Command.make("toy", { flag: onFlag }, () =>
+        Effect.flatMap(Style.Style, (style) =>
+          Ask.Toggle({
+            param: onFlag,
+            provided: Option.none(),
+            message: "Sure?",
+            active: { label: "yes", description: `${before}runs ${style.code("toy go now")} once` },
+            inactive: { label: "no", description: "leaves it" },
+          }),
+        ).pipe(Effect.asVoid),
+      );
+      const right: Terminal.UserInput = {
+        input: Option.none(),
+        key: { name: "right", ctrl: false, meta: false, shift: false },
+      };
+      const machine = { terminal: true, keys: [right], cancelled: true, frames, colors };
+      yield* runCliExit({ command, args: [], machine });
+      return frames;
+    });
+
+    it.effect("keeps its styles, and its label is coloured, in every frame", () =>
+      Effect.gen(function* () {
+        const frames = (yield* framesOf(true)).slice(0, 2);
+        expect(frames).toHaveLength(2);
+        for (const frame of frames) {
+          expect(frame).toContain(
+            `- ${yellow}yes\u001b[39m: runs ${cyan}toy go now\u001b[39m once`,
+          );
+          expect(frame).toContain(`- ${yellow}no\u001b[39m: leaves it`);
+        }
+      }),
+    );
+
+    it.effect("is erased by as many rows as it shows, colour or not", () =>
+      Effect.gen(function* () {
+        // Long enough that its codes would take its lines past the terminal's width.
+        const before = "word ".repeat(12);
+        const rowsErased = (frames: ReadonlyArray<string>) =>
+          (frames[1] ?? "").split("\u001b[2K").length;
+        const plain = rowsErased(yield* framesOf(false, before));
+        expect(plain).toBeGreaterThan(4);
+        expect(rowsErased(yield* framesOf(true, before))).toBe(plain);
+      }),
+    );
+
+    it.effect("goes on in its style where a line breaks inside it", () =>
+      Effect.gen(function* () {
+        const [frame = ""] = yield* framesOf(true, "word ".repeat(12));
+        expect(frame).toMatch(/\u001b\[36mtoy[^\n]*\n[^\n]*\u001b\[36m(go|now)/);
+      }),
+    );
+  });
 
   it.effect("without a separator, leave out the padding below it", () =>
     Effect.gen(function* () {

@@ -1,4 +1,4 @@
-import { Console, Effect, FileSystem, Layer, Path, Terminal } from "effect";
+import { Console, Context, Effect, FileSystem, Layer, Path, Terminal } from "effect";
 import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";
@@ -33,13 +33,24 @@ const interactive = (buildCommandToRun: BuildCommandToRun) =>
       const resolve = resolveAsked(buildCommandToRun);
       return Ask.Ask.of({
         check: (param) => Effect.asVoid(resolve(param)),
-        ask: Effect.fn("Ask.ask")(function* <A>(options: Ask.PromptOptions<A>) {
+        ask: Effect.fn("Ask.ask")(function* <A>(
+          options: Ask.PromptOptions<A> & { readonly restyle?: (frame: string) => string },
+        ) {
           yield* resolve(options.param);
+          const { restyle = (frame: string) => frame } = options;
+          const terminal = Context.get(context, Terminal.Terminal);
           return yield* spacer.spaced(
             Effect.andThen(
               // On stderr, as all a run says beside its Result is.
               options.textBefore === undefined ? Effect.void : Console.error(options.textBefore),
               EffectPrompt.run(options.prompt).pipe(
+                Effect.provideService(
+                  Terminal.Terminal,
+                  Terminal.make({
+                    ...terminal,
+                    display: (text) => terminal.display(restyle(text)),
+                  }),
+                ),
                 Effect.provideContext(context),
                 Effect.catchTag("QuitError", () => Effect.interrupt),
               ),

@@ -1,9 +1,14 @@
 /**
  * Laying out what goes between a question and its answer, its `textAfter` and its
  * choices' descriptions, which are drawn as lines of its message.
+ *
+ * Effect measures a message to erase it, and counts escape codes as width. So
+ * the message holds the lines plain, and `restyle` puts their styles in as
+ * each frame is drawn.
  */
 import { Effect, Option, Terminal } from "effect";
 import { TerminalCapabilities } from "effect/cli";
+import * as Style from "../Style.ts";
 
 /**
  * What the lines under a question start with.
@@ -12,19 +17,48 @@ import { TerminalCapabilities } from "effect/cli";
  */
 export const INDENT = "  ";
 
+const ESC = "\u001b[";
 /** Turns off the bold Effect draws every line of a message in. */
-const NOT_BOLD = "\u001b[22m";
+const NOT_BOLD = `${ESC}22m`;
+const NO_COLOUR = `${ESC}39m`;
 
-/** `line` in pieces of at most `width`, broken between words; a longer word is left whole. */
+const codesIn = (text: string) =>
+  text
+    .split(ESC)
+    .slice(1)
+    .map((rest) => `${ESC}${rest.slice(0, rest.indexOf("m") + 1)}`);
+
+/** `text` without the codes `Style` writes. */
+const plainOf = (text: string) =>
+  codesIn(text).reduce((left, code) => left.replace(code, ""), text);
+
+/** The codes `text` leaves on, for the line it goes on to. */
+const leftOn = (text: string) => {
+  let colour = "";
+  let bold = "";
+  for (const code of codesIn(text)) {
+    if (code === NOT_BOLD) bold = "";
+    else if (code === `${ESC}1m`) bold = code;
+    else colour = code === NO_COLOUR ? "" : code;
+  }
+  return `${bold}${colour}`;
+};
+
+/**
+ * `line` in pieces that show at most `width` characters, broken between words;
+ * a longer word is left whole. A style that a break falls in goes on after it.
+ */
 const wrapped = (line: string, width: number): ReadonlyArray<string> => {
   const pieces: Array<string> = [];
   let piece = "";
   for (const word of line.split(" ")) {
-    if (piece !== "" && piece.length + 1 + word.length > width) {
-      pieces.push(piece);
-      piece = word;
+    const longer = piece === "" ? word : `${piece} ${word}`;
+    if (piece !== "" && plainOf(longer).length > width) {
+      const open = leftOn(piece);
+      pieces.push(open === "" ? piece : `${piece}${NOT_BOLD}${NO_COLOUR}`);
+      piece = `${open}${word}`;
     } else {
-      piece = piece === "" ? word : `${piece} ${word}`;
+      piece = longer;
     }
   }
   return [...pieces, piece];
@@ -35,18 +69,25 @@ interface Described {
   /** What the choice is called, such as `yes`. */
   readonly label: string;
   /** What picking it does; a choice without one isn't listed. */
-  readonly description: string | undefined;
+  readonly description?: string;
+}
+
+/**
+ * Lines for a question's message, and their styles.
+ *
+ * @internal
+ */
+export interface LaidOut {
+  /** The lines as the message holds them, unstyled. */
+  readonly message: string;
+  /** A frame of the prompt with those lines styled, and not bold. */
+  readonly restyle: (frame: string) => string;
 }
 
 /**
  * What goes between a question and its answer: `text`, then a line for each of
- * `choices` that has a description, `- yes: …`. Indented, not bold, and wrapped
- * to the terminal; nothing when there is neither.
- *
- * **Details**
- *
- * Effect counts the escape code as width when it works out how many rows to
- * erase, so each line leaves room for it: none then counts as two rows.
+ * `choices` that has a description, `- yes: …`. Indented and wrapped to the
+ * terminal; nothing when there is neither.
  *
  * @internal
  */
@@ -54,28 +95,48 @@ export const laidOut = Effect.fnUntraced(function* (
   text: string | undefined,
   choices: ReadonlyArray<Described> = [],
 ) {
+  // Optional, so a question needs no more than `Ask`; a CLI that prompts always has all three.
+  const style = yield* Effect.serviceOption(Style.Style);
+  const terminal = yield* Effect.serviceOption(Terminal.Terminal);
+  const capabilities = yield* Effect.serviceOption(TerminalCapabilities.TerminalCapabilities);
+  const named = Option.match(style, {
+    onNone: () => (label: string) => label,
+    onSome: ({ label }) => label,
+  });
   /** Each line, with what its wrapped lines start with, to sit under its own text. */
   const lines = [
     ...(text === undefined ? [] : text.split("\n").map((line) => ({ line, hang: "" }))),
     ...choices.flatMap(({ label, description }) =>
-      description === undefined ? [] : [{ line: `- ${label}: ${description}`, hang: "  " }],
+      description === undefined ? [] : [{ line: `- ${named(label)}: ${description}`, hang: "  " }],
     ),
   ];
   if (lines.length === 0) return undefined;
-  // Optional, so a question needs no more than `Ask`; a CLI that prompts always has both.
-  const terminal = yield* Effect.serviceOption(Terminal.Terminal);
-  const capabilities = yield* Effect.serviceOption(TerminalCapabilities.TerminalCapabilities);
   const columns = Option.isSome(terminal) ? yield* terminal.value.columns : 0;
-  const start = Option.exists(capabilities, ({ canColor }) => canColor)
-    ? `${NOT_BOLD}${INDENT}`
-    : INDENT;
   // A terminal that doesn't know its width says 0.
-  const width = columns === 0 ? Infinity : columns - start.length;
-  return lines
-    .flatMap(({ line, hang }) =>
-      wrapped(line, width - hang.length).map(
-        (piece, index) => `${start}${index === 0 ? "" : hang}${piece}`,
-      ),
-    )
-    .join("\n");
+  const width = columns === 0 ? Infinity : columns - INDENT.length;
+  const styled = lines.flatMap(({ line, hang }) =>
+    wrapped(line, width - hang.length).map(
+      (piece, index) => `${INDENT}${index === 0 ? "" : hang}${piece}`,
+    ),
+  );
+  const start = Option.exists(capabilities, ({ canColor }) => canColor) ? NOT_BOLD : "";
+  const drawn = styled
+    .map((line) => ({ plain: plainOf(line), styled: `${start}${line}` }))
+    .filter(({ plain }) => plain.trim() !== "");
+  return {
+    message: styled.map(plainOf).join("\n"),
+    restyle: (frame) => {
+      // In order, so a line that reads like a later one isn't taken for it.
+      let next = 0;
+      return frame
+        .split("\n")
+        .map((line) => {
+          const one = drawn[next];
+          if (one === undefined || !line.includes(one.plain)) return line;
+          next += 1;
+          return line.replace(one.plain, () => one.styled);
+        })
+        .join("\n");
+    },
+  } satisfies LaidOut;
 });

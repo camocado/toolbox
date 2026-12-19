@@ -6,7 +6,7 @@
  * | Function     | Marks                                       | On a terminal  |
  * | ------------ | ------------------------------------------- | -------------- |
  * | `code`       | a name, path, flag or setting in a sentence | cyan           |
- * | `label`      | the file a finding is about                 | yellow         |
+ * | `label`      | what a line is about: a finding's file, a choice | yellow    |
  * | `success`    | a check that passed                         | green          |
  * | `addition`   | a change that only adds                     | green          |
  * | `alteration` | a change to what is there                   | yellow         |

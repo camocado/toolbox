@@ -9,6 +9,7 @@ import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
+import * as Style from "@camocado/clikit/Style";
 import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
 
@@ -122,17 +123,20 @@ export const chooseLink = Effect.fnUntraced(function* (options: {
   if (kind !== "cli") {
     return Option.contains(provided, true) ? yield* new LinkWithoutCli() : false;
   }
+  const style = yield* Style.Style;
   return yield* Ask.Toggle({
     provided,
     param: linkFlag,
     message: "Install it in this repo?",
-    descriptions: {
-      active: `lists ${command} in the root's package.json, so vp exec ${command} runs it`,
-      inactive: "leaves the root as it is, and you run it by its path",
-    },
     initial: true,
-    active: "yes",
-    inactive: "no",
+    active: {
+      label: "yes",
+      description: `lists ${style.code(command)} in the root's ${style.code("package.json")}, so ${style.code(`vp exec ${command}`)} runs it`,
+    },
+    inactive: {
+      label: "no",
+      description: "leaves the root as it is, and you run it by its path",
+    },
   });
 });
 
