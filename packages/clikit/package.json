@@ -44,7 +44,7 @@
     "vite-plus": "catalog:tooling"
   },
   "peerDependencies": {
-    "effect": "~4.2.1",
+    "effect": "catalog:peers",
     "vite-plus": "^1.10.0"
   },
   "peerDependenciesMeta": {

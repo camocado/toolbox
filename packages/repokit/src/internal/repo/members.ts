@@ -53,6 +53,8 @@ export interface Service {
   readonly root: string;
   /** The Workspace patterns the Repo lists its packages with, in order, less those that exclude. */
   readonly patterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
+  /** The Repo's catalogs, and the file they are in. */
+  readonly catalogs: Effect.Effect<PackageManager.Catalogs, LoadError, Draft.Draft>;
   /** The folder repokit's templates are in, absolute: a folder for each command group that copies them. */
   readonly templatesDir: string;
   /** Whether `dir`, absolute, is the folder repokit's templates are in, or is inside it. */
@@ -119,6 +121,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
       RepoError.draftFailed,
     ),
+    catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
     templatesDir,
     inTemplates,
     all: repo.packages.pipe(

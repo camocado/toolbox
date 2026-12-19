@@ -29,6 +29,7 @@ import * as RepoError from "./repo-error.ts";
 import * as Settings from "./settings.ts";
 import * as Workspaces from "./workspaces.ts";
 import * as BuildConfig from "./build-config.ts";
+import * as Catalogs from "./catalogs.ts";
 import * as CliBuild from "./cli-build.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Fragments from "./fragments.ts";
@@ -676,7 +677,8 @@ export interface Checked {
  * templates included, against the Repo: fixes what can be derived, in the
  * Draft, and reports the rest, all through `Findings`. An app, a package under
  * `apps/`, has rules of its own. No package, wherever it is, may depend on an
- * app or share another's name, the root's included.
+ * app or share another's name, the root's included. The workspace file's `peers`
+ * catalog allows each version its other catalogs have.
  *
  * **Details**
  *
@@ -694,6 +696,7 @@ export interface Checked {
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
+  yield* Catalogs.checkPeers;
   const { relinks } = yield* runRules();
   return {
     packages: Packages.managed(yield* Packages.current).among.length,

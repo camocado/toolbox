@@ -10,9 +10,16 @@ import * as Draft from "../Draft.ts";
 import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
-// An empty file, and an empty `packages:`, are null in YAML; pnpm takes both.
+// An empty file, and an empty field in one, are null in YAML; pnpm takes both.
 const Workspace = Schema.NullOr(
   Schema.Struct({ packages: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))) }),
+);
+const Catalog = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
+const WithCatalogs = Schema.NullOr(
+  Schema.Struct({
+    catalog: Schema.optionalKey(Catalog),
+    catalogs: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Catalog))),
+  }),
 );
 const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
 
@@ -39,8 +46,26 @@ export const listed = Effect.fnUntraced(function* (
   return projects.map((project) => project.path);
 });
 
+const workspaceFile = (root: string) =>
+  Effect.map(Path.Path, (path) => path.join(root, "pnpm-workspace.yaml"));
+
+/** What `schema` reads of the workspace file at `root`; null without one, as for an empty one. */
+const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Schema.Decoder<A>) {
+  const draft = yield* Draft.Draft;
+  const file = yield* workspaceFile(root);
+  if (!(yield* draft.exists(file))) {
+    return null;
+  }
+  return yield* Effect.fromResult(Yaml.parse(yield* draft.readFileString(file))).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(schema)),
+    Effect.mapError(
+      (error) => new PackageManager.InvalidWorkspace({ path: file, issue: error.message }),
+    ),
+  );
+});
+
 /**
- * pnpm: its Workspace patterns are those in `pnpm-workspace.yaml`.
+ * pnpm: its Workspace patterns and catalogs are those in `pnpm-workspace.yaml`.
  *
  * @category models
  * @since 1.0.0
@@ -49,18 +74,19 @@ export const packageManager: PackageManager.PackageManager = {
   name: "pnpm",
   files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
   patterns: Effect.fn("Pnpm.patterns")(function* (root) {
-    const draft = yield* Draft.Draft;
-    const file = (yield* Path.Path).join(root, "pnpm-workspace.yaml");
-    if (!(yield* draft.exists(file))) {
-      return [];
-    }
-    const workspace = yield* Effect.fromResult(Yaml.parse(yield* draft.readFileString(file))).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Workspace)),
-      Effect.mapError(
-        (error) => new PackageManager.InvalidWorkspace({ path: file, issue: error.message }),
+    return (yield* readWorkspace(root, Workspace))?.packages ?? [];
+  }),
+  catalogs: Effect.fn("Pnpm.catalogs")(function* (root) {
+    const workspace = yield* readWorkspace(root, WithCatalogs);
+    const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
+    return {
+      file: yield* workspaceFile(root),
+      entries: Object.fromEntries(
+        Object.entries(all).flatMap(([name, catalog]) =>
+          catalog === null ? [] : [[name, catalog]],
+        ),
       ),
-    );
-    return workspace?.packages ?? [];
+    };
   }),
   packages: (root) => listed(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
   install: (root) =>

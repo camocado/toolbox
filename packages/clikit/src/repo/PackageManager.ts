@@ -16,6 +16,19 @@ import type * as Draft from "../Draft.ts";
 const TypeId = "~@camocado/clikit/repo/PackageManager";
 
 /**
+ * The catalogs a Repo keeps its dependencies' versions in, and where.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Catalogs {
+  /** The file they are in, absolute, whether or not it is there. */
+  readonly file: string;
+  /** What each lists for a package's name, by the catalog's own; the unnamed one is `default`. */
+  readonly entries: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+/**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.
  *
  * @category models
@@ -31,6 +44,14 @@ export interface PackageManager {
     root: string,
   ) => Effect.Effect<
     ReadonlyArray<string>,
+    InvalidWorkspace | PlatformError.PlatformError,
+    Draft.Draft | Path.Path
+  >;
+  /** The Repo's catalogs; no entries when it has none. */
+  readonly catalogs: (
+    root: string,
+  ) => Effect.Effect<
+    Catalogs,
     InvalidWorkspace | PlatformError.PlatformError,
     Draft.Draft | Path.Path
   >;
@@ -85,7 +106,8 @@ export class UnexpectedOutput extends Schema.TaggedError<UnexpectedOutput>(
 }
 
 /**
- * The file that lists a Repo's Workspace patterns can't be read as one.
+ * The file that lists a Repo's Workspace patterns, and may hold its catalogs,
+ * can't be read as one.
  *
  * @category errors
  * @since 1.0.0
@@ -101,7 +123,7 @@ export class InvalidWorkspace extends Schema.TaggedError<InvalidWorkspace>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.path} doesn't list the Repo's packages: ${this.issue}`;
+    return `${this.path} can't be read as a workspace file: ${this.issue}`;
   }
   override get [CliError.userMessage]() {
     return this.message;
