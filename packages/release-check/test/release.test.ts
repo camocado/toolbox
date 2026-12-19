@@ -124,6 +124,17 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       }),
     );
 
+    it.effect("list the range of effect they accept, not the catalog it is kept in", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* Consumer.Consumer;
+        const installed = path.join(root, "node_modules/@camocado/clikit/package.json");
+        const { peerDependencies } = JSON.parse(yield* fs.readFileString(installed));
+        expect(peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
+      }),
+    );
+
     it.effect("carry what repokit adds to a package, and clikit none of it", () =>
       Effect.gen(function* () {
         expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);

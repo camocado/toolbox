@@ -1598,6 +1598,39 @@ describe("pkg check", () => {
     }),
   );
 
+  it.effect("--fix leaves a peers range that doesn't allow the installed version, and fails", () =>
+    Effect.gen(function* () {
+      const workspace = [
+        "catalogs:",
+        "  effect:",
+        "    effect: 4.3.0",
+        "  peers:",
+        "    effect: ~4.2.1",
+        "",
+      ].join("\n");
+      const file = "/repo/pnpm-workspace.yaml";
+      const { commits, repo } = yield* inMemory({
+        files: { ...TestRepo.PACKAGES, [file]: workspace },
+      });
+      expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "[pnpm-workspace.yaml]: the peers catalog has effect at ~4.2.1, which doesn't allow 4.3.0",
+      );
+      expect(yield* commits).toEqual([]);
+      expect(yield* repo.draft.readFileString(file)).toBe(workspace);
+    }),
+  );
+
+  it.effect("fails on catalogs pnpm couldn't read, naming the file", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory({
+        files: { ...TestRepo.PACKAGES, "/repo/pnpm-workspace.yaml": "catalogs: 1\n" },
+      });
+      expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+      expect(yield* stderr).toContain("pnpm-workspace.yaml can't be read as a workspace file");
+    }),
+  );
+
   it.effect("finding nothing exits 0, saying what holds", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({

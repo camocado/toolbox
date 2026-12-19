@@ -27,6 +27,10 @@ catalogs:
     "@alchemy.run/cloudflare": 2.0.0-beta.85
     "@alchemy.run/doppler": 2.0.0-beta.85
     alchemy: 2.0.0-beta.85
+  # The range of each peer this repo's Libraries accept. `rk pkg check` reports
+  # one that doesn't allow the version another catalog installs.
+  peers:
+    effect: ~4.2.1
   tooling:
     "@effect/tsgo": 0.78.0
     "@types/node": 26.6.12

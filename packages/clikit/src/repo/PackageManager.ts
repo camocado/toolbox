@@ -85,7 +85,8 @@ export class UnexpectedOutput extends Schema.TaggedError<UnexpectedOutput>(
 }
 
 /**
- * The file that lists a Repo's Workspace patterns can't be read as one.
+ * The file that lists a Repo's Workspace patterns, and may hold its catalogs,
+ * can't be read as one.
  *
  * @category errors
  * @since 1.0.0
@@ -101,7 +102,7 @@ export class InvalidWorkspace extends Schema.TaggedError<InvalidWorkspace>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.path} doesn't list the Repo's packages: ${this.issue}`;
+    return `${this.path} can't be read as a workspace file: ${this.issue}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

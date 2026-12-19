@@ -26,6 +26,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
+import * as Catalogs from "./catalogs.ts";
 import * as AiDocs from "./ai-docs.ts";
 import * as Areas from "./areas.ts";
 import * as Clean from "./clean.ts";
@@ -604,7 +605,7 @@ export const toolchain = Toolchain.layer({
  *
  * @internal
  */
-export const ROOT_MARKER = "pnpm-workspace.yaml";
+export const ROOT_MARKER = Catalogs.WORKSPACE_FILE;
 
 /**
  * The Repo containing the current directory, at CliKit's `Root`, and its

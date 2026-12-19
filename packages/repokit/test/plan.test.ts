@@ -266,6 +266,83 @@ describe("Plan.check", () => {
     });
   });
 
+  describe("the peers catalog", () => {
+    const workspace = (...lines: ReadonlyArray<string>) =>
+      repoOf({ "pnpm-workspace.yaml": ["packages:", "  - packages/*", ...lines, ""].join("\n") });
+    /** A Repo whose Libraries accept `range` of effect, and which installs `version`. */
+    const effectAt = (range: string, version: string) =>
+      workspace(
+        "catalogs:",
+        "  effect:",
+        `    effect: ${JSON.stringify(version)}`,
+        "  peers:",
+        `    effect: ${JSON.stringify(range)}`,
+      );
+    const disallows = (options: {
+      readonly range: string;
+      readonly version: string;
+      readonly catalog: string;
+    }) => ({
+      location: "pnpm-workspace.yaml",
+      problem: `the peers catalog has effect at ${options.range}, which doesn't allow ${options.version}, its version in ${options.catalog}`,
+      fix: Findings.manual("widen or raise the range in peers, or change the version"),
+    });
+
+    it.each([
+      ["~4.2.1", "4.3.0"],
+      ["~4.2.1", "4.2.0"],
+      ["~4.2.1", "4.2.5-beta.1"],
+      ["latest", "4.2.1"],
+    ])("at %s is reported beside a version of %s, and not edited", (range, version) => {
+      const repo = effectAt(range, version);
+      expect(findingsOf(repo)).toEqual([
+        disallows({ range, version, catalog: "the effect catalog" }),
+      ]);
+      expect(writes(repo)).toEqual([]);
+    });
+
+    it.each([
+      ["~4.2.1", "4.2.1"],
+      ["~4.2.1", "4.2.5"],
+      ["^4.2.1 || ^5.0.0", "5.1.0"],
+    ])("at %s allows %s", (range, version) => {
+      expect(run(check(effectAt(range, version)))).toEqual(NOTHING);
+    });
+
+    it("is held to every other catalog, the default one included", () => {
+      const repo = workspace(
+        "catalog:",
+        "  effect: 4.3.0",
+        "catalogs:",
+        "  next:",
+        "    effect: 5.0.0",
+        "  now:",
+        "    effect: 4.2.1",
+        "  peers:",
+        "    effect: ~4.2.1",
+      );
+      expect(findingsOf(repo)).toEqual([
+        disallows({ range: "~4.2.1", version: "4.3.0", catalog: "the default catalog" }),
+        disallows({ range: "~4.2.1", version: "5.0.0", catalog: "the next catalog" }),
+      ]);
+    });
+
+    it.each([
+      ["there is none", ["catalogs:", "  effect:", "    effect: 4.3.0"]],
+      [
+        "no other catalog has its entry",
+        ["catalogs:", "  effect:", "    vitest: 5.1.0", "  peers:", "    effect: ~4.2.1"],
+      ],
+      [
+        "the other catalog's entry isn't one version",
+        ["catalogs:", "  tooling:", "    vite: npm:other@8.0.0", "  peers:", "    vite: ^8.0.0"],
+      ],
+      ["the catalogs are empty", ["catalog:", "catalogs:", "  peers:"]],
+    ])("has nothing to report when %s", (_when, lines) => {
+      expect(run(check(workspace(...lines)))).toEqual(NOTHING);
+    });
+  });
+
   describe("an app, a package under apps/", () => {
     const manifest = "apps/web/package.json";
     const notPrivate = {
