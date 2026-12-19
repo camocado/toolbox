@@ -239,6 +239,16 @@ describe("Plan.check", () => {
       expect(writes(repo)).toEqual([]);
     });
 
+    it("gets no license, stub or publish field when it isn't private, as a CLI would", () => {
+      const repo = repoOf({
+        "package.json": { ...ROOT_MANIFEST, license: "MIT" },
+        LICENSE: "MIT License",
+        [manifest]: { name: "@repo/web", bin: { web: "./src/bin.ts" } },
+      });
+      expect(findingsOf(repo)).toEqual([notPrivate]);
+      expect(writes(repo)).toEqual([]);
+    });
+
     it("is one at any depth under apps/", () => {
       const repo = repoOf({ "apps/shop/web/package.json": { name: "@repo/web" } });
       expect(findingsOf(repo)).toEqual([{ ...notPrivate, location: "apps/shop/web/package.json" }]);
@@ -310,6 +320,14 @@ describe("Plan.check", () => {
       ]);
     });
 
+    it("has no build reference from a public package that depends on it", () => {
+      const repo = withPackages(
+        publicPackage("packages/foo", { dependencies: { "@acme/web": "workspace:*" } }),
+        publicPackage("apps/web"),
+      );
+      expect(JSON.stringify(writes(repo))).not.toContain("apps/web");
+    });
+
     it("isn't reported for the same name from npm", () => {
       const repo = repoOf({
         [manifest]: { name: "web", private: true },
@@ -322,7 +340,49 @@ describe("Plan.check", () => {
       expect(run(check(repo))).toEqual(NOTHING);
     });
 
-    it("gains the #src/* import its tests use when it has a src/ folder, and keeps its own", () => {
+    it("keeps a #src/* import of its own, such as one that reaches .tsx files", () => {
+      const repo = repoOf({
+        [manifest]: { name: "@repo/web", private: true, imports: { "#src/*": "./src/*" } },
+        "apps/web/src/App.tsx": "export {};\n",
+      });
+      expect(run(check(repo))).toEqual(NOTHING);
+    });
+
+    it("gains the #src/* import with exports too, which are still reported", () => {
+      const repo = repoOf({
+        [manifest]: { name: "@repo/web", private: true, exports: EXPORTS },
+        "apps/web/src/index.ts": "export {};\n",
+      });
+      expect(editedManifest(repo, "apps/web")).toEqual({
+        name: "@repo/web",
+        private: true,
+        exports: EXPORTS,
+        imports: { "#src/*": "./src/*.ts" },
+      });
+      expect(decisionsIn(repo)).toEqual([hasExports]);
+    });
+
+    it.effect("can be taken out as a dependency, and is fixed by what a planner ends with", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          [manifest]: { name: "@repo/web", private: true },
+          "apps/web/src/main.ts": "export {};\n",
+          "packages/a/package.json": {
+            name: "@repo/a",
+            private: true,
+            dependencies: { "@repo/web": "workspace:*" },
+          },
+        });
+        const plan = yield* planned(
+          repo,
+          Plan.removeDependency({ target: ref("@repo/a"), dependency: ref("@repo/web") }),
+        );
+        expect(writtenJson(plan, "packages/a/package.json")).not.toHaveProperty("dependencies");
+        expect(writtenJson(plan, manifest).imports).toEqual({ "#src/*": "./src/*.ts" });
+      }).pipe(Effect.provide(Path.layer)),
+    );
+
+    it("gains the #src/* import its tests use when it has a src/ folder, beside its others", () => {
       const own = { "#fixtures/*": "./test/fixtures/*.ts" };
       const repo = repoOf({
         [manifest]: { name: "@repo/web", private: true },
@@ -952,6 +1012,28 @@ layer(Path.layer)("Plan.makePublic", (it) => {
         dependencies: ["@repo/a", "@repo/b"],
       });
     }),
+  );
+
+  it.effect(
+    "refuses a package that depends on an app, private or not, without advising to publish it",
+    () =>
+      Effect.gen(function* () {
+        for (const app of [{ private: true }, {}]) {
+          const repo = repoOf({
+            "packages/foo/package.json": {
+              name: "@repo/foo",
+              private: true,
+              dependencies: { "@repo/web": "workspace:*" },
+            },
+            "apps/web/package.json": { name: "@repo/web", ...app },
+          });
+          const refused = yield* Effect.flip(makePublic(repo, "@repo/foo"));
+          expect(refused).toMatchObject({ _tag: "DependsOnApp", dependencies: ["@repo/web"] });
+          expect(refused.message).toContain(
+            "packages/foo depends on apps, which nothing may depend on: @repo/web; move what it uses into a package under packages/, and depend on that",
+          );
+        }
+      }),
   );
 });
 

@@ -387,6 +387,30 @@ export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(
 }
 
 /**
+ * A package can't be made public while it depends on an app, which nothing may.
+ *
+ * @internal
+ */
+export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/DependsOnApp`)(
+  "DependsOnApp",
+  {
+    /** The package's directory. */
+    dir: Schema.String,
+    /** The names of the apps it depends on. */
+    dependencies: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.dir} depends on apps, which nothing may depend on: ${this.dependencies.join(", ")}; move what it uses into a package under packages/, and depend on that`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A manifest with no `name` field, where the plan needs one.
  *
  * @internal

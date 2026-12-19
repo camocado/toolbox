@@ -14,24 +14,20 @@ export const SOURCE_PATTERN = "#src/*";
 export const SOURCE_TARGET = "./src/*.ts";
 
 /**
- * A manifest with `#src/*` in its `imports`, keeping every other key where it
- * was, and `imports` right after `exports` when it is new. A member without
- * `exports`, such as a folder of docs, has no modules to reach and is left
- * alone.
+ * Whether a manifest has a `#src/*` import, whatever it leads to.
  *
  * @internal
  */
-export const withSourceImports = (json: Schema.JsonObject): Schema.JsonObject =>
-  "exports" in json ? withSourcePattern(json) : json;
+export const hasSourceImports = ({ imports }: Schema.JsonObject) =>
+  isObject(imports) && SOURCE_PATTERN in imports;
 
 /**
- * A manifest with `#src/*` in its `imports` whether or not it has `exports`,
- * for an app, which has none: last when `imports` is new and there are none to
- * follow.
+ * A manifest with `#src/*` in its `imports`, keeping every other key where it
+ * was. `imports` is right after `exports` when it is new, or last without them.
  *
  * @internal
  */
-export const withSourcePattern = (json: Schema.JsonObject): Schema.JsonObject => {
+export const withSourceImports = (json: Schema.JsonObject): Schema.JsonObject => {
   const current = json["imports"];
   if (isObject(current) && current[SOURCE_PATTERN] === SOURCE_TARGET) {
     return json;

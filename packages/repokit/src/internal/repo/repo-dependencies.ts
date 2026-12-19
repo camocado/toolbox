@@ -48,7 +48,7 @@ const canBeDependency = (
 
 /**
  * One side of a Repo dependency: `target`, a managed package, or `dependency`,
- * a package in any folder.
+ * a package in any folder, an app included, so `dep add` can say why it refuses one.
  */
 type Side = "target" | "dependency";
 
@@ -141,9 +141,9 @@ export const cycleThrough = (options: {
 
 /**
  * What `dep add` offers as the dependency of `target` in `field`: every
- * package with `exports` or `bin` but an app, the target and those already in that
- * field. Those it would refuse for what the target is, such as a private one
- * for a public target, stay, so the refusal can say why.
+ * package with `exports` or `bin` but an app, the target and those already in
+ * that field. Those it would refuse for what the target is, such as a private
+ * one for a public target, stay, so the refusal can say why.
  *
  * @internal
  */
