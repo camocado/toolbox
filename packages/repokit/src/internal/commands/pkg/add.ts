@@ -1,9 +1,12 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as BuildConfig from "../../repo/build-config.ts";
+import * as CliBuild from "../../repo/cli-build.ts";
 import * as Model from "../../repo/model.ts";
+import * as Packages from "../../repo/packages.ts";
 import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
@@ -31,6 +34,33 @@ const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
     `${show.tag("created", "addition")} ${result.visibility} ${kindNames[result.kind]} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
   ]);
+
+/**
+ * How to run a new CLI from the root: at once by its path, and by its name,
+ * which pnpm links only for a package that depends on it.
+ */
+const howToRun = Effect.fnUntraced(function* (result: AddResult) {
+  const { style, tag } = yield* PlanOutput.show;
+  const { root } = yield* Repo.Repo;
+  const path = yield* Path.Path;
+  const folder = BuildConfig.toPosix(path, path.relative(root, result.packagePath));
+  const command = Packages.splitName(result.packageName).unscoped;
+  const byPath = (file: string) => style.code(`node ${folder}/${file} --help`);
+  const steps = {
+    private: byPath("src/bin.ts"),
+    public: `${style.code("vpr build")}, then ${byPath(CliBuild.stubOf(command))}`,
+  };
+  const next = tag("next", "info");
+  return [
+    `${next} run ${steps[result.visibility]} to try it`,
+    `${next} to run it as ${style.code(command)}, add ${style.code(`"${result.packageName}": "workspace:*"`)} to the root's devDependencies, then run ${style.code("vp install")} and ${style.code(`vp exec ${command} --help`)}`,
+  ];
+});
+
+const advice = Effect.fnUntraced(function* (result: AddResult) {
+  const tools = yield* PlanOutput.advice(result);
+  return result.kind === "cli" ? [...tools, ...(yield* howToRun(result))] : tools;
+});
 
 /** @internal */
 export const add = Command.make(
@@ -71,10 +101,7 @@ export const add = Command.make(
         kind,
         visibility,
       });
-    }).pipe(
-      RepoError.draftFailed,
-      Output.command({ result: AddResult, text, advice: PlanOutput.advice }),
-    ),
+    }).pipe(RepoError.draftFailed, Output.command({ result: AddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.provideEffectDiscard((input) =>

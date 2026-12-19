@@ -1456,6 +1456,30 @@ describe("pkg add", () => {
       }),
     );
 
+    it.effect.each([
+      {
+        visibility: "private",
+        run: "node packages/my-cli/src/bin.ts --help",
+        name: "@repo/my-cli",
+      },
+      {
+        visibility: "public",
+        run: "vpr build, then node packages/my-cli/bin/my-cli.mjs --help",
+        name: "@acme/my-cli",
+      },
+    ])(
+      "that is $visibility says on stderr how to run it, at once and by name",
+      ({ visibility, run: command, name }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          expect(yield* stderrLines).toEqual([
+            `[next] run ${command} to try it`,
+            `[next] to run it as my-cli, add "${name}": "workspace:*" to the root's devDependencies, then run vp install and vp exec my-cli --help`,
+          ]);
+        }),
+    );
+
     it.effect("made public is the same as one created public", () =>
       Effect.gen(function* () {
         const added = yield* inMemory();

@@ -561,7 +561,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { root, rk, vp } = yield* Consumer.Consumer;
+          const { root, rk, vp, node } = yield* Consumer.Consumer;
           const clis = [
             { command: "cli-private", name: "@acme/cli-private", visibility: "private" },
             { command: "cli-public", name: "@acme-public/cli-public", visibility: "public" },
@@ -605,12 +605,17 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           const help = yield* succeeds(["exec", "cli-private", "--help"]);
           expect(help.stdout).toContain("cli-private Ada --json");
           expect(help.stdout).not.toContain("mycli");
+          // By its path too, as pkg add says to try it.
+          const byPath = yield* node(["packages/cli-private/src/bin.ts", "Ada", "--json"]);
+          expect(byPath, byPath.stderr).toMatchObject({ exitCode: 0 });
           const unbuilt = yield* greet("cli-public");
           expect(unbuilt.exitCode).toBe(1);
           expect(unbuilt.stderr).toContain("cli-public isn't built: run vpr build");
 
           const built = yield* buildCli("cli-public");
           expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          const stubByPath = yield* node(["packages/cli-public/bin/cli-public.mjs", "Ada"]);
+          expect(stubByPath, stubByPath.stderr).toMatchObject({ exitCode: 0 });
           const fromBundle = yield* greet("cli-public");
           expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });
           expect(JSON.parse(fromBundle.stdout)).toEqual({ greeting: "Hello, Ada!" });
