@@ -10,7 +10,7 @@ import { aiDoc } from "./ai-doc.ts";
 import { config } from "./config.ts";
 import { dep } from "./dep.ts";
 import { doctor } from "./doctor.ts";
-import { init, refuseInsideRepo } from "./init.ts";
+import * as Init from "./init.ts";
 import { jsdoc } from "./jsdoc.ts";
 import { pkg } from "./pkg.ts";
 import * as Settings from "./settings.ts";
@@ -37,7 +37,7 @@ export const make = <E, R>(repo: Layer.Layer<Repo.Repo, E, R>) =>
     Settings.required,
     Command.withDescription("Manage this repo"),
     Command.withSubcommands([
-      init.pipe(Command.provide(repo), refuseInsideRepo),
+      Init.init.pipe(Command.provide(repo), Init.refuseInsideRepo),
       config.pipe(Command.provide(repo), Settings.required),
       doctor.pipe(Command.provide(repo), Settings.provide),
       pkg.pipe(Command.provide(repo), Settings.provide),

@@ -236,6 +236,20 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
+    it.effect("are those of the packages held to one, and an app's only when those have none", () =>
+      Effect.gen(function* () {
+        const apps = {
+          "apps/one/package.json": { name: "@apps/one", private: true },
+          "apps/two/package.json": { name: "@apps/two", private: true },
+        };
+        const inUse = (files: Record<string, Schema.JsonObject>) =>
+          inRepo(files, (repo) => Effect.map(repo.scopesInUse, (scopes) => scopes.private));
+        const held = { "packages/a/package.json": { name: "@repo/a", private: true } };
+        expect(yield* inUse({ ...apps, ...held })).toEqual(Option.some("@repo"));
+        expect(yield* inUse(apps)).toEqual(Option.some("@apps"));
+      }),
+    );
+
     it.effect("are the first by name of those used equally, and none when no package has one", () =>
       inRepo(
         {

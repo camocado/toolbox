@@ -5,29 +5,46 @@
 import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
+import * as Packages from "../../repo/packages.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
+import * as Settings from "../../repo/settings.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
 import * as Options from "../options.ts";
 
 /**
- * The question for a new package's name, `<name>`.
+ * A new package's name, `<name>`: the one given, or else the answer. Neither
+ * may be in a scope other than the one `visibility` gives it, so nothing more is
+ * asked about a package that can't be created.
  *
  * @internal
  */
-export const packageName: Omit<Ask.StringOptions, "provided"> = {
-  message: "Package name?",
-  param: Options.nameArgument,
-  validate: (value) =>
+export const choosePackageName = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<string>;
+  readonly visibility: Model.Visibility;
+}) {
+  const { provided, visibility } = options;
+  const settings = yield* Settings.Current;
+  const decode = (value: string) =>
     Model.decodeNewPackageName(value).pipe(
-      Effect.as(value),
-      Effect.mapError((error) =>
-        error._tag === "InvalidScope" ? error.message : `Invalid name — ${RepoError.nameHint}`,
+      Effect.tap((name) => Packages.fullName({ name, visibility, settings })),
+    );
+  const answer = yield* Ask.String({
+    provided,
+    message: "Package name?",
+    param: Options.nameArgument,
+    validate: (value) =>
+      decode(value).pipe(
+        Effect.as(value),
+        Effect.mapError((error) =>
+          error._tag === "InvalidName" ? `Invalid name — ${RepoError.nameHint}` : error.message,
+        ),
       ),
-    ),
-};
+  });
+  return yield* decode(answer);
+});
 
 /** What each kind of package is. */
 const kinds = {
@@ -65,7 +82,7 @@ export const chooseKind = (provided: Option.Option<Model.NewKind>) =>
 /** @internal */
 export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
   Flag.withDescription(
-    "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted)",
+    "public: published to npm, in the repo's public scope; private: used only inside the repo, in its private scope (prompts when omitted)",
   ),
   Flag.optional,
   Ask.ifMissing,
