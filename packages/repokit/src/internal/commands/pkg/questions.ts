@@ -126,7 +126,7 @@ export const chooseLink = Effect.fnUntraced(function* (options: {
     provided,
     param: linkFlag,
     message: "Install it in this repo?",
-    // A line for each answer, short enough that a terminal doesn't break it mid-word.
+    // A line for each answer.
     textAfter: [
       `Yes lists ${command} in the root's package.json, so vp exec ${command} runs it.`,
       "No leaves the root as it is, and you run it by its path.",

@@ -29,6 +29,7 @@ import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cl
 import * as CliKitError from "./CliKitError.ts";
 import * as Style from "./Style.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
+import * as TextAfter from "./internal/text-after.ts";
 
 /**
  * The root command, with the run mode's flags, as `CliKit.withRunMode` gives
@@ -248,7 +249,8 @@ export interface Answering<A> {
   readonly textBefore?: string;
   /**
    * Text below the question and above its answer, shown only when it is asked,
-   * such as what a yes does. Unstyled: Effect measures it to draw the question again.
+   * such as what a yes does. It is indented and wrapped to the terminal, and
+   * takes no styles of its own: their escape codes would count as width.
    */
   readonly textAfter?: string;
 }
@@ -284,7 +286,8 @@ const givenOrAsked = <A>(
 
 /**
  * Effect's own options for a question's prompt: all but what `Ask` adds, with
- * `textAfter` as lines of the message, which Effect draws again with it.
+ * `after`, its `textAfter` laid out, as lines of the message, which Effect
+ * draws again with it.
  */
 const effectOptions = <
   T extends {
@@ -299,23 +302,24 @@ const effectOptions = <
   },
 >(
   options: T,
+  after: string | undefined,
 ) => {
   const {
     param: _param,
     provided: _provided,
     textBefore: _textBefore,
-    textAfter,
+    textAfter: _textAfter,
     what: _what,
     choices: _choices,
     ...effect
   } = options;
   // A list of choices starts on its own line already; any other answer is put on one.
-  const end = "choices" in options ? "" : "\n";
-  return textAfter === undefined
+  const end = "choices" in options ? "" : `\n${TextAfter.INDENT.slice(1)}`;
+  return after === undefined
     ? effect
     : {
         ...effect,
-        message: `${options.message === undefined ? "" : `${options.message}\n`}${textAfter}${end}`,
+        message: `${options.message === undefined ? "" : `${options.message}\n`}${after}${end}`,
       };
 };
 
@@ -346,8 +350,9 @@ const effectOptions = <
  * @since 1.0.0
  */
 export const String = Effect.fn("Ask.String")(function* (options: StringOptions) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrAsked(options.provided, options, () =>
-    EffectPrompt.String(effectOptions(options)),
+    EffectPrompt.String(effectOptions(options, after)),
   );
 });
 
@@ -464,8 +469,9 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
 export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
   options: SelectOptions<E, R>,
 ) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrPicked(options.provided, options, (choices) =>
-    EffectPrompt.Select({ ...effectOptions(options), choices }),
+    EffectPrompt.Select({ ...effectOptions(options, after), choices }),
   );
 });
 
@@ -550,11 +556,12 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
 export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R = never>(
   options: MultiSelectOptions<E, R>,
 ) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   if (options.provided.length > 0) {
     return yield* withinBounds(options);
   }
   const picked = givenOrPicked(Option.none(), options, (choices) =>
-    EffectPrompt.MultiSelect({ ...effectOptions(options), choices }),
+    EffectPrompt.MultiSelect({ ...effectOptions(options, after), choices }),
   );
   return yield* (options.min ?? 0) > 0
     ? picked
@@ -609,8 +616,9 @@ export interface ConfirmOptions
  * @since 1.0.0
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* (options: ConfirmOptions) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
-    EffectPrompt.Confirm({ ...effectOptions(options), initial: false, placeholder: {} }),
+    EffectPrompt.Confirm({ ...effectOptions(options, after), initial: false, placeholder: {} }),
   );
 });
 
@@ -659,11 +667,12 @@ export interface ConfirmToggleOptions
 export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* (
   options: ConfirmToggleOptions,
 ) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.Toggle({
       active: "yes",
       inactive: "no",
-      ...effectOptions(options),
+      ...effectOptions(options, after),
       initial: false,
     }),
   );
@@ -721,13 +730,14 @@ const yesOrNo = (value: string) =>
  * @since 1.0.0
  */
 export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: ConfirmTypedOptions) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   // Optional, so it fits where any confirmation does; `CliKit.layer` always provides it.
   const style = yield* Effect.serviceOption(Style.Style);
   const yes = Option.match(style, { onNone: () => "yes", onSome: ({ code }) => code("yes") });
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.String({
-      ...effectOptions(options),
-      message: `${options.message}${options.textAfter === undefined ? " " : `\n${options.textAfter}\n`}Type ${yes} to confirm:`,
+      ...effectOptions(options, after),
+      message: `${options.message}${after === undefined ? " " : `\n${after}\n${TextAfter.INDENT}`}Type ${yes} to confirm:`,
       default: "",
       validate: yesOrNo,
     }).pipe(EffectPrompt.map((answer) => answer === "yes")),
@@ -779,7 +789,8 @@ export interface ToggleOptions
  * @since 1.0.0
  */
 export const Toggle = Effect.fn("Ask.Toggle")(function* (options: ToggleOptions) {
+  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrAsked(options.provided, options, () =>
-    EffectPrompt.Toggle(effectOptions(options)),
+    EffectPrompt.Toggle(effectOptions(options, after)),
   );
 });

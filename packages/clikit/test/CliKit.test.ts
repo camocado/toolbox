@@ -1346,19 +1346,19 @@ describe("questions", () => {
       question: "Toggle",
       ask: Effect.asVoid(Ask.Toggle({ param: onFlag, provided: Option.none(), ...about })),
       flag: onFlag,
-      lines: ["? Sure?", "Yes does it.", " › on / off"],
+      lines: ["? Sure?", "  Yes does it.", "  › on / off"],
     },
     {
       question: "Confirm",
       ask: Effect.asVoid(Ask.Confirm({ param: yesFlag, provided: false, ...about })),
       flag: yesFlag,
-      lines: ["? Sure?", "Yes does it.", " › (y/N)"],
+      lines: ["? Sure?", "  Yes does it.", "  › (y/N)"],
     },
     {
       question: "ConfirmTyped",
       ask: Effect.asVoid(Ask.ConfirmTyped({ param: yesFlag, provided: false, ...about })),
       flag: yesFlag,
-      lines: ["? Sure?", "Yes does it.", "Type yes to confirm: ›"],
+      lines: ["? Sure?", "  Yes does it.", "  Type yes to confirm: ›"],
     },
     {
       question: "Select",
@@ -1372,7 +1372,7 @@ describe("questions", () => {
         }),
       ),
       flag: textFlag,
-      lines: ["? Sure?", "Yes does it. ›"],
+      lines: ["? Sure?", "  Yes does it. ›"],
     },
   ])("$question shows textAfter between the question and its answer", ({ ask, flag, lines }) =>
     Effect.gen(function* () {
@@ -1386,6 +1386,34 @@ describe("questions", () => {
       // oxlint-disable-next-line no-control-regex
       const shown = (frames[0] ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
       expect(shown.slice(0, lines.length).map((line) => line.trimEnd())).toEqual(lines);
+    }),
+  );
+
+  it.effect("textAfter isn't bold, and wraps between words within the terminal", () =>
+    Effect.gen(function* () {
+      const frames: Array<string> = [];
+      const text = "Yes does a long thing that goes on. ".repeat(6).trim();
+      const ask = Ask.Toggle({
+        param: onFlag,
+        provided: Option.none(),
+        message: "Sure?",
+        textAfter: text,
+      });
+      const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
+      yield* runCliExit({
+        command,
+        args: [],
+        machine: { terminal: true, keys: [], cancelled: true, frames, colors: true },
+      });
+      const lines = (frames[0] ?? "").split("\n").slice(1, -1);
+      expect(lines.length).toBeGreaterThan(1);
+      const start = "\u001b[22m  ";
+      const shown = lines.map((line) => line.slice(line.indexOf(start) + start.length));
+      expect(lines.filter((line) => !line.includes(start))).toEqual([]);
+      // Whole words, in order, each line within the terminal's 80 columns.
+      const plain = shown.map((line) => line.split("\u001b")[0] ?? "");
+      expect(plain.join(" ")).toBe(text);
+      expect(Math.max(...plain.map((line) => start.length + line.length))).toBeLessThanOrEqual(80);
     }),
   );
 
