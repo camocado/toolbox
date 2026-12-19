@@ -8,7 +8,6 @@ import * as Findings from "@camocado/clikit/Findings";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
 import * as Subprocess from "@camocado/clikit/Subprocess";
 import { ChildProcess } from "effect/process";
-import * as RepoError from "#src/internal/repo/repo-error";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
@@ -186,19 +185,10 @@ layer(NodeServices.layer)("Repo", (it) => {
       return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
     });
 
-    it.effect("loads from a root holding the marker", () =>
+    it.effect("loads from it", () =>
       Effect.gen(function* () {
         const { root } = yield* fixture({});
         expect(yield* loadedAt(root)).toBe(yield* (yield* FileSystem.FileSystem).realPath(root));
-      }),
-    );
-
-    it.effect("fails with NoRepoRoot when the root holds no marker", () =>
-      Effect.gen(function* () {
-        const { root } = yield* fixture({});
-        const outside = (yield* Path.Path).join(root, "packages");
-        yield* (yield* FileSystem.FileSystem).makeDirectory(outside, { recursive: true });
-        expect(yield* Effect.flip(loadedAt(outside))).toBeInstanceOf(RepoError.NoRepoRoot);
       }),
     );
   });

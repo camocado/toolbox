@@ -92,23 +92,50 @@ export class NoCompilerListed extends Schema.TaggedError<NoCompilerListed>(
 }
 
 /**
- * No directory at or above the start holds the file that marks a Repo root.
+ * A root whose package manager lists no Workspace pattern, so it is no
+ * monorepo, which is all `init` sets up.
  *
  * @internal
  */
-export class NoRepoRoot extends Schema.TaggedError<NoRepoRoot>(`${TypeId}/NoRepoRoot`)(
-  "NoRepoRoot",
+export class NoWorkspacePatterns extends Schema.TaggedError<NoWorkspacePatterns>(
+  `${TypeId}/NoWorkspacePatterns`,
+)("NoWorkspacePatterns", {
+  /** The folder `init` was run in. */
+  root: Schema.String,
+  /** The command that sets a Repo up, such as `rk init`. */
+  initCommand: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.root} lists no workspace patterns, such as packages/*, and only a monorepo can be set up: add them where its package manager reads them, and run ${this.initCommand} again`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * `init` run in a folder inside a Repo that is already set up, where a
+ * settings file would cut the folder off from it.
+ *
+ * @internal
+ */
+export class InsideRepo extends Schema.TaggedError<InsideRepo>(`${TypeId}/InsideRepo`)(
+  "InsideRepo",
   {
-    /** The file that marks a repo root. */
-    marker: Schema.String,
-    /** The directory the search started in. */
-    start: Schema.String,
+    /** The folder `init` was run in. */
+    folder: Schema.String,
+    /** The Repo's root. */
+    root: Schema.String,
+    /** The command that sets a Repo up, such as `rk init`. */
+    initCommand: Schema.String,
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `Could not find ${this.marker} in ${this.start} or any parent directory`;
+    return `${this.folder} is inside the repo at ${this.root}, which is already set up. Run ${this.initCommand} there to change its settings`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -289,20 +316,21 @@ export class HasDependents extends Schema.TaggedError<HasDependents>(`${TypeId}/
 }
 
 /**
- * The Repo has no settings file, which every command but `init` needs.
+ * No folder at or above the one a command was run in holds the settings file,
+ * which marks a Repo's root and which every command but `init` needs.
  *
  * @internal
  */
 export class NotSetUp extends Schema.TaggedError<NotSetUp>(`${TypeId}/NotSetUp`)("NotSetUp", {
-  /** The settings file it looked for. */
-  path: Schema.String,
-  /** The command that sets the Repo up, such as `rk init`. */
+  /** The folder the command was run in. */
+  start: Schema.String,
+  /** The command that sets a Repo up, such as `rk init`. */
   initCommand: Schema.String,
 }) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `This repo isn't set up: ${this.path} doesn't exist. Run ${this.initCommand} first`;
+    return `Could not find ${Settings.FILE} in ${this.start} or any parent directory. Run ${this.initCommand} in the repo's root to set it up`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -739,25 +767,30 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
 }
 
 /**
- * A new public package named in a scope other than the Repo's public scope,
- * which every public package is named in: `pkg check` reports any other.
+ * A new package named in a scope other than the one the Repo names packages of
+ * its visibility in: `pkg check` reports any other.
  *
  * @internal
  */
-export class OutsidePublicScope extends Schema.TaggedError<OutsidePublicScope>(
-  `${TypeId}/OutsidePublicScope`,
-)("OutsidePublicScope", {
-  /** The scope the name was given in. */
-  given: Schema.String,
-  /** The Repo's public scope. */
-  scope: Schema.String,
-  /** The package's name without a scope, which is its folder. */
-  unscoped: Schema.String,
-}) {
+export class OutsideScope extends Schema.TaggedError<OutsideScope>(`${TypeId}/OutsideScope`)(
+  "OutsideScope",
+  {
+    /** The scope the name was given in. */
+    given: Schema.String,
+    /** The Repo's scope for it. */
+    scope: Schema.String,
+    /** The package's name without a scope, which is its folder. */
+    unscoped: Schema.String,
+    /** Whether it was to be published. */
+    visibility: Schema.Literals(["public", "private"]),
+    /** The setting that holds the scope. */
+    setting: Schema.Literals(["publicScope", "privateScope"]),
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten("publicScope")}`;
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten(this.setting)}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

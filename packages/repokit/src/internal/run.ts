@@ -8,8 +8,9 @@ import { Command } from "effect/cli";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import { rk } from "./commands/rk.ts";
+import * as Rk from "./commands/rk.ts";
 import * as Repo from "./repo/repo.ts";
+import * as Settings from "./repo/settings.ts";
 
 /**
  * The Repo, with the files this package ships for commands to copy. They are found through the
@@ -26,14 +27,12 @@ const RepoLive = Layer.unwrap(
   ),
 );
 
-const MainLive = Layer.merge(RepoLive, Draft.layerFileSystem);
-
-Command.run(rk.pipe(Command.provide(MainLive), CliKit.withRunMode), {
+Command.run(Rk.make(RepoLive).pipe(Command.provide(Draft.layerFileSystem), CliKit.withRunMode), {
   version: packageJson.version,
 }).pipe(
   Effect.provide(
     CliKit.layer({
-      rootMarker: Repo.ROOT_MARKER,
+      rootMarker: Settings.FILE,
     }).pipe(Layer.provideMerge(NodeServices.layer)),
   ),
   NodeRuntime.runMain,
