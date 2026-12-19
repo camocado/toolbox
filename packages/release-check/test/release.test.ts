@@ -86,6 +86,14 @@ const buildCli = Effect.fnUntraced(function* (name: string) {
   return yield* vp(["run", "--filter", `@acme-public/${name}`, "build"]);
 });
 
+/** Runs `vp` in the consumer, whose output says what went wrong when it fails. */
+const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+  const { vp } = yield* Consumer.Consumer;
+  const ran = yield* vp(args);
+  expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
+  return ran;
+});
+
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
     it.effect("each carry the build and the source beside it", () =>
@@ -555,18 +563,13 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
             }),
           );
           // CI installs with a frozen lockfile unless told not to.
-          const installed = yield* vp(["install", "--no-frozen-lockfile"]);
-          expect(installed, installed.stdout + installed.stderr).toMatchObject({ exitCode: 0 });
+          yield* succeeds(["install", "--no-frozen-lockfile"]);
           const checked = yield* rk(["pkg", "check", "--no-input"]);
           expect(checked, checked.stderr).toMatchObject({ exitCode: 0 });
 
           for (const { command } of clis) {
-            const typechecked = yield* vp([
-              ...["exec", "tsrs", "-p", path.join(root, "packages", command)],
-            ]);
-            expect(typechecked, typechecked.stdout).toMatchObject({ exitCode: 0 });
-            const tested = yield* vp(["test", "run", `packages/${command}`]);
-            expect(tested, tested.stdout + tested.stderr).toMatchObject({ exitCode: 0 });
+            yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", command)]);
+            yield* succeeds(["test", "run", `packages/${command}`]);
           }
 
           const greet = (command: string) => vp(["exec", command, "Ada", "--json"]);
@@ -574,6 +577,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           const fromSource = yield* greet("cli-private");
           expect(fromSource, fromSource.stderr).toMatchObject({ exitCode: 0 });
           expect(JSON.parse(fromSource.stdout)).toEqual({ greeting: "Hello, Ada!" });
+          // Its help goes by the same name, not the Starter's placeholder.
+          const help = yield* succeeds(["exec", "cli-private", "--help"]);
+          expect(help.stdout).toContain("cli-private Ada --json");
+          expect(help.stdout).not.toContain("starter-cli");
           const unbuilt = yield* greet("cli-public");
           expect(unbuilt.exitCode).toBe(1);
           expect(unbuilt.stderr).toContain("cli-public isn't built: run vpr build");
@@ -592,13 +599,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { root, rk, vp } = yield* Consumer.Consumer;
-          /** Runs `vp`, whose output says what went wrong when it fails. */
-          const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
-            const ran = yield* vp(args);
-            expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
-            return ran;
-          });
+          const { root, rk } = yield* Consumer.Consumer;
           const libraries = [
             { folder: "lib-private", name: "@acme/lib-private", visibility: "private" },
             { folder: "lib-public", name: "@acme-public/lib-public", visibility: "public" },
