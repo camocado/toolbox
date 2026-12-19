@@ -213,6 +213,59 @@ describe("Plan.check", () => {
     expect(run(check(repo))).toEqual(NOTHING);
   });
 
+  describe("packages that share a name", () => {
+    const shares = (location: string, others: string) => ({
+      location,
+      problem: `shares the name @repo/web with ${others}`,
+      fix: Findings.manual("rename all but one of them"),
+    });
+    const web = { name: "@repo/web", private: true };
+
+    it("are each reported, naming the other's folder, and not edited", () => {
+      const repo = repoOf({ "apps/web/package.json": web, "packages/web/package.json": web });
+      expect(findingsOf(repo)).toEqual([
+        shares("apps/web/package.json", "packages/web"),
+        shares("packages/web/package.json", "apps/web"),
+      ]);
+      expect(writes(repo)).toEqual([]);
+    });
+
+    it("are all reported when three do, each naming the other two", () => {
+      const repo = repoOf({
+        "packages/one/package.json": web,
+        "packages/tooling/two/package.json": web,
+        "packages/three/package.json": web,
+      });
+      expect(findingsOf(repo)).toEqual([
+        shares("packages/one/package.json", "packages/tooling/two and packages/three"),
+        shares("packages/tooling/two/package.json", "packages/one and packages/three"),
+        shares("packages/three/package.json", "packages/one and packages/tooling/two"),
+      ]);
+    });
+
+    it("are reported wherever they are: the root, a template, and outside packages/ and apps/", () => {
+      const template = "packages/repokit/templates/pkg/pkg-web";
+      const repo = repoOf({
+        "package.json": web,
+        [`${template}/package.json`]: web,
+        "libs/web/package.json": web,
+      });
+      expect(findingsOf(repo)).toEqual([
+        shares("package.json", `${template} and libs/web`),
+        shares(`${template}/package.json`, "the root and libs/web"),
+        shares("libs/web/package.json", `the root and ${template}`),
+      ]);
+    });
+
+    it("aren't those with no name", () => {
+      const repo = repoOf({
+        "packages/a/package.json": { private: true },
+        "packages/b/package.json": { private: true },
+      });
+      expect(run(check(repo))).toEqual(NOTHING);
+    });
+  });
+
   describe("an app, a package under apps/", () => {
     const manifest = "apps/web/package.json";
     const notPrivate = {

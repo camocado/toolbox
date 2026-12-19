@@ -1576,6 +1576,28 @@ describe("pkg check", () => {
   const check = (repo: InMemory, ...flags: ReadonlyArray<string>) =>
     Effect.flatMap(Draft.Draft, (draft) => run(repo, ["pkg", "check", ...flags], { draft }));
 
+  it.effect("--fix renames neither of two packages that share a name, and fails", () =>
+    Effect.gen(function* () {
+      const { commits, manifest, repo } = yield* inMemory({
+        files: {
+          ...TestRepo.PACKAGES,
+          ...TestRepo.privatePackage("one", { name: "@repo/same" }),
+          ...TestRepo.privatePackage("two", { name: "@repo/same" }),
+        },
+      });
+      expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+      const errors = yield* stderr;
+      expect(errors).toContain(
+        "[packages/one/package.json]: shares the name @repo/same with packages/two",
+      );
+      expect(errors).toContain(
+        "[packages/two/package.json]: shares the name @repo/same with packages/one",
+      );
+      expect(yield* commits).toEqual([]);
+      expect(yield* manifest("packages/one")).toEqual({ name: "@repo/same", private: true });
+    }),
+  );
+
   it.effect("finding nothing exits 0, saying what holds", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({
