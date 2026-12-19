@@ -12,7 +12,96 @@
  */
 import * as Fs from "node:fs";
 import * as Path from "node:path";
+import { Effect, Result, Schema } from "effect";
 import type { PackUserConfig, TsdownPlugin } from "vite-plus/pack";
+
+const TypeId = "~@camocado/clikit/pack/Pack";
+
+/**
+ * A `package.json` the build reads that isn't a JSON object.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
+  `${TypeId}/InvalidManifest`,
+)("InvalidManifest", {
+  /** The file, absolute. */
+  path: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.path} isn't a JSON object`;
+  }
+}
+
+/**
+ * A `package.json` whose dependency field the build reads isn't an object of
+ * version ranges by package name.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class InvalidDependencies extends Schema.TaggedError<InvalidDependencies>(
+  `${TypeId}/InvalidDependencies`,
+)("InvalidDependencies", {
+  /** The file, absolute. */
+  path: Schema.String,
+  /** The field, such as `devDependencies`. */
+  field: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.path} has an invalid ${this.field} field`;
+  }
+}
+
+/**
+ * Pack wrote a bundle before it resolved its config, so the CLI's folder isn't
+ * known.
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ConfigNotResolved extends Schema.TaggedError<ConfigNotResolved>(
+  `${TypeId}/ConfigNotResolved`,
+)("ConfigNotResolved", {}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return "Pack wrote a bundle before it resolved its config";
+  }
+}
+
+/** Text, or missing when it is anything else: old packages give `license` as an object. */
+const TextOrMissing = Schema.optionalKey(Schema.String).pipe(
+  Schema.catchDecoding(() => Effect.succeedNone),
+);
+
+/** A dependency field as written: `dependencyNames` decodes the ones it reads, so a bad one elsewhere fails no build. */
+const Undecoded = Schema.optionalKey(Schema.Unknown);
+
+/** The fields of a `package.json` the build reads. */
+const Manifest = Schema.Struct({
+  name: TextOrMissing,
+  version: TextOrMissing,
+  license: TextOrMissing,
+  dependencies: Undecoded,
+  optionalDependencies: Undecoded,
+  peerDependencies: Undecoded,
+  devDependencies: Undecoded,
+});
+
+const decodeManifest = Schema.decodeUnknownResult(Schema.fromJsonString(Manifest));
+const decodeDependencies = Schema.decodeUnknownResult(Schema.Record(Schema.String, Schema.String));
+
+const readManifest = (path: string) =>
+  Result.getOrThrowWith(
+    decodeManifest(Fs.readFileSync(path, "utf8")),
+    () => new InvalidManifest({ path }),
+  );
 
 type DependencyField =
   | "dependencies"
@@ -26,31 +115,31 @@ const dependencyFields = [
 ] satisfies ReadonlyArray<DependencyField>;
 
 /** Reads the dependency names the bundle can reach from a package manifest. */
-const dependencyNames = (dir: string, fields: ReadonlyArray<DependencyField>) => {
-  const file = Path.join(dir, "package.json");
-  const manifest: unknown = JSON.parse(Fs.readFileSync(file, "utf8"));
-  if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
-    throw new Error(`${file} isn't a JSON object`);
-  }
-  return fields.flatMap((field) => {
-    if (!Object.hasOwn(manifest, field)) return [];
-    const dependencies: unknown = Reflect.get(manifest, field);
-    if (
-      typeof dependencies !== "object" ||
-      dependencies === null ||
-      Array.isArray(dependencies) ||
-      Object.values(dependencies).some((version: unknown) => typeof version !== "string")
-    ) {
-      throw new Error(`${file} has an invalid ${field} field`);
-    }
-    return Object.keys(dependencies);
-  });
+const dependencyNames = (options: {
+  readonly dir: string;
+  readonly fields: ReadonlyArray<DependencyField>;
+}) => {
+  const path = Path.join(options.dir, "package.json");
+  const manifest = readManifest(path);
+  return options.fields.flatMap((field) =>
+    manifest[field] === undefined
+      ? []
+      : Object.keys(
+          Result.getOrThrowWith(
+            decodeDependencies(manifest[field]),
+            () => new InvalidDependencies({ path, field }),
+          ),
+        ),
+  );
 };
 
 /** The folder of the package `name` as Node resolves it from `from`; none when it isn't installed. */
-const installed = (name: string, from: string): string | undefined => {
-  for (let dir = from; ; dir = Path.dirname(dir)) {
-    const candidate = Path.join(dir, "node_modules", name);
+const installed = (options: {
+  readonly name: string;
+  readonly from: string;
+}): string | undefined => {
+  for (let dir = options.from; ; dir = Path.dirname(dir)) {
+    const candidate = Path.join(dir, "node_modules", options.name);
     if (Fs.existsSync(Path.join(candidate, "package.json"))) return Fs.realpathSync(candidate);
     if (Path.dirname(dir) === dir) return undefined;
   }
@@ -62,17 +151,20 @@ const installed = (name: string, from: string): string | undefined => {
  */
 const bundleable = (dir: string): ReadonlyArray<string> => {
   const allowed = new Set<string>();
-  const visit = (from: string, names: ReadonlyArray<string>) => {
-    for (const name of names) {
+  const visit = (options: { readonly from: string; readonly names: ReadonlyArray<string> }) => {
+    for (const name of options.names) {
       if (allowed.has(name)) continue;
       allowed.add(name);
-      const found = installed(name, from);
+      const found = installed({ name, from: options.from });
       if (found !== undefined) {
-        visit(found, dependencyNames(found, dependencyFields));
+        visit({
+          from: found,
+          names: dependencyNames({ dir: found, fields: dependencyFields }),
+        });
       }
     }
   };
-  visit(dir, dependencyNames(dir, ["devDependencies"]));
+  visit({ from: dir, names: dependencyNames({ dir, fields: ["devDependencies"] }) });
   return [...allowed];
 };
 
@@ -107,27 +199,14 @@ const thirdPartyFinder = () => {
   const packageAt = (dir: string): BundledPackage | undefined => {
     if (cache.has(dir)) return cache.get(dir);
     const file = Path.join(dir, "package.json");
-    const manifest: unknown = Fs.existsSync(file)
-      ? JSON.parse(Fs.readFileSync(file, "utf8"))
-      : undefined;
-    if (
-      manifest !== undefined &&
-      (typeof manifest !== "object" || manifest === null || Array.isArray(manifest))
-    ) {
-      throw new Error(`${file} isn't a JSON object`);
-    }
-    const field = (key: string) => {
-      const value: unknown = manifest === undefined ? undefined : Reflect.get(manifest, key);
-      return typeof value === "string" ? value : undefined;
-    };
-    const name = field("name");
+    const manifest = Fs.existsSync(file) ? readManifest(file) : undefined;
     const parent = Path.dirname(dir);
     const bundled =
-      name !== undefined
+      manifest?.name !== undefined
         ? {
-            name,
-            version: field("version"),
-            license: field("license"),
+            name: manifest.name,
+            version: manifest.version,
+            license: manifest.license,
             licenseTexts: Fs.readdirSync(dir)
               .filter((entry) => LICENSE_FILE.test(entry))
               .sort()
@@ -185,7 +264,7 @@ const cliPlugin = (): TsdownPlugin => {
       dir = resolved.cwd;
     },
     writeBundle(_options, bundle) {
-      if (dir === undefined) throw new Error("Pack wrote a bundle before it resolved its config");
+      if (dir === undefined) throw new ConfigNotResolved();
       const thirdPartyOf = thirdPartyFinder();
       const packages = new Map<string, BundledPackage>();
       for (const output of Object.values(bundle)) {
