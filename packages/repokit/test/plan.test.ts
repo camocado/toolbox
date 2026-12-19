@@ -270,7 +270,7 @@ describe("Plan.check", () => {
     const workspace = (...lines: ReadonlyArray<string>) =>
       repoOf({ "pnpm-workspace.yaml": ["packages:", "  - packages/*", ...lines, ""].join("\n") });
     /** A Repo whose Libraries accept `range` of effect, and which installs `version`. */
-    const effectAt = (range: string, version: string) =>
+    const effectAt = ({ range, version }: { readonly range: string; readonly version: string }) =>
       workspace(
         "catalogs:",
         "  effect:",
@@ -292,9 +292,8 @@ describe("Plan.check", () => {
       ["~4.2.1", "4.3.0"],
       ["~4.2.1", "4.2.0"],
       ["~4.2.1", "4.2.5-beta.1"],
-      ["latest", "4.2.1"],
     ])("at %s is reported beside a version of %s, and not edited", (range, version) => {
-      const repo = effectAt(range, version);
+      const repo = effectAt({ range, version });
       expect(findingsOf(repo)).toEqual([
         disallows({ range, version, catalog: "the effect catalog" }),
       ]);
@@ -306,7 +305,27 @@ describe("Plan.check", () => {
       ["~4.2.1", "4.2.5"],
       ["^4.2.1 || ^5.0.0", "5.1.0"],
     ])("at %s allows %s", (range, version) => {
-      expect(run(check(effectAt(range, version)))).toEqual(NOTHING);
+      expect(run(check(effectAt({ range, version })))).toEqual(NOTHING);
+    });
+
+    it("is reported once, as that, when its entry isn't a range", () => {
+      const repo = workspace(
+        "catalog:",
+        "  effect: 4.2.1",
+        "catalogs:",
+        "  effect:",
+        "    effect: 4.3.0",
+        "  peers:",
+        "    effect: latest",
+      );
+      expect(findingsOf(repo)).toEqual([
+        {
+          location: "pnpm-workspace.yaml",
+          problem:
+            "the peers catalog has effect at latest, which isn't a version range rk can read",
+          fix: Findings.manual("write it as a range, such as ~1.2.3"),
+        },
+      ]);
     });
 
     it("is held to every other catalog, the default one included", () => {
