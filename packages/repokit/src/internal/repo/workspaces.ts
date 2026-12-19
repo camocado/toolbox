@@ -60,6 +60,13 @@ export const isUnderManaged = (options: {
 const APPS = "apps";
 
 /**
+ * Where the managed packages and the apps are, as a message says it.
+ *
+ * @internal
+ */
+export const WHERE_WITH_APPS = `${WHERE} or ${APPS}/`;
+
+/**
  * Whether the package in `dir` is under `apps/`, at any depth.
  *
  * @internal

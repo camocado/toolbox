@@ -61,6 +61,20 @@ export const isApp = (
   Workspaces.isUnderApps({ root: options.root, dir: options.member.dir, path: options.path });
 
 /**
+ * The packages whose dependencies a command may change, the managed ones and
+ * the apps, and how an error says where they are.
+ *
+ * @internal
+ */
+export const dependencyTargets = (repo: Pick<Current, "members" | "root" | "path">) => ({
+  among: [
+    ...managed(repo).among,
+    ...everywhere(repo).filter((member) => isApp({ ...repo, member })),
+  ],
+  where: Workspaces.WHERE_WITH_APPS,
+});
+
+/**
  * A member's `package.json`, joined with the platform's `path` service.
  *
  * @internal
@@ -185,11 +199,12 @@ export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
   };
 });
 
-const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member) => boolean) {
+/** The packages `among` picks, each with a name, sorted by it. */
+const packagesIn = Effect.fnUntraced(function* (
+  among: (repo: Current) => ReadonlyArray<Members.Member>,
+) {
   const repo = yield* current;
-  const { among } = managed(repo);
-  return among
-    .filter(keep)
+  return among(repo)
     .flatMap((member) => {
       const one = listed({ path: repo.path, member });
       return one === undefined ? [] : [one];
@@ -202,15 +217,22 @@ const packagesWhere = Effect.fnUntraced(function* (keep: (member: Members.Member
  *
  * @internal
  */
-export const privatePackages = packagesWhere(isPrivate);
+export const privatePackages = packagesIn((repo) => managed(repo).among.filter(isPrivate));
 
 /**
- * Every managed package with a name, sorted by it: what `pkg rm` may delete,
- * and `dep add` and `dep rm` may change.
+ * Every managed package with a name, sorted by it: what `pkg rm` may delete.
  *
  * @internal
  */
-export const managedPackages = packagesWhere(() => true);
+export const managedPackages = packagesIn((repo) => managed(repo).among);
+
+/**
+ * Every managed package and app with a name, sorted by it: what `dep add` and
+ * `dep rm` may change.
+ *
+ * @internal
+ */
+export const targetPackages = packagesIn((repo) => dependencyTargets(repo).among);
 
 /**
  * A package found by its `package.json` name, with its folder.

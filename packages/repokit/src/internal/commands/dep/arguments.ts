@@ -2,6 +2,7 @@ import { type Option } from "effect";
 import { Argument, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../../repo/repo.ts";
+import * as Workspaces from "../../repo/workspaces.ts";
 import * as Choices from "../choices.ts";
 import { Effect } from "effect";
 
@@ -37,7 +38,7 @@ export const peerFlag = Flag.Boolean("peer").pipe(
 
 /**
  * The package whose dependencies change: `<target>`, or one picked from the
- * managed packages.
+ * managed packages and the apps.
  *
  * @internal
  */
@@ -51,6 +52,6 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
     ...options,
     param: targetArgument,
     choices: repo.dependencyTargets,
-    what: Choices.managed("packages"),
+    what: `packages in ${Workspaces.WHERE_WITH_APPS}`,
   });
 });

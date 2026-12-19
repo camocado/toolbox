@@ -47,15 +47,16 @@ const canBeDependency = (
 ) => isUsable(options.member) && !Packages.isApp(options);
 
 /**
- * One side of a Repo dependency: `target`, a managed package, or `dependency`,
- * a package in any folder, an app included, so `dep add` can say why it refuses one.
+ * One side of a Repo dependency: `target`, a managed package or an app, or
+ * `dependency`, a package in any folder, an app included, so `dep add` can say
+ * why it refuses one.
  */
 type Side = "target" | "dependency";
 
 /** The packages that can be named on `side`, where they are, and which of them an error suggests. */
 const namedOn = (options: Packages.Current & { readonly side: Side }) =>
   options.side === "target"
-    ? { ...Packages.managed(options), isAvailable: () => true }
+    ? { ...Packages.dependencyTargets(options), isAvailable: () => true }
     : {
         among: Packages.everywhere(options),
         where: "the Repo",

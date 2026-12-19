@@ -362,6 +362,24 @@ describe("Plan.check", () => {
       expect(decisionsIn(repo)).toEqual([hasExports]);
     });
 
+    it.effect("has a dependency of its own taken out", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          [manifest]: {
+            name: "@repo/web",
+            private: true,
+            dependencies: { "@repo/a": "workspace:*" },
+          },
+          "packages/a/package.json": { name: "@repo/a", private: true, exports: EXPORTS },
+        });
+        const plan = yield* planned(
+          repo,
+          Plan.removeDependency({ target: ref("@repo/web"), dependency: ref("@repo/a") }),
+        );
+        expect(writtenJson(plan, manifest)).toEqual({ name: "@repo/web", private: true });
+      }).pipe(Effect.provide(Path.layer)),
+    );
+
     it.effect("can be taken out as a dependency, and is fixed by what a planner ends with", () =>
       Effect.gen(function* () {
         const repo = repoOf({
@@ -1386,25 +1404,20 @@ layer(Path.layer)("Plan.addDependency", (it) => {
     }),
   );
 
-  it.effect(
-    "refuses an app as the target, which rk leaves alone; a name no package has fails, listing what can be a dependency",
-    () =>
-      Effect.gen(function* () {
-        const app = yield* Effect.flip(add(depsRepo(), "@repo/web", "@repo/priv"));
-        expect(app).toMatchObject({ _tag: "UnknownPackage", where: "packages/" });
-
-        const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
-        expect(unknown).toMatchObject({
-          _tag: "UnknownPackage",
-          packageName: "@repo/nope",
-          where: "the Repo",
-          available: [
-            "@acme/lib (packages/lib)",
-            "@acme/pub (packages/pub)",
-            "@repo/priv (packages/priv)",
-          ],
-        });
-      }),
+  it.effect("a name no package has fails, listing what can be a dependency", () =>
+    Effect.gen(function* () {
+      const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
+      expect(unknown).toMatchObject({
+        _tag: "UnknownPackage",
+        packageName: "@repo/nope",
+        where: "the Repo",
+        available: [
+          "@acme/lib (packages/lib)",
+          "@acme/pub (packages/pub)",
+          "@repo/priv (packages/priv)",
+        ],
+      });
+    }),
   );
 
   it.effect.each([
@@ -1422,6 +1435,25 @@ layer(Path.layer)("Plan.addDependency", (it) => {
         "@repo/used": "workspace:*",
       });
     }),
+  );
+
+  it.effect(
+    "takes an app as the target, private or not yet, and tells it of no one to publish",
+    () =>
+      Effect.gen(function* () {
+        for (const json of [{ private: true }, {}]) {
+          const repo = depsRepo({ "apps/web/package.json": { name: "@repo/web", ...json } });
+          const plan = yield* add(repo, "@repo/web", "@repo/priv");
+          expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
+            "@repo/priv": "workspace:*",
+          });
+          expect(plan).toMatchObject({
+            target: { packageName: "@repo/web", packagePath: at("apps/web") },
+            targetVisibility: "private",
+            change: { _tag: "Added", field: "dependencies" },
+          });
+        }
+      }),
   );
 
   it.effect(
@@ -1504,17 +1536,18 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       }),
   );
 
-  it.effect("refuses a target that isn't a package under packages/", () =>
+  it.effect("refuses a target that isn't a package under packages/ or apps/", () =>
     Effect.gen(function* () {
       const refused = yield* Effect.flip(add(depsRepo(), "monorepo", "@acme/lib"));
       expect(refused).toMatchObject({
         _tag: "UnknownPackage",
         packageName: "monorepo",
-        where: "packages/",
+        where: "packages/ or apps/",
         available: [
           "@acme/lib (packages/lib)",
           "@acme/pub (packages/pub)",
           "@repo/priv (packages/priv)",
+          "@repo/web (apps/web)",
         ],
       });
     }),

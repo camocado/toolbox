@@ -1526,6 +1526,18 @@ describe("an app", () => {
     }),
   );
 
+  it.effect("dep add and dep rm change what one depends on, which pkg rm never deletes", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* inMemory({ files: withApp({ private: true }) });
+      expect(yield* run(repo, ["dep", "add", "@repo/web", "@acme/a"])).toBe(0);
+      expect((yield* manifest("apps/web")).dependencies).toEqual({ "@acme/a": "workspace:*" });
+      expect(yield* run(repo, ["dep", "rm", "@repo/web", "@acme/a", "--auto-confirm"])).toBe(0);
+      expect(yield* manifest("apps/web")).toEqual({ name: "@repo/web", private: true });
+      expect(yield* run(repo, ["pkg", "rm", "@repo/web", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("no package in packages/ is named @repo/web");
+    }),
+  );
+
   it.effect("dep add refuses one as the dependency, saying why, and writes nothing", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory({ files: withApp({ private: true, exports }) });

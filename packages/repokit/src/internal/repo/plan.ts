@@ -991,7 +991,7 @@ export interface RemoveDependency extends DependencyParties {
  * @internal
  */
 export interface AddDependencyInput {
-  /** The managed package that gains the dependency. */
+  /** The managed package or app that gains the dependency. */
   readonly target: Model.PackageRef;
   /** The package it depends on, in any folder but `apps/`, with `exports` or `bin`. */
   readonly dependency: Model.PackageRef;
@@ -999,8 +999,11 @@ export interface AddDependencyInput {
   readonly field: AddableField;
 }
 
-const visibilityOf = (member: Members.Member): Model.Visibility =>
-  Packages.isPrivate(member) ? "private" : "public";
+/** Whether a member is published: never an app, even one not yet marked private. */
+const visibilityOf = (
+  options: Pick<Packages.Current, "root" | "path"> & { readonly member: Members.Member },
+): Model.Visibility =>
+  Packages.isPrivate(options.member) || Packages.isApp(options) ? "private" : "public";
 
 /** The entry from npm among `entries`, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
@@ -1008,11 +1011,12 @@ const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
 
 /** What both dependency planners say about the two parties. */
 const partiesOf = (options: {
+  readonly repo: Packages.Current;
   readonly target: RepoDependencies.Candidate;
   readonly dependency: string;
 }) => ({
   target: { packageName: options.target.name, packagePath: options.target.member.dir },
-  targetVisibility: visibilityOf(options.target.member),
+  targetVisibility: visibilityOf({ ...options.repo, member: options.target.member }),
   dependency: options.dependency,
 });
 
@@ -1028,8 +1032,8 @@ const partiesOf = (options: {
  * field moves to `field`. One already in `field`, and only there, holds
  * nothing. It refuses:
  *
- * - a target that isn't a managed package, and a dependency
- *   that isn't a package in the Repo, with `UnknownPackage`;
+ * - a target that isn't a managed package or an app, and a dependency that
+ *   isn't a package in the Repo, with `UnknownPackage`;
  * - a package depending on itself, with `SelfDependency`;
  * - an app as the dependency, with `AppDependency`;
  * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
@@ -1078,8 +1082,8 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     });
   }
   const parties = {
-    ...partiesOf({ target, dependency: dependency.name }),
-    dependencyVisibility: visibilityOf(dependency.member),
+    ...partiesOf({ repo, target, dependency: dependency.name }),
+    dependencyVisibility: visibilityOf({ ...repo, member: dependency.member }),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
     return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;
@@ -1127,7 +1131,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
  * @internal
  */
 export interface RemoveDependencyInput {
-  /** The managed package that loses the dependency. */
+  /** The managed package or app that loses the dependency. */
   readonly target: Model.PackageRef;
   /** The dependency's name, which no package in the Repo need have. */
   readonly dependency: Model.PackageRef;
@@ -1141,9 +1145,9 @@ export interface RemoveDependencyInput {
  *
  * Only the target is looked up: a dependency on a name no package in the Repo
  * has is removed like any other, which is how to act on the `check` finding
- * for one. One the target doesn't list holds nothing. It
- * refuses a target that isn't a managed package, with `UnknownPackage`, and a dependency the target installs from npm, with
- * `InstalledFromNpm`.
+ * for one. One the target doesn't list holds nothing. It refuses a target that
+ * isn't a managed package or an app, with `UnknownPackage`, and a dependency
+ * the target installs from npm, with `InstalledFromNpm`.
  *
  * @internal
  */
@@ -1170,7 +1174,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
       operation: "rm",
     });
   }
-  const parties = partiesOf({ target, dependency: dependencyName });
+  const parties = partiesOf({ repo, target, dependency: dependencyName });
   const [first, ...rest] = entries.map((entry) => entry.field);
   if (first === undefined) {
     return {

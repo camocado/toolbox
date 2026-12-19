@@ -49,7 +49,7 @@ One of the folder patterns a Repo lists its packages with, such as `packages/*`.
 _Avoid_: glob, workspace glob, package folder
 
 **Managed package**:
-A package `rk`'s commands act on: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template.
+A package `rk` may create, make public or remove: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template.
 _Avoid_: managed pattern, managed folder, managed workspace
 
 **App**:
