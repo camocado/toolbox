@@ -5,7 +5,7 @@
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Settings from "./settings.ts";
-import { BUILD_CONFIG, libraryEmit } from "./build-config.ts";
+import * as BuildConfig from "./build-config.ts";
 
 /**
  * What is particular to the runtime a package here runs on: Node, the only one.
@@ -46,8 +46,8 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
   return {
     files: libraryFiles,
     scripts: {
-      build: `(rm -rf ./dist && ${tsCompiler} -b ${BUILD_CONFIG})`,
-      dev: `${tsCompiler} -b ${BUILD_CONFIG} --watch`,
+      build: `(rm -rf ./dist && ${tsCompiler} -b ${BuildConfig.BUILD_CONFIG})`,
+      dev: `${tsCompiler} -b ${BuildConfig.BUILD_CONFIG} --watch`,
     },
     publishConfig: {
       access: "public",
@@ -95,7 +95,7 @@ const buildConfig = {
   include: ["src"],
   compilerOptions: {
     composite: true,
-    ...libraryEmit,
+    ...BuildConfig.libraryEmit,
   },
   references: [],
 } satisfies TsConfigJson & { readonly $schema: string };

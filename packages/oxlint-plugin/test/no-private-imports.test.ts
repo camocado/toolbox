@@ -1,5 +1,5 @@
 import * as NoPrivateImports from "#src/internal/rules/no-private-imports";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
 /** What pnpm links into a package's node_modules: private and public Repo packages, and one from npm. */
 const linked = {
@@ -10,7 +10,7 @@ const linked = {
 };
 
 /** A public package listing private packages in its shipped fields and in devDependencies. */
-const pub = inPackage(
+const pub = Tester.inPackage(
   {
     name: "@acme/a",
     dependencies: { "@repo/b": "workspace:*", "@acme/c": "workspace:*", effect: "catalog:effect" },
@@ -23,7 +23,7 @@ const nested = pub("src", "deep", "module.ts");
 const testFile = pub("test", "index.test.ts");
 
 /** A private package listing the same: nobody installs it. */
-const priv = inPackage(
+const priv = Tester.inPackage(
   {
     name: "@repo/web",
     private: true,
@@ -33,12 +33,12 @@ const priv = inPackage(
 )("src", "main.ts");
 
 /** A public package that doesn't list @repo/b: nothing is linked, so this rule leaves it. */
-const unlisting = inPackage({ name: "@acme/d" })("src", "index.ts");
+const unlisting = Tester.inPackage({ name: "@acme/d" })("src", "index.ts");
 
 const fromB = { messageId: "private", data: { name: "@repo/b", importer: "@acme/a" } };
 const fromTooling = { messageId: "private", data: { name: "@repo/tooling", importer: "@acme/a" } };
 
-tester.run("no-private-imports", NoPrivateImports.rule, {
+Tester.tester.run("no-private-imports", NoPrivateImports.rule, {
   valid: [
     // Public Repo packages and npm packages install with it.
     { code: `import * as C from "@acme/c";`, filename: shipped },

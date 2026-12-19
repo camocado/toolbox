@@ -15,6 +15,10 @@ Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
 `camocado/module-file-names` in `@camocado/oxlint` enforces the two cases, not the test names.
 
+## Imports
+
+`camocado/namespace-imports` in `@camocado/oxlint` enforces the skill's import rule inside a package: a file that takes more than one export from a module, types included and however many imports they are split over, imports it as a namespace. It checks relative and `#src/` imports only, since another package's root may export namespaces, as `@camocado/clikit` does.
+
 ## The package boundary
 
 `rk pkg check` keeps internal modules unreachable: a package that exports `./*` must block `./internal/*`, and `--fix` adds the block. So don't write the `BoundaryGuard` type the skill's `references/PACKAGES.md` describes: it stops guarding, silently, once the module it names is renamed.

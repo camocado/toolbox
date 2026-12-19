@@ -15,14 +15,14 @@
  */
 import * as path from "node:path";
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
-import { listingOf, ownerOf } from "../packages.ts";
+import * as Packages from "../packages.ts";
 
 /** The `src/` a file of a package with public modules is in, unless it is internal or no module. */
 const publicSrcOf = (filename: string): string | undefined => {
-  const owner = ownerOf(path.dirname(filename));
+  const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
   const [root, ...folders] = path.relative(owner, path.dirname(filename)).split(path.sep);
-  if (root !== "src" || folders.includes("internal") || !listingOf(owner).hasExports) {
+  if (root !== "src" || folders.includes("internal") || !Packages.listingOf(owner).hasExports) {
     return undefined;
   }
   return path.join(owner, "src");

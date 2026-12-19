@@ -8,15 +8,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import { TestDraft } from "@camocado/clikit/testing";
-import {
-  at,
-  contentsAt,
-  exitCodeOf,
-  ROOT_MARKER,
-  runCliExit,
-  stderr,
-  stdoutLines,
-} from "./TestCli.ts";
+import * as TestCli from "./TestCli.ts";
 
 /**
  * A check through its public API: a small command run in-process, as a CLI
@@ -40,7 +32,7 @@ const toy = (wrong: Wrong, ran: Ref.Ref<ReadonlyArray<string>>) => {
       const findings = yield* Findings.Findings;
       if (wrong.needsDecision) {
         yield* findings.report({
-          location: at("owners.txt"),
+          location: TestCli.at("owners.txt"),
           problem: "has no owner",
           fix: Findings.manual("name one"),
         });
@@ -50,9 +42,9 @@ const toy = (wrong: Wrong, ran: Ref.Ref<ReadonlyArray<string>>) => {
         yield* findings.fix(
           "isn't tidy",
           Effect.gen(function* () {
-            yield* draft.writeFileString(at("a.txt"), "fixed");
-            yield* draft.writeFileString(at("new.txt"), "made");
-            yield* draft.remove(at("old.txt"));
+            yield* draft.writeFileString(TestCli.at("a.txt"), "fixed");
+            yield* draft.writeFileString(TestCli.at("new.txt"), "made");
+            yield* draft.remove(TestCli.at("old.txt"));
           }),
         );
         yield* draft.afterCommitAction(
@@ -74,8 +66,12 @@ const toy = (wrong: Wrong, ran: Ref.Ref<ReadonlyArray<string>>) => {
 const runCheck = Effect.fnUntraced(function* (wrong: Wrong, flags: ReadonlyArray<string> = []) {
   const ran = yield* Ref.make<ReadonlyArray<string>>([]);
   const args = ["files", "check", ...flags];
-  const exit = yield* runCliExit({ command: toy(wrong, ran), args, rootMarker: ROOT_MARKER });
-  return { exitCode: exitCodeOf(exit), ran: yield* Ref.get(ran) };
+  const exit = yield* TestCli.runCliExit({
+    command: toy(wrong, ran),
+    args,
+    rootMarker: TestCli.ROOT_MARKER,
+  });
+  return { exitCode: TestCli.exitCodeOf(exit), ran: yield* Ref.get(ran) };
 });
 
 /** Run `toy`, whose one command is `command`, on `args`; how it ended. */
@@ -83,10 +79,10 @@ const runToy = <Name extends string, Input, ContextInput, E, R>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
 ) =>
-  runCliExit({
+  TestCli.runCliExit({
     command: Command.make("toy").pipe(Command.withSubcommands([command])),
     args,
-    rootMarker: ROOT_MARKER,
+    rootMarker: TestCli.ROOT_MARKER,
   });
 
 /** Run `toy <name>`, a check of `rules` that then commits, with `flags`; how it ended. */
@@ -107,7 +103,9 @@ const runChecking = <E>(
   return runToy(check, [name, ...flags]);
 };
 
-const inMemory = TestDraft.layer({ files: { [at("a.txt")]: "wrong", [at("old.txt")]: "stale" } });
+const inMemory = TestDraft.layer({
+  files: { [TestCli.at("a.txt")]: "wrong", [TestCli.at("old.txt")]: "stale" },
+});
 
 const nothing: Wrong = { fixable: false, needsDecision: false };
 
@@ -115,13 +113,13 @@ describe("a check", () => {
   it.effect("that finds nothing exits 0 and prints its Result", () =>
     Effect.gen(function* () {
       expect((yield* runCheck(nothing, ["--json"])).exitCode).toBe(0);
-      expect(JSON.parse((yield* stdoutLines).join("\n"))).toEqual({
+      expect(JSON.parse((yield* TestCli.stdoutLines).join("\n"))).toEqual({
         dryRun: true,
         changes: [],
         runs: [],
         userRuns: [],
       });
-      expect(yield* stderr).toBe("");
+      expect(yield* TestCli.stderr).toBe("");
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -129,16 +127,16 @@ describe("a check", () => {
     Effect.gen(function* () {
       expect((yield* runCheck(nothing)).exitCode).toBe(0);
       expect((yield* runCheck(nothing, ["--fix"])).exitCode).toBe(0);
-      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* TestCli.stdoutLines).toEqual([]);
     }).pipe(Effect.provide(inMemory)),
   );
 
   it.effect("keeps a path given to it as typed in the command that fixes", () =>
     Effect.gen(function* () {
-      yield* runCheck({ fixable: true, needsDecision: false }, [at("docs")]);
-      const errors = yield* stderr;
+      yield* runCheck({ fixable: true, needsDecision: false }, [TestCli.at("docs")]);
+      const errors = yield* TestCli.stderr;
       expect(errors).toContain("[a.txt]: isn't tidy");
-      expect(errors).toContain(`3 fixable with toy files check ${at("docs")} --fix`);
+      expect(errors).toContain(`3 fixable with toy files check ${TestCli.at("docs")} --fix`);
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -146,7 +144,7 @@ describe("a check", () => {
     Effect.gen(function* () {
       const { exitCode, ran } = yield* runCheck({ fixable: true, needsDecision: true });
       expect(exitCode).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         [
           "ERROR",
           "  [a.txt]: isn't tidy",
@@ -160,18 +158,18 @@ describe("a check", () => {
           "  toy files check: 4 problems found, 3 fixable with toy files check --fix",
         ].join("\n"),
       );
-      expect(yield* stdoutLines).toEqual([]);
+      expect(yield* TestCli.stdoutLines).toEqual([]);
       expect(ran).toEqual([]);
-      expect(yield* contentsAt("a.txt")).toBe("wrong");
-      expect(yield* contentsAt("new.txt")).toBeUndefined();
-      expect(yield* contentsAt("old.txt")).toBe("stale");
+      expect(yield* TestCli.contentsAt("a.txt")).toBe("wrong");
+      expect(yield* TestCli.contentsAt("new.txt")).toBeUndefined();
+      expect(yield* TestCli.contentsAt("old.txt")).toBe("stale");
     }).pipe(Effect.provide(inMemory)),
   );
 
   it.effect("suggests no --fix when none of its Findings is fixable", () =>
     Effect.gen(function* () {
       expect((yield* runCheck({ fixable: false, needsDecision: true })).exitCode).toBe(1);
-      const errors = yield* stderr;
+      const errors = yield* TestCli.stderr;
       expect(errors).toContain("  toy files check: 1 problem found");
       expect(errors).not.toContain("--fix");
     }).pipe(Effect.provide(inMemory)),
@@ -181,8 +179,8 @@ describe("a check", () => {
     Effect.gen(function* () {
       const flags = ["--fix=false", "--json"];
       expect((yield* runCheck({ fixable: true, needsDecision: false }, flags)).exitCode).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain("3 fixable with toy files check --json --fix");
+      expect(yield* TestCli.stdoutLines).toEqual([]);
+      expect(yield* TestCli.stderr).toContain("3 fixable with toy files check --json --fix");
     }).pipe(Effect.provide(inMemory)),
   );
 });
@@ -192,14 +190,14 @@ describe("a check with --fix", () => {
     Effect.gen(function* () {
       const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
       expect(run).toEqual({ exitCode: 0, ran: ["format"] });
-      expect(yield* stdoutLines).toEqual([
+      expect(yield* TestCli.stdoutLines).toEqual([
         "[updated] a.txt",
         "[created] new.txt",
         "[removed] old.txt",
       ]);
-      expect(yield* contentsAt("a.txt")).toBe("fixed");
-      expect(yield* contentsAt("new.txt")).toBe("made");
-      expect(yield* contentsAt("old.txt")).toBeUndefined();
+      expect(yield* TestCli.contentsAt("a.txt")).toBe("fixed");
+      expect(yield* TestCli.contentsAt("new.txt")).toBe("made");
+      expect(yield* TestCli.contentsAt("old.txt")).toBeUndefined();
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -207,9 +205,9 @@ describe("a check with --fix", () => {
     Effect.gen(function* () {
       const run = yield* runCheck({ fixable: true, needsDecision: true }, ["--fix"]);
       expect(run).toEqual({ exitCode: 1, ran: ["format"] });
-      expect(yield* contentsAt("a.txt")).toBe("fixed");
-      expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.contentsAt("a.txt")).toBe("fixed");
+      expect(yield* TestCli.stdoutLines).toEqual([]);
+      expect(yield* TestCli.stderr).toContain(
         [
           "[updated] a.txt",
           "[created] new.txt",
@@ -232,7 +230,7 @@ describe("a check that declares no --fix", () => {
         Effect.gen(function* () {
           const draft = yield* Draft.Draft;
           const findings = yield* Findings.Findings;
-          yield* findings.fix("is wrong", draft.writeFileString(at("a.txt"), "fixed"));
+          yield* findings.fix("is wrong", draft.writeFileString(TestCli.at("a.txt"), "fixed"));
           return yield* draft.commit;
         }).pipe(
           Effect.provideService(DryRun.DryRun, true),
@@ -256,7 +254,11 @@ describe("a check whose Result has no file changes", () => {
       Effect.gen(function* () {
         const findings = yield* Findings.Findings;
         yield* Effect.forEach(problems, (problem) =>
-          findings.report({ location: `${at("a.ts")}:3:1`, problem, fix: Findings.unknown }),
+          findings.report({
+            location: `${TestCli.at("a.ts")}:3:1`,
+            problem,
+            fix: Findings.unknown,
+          }),
         );
         return { read: 2 };
       }).pipe(
@@ -267,21 +269,21 @@ describe("a check whose Result has no file changes", () => {
         }),
       ),
     );
-    return Effect.map(runToy(lint, ["lint", ...flags]), exitCodeOf);
+    return Effect.map(runToy(lint, ["lint", ...flags]), TestCli.exitCodeOf);
   };
 
   it.effect("passes its Result on as it is when it finds nothing", () =>
     Effect.gen(function* () {
       expect(yield* runLint([], ["--json"])).toBe(0);
-      expect(JSON.parse((yield* stdoutLines).join("\n"))).toEqual({ read: 2 });
+      expect(JSON.parse((yield* TestCli.stdoutLines).join("\n"))).toEqual({ read: 2 });
     }),
   );
 
   it.effect("fails listing its Findings, a problem's later lines indented under it", () =>
     Effect.gen(function* () {
       expect(yield* runLint(["is wrong.\n  Because of this.", "is also wrong"])).toBe(1);
-      expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stdoutLines).toEqual([]);
+      expect(yield* TestCli.stderr).toContain(
         [
           "ERROR",
           "  [a.ts:3:1]: is wrong.",
@@ -300,15 +302,17 @@ describe("a check that edits JSON", () => {
     Effect.flatMap(Findings.Findings, (findings) =>
       findings.fix(
         problem,
-        Effect.forEach(after, (next) => Json.edit(at("config.json"), () => next)),
+        Effect.forEach(after, (next) => Json.edit(TestCli.at("config.json"), () => next)),
       ),
     );
 
   /** `toy json`: runs `rules` in order over `config.json`, which holds `before`. */
   const runJson = (before: Schema.Json, ...rules: ReadonlyArray<ReturnType<typeof brings>>) =>
     runChecking("json", Effect.all(rules)).pipe(
-      Effect.map(exitCodeOf),
-      Effect.provide(TestDraft.layer({ files: { [at("config.json")]: JSON.stringify(before) } })),
+      Effect.map(TestCli.exitCodeOf),
+      Effect.provide(
+        TestDraft.layer({ files: { [TestCli.at("config.json")]: JSON.stringify(before) } }),
+      ),
     );
 
   it.effect.each([
@@ -357,7 +361,7 @@ describe("a check that edits JSON", () => {
   ])("says what the fix changes in the file: $name", ({ before, after, says }) =>
     Effect.gen(function* () {
       expect(yield* runJson(before, brings("is wrong", after))).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         ["  [config.json]: is wrong", ...says.map((line) => `    ${line}`), "  toy json:"].join(
           "\n",
         ),
@@ -369,7 +373,7 @@ describe("a check that edits JSON", () => {
     Effect.gen(function* () {
       const rule = brings("a and b are wrong", { a: 2, b: 1 }, { a: 2, b: 2 });
       expect(yield* runJson({ a: 1, b: 1 }, rule)).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         "[config.json]: a and b are wrong\n    a is 1; it should be 2\n    b is 1; it should be 2\n  toy json: 1 problem found",
       );
     }),
@@ -383,7 +387,7 @@ describe("a check that edits JSON", () => {
         brings("b is wrong", { a: 2, b: 2 }),
       ];
       expect(yield* runJson({ a: 1, b: 1 }, ...rules)).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         [
           "  [config.json]: a is wrong",
           "    a is 1; it should be 2",
@@ -414,12 +418,12 @@ describe("a check whose rules are wrong", () => {
     Effect.flatMap(Draft.Draft, (draft) =>
       draft.commit.pipe(
         Effect.provideService(DryRun.DryRun, true),
-        Effect.andThen(contentsAt(relative)),
+        Effect.andThen(TestCli.contentsAt(relative)),
       ),
     );
 
   const writes = (contents: string) =>
-    Effect.flatMap(Draft.Draft, (draft) => draft.writeFileString(at("a.txt"), contents));
+    Effect.flatMap(Draft.Draft, (draft) => draft.writeFileString(TestCli.at("a.txt"), contents));
   const fixes = (problem: string, contents: string) =>
     Effect.flatMap(Findings.Findings, (findings) => findings.fix(problem, writes(contents)));
 
@@ -431,7 +435,7 @@ describe("a check whose rules are wrong", () => {
       Effect.gen(function* () {
         const exit = yield* runRules(rules, flags);
         expect(Exit.hasDies(exit)).toBe(true);
-        expect(String(exit)).toContain(`${at("a.txt")} outside a fix`);
+        expect(String(exit)).toContain(`${TestCli.at("a.txt")} outside a fix`);
         expect(yield* committedAt("a.txt")).toBe("wrong");
       }).pipe(Effect.provide(inMemory)),
     );
@@ -441,7 +445,7 @@ describe("a check whose rules are wrong", () => {
         const rules = Effect.andThen(fixes("is wrong", "fixed"), fixes("is fixed", "wrong"));
         const exit = yield* runRules(rules, flags);
         expect(Exit.hasDies(exit)).toBe(true);
-        expect(String(exit)).toContain(`${at("a.txt")} ends up as it was`);
+        expect(String(exit)).toContain(`${TestCli.at("a.txt")} ends up as it was`);
         expect(yield* committedAt("a.txt")).toBe("wrong");
       }).pipe(Effect.provide(inMemory)),
     );
@@ -461,8 +465,8 @@ describe("a check whose rules are wrong", () => {
           .fix("is wrong", Effect.andThen(writes("half"), Effect.fail("stopped")))
           .pipe(Effect.ignore),
       );
-      expect(exitCodeOf(yield* runRules(rules, []))).toBe(1);
-      expect(yield* stderr).toContain("a.txt]: is wrong\n    --fix rewrites it");
+      expect(TestCli.exitCodeOf(yield* runRules(rules, []))).toBe(1);
+      expect(yield* TestCli.stderr).toContain("a.txt]: is wrong\n    --fix rewrites it");
     }).pipe(Effect.provide(inMemory)),
   );
 
@@ -482,8 +486,8 @@ describe("a check whose rules are wrong", () => {
         );
         const exit = yield* runRules(Effect.asVoid(rules), flags);
         expect(Exit.hasDies(exit)).toBe(false);
-        expect(exitCodeOf(exit)).toBe(exitCode);
-        expect(yield* contentsAt("a.txt")).toBe(dryRun ? "wrong" : "fixed");
+        expect(TestCli.exitCodeOf(exit)).toBe(exitCode);
+        expect(yield* TestCli.contentsAt("a.txt")).toBe(dryRun ? "wrong" : "fixed");
       }).pipe(Effect.provide(inMemory)),
   );
 
@@ -492,14 +496,14 @@ describe("a check whose rules are wrong", () => {
       const rules = Effect.flatMap(Findings.Findings, (findings) =>
         findings.fix("is wrong", Effect.andThen(writes("half"), writes("wrong"))),
       );
-      expect(exitCodeOf(yield* runRules(rules, ["--fix"]))).toBe(0);
-      expect(yield* stdoutLines).toEqual([]);
+      expect(TestCli.exitCodeOf(yield* runRules(rules, ["--fix"]))).toBe(0);
+      expect(yield* TestCli.stdoutLines).toEqual([]);
     }).pipe(Effect.provide(inMemory)),
   );
 
   it.effect("allows a write outside a fix of what the file already holds", () =>
     Effect.gen(function* () {
-      expect(exitCodeOf(yield* runRules(writes("wrong"), []))).toBe(0);
+      expect(TestCli.exitCodeOf(yield* runRules(writes("wrong"), []))).toBe(0);
     }).pipe(Effect.provide(inMemory)),
   );
 });
@@ -511,17 +515,17 @@ describe("a command that runs several checks", () => {
       const draft = yield* Draft.Draft;
       const findings = yield* Findings.Findings;
       yield* findings.report({
-        location: at("owners.txt"),
+        location: TestCli.at("owners.txt"),
         problem: "has no owner",
         fix: Findings.manual("name one"),
       });
-      yield* findings.fix("is wrong", draft.writeFileString(at("a.txt"), "fixed"));
-      yield* findings.fix("is missing", draft.writeFileString(at("b.txt"), "new"));
-      yield* findings.fix("is stale", draft.remove(`${at("old.txt")}/`));
+      yield* findings.fix("is wrong", draft.writeFileString(TestCli.at("a.txt"), "fixed"));
+      yield* findings.fix("is missing", draft.writeFileString(TestCli.at("b.txt"), "new"));
+      yield* findings.fix("is stale", draft.remove(`${TestCli.at("old.txt")}/`));
     });
     const lint = Effect.flatMap(Findings.Findings, (findings) =>
       findings.report({
-        location: `${at("a.ts")}:3:1`,
+        location: `${TestCli.at("a.ts")}:3:1`,
         problem: "is wrong",
         fix: Findings.unknown,
       }),
@@ -530,13 +534,13 @@ describe("a command that runs several checks", () => {
       "doctor",
       files.pipe(Check.named("files check"), Effect.andThen(lint.pipe(Check.named("lint")))),
       flags,
-    ).pipe(Effect.map(exitCodeOf));
+    ).pipe(Effect.map(TestCli.exitCodeOf));
   };
 
   it.effect("names the check each Finding came from, fixable ones first", () =>
     Effect.gen(function* () {
       expect(yield* runDoctor()).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         [
           "ERROR",
           "  (files check) [a.txt]: is wrong",
@@ -551,14 +555,14 @@ describe("a command that runs several checks", () => {
           "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
         ].join("\n"),
       );
-      expect(yield* contentsAt("a.txt")).toBe("wrong");
+      expect(yield* TestCli.contentsAt("a.txt")).toBe("wrong");
     }).pipe(Effect.provide(inMemory)),
   );
 
   it.effect("with --fix names the check of each Finding left", () =>
     Effect.gen(function* () {
       expect(yield* runDoctor(["--fix"])).toBe(1);
-      expect(yield* stderr).toContain(
+      expect(yield* TestCli.stderr).toContain(
         [
           "(files check) [updated] a.txt",
           "(files check) [created] b.txt",
@@ -571,7 +575,7 @@ describe("a command that runs several checks", () => {
           "  toy doctor: 2 problems found",
         ].join("\n"),
       );
-      expect(yield* contentsAt("a.txt")).toBe("fixed");
+      expect(yield* TestCli.contentsAt("a.txt")).toBe("fixed");
     }).pipe(Effect.provide(inMemory)),
   );
 });

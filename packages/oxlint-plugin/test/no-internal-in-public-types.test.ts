@@ -1,22 +1,22 @@
 import * as NoInternalInPublicTypes from "#src/internal/rules/no-internal-in-public-types";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
 /** A package with public modules: it has `exports`. */
-const pkg = inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
+const pkg = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
 const publicModule = pkg("src", "Ask.ts");
 const nestedPublic = pkg("src", "cli", "Prompt.ts");
 const internalModule = pkg("src", "internal", "ask.ts");
 const testFile = pkg("test", "Ask.test.ts");
 
 /** An app: no `exports`, so no public modules. */
-const app = inPackage({ name: "app" })("src", "Main.ts");
+const app = Tester.inPackage({ name: "app" })("src", "Main.ts");
 
 const NAMESPACE = `import * as CommandToRun from "./internal/command-to-run.ts";`;
 const NAMED = `import type { AskWhen } from "./internal/command-to-run.ts";`;
 
 const names = (name: string) => ({ messageId: "internal", data: { name } });
 
-tester.run("no-internal-in-public-types", NoInternalInPublicTypes.rule, {
+Tester.tester.run("no-internal-in-public-types", NoInternalInPublicTypes.rule, {
   valid: [
     // A value from an internal module, typed by inference, which the release check covers.
     { code: `${NAMESPACE}\nexport const asked = CommandToRun.make();`, filename: publicModule },

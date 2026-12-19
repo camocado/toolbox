@@ -14,7 +14,7 @@ import * as Settings from "#src/internal/repo/settings";
 import * as TsCompiler from "#src/internal/repo/ts-compiler";
 import { SETTINGS } from "./settings.ts";
 import * as TestRepo from "./TestRepo.ts";
-import { newName, ref } from "./TestRepo.ts";
+
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
 
@@ -203,9 +203,9 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo) =>
           Effect.gen(function* () {
             const toolchain = yield* TestToolchain.TestToolchain;
-            yield* repo.planMakePublic({ name: ref("@repo/bar"), install: false });
+            yield* repo.planMakePublic({ name: TestRepo.ref("@repo/bar"), install: false });
             expect(names(yield* repo.privatePackages)).toEqual(["@repo/foo"]);
-            yield* repo.planRemove({ name: ref("@repo/foo"), install: false });
+            yield* repo.planRemove({ name: TestRepo.ref("@repo/foo"), install: false });
             expect(names(yield* repo.removablePackages)).toEqual(["@acme/bar"]);
             yield* commit();
             expect(names(yield* repo.removablePackages)).toEqual(["@acme/bar"]);
@@ -346,7 +346,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            yield* repo.planMakePublic({ name: ref("@repo/foo"), install: false });
+            yield* repo.planMakePublic({ name: TestRepo.ref("@repo/foo"), install: false });
             const { changes } = yield* commit({ dryRun: true });
             const written = changes.flatMap((change) =>
               "path" in change ? [change.path.slice(root.length + 1)] : [],
@@ -379,7 +379,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             kind: "library",
             link: false,
             folder: "packages",
-            name: newName("@acme/widget"),
+            name: TestRepo.newName("@acme/widget"),
             visibility: "public",
             install: false,
           });
@@ -414,7 +414,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               kind: "library",
               link: false,
               folder: "packages",
-              name: newName("@repo/widget"),
+              name: TestRepo.newName("@repo/widget"),
               visibility: "private",
               install: false,
             }),
@@ -431,7 +431,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       repo: Repo.Service,
       options: { readonly install: boolean },
     ) {
-      const name = newName("@repo/widget");
+      const name = TestRepo.newName("@repo/widget");
       yield* repo.planCreate({
         kind: "library",
         link: false,
@@ -493,12 +493,12 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("never format when the plan wrote nothing", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo) =>
         Effect.gen(function* () {
-          yield* repo.planRemove({ name: ref("@repo/app"), install: true });
+          yield* repo.planRemove({ name: TestRepo.ref("@repo/app"), install: true });
           expect(yield* commit({ dryRun: true })).toMatchObject({
             runs: ["vp install"],
             userRuns: [],
           });
-          yield* repo.planRemove({ name: ref("@repo/app"), install: false });
+          yield* repo.planRemove({ name: TestRepo.ref("@repo/app"), install: false });
           expect(yield* commit({ dryRun: true })).toMatchObject({
             runs: [],
             userRuns: ["vp install"],
@@ -520,14 +520,14 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo) =>
           Effect.gen(function* () {
             yield* repo.planAddDependency({
-              target: ref("@repo/b"),
-              dependency: ref("@repo/a"),
+              target: TestRepo.ref("@repo/b"),
+              dependency: TestRepo.ref("@repo/a"),
               field: "dependencies",
               install: true,
             });
             yield* repo.planRemoveDependency({
-              target: ref("@repo/a"),
-              dependency: ref("@repo/b"),
+              target: TestRepo.ref("@repo/a"),
+              dependency: TestRepo.ref("@repo/b"),
               install: false,
             });
             expect(yield* commit()).toEqual({
@@ -545,7 +545,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("deletes a package nothing depends on", () =>
       inRepo({ "packages/app/package.json": { name: "@repo/app", private: true } }, (repo, root) =>
         Effect.gen(function* () {
-          yield* repo.planRemove({ name: ref("@repo/app"), install: false });
+          yield* repo.planRemove({ name: TestRepo.ref("@repo/app"), install: false });
           yield* commit();
           expect(yield* exists(root, "packages/app")).toBe(false);
         }),
@@ -571,13 +571,16 @@ layer(NodeServices.layer)("Repo", (it) => {
             ]);
             expect(
               names(
-                yield* repo.addableDependencies({ target: ref("@acme/a"), field: "dependencies" }),
+                yield* repo.addableDependencies({
+                  target: TestRepo.ref("@acme/a"),
+                  field: "dependencies",
+                }),
               ),
             ).toEqual(["@acme/b"]);
 
             yield* repo.planAddDependency({
-              target: ref("@acme/a"),
-              dependency: ref("@acme/b"),
+              target: TestRepo.ref("@acme/a"),
+              dependency: TestRepo.ref("@acme/b"),
               field: "dependencies",
               install: false,
             });
@@ -588,13 +591,13 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* read(root, "packages/a/tsconfig.build.json")).toContain(
               "../b/tsconfig.build.json",
             );
-            expect(names(yield* repo.removableDependencies({ target: ref("@acme/a") }))).toEqual([
-              "@acme/b",
-            ]);
+            expect(
+              names(yield* repo.removableDependencies({ target: TestRepo.ref("@acme/a") })),
+            ).toEqual(["@acme/b"]);
 
             yield* repo.planRemoveDependency({
-              target: ref("@acme/a"),
-              dependency: ref("@acme/b"),
+              target: TestRepo.ref("@acme/a"),
+              dependency: TestRepo.ref("@acme/b"),
               install: false,
             });
             expect(yield* commit()).toMatchObject({ userRuns: ["vp install", "vp fmt"] });
@@ -651,7 +654,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         inRepo(files, (repo) =>
           Effect.gen(function* () {
             const offered = (target: string, field: Plan.AddableField) =>
-              repo.addableDependencies({ target: ref(target), field });
+              repo.addableDependencies({ target: TestRepo.ref(target), field });
             expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
               "@camocado/repokit",
               "@repo/c",
@@ -668,13 +671,13 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("dep rm offers the target's Repo dependencies, those no package has included", () =>
       inRepo(files, (repo, root) =>
         Effect.gen(function* () {
-          expect(yield* repo.removableDependencies({ target: ref("@repo/a") })).toEqual([
+          expect(yield* repo.removableDependencies({ target: TestRepo.ref("@repo/a") })).toEqual([
             { packageName: "@repo/b", packagePath: `${root}/packages/b` },
           ]);
           // No package has it, so there is nowhere to show beside it.
-          expect(yield* repo.removableDependencies({ target: ref("@repo/docs") })).toEqual([
-            { packageName: "@repo/gone", packagePath: undefined },
-          ]);
+          expect(yield* repo.removableDependencies({ target: TestRepo.ref("@repo/docs") })).toEqual(
+            [{ packageName: "@repo/gone", packagePath: undefined }],
+          );
         }),
       ),
     );
@@ -683,7 +686,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       inRepo(files, (repo) =>
         Effect.gen(function* () {
           const failed = yield* Effect.flip(
-            repo.removableDependencies({ target: ref("@repo/nope") }),
+            repo.removableDependencies({ target: TestRepo.ref("@repo/nope") }),
           );
           expect(failed).toMatchObject({
             _tag: "UnknownPackage",
@@ -727,9 +730,9 @@ layer(NodeServices.layer)("Repo", (it) => {
         files,
         (repo) =>
           Effect.gen(function* () {
-            const name = ref("@repo/gen");
+            const name = TestRepo.ref("@repo/gen");
             const install = false;
-            const dependency = { target: name, dependency: ref("@repo/b"), install };
+            const dependency = { target: name, dependency: TestRepo.ref("@repo/b"), install };
             const refusals = [
               {
                 where: "packages/",
@@ -767,13 +770,13 @@ layer(NodeServices.layer)("Repo", (it) => {
         (repo, root) =>
           Effect.gen(function* () {
             const refused = yield* Effect.flip(
-              repo.planRemove({ name: ref("@repo/b"), install: false }),
+              repo.planRemove({ name: TestRepo.ref("@repo/b"), install: false }),
             );
             expect(refused).toMatchObject({
               _tag: "HasDependents",
               dependents: [{ path: `${root}/tools/gen/package.json` }],
             });
-            const target = ref("@repo/a");
+            const target = TestRepo.ref("@repo/a");
             expect(
               names(yield* repo.addableDependencies({ target, field: "dependencies" })),
             ).toEqual(["@repo/b", "@repo/gen"]);
@@ -791,7 +794,7 @@ layer(NodeServices.layer)("Repo", (it) => {
               kind: "library",
               link: false,
               folder: "packages/tooling",
-              name: newName("widget"),
+              name: TestRepo.newName("widget"),
               visibility: "public",
               install: false,
             });
@@ -821,7 +824,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     const install = false;
-    const [a, b] = [ref("@repo/a"), ref("@repo/b")];
+    const [a, b] = [TestRepo.ref("@repo/a"), TestRepo.ref("@repo/b")];
     const manifest = (root: string, dir: string) =>
       Effect.map(read(root, `${dir}/package.json`), (text) => JSON.parse(text));
 

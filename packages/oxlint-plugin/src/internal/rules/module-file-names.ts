@@ -12,7 +12,7 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { listingOf, ownerOf } from "../packages.ts";
+import * as Packages from "../packages.ts";
 
 const ENTRY_POINTS: ReadonlySet<string> = new Set(["index", "bin"]);
 
@@ -35,7 +35,7 @@ const toPascal = (name: string) =>
 
 /** The module a file holds, or `undefined` for a file whose name the rule leaves alone. */
 const moduleAt = (filename: string) => {
-  const owner = ownerOf(path.dirname(filename));
+  const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
   const [root, ...folders] = path.relative(owner, path.dirname(filename)).split(path.sep);
   if (root !== "src") return undefined;
@@ -44,7 +44,7 @@ const moduleAt = (filename: string) => {
   const [name = ""] = file.split(".", 1);
   if (ENTRY_POINTS.has(name)) return undefined;
   const internal = folders.includes("internal");
-  if (!internal && !listingOf(owner).hasExports) return undefined;
+  if (!internal && !Packages.listingOf(owner).hasExports) return undefined;
   return { file, name, extension: file.slice(name.length), internal };
 };
 

@@ -1,8 +1,8 @@
 import * as NoExtraneousDependencies from "#src/internal/rules/no-extraneous-dependencies";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
 /** A package listing one package in each field. */
-const app = inPackage({
+const app = Tester.inPackage({
   name: "@repo/app",
   dependencies: { effect: "catalog:effect", "@repo/lib": "workspace:*" },
   peerDependencies: { "vite-plus": "^1.7.0" },
@@ -15,20 +15,20 @@ const testFile = app("test", "index.test.ts");
 const configFile = app("vite.config.ts");
 
 /** A public package listing a private one for its tests: no-private-imports reports it in src/. */
-const withPrivateDev = inPackage(
+const withPrivateDev = Tester.inPackage(
   { name: "@acme/a", devDependencies: { "@repo/tooling": "workspace:*" } },
   { "@repo/tooling": { name: "@repo/tooling", private: true } },
 )("src", "index.ts");
 
 /** A private package, such as a Vite app, which nobody installs: what it ships is its bundle. */
-const web = inPackage({
+const web = Tester.inPackage({
   name: "@repo/web",
   private: true,
   devDependencies: { effect: "catalog:effect" },
 })("src", "main.ts");
 
 /** A CLI, which ships one bundle with every dependency inside, devDependencies too. */
-const cli = inPackage({
+const cli = Tester.inPackage({
   name: "@acme/cli",
   bin: { acme: "./dist/bin.js" },
   exports: { "./package.json": "./package.json" },
@@ -36,7 +36,7 @@ const cli = inPackage({
 })("src", "bin.ts");
 
 /** A `bin` beside a `.` export: other code imports it, so it is a Library. */
-const binLibrary = inPackage({
+const binLibrary = Tester.inPackage({
   name: "@acme/both",
   bin: { both: "./dist/bin.js" },
   exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
@@ -44,13 +44,13 @@ const binLibrary = inPackage({
 })("src", "index.ts");
 
 /** Only `./package.json` in its `exports`, but no `bin`: a Library. */
-const binless = inPackage({
+const binless = Tester.inPackage({
   name: "@acme/binless",
   exports: { "./package.json": "./package.json" },
   devDependencies: { effect: "catalog:effect" },
 })("src", "index.ts");
 
-tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
+Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
   valid: [
     // Listed for what src/ ships, in any of the shipped fields, by subpath too.
     { code: `import { Effect } from "effect";`, filename: shipped },
@@ -81,7 +81,7 @@ tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     // A private devDependency in src/ is no-private-imports' to report, with its own advice.
     { code: `import * as Tooling from "@repo/tooling";`, filename: withPrivateDev },
     // A file in no package is left alone.
-    { code: `import _ from "lodash";`, filename: inPackage(undefined)("src", "index.ts") },
+    { code: `import _ from "lodash";`, filename: Tester.inPackage(undefined)("src", "index.ts") },
   ],
   invalid: [
     {

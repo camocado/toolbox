@@ -18,7 +18,7 @@ import { DryRun } from "./DryRun.ts";
 import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
 import * as BuiltIns from "./internal/built-ins.ts";
-import { CheckName, labels } from "./internal/check-name.ts";
+import * as CheckName from "./internal/check-name.ts";
 import { madeLine } from "./internal/change-text.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
 import * as DraftWatch from "./internal/draft-watch.ts";
@@ -102,7 +102,7 @@ export const provide = <
 export const named =
   (name: string) =>
   <A, E, R>(check: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    Effect.provideService(check, CheckName, name);
+    Effect.provideService(check, CheckName.CheckName, name);
 
 /**
  * Labels the text of a command that runs several checks as its Findings are
@@ -130,7 +130,7 @@ export const labelled = (
     readonly lines: ReadonlyArray<string>;
   }>,
 ): ReadonlyArray<string> => {
-  const label = labels(checks.map(({ name }) => name));
+  const label = CheckName.labels(checks.map(({ name }) => name));
   return checks.flatMap(({ name, lines }) => lines.map((line) => `${label(name)}${line}`));
 };
 
@@ -200,7 +200,7 @@ const printFixed = Effect.fnUntraced(function* (options: {
     check: checkOf.get(change.path),
     text: line(change),
   }));
-  const label = labels(made.flatMap(({ check }) => check ?? []));
+  const label = CheckName.labels(made.flatMap(({ check }) => check ?? []));
   yield* (yield* Spacer.Spacer).close;
   for (const { check, text } of made) {
     yield* Console.error(check === undefined ? text : `${label(check)}${text}`);

@@ -6,7 +6,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { listingOf, ownerOf } from "./packages.ts";
+import * as Packages from "./packages.ts";
 
 /**
  * A module in a package's `src/`.
@@ -33,7 +33,7 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["index", "bin"]);
 const nameOf = (file: string) => path.basename(file).split(".", 1)[0] ?? "";
 
 const isLibrary = (owner: string) => {
-  const listing = listingOf(owner);
+  const listing = Packages.listingOf(owner);
   return listing.hasExports && !listing.isCli;
 };
 
@@ -69,9 +69,9 @@ const publicModulesIn = (src: string): ReadonlySet<string> => {
  * @internal
  */
 export const moduleAt = (filename: string): Module | undefined => {
-  const owner = ownerOf(path.dirname(filename));
+  const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
-  const packageName = listingOf(owner).name;
+  const packageName = Packages.listingOf(owner).name;
   const src = path.join(owner, "src");
   const relative = path.relative(src, filename);
   if (packageName === undefined || relative.startsWith("..") || path.isAbsolute(relative)) {

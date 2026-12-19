@@ -9,7 +9,7 @@ import { TestDraft } from "@camocado/clikit/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo } from "@camocado/clikit/repo";
 import * as TestRepo from "./TestRepo.ts";
-import { newName, ref } from "./TestRepo.ts";
+
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
 import * as Members from "#src/internal/repo/members";
@@ -592,7 +592,10 @@ describe("Plan.check", () => {
         });
         const plan = yield* planned(
           repo,
-          Plan.removeDependency({ target: ref("@repo/web"), dependency: ref("@repo/a") }),
+          Plan.removeDependency({
+            target: TestRepo.ref("@repo/web"),
+            dependency: TestRepo.ref("@repo/a"),
+          }),
         );
         expect(writtenJson(plan, manifest)).toEqual({ name: "@repo/web", private: true });
       }).pipe(Effect.provide(Path.layer)),
@@ -611,7 +614,10 @@ describe("Plan.check", () => {
         });
         const plan = yield* planned(
           repo,
-          Plan.removeDependency({ target: ref("@repo/a"), dependency: ref("@repo/web") }),
+          Plan.removeDependency({
+            target: TestRepo.ref("@repo/a"),
+            dependency: TestRepo.ref("@repo/web"),
+          }),
         );
         expect(writtenJson(plan, "packages/a/package.json")).not.toHaveProperty("dependencies");
         expect(writtenJson(plan, manifest).imports).toEqual({ "#src/*": "./src/*.ts" });
@@ -1155,7 +1161,7 @@ const createLibrary = (options: {
     kind: "library",
     starter: STARTER,
     folder,
-    name: newName(name),
+    name: TestRepo.newName(name),
     visibility,
     link: false,
   });
@@ -1185,7 +1191,7 @@ const writtenJson = (plan: Committed, file: string) => {
 };
 
 const makePublic = (repo: RepoFiles, name: string) =>
-  planned(repo, Plan.makePublic({ name: ref(name) }));
+  planned(repo, Plan.makePublic({ name: TestRepo.ref(name) }));
 
 layer(Path.layer)("Plan.makePublic", (it) => {
   it.effect("renames into the scope across sources and manifests, drops private, and syncs", () =>
@@ -1432,7 +1438,9 @@ layer(Path.layer)("Plan.remove", (it) => {
           optionalDependencies: { "@acme/foo": "workspace:*" },
         },
       });
-      const refused = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("@acme/foo") })));
+      const refused = yield* Effect.flip(
+        planned(repo, Plan.remove({ name: TestRepo.ref("@acme/foo") })),
+      );
       expect(refused).toMatchObject({
         _tag: "HasDependents",
         packageName: "@acme/foo",
@@ -1443,7 +1451,7 @@ layer(Path.layer)("Plan.remove", (it) => {
         ],
       });
 
-      const plan = yield* planned(repo, Plan.remove({ name: ref("@repo/app") }));
+      const plan = yield* planned(repo, Plan.remove({ name: TestRepo.ref("@repo/app") }));
       expect(plan).toMatchObject({ packageName: "@repo/app", wasPublic: false });
       expect(plan.changes[0]).toEqual({ _tag: "Remove", path: at("packages/app") });
     }),
@@ -1460,7 +1468,9 @@ layer(Path.layer)("Plan.remove", (it) => {
           dependencies: { "@repo/b": "workspace:*" },
         },
       });
-      const refused = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("@repo/b") })));
+      const refused = yield* Effect.flip(
+        planned(repo, Plan.remove({ name: TestRepo.ref("@repo/b") })),
+      );
       expect(refused).toMatchObject({ _tag: "HasDependents" });
     }),
   );
@@ -1471,7 +1481,9 @@ layer(Path.layer)("Plan.remove", (it) => {
         "packages/kit/package.json": { name: "@repo/kit", private: true },
       });
       // Named by its package.json name, never its folder.
-      const byFolder = yield* Effect.flip(planned(repo, Plan.remove({ name: ref("kit") })));
+      const byFolder = yield* Effect.flip(
+        planned(repo, Plan.remove({ name: TestRepo.ref("kit") })),
+      );
       expect(byFolder.message).toBe(
         "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
       );
@@ -1504,7 +1516,11 @@ layer(Path.layer)("the scopes in the settings", (it) => {
       const repo = repoOf({
         "packages/foo/package.json": { name: "@internal/foo", private: true },
       });
-      const plan = yield* planned(repo, Plan.makePublic({ name: ref("@internal/foo") }), settings);
+      const plan = yield* planned(
+        repo,
+        Plan.makePublic({ name: TestRepo.ref("@internal/foo") }),
+        settings,
+      );
       expect(plan.to).toBe("@given/foo");
     }),
   );
@@ -1532,7 +1548,15 @@ const add = (
   target: string,
   dependency: string,
   field: Plan.AddableField = "dependencies",
-) => planned(repo, Plan.addDependency({ target: ref(target), dependency: ref(dependency), field }));
+) =>
+  planned(
+    repo,
+    Plan.addDependency({
+      target: TestRepo.ref(target),
+      dependency: TestRepo.ref(dependency),
+      field,
+    }),
+  );
 
 /** The build references a plan leaves `dir` with, as written into its build config. */
 const referencesOf = (plan: Committed, dir: string) => {
@@ -1687,8 +1711,8 @@ layer(Path.layer)("Plan.addDependency", (it) => {
             const refused = yield* Effect.gen(function* () {
               const error = yield* Effect.flip(
                 Plan.addDependency({
-                  target: ref("@repo/priv"),
-                  dependency: ref("@repo/web"),
+                  target: TestRepo.ref("@repo/priv"),
+                  dependency: TestRepo.ref("@repo/web"),
                   field,
                 }),
               );
@@ -1731,7 +1755,11 @@ layer(Path.layer)("Plan.addDependency", (it) => {
           for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
             const refused = yield* Effect.gen(function* () {
               const error = yield* Effect.flip(
-                Plan.addDependency({ target: ref("@repo/priv"), dependency: ref(name), field }),
+                Plan.addDependency({
+                  target: TestRepo.ref("@repo/priv"),
+                  dependency: TestRepo.ref(name),
+                  field,
+                }),
               );
               return { error, changes: (yield* commit).changes };
             }).pipe(
@@ -1849,7 +1877,10 @@ layer(Path.layer)("Plan.addDependency", (it) => {
 });
 
 const removeDep = (repo: RepoFiles, target: string, dependency: string) =>
-  planned(repo, Plan.removeDependency({ target: ref(target), dependency: ref(dependency) }));
+  planned(
+    repo,
+    Plan.removeDependency({ target: TestRepo.ref(target), dependency: TestRepo.ref(dependency) }),
+  );
 
 layer(Path.layer)("Plan.removeDependency", (it) => {
   it.effect("removes the entry and the build reference", () =>
@@ -1944,8 +1975,8 @@ layer(Path.layer)("what a person wrote by hand", (it) => {
   it.effect("is no cycle when the way back is a version from npm", () =>
     Effect.gen(function* () {
       yield* Plan.addDependency({
-        target: ref("@repo/b"),
-        dependency: ref("@repo/a"),
+        target: TestRepo.ref("@repo/b"),
+        dependency: TestRepo.ref("@repo/a"),
         field: "dependencies",
       });
       expect(writtenJson(yield* commit, "packages/b/package.json").dependencies).toEqual({
@@ -1999,8 +2030,8 @@ layer(Path.layer)("what a person wrote by hand", (it) => {
 layer(Path.layer)("the steps of one run", (it) => {
   it.effect("stop seeing a package an earlier one removed", () =>
     Effect.gen(function* () {
-      yield* Plan.remove({ name: ref("@repo/web") });
-      const refused = yield* Effect.flip(Plan.remove({ name: ref("@repo/web") }));
+      yield* Plan.remove({ name: TestRepo.ref("@repo/web") });
+      const refused = yield* Effect.flip(Plan.remove({ name: TestRepo.ref("@repo/web") }));
       expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/web" });
     }).pipe(inRepo(repoOf({ "packages/web/package.json": { name: "@repo/web", private: true } }))),
   );
@@ -2012,9 +2043,9 @@ layer(Path.layer)("the steps of one run", (it) => {
       "packages/old/src/index.ts": 'import "@repo/foo";\n',
     });
     return Effect.gen(function* () {
-      yield* Plan.remove({ name: ref("@repo/old") });
+      yield* Plan.remove({ name: TestRepo.ref("@repo/old") });
       yield* Plan.makePublic({
-        name: ref("@repo/foo"),
+        name: TestRepo.ref("@repo/foo"),
       });
       const { contents } = yield* commit;
       expect([...contents.keys()].filter((file) => file.includes("packages/old"))).toEqual([]);
@@ -2031,7 +2062,7 @@ layer(Path.layer)("the steps of one run", (it) => {
       "packages/bar/package.json": { name: "@repo/bar", private: true },
     });
     return Effect.gen(function* () {
-      const refused = yield* Effect.flip(Plan.makePublic({ name: ref("@repo/foo") }));
+      const refused = yield* Effect.flip(Plan.makePublic({ name: TestRepo.ref("@repo/foo") }));
       expect(refused).toMatchObject({ _tag: "DependsOnPrivate" });
       expect((yield* commit).changes).toEqual([]);
     }).pipe(inRepo(repo));

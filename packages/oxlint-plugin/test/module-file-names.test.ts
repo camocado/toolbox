@@ -1,8 +1,8 @@
 import { rule } from "#src/internal/rules/module-file-names";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
-const library = inPackage({ name: "@acme/library", exports: { ".": "./src/index.ts" } });
-const app = inPackage({ name: "@acme/app", private: true });
+const library = Tester.inPackage({ name: "@acme/library", exports: { ".": "./src/index.ts" } });
+const app = Tester.inPackage({ name: "@acme/app", private: true });
 
 const code = "export const x = 1;";
 const at = (filename: string) => ({ name: filename, code, filename });
@@ -12,7 +12,7 @@ const rejects = (filename: string, message: string) => ({
   errors: [{ message }],
 });
 
-tester.run("module-file-names", rule, {
+Tester.tester.run("module-file-names", rule, {
   valid: [
     at(library("src", "Draft.ts")),
     at(library("src", "CliKit.ts")),
