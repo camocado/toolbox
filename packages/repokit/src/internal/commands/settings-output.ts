@@ -30,7 +30,7 @@ export const commit = Effect.fnUntraced(function* (settings: Settings.Settings) 
   const { root } = yield* Repo.Repo;
   const draft = yield* Draft.Draft;
   const path = yield* SettingsFile.hold(root, settings);
-  return { ...(yield* draft.commit), path, settings } satisfies Result;
+  return Result.make({ ...(yield* draft.commit), path, settings });
 });
 
 /**

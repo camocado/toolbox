@@ -81,13 +81,13 @@ export const add = Command.make(
         install: options.install,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
-      return {
+      return AddResult.make({
         ...outcome,
         packageName: plan.packageName,
         packagePath: plan.packagePath,
         visibility,
         template: template.dir,
-      } satisfies AddResult;
+      });
     }).pipe(
       RepoError.draftFailed,
       Output.command({ result: AddResult, text, advice: PlanOutput.advice }),

@@ -70,7 +70,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
           }),
         { discard: true },
       );
-      return { checked: 0, packages: [] } satisfies JsdocCheckResult;
+      return JsdocCheckResult.make({ checked: 0, packages: [] });
     }
   }
   const { packages, failures } = yield* repo.checkExamples({
@@ -87,7 +87,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
     { discard: true },
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);
-  return { checked, packages } satisfies JsdocCheckResult;
+  return JsdocCheckResult.make({ checked, packages });
 });
 
 /** @internal */

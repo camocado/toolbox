@@ -56,7 +56,7 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     Check.failOnFindings,
     // `checked` is for the text alone: the Result is what `--json` prints.
     Effect.flatMap(({ checked, ...result }) =>
-      Effect.succeed(result).pipe(
+      Effect.succeed(DoctorResult.make(result)).pipe(
         Output.command({ result: DoctorResult, text: (result) => text(result, checked) }),
       ),
     ),

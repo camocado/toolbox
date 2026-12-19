@@ -18,6 +18,7 @@ import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
 import type * as Change from "./Change.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
+import { Committed } from "./internal/committed.ts";
 import * as DraftWatch from "./internal/draft-watch.ts";
 import {
   isChild,
@@ -373,12 +374,12 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
         yield* apply(held);
         yield* Effect.forEach(runs, (action) => action.run, { discard: true });
       }
-      return {
+      return Committed.make({
         dryRun,
         changes: held.map(changeOf),
         runs: runs.map((action) => action.label),
         userRuns: actions.filter(Action.$is("LeftToUser")).map((action) => action.label),
-      } satisfies Draft.Committed;
+      });
     }).pipe(Effect.withSpan("Draft.commit")),
   };
 });
