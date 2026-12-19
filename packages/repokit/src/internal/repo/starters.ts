@@ -33,7 +33,7 @@ export const read = Effect.fn("Starters.read")(function* (options: {
 }) {
   const path = yield* Path.Path;
   const dir = path.join(options.templatesDir, "starters", options.kind);
-  const { files } = yield* Template.read({ dir, skip: ["node_modules"] });
+  const files = yield* Template.read({ dir, skip: ["node_modules"] });
   const { name } = yield* Schema.decodeUnknownEffect(Placeholder)(files.get("package.json")).pipe(
     Effect.orDie,
   );

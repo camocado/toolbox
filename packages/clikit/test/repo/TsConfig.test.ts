@@ -35,21 +35,17 @@ describe("TsConfig", () => {
     }),
   );
 
-  it.effect("sets what it extends, its references and an option, and keeps comments", () =>
+  it.effect("sets its references and an option, and keeps comments", () =>
     Effect.gen(function* () {
       const text = yield* edited(
         Effect.gen(function* () {
-          yield* TsConfig.setExtends(FILE, ["./a.json", "./b.json"]);
           yield* TsConfig.setReferences(FILE, ["../core/tsconfig.build.json"]);
           yield* TsConfig.setCompilerOptions(FILE, { noEmit: true });
         }),
       );
       expect(text).toBe(`{
   // Emits the package.
-  "extends": [
-    "./a.json",
-    "./b.json"
-  ],
+  "extends": "./base.json",
   "compilerOptions": {
     "strict": true, // always
     "noEmit": true
