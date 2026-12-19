@@ -90,11 +90,11 @@ const readManifest = (path: string) =>
     (error) => new InvalidManifest({ path, issue: error.message }),
   );
 
-const dependencyFields = [
+const dependencyFields: ReadonlyArray<PackageJson.DependencyField> = [
   "dependencies",
   "optionalDependencies",
   "peerDependencies",
-] satisfies ReadonlyArray<PackageJson.DependencyField>;
+];
 
 /** Reads the dependency names the bundle can reach from a package manifest. */
 const dependencyNames = (options: {
