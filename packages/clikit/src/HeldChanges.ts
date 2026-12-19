@@ -44,11 +44,6 @@ export type HeldChange = Data.TaggedEnum<{
     /** Whether the file wasn't there before the command, so the write creates it. */
     readonly created: boolean;
   };
-  /**
-   * Copy the file or directory at `from` to `to`, making the directories it
-   * needs. Onto a directory, it merges into it, replacing files of the same name.
-   */
-  Copy: { readonly from: string; readonly to: string };
   /** Remove the file or directory at `path`, and all it holds, if it is there. */
   Remove: { readonly path: string };
 }>;
@@ -110,17 +105,6 @@ const isListed = Effect.fnUntraced(function* (reads: Reads, path: string) {
   return Option.exists(names, (all) => all.includes(nameIn({ dir, path })));
 });
 
-/** A directory's names with `name` among them, the directory made when it isn't there. */
-const listingWith = (options: {
-  readonly reads: Reads;
-  readonly dir: string;
-  readonly name: string;
-}) =>
-  Effect.map(listing(options.reads, options.dir), (names) => [
-    ...Option.getOrElse(names, () => []),
-    options.name,
-  ]);
-
 /** The files as `earlier` reads them, with `change` applied. */
 const overlay = (earlier: Reads, change: HeldChange): Reads =>
   HeldChange.$match(change, {
@@ -129,7 +113,10 @@ const overlay = (earlier: Reads, change: HeldChange): Reads =>
       exists: (p) => (isWithin({ dir: p, path }) ? Effect.succeed(true) : earlier.exists(p)),
       readDirectory: (p) =>
         isInside({ dir: p, path })
-          ? listingWith({ reads: earlier, dir: p, name: nameIn({ dir: p, path }) })
+          ? Effect.map(listing(earlier, p), (names) => [
+              ...Option.getOrElse(names, () => []),
+              nameIn({ dir: p, path }),
+            ])
           : earlier.readDirectory(p),
     }),
     Remove: ({ path }): Reads => ({
@@ -147,48 +134,13 @@ const overlay = (earlier: Reads, change: HeldChange): Reads =>
               )
             : earlier.readDirectory(p),
     }),
-    Copy: ({ from, to }): Reads => {
-      /** Where a path inside the copy comes from. */
-      const source = (p: string) => `${from}${p.slice(to.length)}`;
-      const isCopied = (p: string) => isWithin({ dir: to, path: p });
-      return {
-        readFileString: (p) =>
-          isCopied(p)
-            ? earlier.readFileString(source(p)).pipe(ifNotFound(() => earlier.readFileString(p)))
-            : earlier.readFileString(p),
-        exists: (p) =>
-          isCopied(p)
-            ? Effect.flatMap(earlier.exists(source(p)), (copied) =>
-                copied ? Effect.succeed(true) : earlier.exists(p),
-              )
-            : isInside({ dir: p, path: to })
-              ? Effect.succeed(true)
-              : earlier.exists(p),
-        readDirectory: (p) =>
-          isCopied(p)
-            ? Effect.flatMap(
-                Effect.all([listing(earlier, source(p)), listing(earlier, p)]),
-                ([copied, there]) =>
-                  Option.isNone(copied) && Option.isNone(there)
-                    ? notFound({ method: "readDirectory", path: p })
-                    : Effect.succeed([
-                        ...Option.getOrElse(copied, () => []),
-                        ...Option.getOrElse(there, () => []),
-                      ]),
-              )
-            : isInside({ dir: p, path: to })
-              ? listingWith({ reads: earlier, dir: p, name: nameIn({ dir: p, path: to }) })
-              : earlier.readDirectory(p),
-      };
-    },
   });
 
-/** Whether a held change reads or changes `path`, so a later write can't move before it. */
+/** Whether a held change writes or removes `path`, so a later write can't move before it. */
 const touches = (change: HeldChange, path: string) =>
   HeldChange.$match(change, {
     Write: (write) => write.path === path,
     Remove: (remove) => isWithin({ dir: remove.path, path }),
-    Copy: ({ from, to }) => isWithin({ dir: from, path }) || isWithin({ dir: to, path }),
   });
 
 /**
@@ -203,8 +155,8 @@ const placed = (held: ReadonlyArray<HeldChange>, change: HeldChange): ReadonlyAr
 
 /**
  * `held` without its write to `path`, when that is all it does there: for a
- * write that puts the file back as it was. Nothing when another change touches
- * `path`, which may need the earlier contents.
+ * write that puts the file back as it was. Nothing when a removal touches
+ * `path` too, since the file then has to be written again.
  */
 const withoutWrite = (held: ReadonlyArray<HeldChange>, path: string) => {
   const [only, ...others] = held.filter((change) => touches(change, path));
@@ -216,7 +168,6 @@ const withoutWrite = (held: ReadonlyArray<HeldChange>, path: string) => {
 const changeOf = HeldChange.$match({
   Write: ({ path, created }): Change.Change =>
     created ? Change.Change.cases.Create.make({ path }) : Change.Change.cases.Update.make({ path }),
-  Copy: ({ from, to }): Change.Change => Change.Change.cases.Copy.make({ from, to }),
   Remove: ({ path }): Change.Change => Change.Change.cases.Remove.make({ path }),
 });
 
@@ -262,7 +213,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
   /** Holds `change`, or drops the write it undoes when it puts a file back as it was. */
   const hold = Effect.fnUntraced(function* (change: HeldChange) {
     const { beforeChange } = yield* DraftWatch.Watch;
-    yield* beforeChange(change._tag === "Copy" ? change.to : change.path, view);
+    yield* beforeChange(change.path, view);
     const { held } = yield* Ref.get(state);
     // Read only with a write to undo: what is on the disk may be a directory this run removed.
     const putsBack =
@@ -282,14 +233,13 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     Ref.update(state, (s) => ({ ...s, actions: [...s.actions, action] }));
 
   /**
-   * The outermost path `change` makes beyond a file: for a copy its target, or
-   * the highest missing directory above it; for a write only such a directory.
-   * Read just before the change applies; none when all of it is there already.
+   * The outermost directory `change` makes: for a write, the highest missing one
+   * above its file. Read just before the change applies; none when all of them
+   * are there already.
    */
   const madeBy = Effect.fnUntraced(function* (change: HeldChange) {
     const paths = HeldChange.$match(change, {
       Write: ({ path }) => parentsOf(path),
-      Copy: ({ to }) => [to, ...parentsOf(to)],
       Remove: () => [],
     });
     let made: string | undefined;
@@ -338,13 +288,6 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
         const created = !(yield* files.exists(file));
         yield* hold(HeldChange.Write({ path: file, contents, created }));
       }
-    }),
-    copy: Effect.fn("Draft.copy")(function* (from: string, to: string) {
-      const source = withoutTrailingSeparator(from);
-      if (!(yield* (yield* view).exists(source))) {
-        return yield* notFound({ method: "copy", path: from });
-      }
-      yield* hold(HeldChange.Copy({ from: source, to: withoutTrailingSeparator(to) }));
     }),
     remove: Effect.fn("Draft.remove")(function* (path: string) {
       const target = withoutTrailingSeparator(path);

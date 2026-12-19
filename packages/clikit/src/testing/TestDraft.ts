@@ -25,23 +25,6 @@ const applyTo = (memory: Memory, change: HeldChanges.HeldChange): Memory =>
       files: new Map([...memory.files].filter(([file]) => !isWithin({ dir: path, path: file }))),
       dirs: new Set([...memory.dirs].filter((dir) => !isWithin({ dir: path, path: dir }))),
     }),
-    Copy: ({ from, to }) => {
-      const moved = (path: string) => `${to}${path.slice(from.length)}`;
-      const isCopied = (path: string) => isWithin({ dir: from, path });
-      return {
-        files: new Map([
-          ...memory.files,
-          ...[...memory.files]
-            .filter(([file]) => isCopied(file))
-            .map(([file, contents]): [string, string] => [moved(file), contents]),
-        ]),
-        dirs: new Set([
-          ...memory.dirs,
-          ...parentsOf(to),
-          ...[...memory.dirs].filter(isCopied).map(moved),
-        ]),
-      };
-    },
   });
 
 const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string, string>>) {

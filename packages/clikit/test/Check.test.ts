@@ -516,7 +516,7 @@ describe("a command that runs several checks", () => {
         fix: Findings.manual("name one"),
       });
       yield* findings.fix("is wrong", draft.writeFileString(at("a.txt"), "fixed"));
-      yield* findings.fix("has no copy", draft.copy(at("a.txt"), at("copy.txt")));
+      yield* findings.fix("is missing", draft.writeFileString(at("b.txt"), "new"));
       yield* findings.fix("is stale", draft.remove(`${at("old.txt")}/`));
     });
     const lint = Effect.flatMap(Findings.Findings, (findings) =>
@@ -541,7 +541,7 @@ describe("a command that runs several checks", () => {
           "ERROR",
           "  (files check) [a.txt]: is wrong",
           "    --fix rewrites it",
-          "  (files check) [copy.txt]: has no copy",
+          "  (files check) [b.txt]: is missing",
           "    --fix creates it",
           "  (files check) [old.txt]: is stale",
           "    --fix removes it",
@@ -561,7 +561,7 @@ describe("a command that runs several checks", () => {
       expect(yield* stderr).toContain(
         [
           "(files check) [updated] a.txt",
-          "(files check) [copied] a.txt -> copy.txt",
+          "(files check) [created] b.txt",
           "(files check) [removed] old.txt",
           "",
           "ERROR",

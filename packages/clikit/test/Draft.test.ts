@@ -29,10 +29,9 @@ const disk = {
 };
 
 /**
- * Copies a template, writes a file and reads it back, builds on what it read,
- * then removes a file, and queues two after-commit actions, which record
- * themselves in `ran`.
- * `--no-install` leaves the install to the person.
+ * Makes each kind of change, some from what it read back, and queues two
+ * after-commit actions, which record themselves in `ran`. `--no-install`
+ * leaves the install to the person.
  */
 const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
   Command.make(
@@ -44,7 +43,8 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
     ({ install }) =>
       Effect.gen(function* () {
         const draft = yield* Draft.Draft;
-        yield* draft.copy(at("templates/basic"), at("widget"));
+        const template = yield* draft.readFileString(at("templates/basic/package.json"));
+        yield* draft.writeFileString(at("widget/package.json"), template);
         yield* draft.writeFileString(at("notes.md"), "- widget");
         const notes = yield* draft.readFileString(at("notes.md"));
         const readme = yield* draft.readFileString(at("README.md"));
@@ -86,17 +86,15 @@ describe("a command's Draft", () => {
       expect(succeeded).toBe(true);
       expect(yield* contentsAt("README.md")).toBe("# Toy\n\n- widget");
       expect(yield* contentsAt("widget/package.json")).toBe("{}\n");
-      expect(yield* contentsAt("widget/src/index.ts")).toBe("export {}");
     }).pipe(Effect.provide(inMemory)),
   );
 });
 
 /** The scaffold's changes, as its Result reports them. */
 const scaffoldChanges = [
-  { _tag: "Copy", from: at("templates/basic"), to: at("widget") },
+  { _tag: "Create", path: at("widget/package.json") },
   { _tag: "Create", path: at("notes.md") },
   { _tag: "Update", path: at("README.md") },
-  { _tag: "Create", path: at("widget/package.json") },
   { _tag: "Remove", path: at("old.txt") },
 ];
 
@@ -201,10 +199,9 @@ describe("a Draft's Result as text", () => {
       yield* runScaffold(["--dry-run"]);
       expect(yield* stdoutLines).toEqual([
         "[dry run] nothing written. Would:",
-        "  copy   templates/basic -> widget",
+        "  create widget/package.json",
         "  create notes.md",
         "  update README.md",
-        "  create widget/package.json",
         "  remove old.txt",
         "  run    vp install",
         "  run    vp fmt",
@@ -217,9 +214,9 @@ describe("a Draft's Result as text", () => {
     Effect.gen(function* () {
       yield* runScaffold([]);
       expect(yield* stdoutLines).toEqual([
+        "[created] widget/package.json",
         "[created] notes.md",
         "[updated] README.md",
-        "[created] widget/package.json",
         "[removed] old.txt",
       ]);
       expect(yield* stderrLines).toEqual([]);
@@ -247,10 +244,11 @@ describe("an after-commit action left for the person", () => {
 });
 
 describe("a read", () => {
-  it.effect("sees the run's copies, writes and removals in listings and existence checks", () =>
+  it.effect("sees the run's writes and removals in listings and existence checks", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      yield* draft.copy(at("templates/basic"), at("widget"));
+      yield* draft.writeFileString(at("widget/package.json"), "{}");
+      yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
       yield* draft.writeFileString(at("widget/README.md"), "# Widget");
       yield* draft.remove(at("widget/src"));
       expect(yield* draft.readDirectory(at("widget"))).toEqual(["README.md", "package.json"]);
@@ -282,15 +280,14 @@ describe("a read", () => {
     }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
   );
 
-  it.effect("a write that puts a file back is kept when a copy used what was there between", () =>
+  it.effect("a write that puts a file back is kept when the run removed it between", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
       yield* draft.writeFileString(at("README.md"), "half");
-      yield* draft.copy(at("README.md"), at("copy.md"));
+      yield* draft.remove(at("README.md"));
       yield* draft.writeFileString(at("README.md"), "# Toy");
       yield* draft.commit;
       expect(yield* contentsAt("README.md")).toBe("# Toy");
-      expect(yield* contentsAt("copy.md")).toBe("half");
     }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
   );
 
@@ -328,20 +325,6 @@ describe("the in-memory Draft", () => {
       yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
       expect(yield* draft.exists(at("templates/basic/src"))).toBe(true);
       expect(yield* draft.readDirectory(at("templates/basic/src"))).toEqual([]);
-    }).pipe(Effect.provide(inMemory)),
-  );
-
-  it.effect("merges a copy onto a directory into it, its files replacing those there", () =>
-    Effect.gen(function* () {
-      const draft = yield* Draft.Draft;
-      yield* draft.writeFileString(at("widget/package.json"), "old");
-      yield* draft.writeFileString(at("widget/kept.txt"), "kept");
-      yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
-      yield* draft.copy(at("templates/basic"), at("widget"));
-      yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
-      expect(yield* draft.readDirectory(at("widget"))).toEqual(["kept.txt", "package.json", "src"]);
-      expect(yield* contentsAt("widget/package.json")).toBe("{}");
-      expect(yield* contentsAt("widget/kept.txt")).toBe("kept");
     }).pipe(Effect.provide(inMemory)),
   );
 

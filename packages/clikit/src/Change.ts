@@ -6,14 +6,14 @@
 import { Schema } from "effect";
 
 /**
- * One change to files, as a Result reports it: a copy, a file created or
- * updated, or a removal. Paths are absolute; contents are left out.
+ * One change to files, as a Result reports it: a file created or updated, or a
+ * removal. Paths are absolute; contents are left out.
  *
  * **Details**
  *
  * A tagged union, so `Change.match` and `Change.guards` cover every case. A
  * write is `Update` when the file was there before the command, and `Create`
- * otherwise, inside a copy too.
+ * otherwise.
  *
  * **Example** (Describing a change)
  *
@@ -21,7 +21,6 @@ import { Schema } from "effect";
  * import * as Change from "@camocado/clikit/Change"
  *
  * const describe = Change.Change.match({
- *   Copy: (change) => `copy ${change.from} to ${change.to}`,
  *   Create: (change) => `create ${change.path}`,
  *   Update: (change) => `update ${change.path}`,
  *   Remove: (change) => `remove ${change.path}`
@@ -32,12 +31,6 @@ import { Schema } from "effect";
  * @since 1.0.0
  */
 export const Change = Schema.TaggedUnion({
-  Copy: {
-    /** The file or directory copied, absolute. */
-    from: Schema.String,
-    /** Where it is copied to, absolute. */
-    to: Schema.String,
-  },
   Create: {
     /** The file created, absolute. */
     path: Schema.String,
