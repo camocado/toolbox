@@ -223,7 +223,7 @@ const sharedName = (options: {
   const others = members
     .filter((other) => other.dir !== member.dir && other.manifest.name === name)
     .map(({ dir, kind }) =>
-      kind === "root" ? "the root" : path.relative(root, dir).split(path.sep).join("/"),
+      kind === "root" ? "the root" : BuildConfig.toPosix(path, path.relative(root, dir)),
     );
   return others.length === 0
     ? []
@@ -675,8 +675,8 @@ export interface Checked {
  * Checks the manifest and build config of every package under `packages/`,
  * templates included, against the Repo: fixes what can be derived, in the
  * Draft, and reports the rest, all through `Findings`. An app, a package under
- * `apps/`, has rules of its own, and a package elsewhere only may not depend on
- * one.
+ * `apps/`, has rules of its own. No package, wherever it is, may depend on an
+ * app or share another's name, the root's included.
  *
  * **Details**
  *

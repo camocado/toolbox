@@ -262,7 +262,8 @@ export const listed = (options: {
 /**
  * The package of `among` whose `package.json` name is `input`. Fails with
  * `UnknownPackage` when none is, listing those `isAvailable` keeps. Names, not
- * folders: a name is unique in the Repo and stays put when a folder moves.
+ * folders: a name stays put when a folder moves, and should be unique in the
+ * Repo, which `pkg check` reports when it isn't.
  *
  * @internal
  */
