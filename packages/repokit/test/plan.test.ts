@@ -1087,6 +1087,32 @@ describe("Plan.check", () => {
       },
     ]);
   });
+
+  it("flags a private package named outside the private scope, naming the rename to make by hand", () => {
+    const repo = repoOf({
+      "packages/foo/package.json": { name: "@acme/foo", private: true },
+      "packages/bar/package.json": { name: "bar", private: true },
+      "packages/fine/package.json": { name: "@repo/fine", private: true },
+    });
+    const setting = '"privateScope": "@repo" in .rk/settings.json';
+    const findings = findingsOf(repo);
+    expect(findings).toHaveLength(2);
+    expect(findings).toEqual(
+      expect.arrayContaining([
+        {
+          location: "packages/foo/package.json",
+          problem: `private package @acme/foo has scope @acme, which does not match ${setting}`,
+          fix: Findings.manual("rename it to @repo/foo"),
+        },
+        {
+          location: "packages/bar/package.json",
+          problem: `private package bar has no scope, but ${setting} sets one`,
+          fix: Findings.manual("rename it to @repo/bar"),
+        },
+      ]),
+    );
+    expect(writes(repo)).toEqual([]);
+  });
 });
 
 /** A Repo of `files`: every `package.json` is a package's, and any other file is there to be renamed in. */
@@ -1330,37 +1356,30 @@ layer(Path.layer)("Plan.create", (it) => {
     }),
   );
 
-  it.effect(
-    "names it in the scope given, never twice: a private one anywhere, a public one only in the public scope",
-    () =>
-      Effect.gen(function* () {
-        const repo = repoOf({});
-        const create = (full: string, visibility: Model.Visibility) =>
-          planned(repo, createLibrary({ name: full, visibility }));
-        // A bare name is named into the scope its visibility gives.
-        expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
-        expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
-        const repoPkg = yield* create("@repo/pkg-a", "private");
-        expect(repoPkg).toMatchObject({
-          packageName: "@repo/pkg-a",
-          packagePath: at("packages/pkg-a"),
-        });
-        expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
-        expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
+  it.effect("names it into the scope of its visibility, never twice, and refuses any other", () =>
+    Effect.gen(function* () {
+      const repo = repoOf({});
+      const create = (full: string, visibility: Model.Visibility) =>
+        planned(repo, createLibrary({ name: full, visibility }));
+      // A bare name is named into the scope its visibility gives.
+      expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
+      expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
+      const repoPkg = yield* create("@repo/pkg-a", "private");
+      expect(repoPkg).toMatchObject({
+        packageName: "@repo/pkg-a",
+        packagePath: at("packages/pkg-a"),
+      });
+      expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
+      expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
 
-        // Private outside the private scope: as typed.
-        const elsewhere = yield* create("@something/pkg-a", "private");
-        expect(elsewhere).toMatchObject({
-          packageName: "@something/pkg-a",
-          packagePath: at("packages/pkg-a"),
-        });
-        expect(writtenJson(elsewhere, "packages/pkg-a/package.json").name).toBe("@something/pkg-a");
-
-        // Public outside the public scope: refused, since a check would report it.
-        expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
-          '@repo/pkg-a is outside the public scope @acme, which every public package is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
-        );
-      }),
+      // Outside it: refused, since a check would report it.
+      expect((yield* Effect.flip(create("@something/pkg-a", "private"))).message).toBe(
+        '@something/pkg-a is outside the private scope @repo, which every private package is named in, as pkg check checks; name it @repo/pkg-a, or change "privateScope" in .rk/settings.json',
+      );
+      expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
+        '@repo/pkg-a is outside the public scope @acme, which every public package is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
+      );
+    }),
   );
 
   it.effect("refuses a taken directory", () =>

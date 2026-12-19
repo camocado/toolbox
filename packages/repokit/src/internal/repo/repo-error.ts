@@ -767,25 +767,30 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
 }
 
 /**
- * A new public package named in a scope other than the Repo's public scope,
- * which every public package is named in: `pkg check` reports any other.
+ * A new package named in a scope other than the one the Repo names packages of
+ * its visibility in: `pkg check` reports any other.
  *
  * @internal
  */
-export class OutsidePublicScope extends Schema.TaggedError<OutsidePublicScope>(
-  `${TypeId}/OutsidePublicScope`,
-)("OutsidePublicScope", {
-  /** The scope the name was given in. */
-  given: Schema.String,
-  /** The Repo's public scope. */
-  scope: Schema.String,
-  /** The package's name without a scope, which is its folder. */
-  unscoped: Schema.String,
-}) {
+export class OutsideScope extends Schema.TaggedError<OutsideScope>(`${TypeId}/OutsideScope`)(
+  "OutsideScope",
+  {
+    /** The scope the name was given in. */
+    given: Schema.String,
+    /** The Repo's scope for it. */
+    scope: Schema.String,
+    /** The package's name without a scope, which is its folder. */
+    unscoped: Schema.String,
+    /** Whether it was to be published. */
+    visibility: Schema.Literals(["public", "private"]),
+    /** The setting that holds the scope. */
+    setting: Schema.Literals(["publicScope", "privateScope"]),
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the public scope ${this.scope}, which every public package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten("publicScope")}`;
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten(this.setting)}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

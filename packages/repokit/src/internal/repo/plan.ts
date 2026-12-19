@@ -191,23 +191,42 @@ const bothKinds = (options: {
   ];
 };
 
-/** What is wrong with the name of a public package in `manifest`, which isn't in `scope`. */
+/** The setting that holds the scope a package is named in. */
+const SCOPE_SETTING = {
+  public: "publicScope",
+  private: "privateScope",
+} as const satisfies Record<Model.Visibility, keyof Settings.Settings>;
+
+/**
+ * That a package is named outside the scope its visibility gives it. The
+ * setting is the single source of truth: moving a package into its scope is a
+ * rename, by hand.
+ */
 const outsideScope = (options: {
+  readonly member: Members.Member;
   readonly manifest: string;
-  readonly name: string;
-  readonly scope: string;
-}): Findings.Reported => {
-  const { manifest, name, scope } = options;
+  readonly settings: Settings.Settings;
+}): ReadonlyArray<Findings.Reported> => {
+  const { member, manifest, settings } = options;
+  const { name } = member.manifest;
+  if (name === undefined) return [];
+  const visibility = Packages.isPrivate(member) ? "private" : "public";
+  const key = SCOPE_SETTING[visibility];
+  const scope = settings[key];
   const { scope: own, unscoped } = Packages.splitName(name);
-  const setting = Settings.asWritten("publicScope", scope);
-  return {
-    location: manifest,
-    problem:
-      own !== undefined
-        ? `public package ${name} has scope ${own}, which does not match ${setting}`
-        : `public package ${name} has no scope, but ${setting} sets one`,
-    fix: Findings.manual(`rename it to ${scope}/${unscoped}`),
-  };
+  if (own === scope) return [];
+  const subject = `${visibility} package ${name}`;
+  const setting = Settings.asWritten(key, scope);
+  return [
+    {
+      location: manifest,
+      problem:
+        own !== undefined
+          ? `${subject} has scope ${own}, which does not match ${setting}`
+          : `${subject} has no scope, but ${setting} sets one`,
+      fix: Findings.manual(`rename it to ${scope}/${unscoped}`),
+    },
+  ];
 };
 
 /**
@@ -324,8 +343,8 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
       member.manifest.name === undefined ? [] : [[member.manifest.name, member] as const],
     ),
   );
-  const { publicScope: scope, tsCompiler } = yield* Settings.Current;
-  const publicManifest = Fragments.publicManifest(tsCompiler);
+  const settings = yield* Settings.Current;
+  const publicManifest = Fragments.publicManifest(settings.tsCompiler);
   const isApp = (member: Members.Member) => Packages.isApp({ root, path, member });
   /** What a package may depend on. A dependency on an app is reported as that, and as nothing else. */
   const dependable = new Map([...byName].filter(([, member]) => !isApp(member)));
@@ -339,6 +358,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   }) {
     const { member, manifest } = options;
     yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
+    yield* Effect.forEach(outsideScope({ member, manifest, settings }), findings.report);
     if (Packages.isPrivate(member)) {
       yield* Effect.forEach(privateLeftovers(member, path), findings.report);
       yield* blockInternals(manifest);
@@ -355,11 +375,6 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
             Effect.as(false),
           );
     yield* licenseRules({ member, manifest, root });
-    // The scope is the single source of truth; moving a package into it is a rename, by hand.
-    const name = member.manifest.name;
-    if (name !== undefined && !name.startsWith(`${scope}/`)) {
-      yield* findings.report(outsideScope({ manifest, name, scope }));
-    }
     return addsClikit;
   });
   const held = alone ? members.filter(({ dir }) => dir === created) : members;
@@ -844,8 +859,8 @@ export interface CreateInput {
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
- * a name another package has, and a public package named outside the public scope. A private package named
- * in a scope of its own keeps it. With `link`, the root's manifest lists it too.
+ * a name another package has, and one given in a scope other than the one its
+ * visibility gives it. With `link`, the root's manifest lists it too.
  *
  * @internal
  */
@@ -861,16 +876,19 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const settings = yield* Settings.Current;
-  // Every public package is in the public scope: `check` reports any other.
-  if (visibility === "public" && nameScope !== undefined && nameScope !== settings.publicScope) {
-    return yield* new RepoError.OutsidePublicScope({
+  const setting = SCOPE_SETTING[visibility];
+  const scope = settings[setting];
+  // `check` reports a package in any other.
+  if (nameScope !== undefined && nameScope !== scope) {
+    return yield* new RepoError.OutsideScope({
       given: nameScope,
-      scope: settings.publicScope,
+      scope,
       unscoped: name,
+      visibility,
+      setting,
     });
   }
-  const ownScope = visibility === "public" ? settings.publicScope : settings.privateScope;
-  const packageName = `${nameScope ?? ownScope}/${name}`;
+  const packageName = `${scope}/${name}`;
   // In another folder, where the directory is free: `check` reports a shared name.
   const { members } = yield* Packages.current;
   const taken = members.find(({ manifest }) => manifest.name === packageName);
