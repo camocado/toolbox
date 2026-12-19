@@ -390,25 +390,34 @@ export const String = Effect.fn("Ask.String")(function* (options: StringOptions)
  * @category models
  * @since 1.0.0
  */
-export interface Choosing<A, E, R>
+export interface Choosing<A, E, R, V = string>
   extends Answering<A>, Omit<EffectPrompt.SelectOptions<string>, "choices"> {
   /** The values to pick from, read only when no value was given. */
-  readonly choices: Effect.Effect<ReadonlyArray<string | EffectPrompt.SelectChoice<string>>, E, R>;
+  readonly choices: Effect.Effect<
+    ReadonlyArray<(NoInfer<V> & string) | EffectPrompt.SelectChoice<NoInfer<V>>>,
+    E,
+    R
+  >;
   /** What the choices are, such as `templates`, for `EmptyChoices`. */
   readonly what: string;
 }
 
 /**
- * The options of `Ask.Select`, answered by an optional text parameter.
+ * The options of `Ask.Select`, answered by an optional parameter
+ * of the choices' values: text, or a flag of its own type, such as a boolean one.
  *
  * @category models
  * @since 1.0.0
  */
-export interface SelectOptions<E = never, R = never> extends Choosing<
-  Option.Option<string>,
+export interface SelectOptions<V = string, E = never, R = never> extends Choosing<
+  Option.Option<V>,
   E,
-  R
-> {}
+  R,
+  V
+> {
+  /** What `param` parsed from the command line, given or not. */
+  readonly provided: Option.Option<NoInfer<V>>;
+}
 
 /**
  * The options of `Ask.MultiSelect`, answered by a repeatable flag or a
@@ -424,8 +433,8 @@ export interface MultiSelectOptions<E = never, R = never>
  * The choices `options` offers, each as a `SelectChoice`, and their titles,
  * listed when nobody can pick; failing with `EmptyChoices` when there are none.
  */
-const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>) {
-  const choices = (yield* options.choices).map((choice): EffectPrompt.SelectChoice<string> =>
+const offered = Effect.fnUntraced(function* <A, E, R, V>(options: Choosing<A, E, R, V>) {
+  const choices = (yield* options.choices).map((choice): EffectPrompt.SelectChoice<V> =>
     typeof choice === "string" ? { title: choice, value: choice } : choice,
   );
   if (choices.length === 0) {
@@ -439,11 +448,15 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
  * choices at `prompt`. The parameter is checked before the choices are read,
  * so a miswired one is a defect even when there are none to pick.
  */
-const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
+const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R, V>(
   given: Option.Option<B>,
-  options: Choosing<A, E, R>,
+  options: Choosing<A, E, R, V>,
   after: TextAfter.LaidOut,
-  prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<string>>) => EffectPrompt.Prompt<B>,
+  prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<V>>) => Effect.Effect<{
+    readonly prompt: EffectPrompt.Prompt<B>;
+    /** Puts in the styles of the choices, where they are laid out. */
+    readonly restyle?: (frame: string) => string;
+  }>,
 ) {
   if (Option.isSome(given)) {
     return given.value;
@@ -451,7 +464,16 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
   const ask = yield* Ask;
   yield* ask.check(options.param);
   const { choices, available } = yield* offered(options);
-  return yield* ask.ask({ prompt: prompt(choices), ...answeredBy(options, after), available });
+  const asked = yield* prompt(choices);
+  const { restyle = (frame: string) => frame } = asked;
+  // A boolean flag is given alone, never with one of the titles.
+  const isFlag = choices.some(({ value }) => typeof value === "boolean");
+  return yield* ask.ask({
+    ...answeredBy(options, after),
+    prompt: asked.prompt,
+    restyle: (frame) => restyle(after.restyle(frame)),
+    ...(isFlag ? {} : { available }),
+  });
 });
 
 /**
@@ -467,7 +489,9 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
  *
  * `choices` runs only when no value was given. A choice is its value, or a
  * `SelectChoice` shown by a title of its own, such as a name with its path
- * beside it. When it comes up empty, this fails with `EmptyChoices`, naming
+ * beside it, and any value its parameter parses to, such as `true` for a
+ * boolean flag. Each choice's description is shown beside it, and may be
+ * styled with `Style`. When it comes up empty, this fails with `EmptyChoices`, naming
  * `what` was looked for, whether or not anyone could pick. When nobody can
  * pick, it fails with `MissingInput`, listing the choices as they are shown.
  *
@@ -494,12 +518,22 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
  * @category constructors
  * @since 1.0.0
  */
-export const Select = Effect.fn("Ask.Select")(function* <E = never, R = never>(
-  options: SelectOptions<E, R>,
+export const Select = Effect.fn("Ask.Select")(function* <V = string, E = never, R = never>(
+  options: SelectOptions<V, E, R>,
 ) {
   const after = yield* TextAfter.laidOut(options.textAfter);
-  return yield* givenOrPicked(options.provided, options, after, (choices) =>
-    EffectPrompt.Select({ ...effectOptions(options, after), choices }),
+  return yield* givenOrPicked<V, Option.Option<V>, E, R, V>(
+    options.provided,
+    options,
+    after,
+    (choices) =>
+      Effect.map(TextAfter.describedChoices(choices), (described) => ({
+        prompt: EffectPrompt.Select({
+          ...effectOptions(options, after),
+          choices: described.choices,
+        }),
+        restyle: described.restyle,
+      })),
   );
 });
 
@@ -588,8 +622,14 @@ export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R 
   if (options.provided.length > 0) {
     return yield* withinBounds(options);
   }
-  const picked = givenOrPicked(Option.none(), options, after, (choices) =>
-    EffectPrompt.MultiSelect({ ...effectOptions(options, after), choices }),
+  const picked = givenOrPicked<ReadonlyArray<string>, ReadonlyArray<string>, E, R, string>(
+    Option.none(),
+    options,
+    after,
+    (choices) =>
+      Effect.succeed({
+        prompt: EffectPrompt.MultiSelect({ ...effectOptions(options, after), choices }),
+      }),
   );
   return yield* (options.min ?? 0) > 0
     ? picked

@@ -1592,7 +1592,7 @@ describe("pkg add", () => {
 
     it.effect.each([
       { answer: "yes, where it starts", keys: [ENTER], linked: true },
-      { answer: "no", keys: [press("right"), ENTER], linked: false },
+      { answer: "no", keys: [DOWN, ENTER], linked: false },
     ])("at a terminal, asks whether to install it: $answer", ({ keys, linked }) =>
       Effect.gen(function* () {
         const { manifest, repo } = yield* inMemory();
@@ -1600,8 +1600,9 @@ describe("pkg add", () => {
         expect(yield* run(repo, [...unlinked, "--json"], { keys, shown })).toBe(0);
         expect(yield* json).toMatchObject({ linked });
         expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
+        expect(shown.join("")).toContain("no    leaves the root as it is");
         expect(shown.join("")).toContain(
-          "- yes: lists my-cli in the root's package.json, so vp exec my-cli runs it",
+          "yes   lists my-cli in the root's package.json, so vp exec my-cli runs it",
         );
       }),
     );

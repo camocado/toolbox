@@ -2,7 +2,7 @@
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
  * and name.
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
@@ -49,7 +49,7 @@ export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
  * @internal
  */
 export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<Model.NewKind>) {
-  const kind = yield* Ask.Select({
+  return yield* Ask.Select({
     provided,
     param: kindFlag,
     message: "Which kind of package?",
@@ -62,8 +62,6 @@ export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<M
     ),
     what: "kinds of package",
   });
-  // One of the choices, so decoding only gives it back its type.
-  return yield* Schema.decodeUnknownEffect(Model.NewKind)(kind).pipe(Effect.orDie);
 });
 
 /** @internal */
@@ -84,17 +82,16 @@ export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.liter
 export const chooseVisibility = Effect.fnUntraced(function* (
   provided: Option.Option<Model.Visibility>,
 ) {
-  const visibility = yield* Ask.Select({
+  return yield* Ask.Select({
     provided,
     param: visibilityFlag,
     message: "Private or public?",
     choices: Effect.succeed([
-      { title: "private", value: "private", description: "used only inside the repo" },
-      { title: "public", value: "public", description: "published to npm" },
+      { title: "private", value: "private" as const, description: "used only inside the repo" },
+      { title: "public", value: "public" as const, description: "published to npm" },
     ]),
     what: "visibilities",
   });
-  return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
 });
 
 /** @internal */
@@ -108,7 +105,7 @@ export const linkFlag = Flag.Boolean("link").pipe(
 
 /**
  * Whether the root lists a new CLI, so pnpm links its command: what was given,
- * or else asked, saying what a yes does. Never asked for a Library, for
+ * or else asked, saying what each answer does. Never asked for a Library, for
  * which `--link` fails with `LinkWithoutCli`.
  *
  * @internal
@@ -124,19 +121,23 @@ export const chooseLink = Effect.fnUntraced(function* (options: {
     return Option.contains(provided, true) ? yield* new LinkWithoutCli() : false;
   }
   const style = yield* Style.Style;
-  return yield* Ask.Toggle({
+  return yield* Ask.Select({
     provided,
     param: linkFlag,
     message: "Install it in this repo?",
-    initial: true,
-    active: {
-      label: "yes",
-      description: `lists ${style.code(command)} in the root's ${style.code("package.json")}, so ${style.code(`vp exec ${command}`)} runs it`,
-    },
-    inactive: {
-      label: "no",
-      description: "leaves the root as it is, and you run it by its path",
-    },
+    choices: Effect.succeed([
+      {
+        title: "yes",
+        value: true,
+        description: `lists ${style.code(command)} in the root's ${style.code("package.json")}, so ${style.code(`vp exec ${command}`)} runs it`,
+      },
+      {
+        title: "no",
+        value: false,
+        description: "leaves the root as it is, and you run it by its path",
+      },
+    ]),
+    what: "answers",
   });
 });
 

@@ -1,13 +1,13 @@
 /**
- * Laying out what goes between a question and its answer, its `textAfter` and its
- * choices' descriptions, which are drawn as lines of its message.
+ * Laying out the text around a question's answer: its `textAfter` and a switch's
+ * descriptions, drawn as lines of its message, and the descriptions of a list.
  *
  * Effect measures a message to erase it, and counts escape codes as width. So
  * the message holds the lines plain, and `restyle` puts their styles in as
  * each frame is drawn.
  */
 import { Effect, Option, Terminal } from "effect";
-import { TerminalCapabilities } from "effect/cli";
+import { type Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as Style from "../Style.ts";
 
 /**
@@ -161,4 +161,74 @@ export const laidOut = Effect.fnUntraced(function* (
         : restyled;
     },
   } satisfies LaidOut;
+});
+
+/** How far apart the longest title and the descriptions are. */
+const GAP = "   ";
+/** What Effect puts before a title in a list, a pointer or blank, and the space it puts after. */
+const POINTER = "  ";
+const AFTER_TITLE = " ";
+
+/**
+ * A Select's choices with each one's description beside its title, in a column
+ * and wrapped under itself, where Effect shows only the current choice's. The
+ * title Effect is given holds both, plain; `restyle` puts the styles in, and
+ * leaves the title alone once it is picked.
+ *
+ * @internal
+ */
+export const describedChoices = Effect.fnUntraced(function* <A>(
+  choices: ReadonlyArray<EffectPrompt.SelectChoice<A>>,
+) {
+  const terminal = yield* Effect.serviceOption(Terminal.Terminal);
+  const capabilities = yield* Effect.serviceOption(TerminalCapabilities.TerminalCapabilities);
+  const columns = Option.isSome(terminal) ? yield* terminal.value.columns : 0;
+  const colours = Option.exists(capabilities, ({ canColor }) => canColor);
+  const titles = choices
+    .filter(({ description }) => description !== undefined)
+    .map(({ title }) => title.length);
+  const indent = Math.max(0, ...titles) + GAP.length;
+  const width =
+    columns === 0 ? Infinity : Math.max(1, columns - POINTER.length - AFTER_TITLE.length - indent);
+  const laid = choices.map(({ description, ...choice }) => {
+    if (description === undefined) return { choice, title: choice.title, lines: [] };
+    const lines = wrapped(description, width).map((piece, index) => {
+      const start = index === 0 ? choice.title : "";
+      // A wrapped line has no pointer before it, so it makes up the width.
+      const space = `${index === 0 ? "" : POINTER}${" ".repeat(indent - start.length)}`;
+      return {
+        plain: `${start}${space}${plainOf(piece)}`,
+        // The title keeps how Effect draws it, and the description has its own styles.
+        styled: `${start}${colours ? RESET : ""}${space}${piece}`,
+      };
+    });
+    const title = choice.title;
+    return {
+      choice: { ...choice, title: lines.map(({ plain }) => plain).join("\n") },
+      title,
+      lines,
+    };
+  });
+  const drawn = laid.flatMap(({ lines }) => lines);
+  return {
+    choices: laid.map(({ choice }): EffectPrompt.SelectChoice<A> => choice),
+    restyle: (frame: string) => {
+      // Only the frame of a picked choice ends its line.
+      if (frame.endsWith("\n")) {
+        const picked = laid.find(
+          ({ choice, lines }) => lines.length > 0 && frame.includes(choice.title),
+        );
+        return picked === undefined
+          ? frame
+          : frame.replace(picked.choice.title, () => picked.title);
+      }
+      return frame
+        .split("\n")
+        .map((line) => {
+          const one = drawn.find(({ plain }) => plainOf(line).trimEnd().endsWith(plain.trimEnd()));
+          return one === undefined ? line : line.replace(one.plain, () => one.styled);
+        })
+        .join("\n");
+    },
+  };
 });
