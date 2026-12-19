@@ -1,7 +1,7 @@
 /**
  * The schema behind `Draft.Committed`, apart from `Draft` so `HeldChanges` can
  * build one: `Draft` imports `HeldChanges`, which imports `Draft` for types alone.
- * Its fields are documented on `Draft.Committed`, whose declaration is the public one.
+ * `Draft.Committed` writes its type out, so its field docs reach the published `.d.ts`.
  */
 import { Schema } from "effect";
 import * as Change from "../Change.ts";

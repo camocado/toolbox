@@ -34,7 +34,7 @@ import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
 import * as HeldChanges from "./HeldChanges.ts";
 import { madeLine } from "./internal/change-text.ts";
-import * as Commit from "./internal/committed.ts";
+import { Committed as CommittedSchema } from "./internal/committed.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -53,7 +53,7 @@ export const Committed: Schema.Struct<{
   readonly runs: Schema.$Array<Schema.String>;
   /** The after-commit actions left for the user to run, in order. */
   readonly userRuns: Schema.$Array<Schema.String>;
-}> = Commit.Committed;
+}> = CommittedSchema;
 /**
  * What committing a Draft did, or under a dry run what it would have done.
  *
