@@ -1113,6 +1113,24 @@ describe("Plan.check", () => {
     );
     expect(writes(repo)).toEqual([]);
   });
+
+  it("names no rename that can't be made: to a name another package has, or an invalid one", () => {
+    const fixFor = (name: string) =>
+      findingsOf(
+        repoOf({
+          "packages/foo/package.json": { name, private: true },
+          "packages/taken/package.json": { name: "@repo/taken", private: true },
+        }),
+      ).map(({ fix }) => fix);
+    expect(fixFor("@other/taken")).toEqual([
+      Findings.manual("rename it to a name in @repo, other than @repo/taken, which is taken"),
+    ]);
+    for (const name of ["foo/bar", "@foo", "@other/"]) {
+      expect(fixFor(name)).toEqual([
+        Findings.manual("rename it to a name in @repo, such as @repo/my-package"),
+      ]);
+    }
+  });
 });
 
 /** A Repo of `files`: every `package.json` is a package's, and any other file is there to be renamed in. */
@@ -1374,10 +1392,10 @@ layer(Path.layer)("Plan.create", (it) => {
 
       // Outside it: refused, since a check would report it.
       expect((yield* Effect.flip(create("@something/pkg-a", "private"))).message).toBe(
-        '@something/pkg-a is outside the private scope @repo, which every private package is named in, as pkg check checks; name it @repo/pkg-a, or change "privateScope" in .rk/settings.json',
+        '@something/pkg-a is outside the private scope @repo, which every private package under packages/ is named in, as pkg check checks; name it @repo/pkg-a, or change "privateScope" in .rk/settings.json',
       );
       expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
-        '@repo/pkg-a is outside the public scope @acme, which every public package is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
+        '@repo/pkg-a is outside the public scope @acme, which every public package under packages/ is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
       );
     }),
   );

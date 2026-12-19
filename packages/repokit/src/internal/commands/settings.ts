@@ -1,7 +1,7 @@
 /**
  * The Repo's settings for a command, which fails when no Repo is set up where
- * it was run. Both here look at CliKit's `Root` alone, so a command can check
- * before its Repo loads.
+ * it was run. Nothing here needs the `Repo`, only CliKit's `Root` and the Draft,
+ * so a command can check before its Repo loads.
  */
 import { Effect, Option, Path } from "effect";
 import { Command } from "effect/cli";

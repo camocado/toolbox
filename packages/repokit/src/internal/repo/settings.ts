@@ -97,6 +97,16 @@ export const Settings = Schema.Struct({
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
 
 /**
+ * The setting that holds the scope a package is named in, by its visibility.
+ *
+ * @internal
+ */
+export const SCOPE_SETTING = {
+  public: "publicScope",
+  private: "privateScope",
+} as const satisfies Record<string, keyof Settings>;
+
+/**
  * The settings file's contents: the settings, and the JSON Schema it names.
  * `settings.schema.json` is this as a JSON Schema, and a test keeps them alike.
  *

@@ -191,31 +191,35 @@ const bothKinds = (options: {
   ];
 };
 
-/** The setting that holds the scope a package is named in. */
-const SCOPE_SETTING = {
-  public: "publicScope",
-  private: "privateScope",
-} as const satisfies Record<Model.Visibility, keyof Settings.Settings>;
+/** What npm takes after a scope, as far as a rename needs to know. */
+const UNSCOPED_NAME = /^[a-z0-9][a-z0-9._~-]*$/;
 
 /**
  * That a package is named outside the scope its visibility gives it. The
  * setting is the single source of truth: moving a package into its scope is a
- * rename, by hand.
+ * rename, by hand. It names the new name only when that one can be used.
  */
 const outsideScope = (options: {
   readonly member: Members.Member;
   readonly manifest: string;
+  readonly members: ReadonlyArray<Members.Member>;
   readonly settings: Settings.Settings;
 }): ReadonlyArray<Findings.Reported> => {
-  const { member, manifest, settings } = options;
+  const { member, manifest, members, settings } = options;
   const { name } = member.manifest;
   if (name === undefined) return [];
   const visibility = Packages.isPrivate(member) ? "private" : "public";
-  const key = SCOPE_SETTING[visibility];
+  const key = Settings.SCOPE_SETTING[visibility];
   const scope = settings[key];
   const { scope: own, unscoped } = Packages.splitName(name);
   if (own === scope) return [];
   const subject = `${visibility} package ${name}`;
+  const renamed = `${scope}/${unscoped}`;
+  const rename = !UNSCOPED_NAME.test(unscoped)
+    ? `a name in ${scope}, such as ${scope}/my-package`
+    : members.some((other) => other.manifest.name === renamed)
+      ? `a name in ${scope}, other than ${renamed}, which is taken`
+      : renamed;
   const setting = Settings.asWritten(key, scope);
   return [
     {
@@ -224,7 +228,7 @@ const outsideScope = (options: {
         own !== undefined
           ? `${subject} has scope ${own}, which does not match ${setting}`
           : `${subject} has no scope, but ${setting} sets one`,
-      fix: Findings.manual(`rename it to ${scope}/${unscoped}`),
+      fix: Findings.manual(`rename it to ${rename}`),
     },
   ];
 };
@@ -358,7 +362,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   }) {
     const { member, manifest } = options;
     yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
-    yield* Effect.forEach(outsideScope({ member, manifest, settings }), findings.report);
+    yield* Effect.forEach(outsideScope({ member, manifest, members, settings }), findings.report);
     if (Packages.isPrivate(member)) {
       yield* Effect.forEach(privateLeftovers(member, path), findings.report);
       yield* blockInternals(manifest);
@@ -866,7 +870,7 @@ export interface CreateInput {
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { kind, starter, visibility, link } = input;
-  const { name, scope: nameScope } = input.name;
+  const { name } = input.name;
   const draft = yield* Draft.Draft;
   const { root } = yield* Members.Members;
   const path = yield* Path.Path;
@@ -876,19 +880,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
   const settings = yield* Settings.Current;
-  const setting = SCOPE_SETTING[visibility];
-  const scope = settings[setting];
-  // `check` reports a package in any other.
-  if (nameScope !== undefined && nameScope !== scope) {
-    return yield* new RepoError.OutsideScope({
-      given: nameScope,
-      scope,
-      unscoped: name,
-      visibility,
-      setting,
-    });
-  }
-  const packageName = `${scope}/${name}`;
+  const packageName = yield* Packages.fullName({ name: input.name, visibility, settings });
   // In another folder, where the directory is free: `check` reports a shared name.
   const { members } = yield* Packages.current;
   const taken = members.find(({ manifest }) => manifest.name === packageName);

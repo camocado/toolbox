@@ -1831,6 +1831,47 @@ describe("pkg add --visibility public", () => {
   );
 });
 
+describe("the private scope", () => {
+  const stray = {
+    "/repo/packages/stray/package.json": JSON.stringify({ name: "@other/stray", private: true }),
+  };
+
+  it.effect("fails pkg check for a private package outside it, which --fix doesn't rename", () =>
+    Effect.gen(function* () {
+      for (const args of [["pkg", "check"], ["pkg", "check", "--fix"], ["doctor"]]) {
+        const { manifest, repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...stray } });
+        expect(yield* run(repo, args)).toBe(1);
+        expect((yield* manifest("packages/stray")).name).toBe("@other/stray");
+      }
+      const reported = (yield* stderr).match(/private package @other\/stray has scope @other/g);
+      expect(reported).toHaveLength(3);
+      expect(yield* stderr).toContain("rename it to @repo/stray");
+    }),
+  );
+
+  const add = (kind: string) => ["pkg", "add", "--kind", kind, "--visibility", "private"];
+
+  it.effect("has pkg add refuse a name given outside it, before it asks anything else", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory();
+      // A question would meet an ended input and interrupt the run (130).
+      const machine = { terminal: true, cancelled: true };
+      expect(yield* run(repo, [...add("cli"), "@acme/widget"], machine)).toBe(1);
+      expect(yield* stderr).toContain("@acme/widget is outside the private scope @repo");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("has pkg add's question take no name outside it", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* inMemory();
+      const keys = [...answer("@acme/widget"), ...answer("widget")];
+      expect(yield* run(repo, add("library"), { keys })).toBe(0);
+      expect((yield* manifest("packages/widget")).name).toBe("@repo/widget");
+    }),
+  );
+});
+
 describe("pkg make-public", () => {
   const changes = [
     { _tag: "Update", path: "/repo/packages/foo/package.json" },
