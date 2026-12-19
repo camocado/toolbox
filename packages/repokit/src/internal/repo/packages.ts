@@ -183,15 +183,15 @@ export const binNames = (
 };
 
 /**
- * The scope most of a Repo's packages are named in, for each visibility; none
- * when no package has one.
+ * The scope a Repo's packages already use, for each visibility; none when no
+ * package has one.
  *
  * @internal
  */
 export interface ScopesInUse {
-  /** The scope most private packages are named in. */
+  /** The one most private packages `scopesInUse` counts are named in. */
   readonly private: Option.Option<Settings.Scope>;
-  /** The scope most public packages are named in. */
+  /** The one most public packages `scopesInUse` counts are named in. */
   readonly public: Option.Option<Settings.Scope>;
 }
 

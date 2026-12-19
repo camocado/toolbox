@@ -12,6 +12,13 @@ export const packageNameOf = (specifier: string): string | undefined =>
   /^(?:@[^/?]+\/[^/?]+|[^@./#?][^/:?]*)(?=[/?]|$)/.exec(specifier)?.[0];
 
 /**
+ * Whether a specifier is a path from the file that names it, such as `./plan.ts`.
+ *
+ * @internal
+ */
+export const isRelative = (specifier: string): boolean => /^\.\.?(?:\/|$)/.test(specifier);
+
+/**
  * Visitors that call `check` with every module specifier a file names as a
  * string literal: imports, re-exports, dynamic imports and `typeof import()`
  * types. `typeOnly` is true when the compiler erases the statement from what

@@ -12,9 +12,7 @@
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import * as Packages from "../packages.ts";
-import { everySpecifier } from "../specifiers.ts";
-
-const isRelative = (specifier: string) => /^\.\.?(?:\/|$)/.test(specifier);
+import * as Specifiers from "../specifiers.ts";
 
 /**
  * The rule, for a plugin's `rules`.
@@ -32,12 +30,12 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let from: string | undefined;
-    return everySpecifier({
+    return Specifiers.everySpecifier({
       onFile: () => {
         from = Packages.ownerOf(path.dirname(context.filename));
       },
       check: (specifier, node) => {
-        if (!isRelative(specifier) || from === undefined) return;
+        if (!Specifiers.isRelative(specifier) || from === undefined) return;
         const resolved = path.resolve(path.dirname(context.filename), specifier);
         const target = Packages.ownerOf(path.dirname(resolved));
         if (target === from) return;

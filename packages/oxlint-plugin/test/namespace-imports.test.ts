@@ -19,7 +19,16 @@ Tester.tester.run("namespace-imports", NamespaceImports.rule, {
       code: `import type { Plan } from "./plan.ts"; import { Plan as P } from "./plan.ts";`,
       filename,
     },
-    // Another package's exports may be namespaces themselves.
+    // Two kinds of file with one name.
+    { code: `import { a } from "./plan.ts"; import { b } from "./plan.json";`, filename },
+    // A namespace twice, as a type and a value.
+    {
+      code: `import type * as Plan from "./plan.ts"; import * as P from "./plan.ts";`,
+      filename,
+    },
+    // An entry point's exports may be namespaces themselves, as another package's may.
+    { code: `import { Draft, Json } from "./index.ts";`, filename },
+    { code: `import { Draft, Json } from "..";`, filename },
     { code: `import { Draft, Json } from "@repo/lib";`, filename },
     { code: `import { Effect, Layer } from "effect";`, filename },
     { code: `import { join, resolve } from "node:path";`, filename },
@@ -41,6 +50,29 @@ Tester.tester.run("namespace-imports", NamespaceImports.rule, {
     { code: `import type { Plan, Step } from "./plan.ts";`, filename, errors },
     { code: `import { create, check } from "#src/plan";`, filename, errors },
     { code: `import plan, { check } from "./plan.ts";`, filename, errors },
+    // One module, spelled two ways.
+    {
+      code: `import { create } from "./plan";\nimport { check } from "../src/plan.ts";`,
+      filename,
+      errors: [{ messageId: "severalByName", line: 2 }],
+    },
+    // By name beside its own namespace, in either order.
+    {
+      code: `import * as Plan from "./plan.ts";\nimport { create } from "./plan.ts";`,
+      filename,
+      errors: [
+        {
+          message:
+            "create is from './plan.ts', which this file also imports as Plan: use it from the namespace.",
+          line: 2,
+        },
+      ],
+    },
+    {
+      code: `import { create } from "./plan.ts";\nimport * as Plan from "./plan.ts";`,
+      filename,
+      errors: [{ messageId: "besideNamespace", line: 2 }],
+    },
     // Split over two imports, reported once, at the second.
     {
       code: `import type { Plan } from "./plan.ts";\nimport { create } from "./plan.ts";`,

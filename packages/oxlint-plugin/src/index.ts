@@ -80,7 +80,8 @@ export const recommended = {
     "camocado/no-private-imports": "error",
     // Public modules are PascalCase files, and internal ones kebab-case.
     "camocado/module-file-names": "error",
-    // A module of its own package a file takes more than one export from is a namespace.
+    // A file that takes more than one export from a module of its own package imports it as
+    // a namespace.
     "camocado/namespace-imports": "error",
     // A public module's exported declarations name no type from an internal module, whose
     // types the build strips from what ships.

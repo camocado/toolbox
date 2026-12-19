@@ -14,10 +14,35 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
 import * as Options from "../options.ts";
 
+/** Decodes a new package's name, refusing a scope other than the one `visibility` gives it. */
+const nameDecoder = Effect.fnUntraced(function* (visibility: Model.Visibility) {
+  const settings = yield* Settings.Current;
+  return (value: string) =>
+    Model.decodeNewPackageName(value).pipe(
+      Effect.tap((name) => Packages.fullName({ name, visibility, settings })),
+    );
+});
+
+/**
+ * Fails for a name given that `choosePackageName` would refuse, so that nothing
+ * more is asked about a package that can't be created. Does nothing until both
+ * the name and the visibility are known.
+ *
+ * @internal
+ */
+export const checkGivenName = Effect.fnUntraced(function* (given: {
+  readonly name: Option.Option<string>;
+  readonly visibility: Option.Option<Model.Visibility>;
+}) {
+  if (Option.isSome(given.name) && Option.isSome(given.visibility)) {
+    const decode = yield* nameDecoder(given.visibility.value);
+    yield* decode(given.name.value);
+  }
+});
+
 /**
  * A new package's name, `<name>`: the one given, or else the answer. Neither
- * may be in a scope other than the one `visibility` gives it, so nothing more is
- * asked about a package that can't be created.
+ * may be in a scope other than the one `visibility` gives it.
  *
  * @internal
  */
@@ -26,11 +51,7 @@ export const choosePackageName = Effect.fnUntraced(function* (options: {
   readonly visibility: Model.Visibility;
 }) {
   const { provided, visibility } = options;
-  const settings = yield* Settings.Current;
-  const decode = (value: string) =>
-    Model.decodeNewPackageName(value).pipe(
-      Effect.tap((name) => Packages.fullName({ name, visibility, settings })),
-    );
+  const decode = yield* nameDecoder(visibility);
   const answer = yield* Ask.String({
     provided,
     message: "Package name?",
