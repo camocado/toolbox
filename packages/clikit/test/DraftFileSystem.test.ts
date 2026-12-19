@@ -220,6 +220,23 @@ describe("the disk Draft", () => {
       ),
   );
 
+  it.effect("makes a new script executable, and no other file", () =>
+    onNode(
+      Effect.gen(function* () {
+        const { at } = yield* folder;
+        const fs = yield* FileSystem.FileSystem;
+        const draft = yield* Draft.Draft;
+        yield* draft.writeFileString(at("bin/toy"), "#!/usr/bin/env node\n");
+        yield* draft.writeFileString(at("notes.md"), "# Toy");
+        yield* commit(false);
+        const isExecutable = (file: string) =>
+          Effect.map(fs.stat(at(file)), ({ mode }) => (mode & 0o100) !== 0);
+        expect(yield* isExecutable("bin/toy")).toBe(true);
+        expect(yield* isExecutable("notes.md")).toBe(false);
+      }),
+    ),
+  );
+
   it.effect("under a dry run writes nothing and runs nothing, and reports the same", () =>
     onNode(
       Effect.gen(function* () {

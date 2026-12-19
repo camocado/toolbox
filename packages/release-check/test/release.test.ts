@@ -262,7 +262,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(result).toMatchObject({ exitCode: 0 });
           const templates = path.join(rkAlone, "node_modules/@camocado/repokit/templates/build");
           const shipped = (file: string) => fs.readFileString(path.join(templates, file));
-          expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
+          expect(yield* fs.readFileString(path.join(dir, "bin/bin.mjs"))).toBe(
             yield* shipped("bin.mjs"),
           );
           const config = yield* fs.readFileString(path.join(dir, "vite.config.ts"));
@@ -610,11 +610,11 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(byPath, byPath.stderr).toMatchObject({ exitCode: 0 });
           const unbuilt = yield* greet("cli-public");
           expect(unbuilt.exitCode).toBe(1);
-          expect(unbuilt.stderr).toContain("cli-public isn't built: run vpr build");
+          expect(unbuilt.stderr).toContain("@acme-public/cli-public isn't built: run vpr build");
 
           const built = yield* buildCli("cli-public");
           expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
-          const stubByPath = yield* node(["packages/cli-public/bin/cli-public.mjs", "Ada"]);
+          const stubByPath = yield* node(["packages/cli-public/bin/bin.mjs", "Ada"]);
           expect(stubByPath, stubByPath.stderr).toMatchObject({ exitCode: 0 });
           const fromBundle = yield* greet("cli-public");
           expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });

@@ -39,9 +39,9 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
 export const publicCli = (folder: string, json: object = {}) => ({
   [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
     name: `@acme/${folder}`,
-    bin: { [folder]: `./bin/${folder}.mjs` },
+    bin: { [folder]: "./bin/bin.mjs" },
     files: [
-      `bin/${folder}.mjs`,
+      "bin/bin.mjs",
       "dist/bin.mjs",
       "dist/bin.mjs.map",
       "THIRD_PARTY_NOTICES.md",
@@ -55,7 +55,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     engines: { node: ">=26" },
     ...json,
   }),
-  [`${ROOT}/packages/${folder}/bin/${folder}.mjs`]: buildTemplate("bin.mjs"),
+  [`${ROOT}/packages/${folder}/bin/bin.mjs`]: buildTemplate("bin.mjs"),
   [`${ROOT}/packages/${folder}/vite.config.ts`]: buildTemplate("vite.config.ts"),
 });
 

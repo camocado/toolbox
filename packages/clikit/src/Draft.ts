@@ -81,7 +81,8 @@ export interface Service {
   /**
    * Holds a write of `contents` to `path`, unless the file already holds them.
    * A second write to a file nothing has touched since replaces the first, and
-   * one that puts the file back as it was leaves no change to it.
+   * one that puts the file back as it was leaves no change to it. A new file
+   * that starts with `#!`, a script, is made executable on a disk.
    */
   readonly writeFileString: (
     path: string,
@@ -184,8 +185,14 @@ export const layerFileSystem: Layer.Layer<Draft, never, FileSystem.FileSystem | 
         exists: (file) => fs.exists(file),
         readDirectory: (dir) => fs.readDirectory(dir),
         apply: HeldChanges.HeldChange.$match({
+          // A script can be run by its path as soon as it is written. One already there keeps its mode.
           Write: ({ path: file, contents }) =>
-            Effect.andThen(makeParent(file), fs.writeFileString(file, contents)),
+            Effect.andThen(
+              makeParent(file),
+              fs.writeFileString(file, contents, {
+                mode: contents.startsWith("#!") ? 0o755 : 0o644,
+              }),
+            ),
           // Effect's copy skips files already at the target unless told to overwrite them.
           Copy: ({ from, to }) =>
             Effect.andThen(makeParent(to), fs.copy(from, to, { overwrite: true })),

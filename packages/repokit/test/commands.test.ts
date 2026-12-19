@@ -1362,13 +1362,13 @@ describe("pkg add", () => {
     };
     const publicCli = {
       visibility: "public",
-      files: [...privateFiles, "bin/my-cli.mjs", "vite.config.ts"],
+      files: [...privateFiles, "bin/bin.mjs", "vite.config.ts"],
       manifest: {
         ...shared,
         name: "@acme/my-cli",
-        bin: { "my-cli": "./bin/my-cli.mjs" },
+        bin: { "my-cli": "./bin/bin.mjs" },
         files: [
-          "bin/my-cli.mjs",
+          "bin/bin.mjs",
           "dist/bin.mjs",
           "dist/bin.mjs.map",
           "src/**/*.ts",
@@ -1464,7 +1464,7 @@ describe("pkg add", () => {
       },
       {
         visibility: "public",
-        run: "vpr build, then node packages/my-cli/bin/my-cli.mjs --help",
+        run: "vpr build, then node packages/my-cli/bin/bin.mjs --help",
         name: "@acme/my-cli",
       },
     ])(
@@ -2190,9 +2190,9 @@ describe("pkg check", () => {
         json: { bin: { c: "./src/bin.ts" } },
         finds: [
           "  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/",
-          '    bin.c is "./src/bin.ts"; it should be "./bin/c.mjs"',
+          '    bin.c is "./src/bin.ts"; it should be "./bin/bin.mjs"',
         ],
-        fixed: { bin: { c: "./bin/c.mjs" } },
+        fixed: { bin: { c: "./bin/bin.mjs" } },
       },
       {
         rule: "exports",
@@ -2254,7 +2254,7 @@ describe("pkg check", () => {
           files: [
             "src/**/*.ts",
             "templates/",
-            "bin/c.mjs",
+            "bin/bin.mjs",
             "dist/bin.mjs",
             "dist/bin.mjs.map",
             "THIRD_PARTY_NOTICES.md",
@@ -2263,13 +2263,13 @@ describe("pkg check", () => {
       },
       {
         rule: "files without the third-party notices",
-        json: { files: ["bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
+        json: { files: ["bin/bin.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
         finds: [
           "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
         ],
         fixed: {
           files: [
-            "bin/c.mjs",
+            "bin/bin.mjs",
             "dist/bin.mjs",
             "dist/bin.mjs.map",
             "src/**/*.ts",
@@ -2309,11 +2309,11 @@ describe("pkg check", () => {
     it.effect.each([
       {
         file: "stub",
-        path: "/repo/packages/c/bin/c.mjs",
-        location: "packages/c/bin/c.mjs",
+        path: "/repo/packages/c/bin/bin.mjs",
+        location: "packages/c/bin/bin.mjs",
         text: TestRepo.buildTemplate("bin.mjs"),
-        missing: "a CLI has no stub for its bin c",
-        different: "the stub for bin c isn't the one rk writes",
+        missing: "a CLI has no stub for its bins to run",
+        different: "the stub isn't the one rk writes",
       },
     ])(
       "reports the $file missing or changed, and --fix writes it",
@@ -2338,7 +2338,7 @@ describe("pkg check", () => {
     );
 
     it.effect(
-      "a nested CLI gets a stub for each bin and a Vite config on CliKit's Pack options",
+      "a nested CLI gets one stub for all its bins and a Vite config on CliKit's Pack options",
       () =>
         Effect.gen(function* () {
           const dir = "/repo/packages/tools/c";
@@ -2346,14 +2346,13 @@ describe("pkg check", () => {
             files: {
               ...TestRepo.PACKAGES,
               [`${dir}/package.json`]: cliManifest({
-                bin: { c: "./bin/c.mjs", cc: "./bin/cc.mjs" },
+                bin: { c: "./src/bin.ts", cc: "./src/bin.ts" },
               }),
             },
             patterns: ["packages/*", "packages/tools/*"],
           });
           expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-          expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
-          expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
+          expect(yield* repo.draft.readDirectory(`${dir}/bin`)).toEqual(["bin.mjs"]);
           const config = yield* repo.draft.readFileString(`${dir}/vite.config.ts`);
           expect(config).toBe(TestRepo.buildTemplate("vite.config.ts"));
           expect(config).toContain('from "@camocado/clikit/pack"');

@@ -487,7 +487,7 @@ const fixFields = Effect.fnUntraced(function* (options: {
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
  * CliKit among its devDependencies, since its Vite config takes its Pack
- * options from `@camocado/clikit/pack`, a stub for each bin, as rk writes it,
+ * options from `@camocado/clikit/pack`, the stub its bins run, as rk writes it,
  * and a Vite config, which rk writes only when it has none. It has no build
  * config or build references, and may depend on a private package, as a
  * devDependency, since it bundles it. Gives whether it adds CliKit, which
@@ -502,9 +502,8 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const bins = Packages.binNames(member);
   const fields = [
-    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
+    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(Packages.binNames(member))],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,
@@ -525,7 +524,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
       "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
-      CliBuild.withFiles(bins),
+      CliBuild.withFiles,
     ],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
@@ -542,15 +541,12 @@ const cliRules = Effect.fnUntraced(function* (options: {
       fix: Findings.manual("delete it"),
     });
   }
-  const stub = yield* buildTemplate(CliBuild.STUB_TEMPLATE);
-  for (const bin of bins) {
-    yield* keepFile({
-      file: path.join(member.dir, CliBuild.stubOf(bin)),
-      text: stub,
-      missing: `a CLI has no stub for its bin ${bin}`,
-      different: `the stub for bin ${bin} isn't the one rk writes`,
-    });
-  }
+  yield* keepFile({
+    file: path.join(member.dir, CliBuild.STUB),
+    text: yield* buildTemplate(CliBuild.STUB_TEMPLATE),
+    missing: "a CLI has no stub for its bins to run",
+    different: "the stub isn't the one rk writes",
+  });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
     yield* findings.fix(
@@ -699,7 +695,7 @@ export interface Checked {
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
  * packages it builds against. A public CLI lists CliKit, whose Pack options
- * it builds with, and has a stub for each bin. What needs a decision, such
+ * it builds with, and has the stub its bins run. What needs a decision, such
  * as a private package that still carries publish fields, is reported.
  *
  * An app is private and has no `exports`, and no package, wherever it is,

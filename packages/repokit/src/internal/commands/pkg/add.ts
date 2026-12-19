@@ -48,7 +48,7 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const byPath = (file: string) => style.code(`node ${folder}/${file} --help`);
   const steps = {
     private: byPath("src/bin.ts"),
-    public: `${style.code("vpr build")}, then ${byPath(CliBuild.stubOf(command))}`,
+    public: `${style.code("vpr build")}, then ${byPath(CliBuild.STUB)}`,
   };
   const next = tag("next", "info");
   return [

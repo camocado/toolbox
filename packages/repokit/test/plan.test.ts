@@ -1222,13 +1222,13 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       const plan = yield* makePublic(repo, "@repo/foo");
 
       const manifest = writtenJson(plan, "packages/foo/package.json");
-      expect(manifest.bin).toEqual({ foo: "./bin/foo.mjs" });
+      expect(manifest.bin).toEqual({ foo: "./bin/bin.mjs" });
       expect(manifest.publishConfig).toEqual({ access: "public" });
       expect(manifest.files).toContain("AGENTS.md");
       expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
       const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
       const files = Object.fromEntries(
-        ["packages/foo/bin/foo.mjs", "packages/foo/vite.config.ts"].map((file) => [
+        ["packages/foo/bin/bin.mjs", "packages/foo/vite.config.ts"].map((file) => [
           at(file),
           written(plan, file) ?? "",
         ]),
