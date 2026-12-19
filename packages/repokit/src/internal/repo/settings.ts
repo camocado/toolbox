@@ -8,7 +8,9 @@
 import { Context, Schema } from "effect";
 
 /**
- * The settings file, from the Repo's root.
+ * The settings file, from the Repo's root, which it marks: the nearest folder
+ * holding it is the root, whichever package manager the Repo uses. The file and
+ * not its folder, so a stray `.rk/` marks nothing.
  *
  * @internal
  */

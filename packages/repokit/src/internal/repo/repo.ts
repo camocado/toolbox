@@ -73,6 +73,8 @@ export interface InstallOption {
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
+  /** The Workspace patterns the Repo lists its packages with, less those that exclude. */
+  readonly workspacePatterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** The scopes the Repo's packages already use, which `init` suggests. */
   readonly scopesInUse: Effect.Effect<Packages.ScopesInUse, LoadError, Draft.Draft>;
   /** The folders under `packages/` a new package can go in, which `pkg add` offers. */
@@ -475,6 +477,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
 
   return Repo.of({
     root,
+    workspacePatterns: members.patterns,
     scopesInUse: inRepo(Packages.scopesInUse),
     newPackageFolders: inRepo(Workspaces.newPackageFolders),
     listedCompiler: members.at(root).pipe(
@@ -555,43 +558,17 @@ export const toolchain = Toolchain.layer({
 });
 
 /**
- * The file that marks a Repo root, and so what a Repo is: a pnpm workspace,
- * which `pnpm ls` reads its members from.
+ * The Repo at CliKit's `Root`, and its `Members`, on the tools it uses.
  *
  * **Details**
  *
- * Only a monorepo is a Repo. CliKit's `Root` is found from it, and `layer`
- * checks the root holds it.
- *
- * @internal
- */
-export const ROOT_MARKER = "pnpm-workspace.yaml";
-
-/**
- * The Repo containing the current directory, at CliKit's `Root`, and its
- * `Members`.
- *
- * **Details**
- *
- * `Root` is the nearest directory above holding `ROOT_MARKER`, so a command works
- * from any directory in the Repo. Outside a Repo, `Root` falls back to the
- * current directory, which holds no marker, so this fails with
- * `RepoError.NoRepoRoot`.
+ * `Root` is the nearest folder holding the settings file, so a command works
+ * from any folder in the Repo. Without one it is the current folder, which
+ * `init` sets up; every other command checks for the file first.
  *
  * @internal
  */
 export const layer = (options: Options) =>
-  Layer.unwrap(
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const start = path.resolve();
-      const root = yield* CliKit.Root;
-      const marker = path.join(root, ROOT_MARKER);
-      if (!(yield* fs.exists(marker).pipe(fileSystemFailed("stat", marker)))) {
-        return yield* new RepoError.NoRepoRoot({ marker: ROOT_MARKER, start });
-      }
-      // Only now: outside a Repo, its tools can't be told, and that isn't what is wrong.
-      return layerAt({ ...options, root }).pipe(Layer.provide(toolchain));
-    }),
+  Layer.unwrap(Effect.map(CliKit.Root, (root) => layerAt({ ...options, root }))).pipe(
+    Layer.provide(toolchain),
   );

@@ -3,7 +3,7 @@
  * `package.json`, asks for the rest, and writes the settings file every other
  * command reads.
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKitError from "@camocado/clikit/CliKitError";
@@ -98,6 +98,21 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
   return { tsCompiler: found, effectTsGo: effectTsGo ?? listed.effectTsGo };
 });
 
+/**
+ * Fails unless `init` was run in `root`: CliKit's root is the folder it was run
+ * in, except inside a Repo already set up, whose root it is.
+ */
+const atRoot = Effect.fnUntraced(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = (yield* Path.Path).resolve();
+  // As CliKit resolves the root: one that can't be is used as it is.
+  const folder = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => cwd));
+  if (folder !== root) {
+    const cli = yield* Ask.CommandTree;
+    return yield* new RepoError.InsideRepo({ folder, root, initCommand: `${cli.name} ${INIT}` });
+  }
+});
+
 /** @internal */
 export const init = Command.make(
   INIT,
@@ -108,6 +123,10 @@ export const init = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
+      yield* atRoot(repo.root);
+      if ((yield* repo.workspacePatterns).length === 0) {
+        return yield* new RepoError.NoWorkspacePatterns({ root: repo.root });
+      }
       const current = yield* SettingsFile.readPartial(repo.root);
       // First, so a Repo that lists no compiler fails before any question.
       const compiler = yield* compilerSettings(current);
@@ -140,7 +159,7 @@ export const init = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    `Set this repo up: find its compiler in the root package.json, ask for the other settings, and write them to ${Settings.FILE}, which every other command needs`,
+    `Set this repo up, run in its root: find its compiler in the root package.json, ask for the other settings, and write them to ${Settings.FILE}, which every other command needs`,
   ),
   Options.examples([
     { args: "", description: "Answer each question, starting at what is set or in use" },

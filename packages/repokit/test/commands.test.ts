@@ -26,7 +26,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
-import { rk } from "#src/internal/commands/rk";
+import * as Rk from "#src/internal/commands/rk";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
 import * as Repo from "#src/internal/repo/repo";
@@ -221,7 +221,7 @@ const pathsFrom = (cwd: string) =>
  * memory reads nothing else from it.
  */
 const repoOnDisk = FileSystem.layerNoop({
-  exists: (file) => Effect.succeed(file === `${root}/${Repo.ROOT_MARKER}`),
+  exists: (file) => Effect.succeed(file === SETTINGS_FILE),
   realPath: (file) => Effect.succeed(file),
 });
 
@@ -264,11 +264,11 @@ const runIn = <
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
-  Command.run(rk.pipe(Command.provide(Layer.merge(layer, draftOf(machine))), CliKit.withRunMode), {
+  Command.run(Rk.make(layer).pipe(Command.provide(draftOf(machine)), CliKit.withRunMode), {
     version: "0.0.0",
   }).pipe(
     Effect.provide(
-      Layer.provideMerge(CliKit.layer({ rootMarker: Repo.ROOT_MARKER }), platform(args, machine)),
+      Layer.provideMerge(CliKit.layer({ rootMarker: Settings.FILE }), platform(args, machine)),
     ),
     Effect.exit,
     Effect.map(exitCodeOf),
@@ -331,7 +331,7 @@ const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<strin
   const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "rk-commands-" }));
   const at = (file: string) => path.join(dir, file);
   const all = {
-    [Repo.ROOT_MARKER]: "packages:\n  - packages/*\n",
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
     "package.json": "{}",
     ".rk/settings.json": SET_UP[SETTINGS_FILE],
     ...files,
@@ -769,7 +769,7 @@ describe("config", () => {
       const flags = ["--private-scope", "@repo", "--public-scope", "@acme"];
       const machine = { draft, terminal: true, cancelled: true };
       expect(yield* run(repo, ["config", ...flags], machine)).toBe(1);
-      expect(yield* stderr).toContain("Run rk init first");
+      expect(yield* stderr).toContain("Run rk init in the repo's root");
       expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
     }),
   );
@@ -851,7 +851,7 @@ describe("a Repo's settings file", () => {
         expect(yield* run(repo, args, { draft })).toBe(1);
         expect(yield* stdoutLines).toEqual([]);
         expect(yield* stderr).toContain(
-          "ERROR\n  This repo isn't set up: .rk/settings.json doesn't exist. Run rk init first",
+          "ERROR\n  Could not find .rk/settings.json in /repo or any parent directory. Run rk init in the repo's root to set it up",
         );
         expect(yield* run(repo, [...args, "--help"], { draft })).toBe(0);
         expect((yield* stdoutLines).join("\n")).toContain("USAGE");
@@ -4581,24 +4581,137 @@ describe("a group with no command", () => {
       expect((yield* stdoutLines).join("\n")).toContain(lists);
     }),
   );
+});
 
-  it.effect.each([{ args: ["pkg"] }, { args: ["init"] }])(
-    "outside a Repo, $args fails with NoRepoRoot, as every command does",
+describe("finding the Repo", () => {
+  const scopes = ["--private-scope", "@repo", "--public-scope", "@acme"];
+  const PNPM = { "pnpm-workspace.yaml": "packages:\n  - packages/*\n" };
+  const ROOT_MANIFEST = { "package.json": '{ "devDependencies": { "tsrs": "1.0.0" } }' };
+
+  /** A real folder holding `files`, and `rk` run in one of its folders as the executable runs it. */
+  const folderWith = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
+    const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "rk-root-" }));
+    const at = (file: string) => path.join(dir, file);
+    for (const [file, text] of Object.entries(files)) {
+      yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
+      yield* fs.writeFileString(at(file), text);
+    }
+    const draft = yield* Effect.provide(
+      Draft.Draft,
+      Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)),
+    );
+    const spawner = Layer.effect(
+      ChildProcessSpawner.ChildProcessSpawner,
+      ChildProcessSpawner.ChildProcessSpawner,
+    ).pipe(Layer.provide(NodeServices.layer));
+    const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(spawner));
+    return {
+      dir,
+      exists: (file: string) => fs.exists(at(file)),
+      read: (file: string) => fs.readFileString(at(file)),
+      run: (args: ReadonlyArray<string>, from = ".") =>
+        runIn(repo, args, { draft, cwd: at(from), onDisk: true }),
+    };
+  }, Effect.provide(NodeServices.layer));
+
+  /** stderr on one line, however the terminal's width wrapped it. */
+  const said = Effect.map(stderr, (text) => text.replaceAll(/\s+/g, " "));
+
+  it.effect("from a folder inside it, uses the nearest one holding .rk/settings.json", () =>
+    Effect.gen(function* () {
+      const { run, read } = yield* folderWith({
+        ...PNPM,
+        ...ROOT_MANIFEST,
+        ".rk/settings.json": SET_UP[SETTINGS_FILE],
+        // Neither marks a root: a pnpm workspace of its own, and a stray `.rk`.
+        "packages/foo/pnpm-workspace.yaml": "packages: []\n",
+        "packages/foo/src/.rk/notes.md": "",
+      });
+      expect(yield* run(["config", "--public-scope", "@other"], "packages/foo/src")).toBe(0);
+      expect(yield* read(".rk/settings.json")).toContain('"publicScope": "@other"');
+    }),
+  );
+
+  it.effect.each([
+    { args: [] },
+    { args: ["pkg"] },
+    { args: ["pkg", "check"] },
+    { args: ["doctor"] },
+    { args: ["config", "--public-scope", "@acme"] },
+  ])("with none set up, `$args` fails naming the folder it ran in and rk init", ({ args }) =>
+    Effect.gen(function* () {
+      for (const files of [{}, { ...PNPM, ...ROOT_MANIFEST }]) {
+        const { dir, run } = yield* folderWith({ ...files, "some/folder/file.md": "" });
+        expect(yield* run(args, "some/folder")).toBe(1);
+        expect(yield* said).toContain(
+          `Could not find .rk/settings.json in ${dir}/some/folder or any parent directory. Run rk init in the repo's root to set it up`,
+        );
+        expect(yield* stdoutLines).toEqual([]);
+      }
+    }),
+  );
+
+  it.effect.each([{ args: [] }, { args: ["pkg"] }, { args: ["init"] }])(
+    "with none set up, `$args --help` still shows its help",
     ({ args }) =>
       Effect.gen(function* () {
-        // Found before any tool runs, so the real spawner is never used.
-        const spawner = Layer.effect(
-          ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.ChildProcessSpawner,
-        ).pipe(Layer.provide(NodeServices.layer));
-        const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(spawner));
-        const draft = yield* Effect.provide(Draft.Draft, TestDraft.layer({ files: {} }));
-        expect(yield* runIn(repo, args, { cwd: "/elsewhere", draft })).toBe(1);
-        expect(yield* stdoutLines).toEqual([]);
-        expect(yield* stderr).toContain(
-          "ERROR\n  Could not find pnpm-workspace.yaml in /elsewhere or any parent directory",
-        );
+        const { run } = yield* folderWith({});
+        expect(yield* run([...args, "--help"])).toBe(0);
+        expect((yield* stdoutLines).join("\n")).toContain("USAGE");
       }),
+  );
+
+  it.effect("init sets up the folder it is run in, and again changes its settings", () =>
+    Effect.gen(function* () {
+      const { run, read } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
+      expect(yield* run(["init", ...scopes])).toBe(0);
+      expect(yield* read(".rk/settings.json")).toContain('"publicScope": "@acme"');
+      expect(yield* run(["init", "--public-scope", "@other"])).toBe(0);
+      expect(yield* read(".rk/settings.json")).toContain('"publicScope": "@other"');
+    }),
+  );
+
+  it.effect("init sets up no folder above the one it is run in", () =>
+    Effect.gen(function* () {
+      const { run, exists } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST, "packages/a.md": "" });
+      expect(yield* run(["init", ...scopes], "packages")).toBe(1);
+      expect(yield* exists(".rk")).toBe(false);
+      expect(yield* exists("packages/.rk")).toBe(false);
+    }),
+  );
+
+  it.effect("init inside a Repo already set up refuses, naming its root", () =>
+    Effect.gen(function* () {
+      const { dir, run, read, exists } = yield* folderWith({
+        ...PNPM,
+        ...ROOT_MANIFEST,
+        ".rk/settings.json": SET_UP[SETTINGS_FILE],
+        // Enough for init to set it up, were it not inside one.
+        "packages/foo/pnpm-workspace.yaml": "packages:\n  - packages/*\n",
+        "packages/foo/package.json": ROOT_MANIFEST["package.json"],
+      });
+      expect(yield* run(["init", ...scopes], "packages/foo")).toBe(1);
+      expect(yield* said).toContain(
+        `packages/foo is inside the repo at ${dir}, which is already set up. Run rk init there to change its settings`,
+      );
+      expect(yield* read(".rk/settings.json")).toBe(SET_UP[SETTINGS_FILE]);
+      expect(yield* exists("packages/foo/.rk")).toBe(false);
+    }),
+  );
+
+  it.effect.each([
+    { holding: "only a lockfile", files: { "pnpm-lock.yaml": "" } },
+    { holding: "a workspace file listing no packages", files: { "pnpm-workspace.yaml": "" } },
+  ])("init refuses a folder with $holding, since it is no monorepo", ({ files }) =>
+    Effect.gen(function* () {
+      const { run, exists } = yield* folderWith({ ...ROOT_MANIFEST, ...files });
+      expect(yield* run(["init", ...scopes])).toBe(1);
+      expect(yield* said).toContain("lists no workspace patterns");
+      expect(yield* exists(".rk")).toBe(false);
+    }),
   );
 });
 
@@ -4691,13 +4804,11 @@ describe("a repo that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Repo.Repo,
-        Effect.fail(new RepoError.NoRepoRoot({ marker: Repo.ROOT_MARKER, start: "/nowhere" })),
+        Effect.fail(new RepoError.InvalidScope({ input: "Acme" })),
       );
       expect(yield* runIn(failing, ["pkg", "check", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain(
-        "ERROR\n  Could not find pnpm-workspace.yaml in /nowhere or any parent directory",
-      );
+      expect(yield* stderr).toContain("ERROR\n  Acme is not a valid scope");
     }),
   );
 });
