@@ -8,6 +8,7 @@
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Model from "./model.ts";
+import * as CliBuild from "./cli-build.ts";
 import * as Fragments from "./fragments.ts";
 
 /** What every new package is developed with. */
@@ -18,8 +19,19 @@ const devDependencies = {
   effect: "catalog:effect",
 };
 
+/** What `manifest` writes a new package's from. */
+interface ManifestOptions {
+  /** Its name, scope included. */
+  readonly name: string;
+  readonly kind: Model.NewKind;
+  /** Its name without the scope, which a CLI runs as. */
+  readonly command: string;
+  /** The specifier a CLI lists CliKit at. */
+  readonly clikit: string;
+}
+
 const manifests = {
-  library: {
+  library: () => ({
     exports: {
       "./package.json": "./package.json",
       ".": "./src/index.ts",
@@ -30,8 +42,14 @@ const manifests = {
     // A peer, so a consumer has one copy of it.
     peerDependencies: { effect: "catalog:peers" },
     devDependencies,
-  },
-} satisfies Record<Model.NewKind, OmitIndexSignature<PackageJson>>;
+  }),
+  // Everything in devDependencies, private or public, so it is ready to bundle.
+  cli: ({ command, clikit }) => ({
+    bin: { [command]: "./src/bin.ts" },
+    exports: CliBuild.MANIFEST_ONLY,
+    devDependencies: { [CliBuild.CLIKIT]: clikit, ...devDependencies },
+  }),
+} satisfies Record<Model.NewKind, (options: ManifestOptions) => OmitIndexSignature<PackageJson>>;
 
 /**
  * The `package.json` of a new private package. Making it public is
@@ -39,24 +57,30 @@ const manifests = {
  *
  * @internal
  */
-export const manifest = (options: { readonly name: string; readonly kind: Model.NewKind }) => ({
+export const manifest = (options: ManifestOptions) => ({
   name: options.name,
   version: "0.0.0",
   private: true,
   type: "module" as const,
-  ...manifests[options.kind],
+  ...manifests[options.kind](options),
 });
 
 /**
  * The `tsconfig.json` of a new package, extending the Repo's shared rules at
- * `base`, relative to the package and with `/`.
+ * `base`, relative to the package and with `/`. A CLI's covers the Vite config it
+ * has once it is public.
  *
  * @internal
  */
-export const tsConfig = (base: string) =>
+export const tsConfig = (options: { readonly base: string; readonly kind: Model.NewKind }) =>
   ({
     $schema: "https://json.schemastore.org/tsconfig",
-    extends: base,
-    include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json"],
+    extends: options.base,
+    include: [
+      "src/**/*.ts",
+      "test/**/*.ts",
+      "test/**/*.json",
+      ...(options.kind === "cli" ? ["vite.config.ts"] : []),
+    ],
     compilerOptions: { types: [Fragments.runtime.types.ambient] },
   }) satisfies TsConfigJson & { readonly $schema: string };

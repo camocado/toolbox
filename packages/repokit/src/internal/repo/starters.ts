@@ -15,15 +15,22 @@ import type * as Model from "./model.ts";
 export interface Starter {
   /** The placeholder its files name their package by, which the copy replaces. */
   readonly packageName: string;
+  /** The placeholder its files name their command by, replaced too; none for a kind with no command. */
+  readonly command: string | undefined;
   /** Each file's text, by its path from the package's folder, with `/` between segments. */
   readonly files: ReadonlyMap<string, string>;
 }
 
-const Placeholder = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
+const Placeholders = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.String,
+    bin: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  }),
+);
 
 /**
  * The Starter for a package of `kind`, in repokit's `templatesDir`. One with no
- * manifest to name its placeholder is a defect: repokit ships it.
+ * manifest to name its placeholders is a defect: repokit ships it.
  *
  * @internal
  */
@@ -34,11 +41,13 @@ export const read = Effect.fn("Starters.read")(function* (options: {
   const path = yield* Path.Path;
   const dir = path.join(options.templatesDir, "starters", options.kind);
   const files = yield* Template.read({ dir, skip: ["node_modules"] });
-  const { name } = yield* Schema.decodeUnknownEffect(Placeholder)(files.get("package.json")).pipe(
-    Effect.orDie,
-  );
+  const { name, bin = {} } = yield* Schema.decodeUnknownEffect(Placeholders)(
+    files.get("package.json"),
+  ).pipe(Effect.orDie);
+  const [command] = Object.keys(bin);
   return {
     packageName: name,
+    command,
     files: new Map([...files].filter(([file]) => /^(src|test)\//.test(file))),
   } satisfies Starter;
 });

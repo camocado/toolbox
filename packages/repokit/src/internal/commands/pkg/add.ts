@@ -24,9 +24,12 @@ export const AddResult = Schema.Struct({
 /** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
+/** Each kind as a person reads it. */
+const kindNames = { library: "library", cli: "CLI" } satisfies Record<Model.NewKind, string>;
+
 const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
-    `${show.tag("created", "addition")} ${result.visibility} ${result.kind} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+    `${show.tag("created", "addition")} ${result.visibility} ${kindNames[result.kind]} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
   ]);
 
 /** @internal */
@@ -88,6 +91,10 @@ export const add = Command.make(
     {
       args: "@acme/widget --kind library --visibility public",
       description: "Add a Library published to npm, in the repo's public scope",
+    },
+    {
+      args: "@repo/widget --kind cli --visibility private",
+      description: "Add a CLI that runs from its source, as widget",
     },
     {
       args: "@repo/widget --kind library --visibility private --folder packages/tooling",

@@ -30,7 +30,9 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
 
 /** @internal */
 export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
-  Flag.withDescription("library: a package other code imports (prompts when omitted)"),
+  Flag.withDescription(
+    "library: a package other code imports; cli: one that is only run (prompts when omitted)",
+  ),
   Flag.optional,
   Ask.ifMissing,
 );
@@ -45,7 +47,10 @@ export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<M
     provided,
     param: kindFlag,
     message: "Which kind of package?",
-    choices: Effect.succeed(Model.NewKind.literals),
+    choices: Effect.succeed([
+      { title: "library", value: "library", description: "a package other code imports" },
+      { title: "cli", value: "cli", description: "a package that is only run" },
+    ]),
     what: "kinds of package",
   });
   // One of the choices, so decoding only gives it back its type.

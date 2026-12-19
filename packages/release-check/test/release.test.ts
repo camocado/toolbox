@@ -513,6 +513,80 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     it.effect(
+      "pkg add creates CLIs, private and public, that typecheck, pass their tests and run by name",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, rk, vp } = yield* Consumer.Consumer;
+          const clis = [
+            { command: "cli-private", name: "@acme/cli-private", visibility: "private" },
+            { command: "cli-public", name: "@acme-public/cli-public", visibility: "public" },
+          ];
+          // Every test shares the Repo.
+          const rootManifest = path.join(root, "package.json");
+          const before = yield* fs.readFileString(rootManifest);
+          yield* Effect.addFinalizer(() =>
+            fs.writeFileString(rootManifest, before).pipe(Effect.ignore),
+          );
+          for (const { command, name, visibility } of clis) {
+            yield* Effect.addFinalizer(() =>
+              fs
+                .remove(path.join(root, "packages", command), { recursive: true })
+                .pipe(Effect.ignore),
+            );
+            const added = yield* rk([
+              ...["pkg", "add", command, "--kind", "cli", "--visibility", visibility],
+              ...["--no-install", "--no-input", "--json"],
+            ]);
+            expect(added, added.stderr).toMatchObject({ exitCode: 0 });
+            expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind: "cli" });
+          }
+          // pnpm links the bin of a package something depends on.
+          const manifest = JSON.parse(before);
+          yield* fs.writeFileString(
+            rootManifest,
+            JSON.stringify({
+              ...manifest,
+              devDependencies: {
+                ...manifest.devDependencies,
+                ...Object.fromEntries(clis.map(({ name }) => [name, "workspace:*"])),
+              },
+            }),
+          );
+          // CI installs with a frozen lockfile unless told not to.
+          const installed = yield* vp(["install", "--no-frozen-lockfile"]);
+          expect(installed, installed.stdout + installed.stderr).toMatchObject({ exitCode: 0 });
+          const checked = yield* rk(["pkg", "check", "--no-input"]);
+          expect(checked, checked.stderr).toMatchObject({ exitCode: 0 });
+
+          for (const { command } of clis) {
+            const typechecked = yield* vp([
+              ...["exec", "tsrs", "-p", path.join(root, "packages", command)],
+            ]);
+            expect(typechecked, typechecked.stdout).toMatchObject({ exitCode: 0 });
+            const tested = yield* vp(["test", "run", `packages/${command}`]);
+            expect(tested, tested.stdout + tested.stderr).toMatchObject({ exitCode: 0 });
+          }
+
+          const greet = (command: string) => vp(["exec", command, "Ada", "--json"]);
+          // The private one runs from source; the public one's stub says to build first.
+          const fromSource = yield* greet("cli-private");
+          expect(fromSource, fromSource.stderr).toMatchObject({ exitCode: 0 });
+          expect(JSON.parse(fromSource.stdout)).toEqual({ greeting: "Hello, Ada!" });
+          const unbuilt = yield* greet("cli-public");
+          expect(unbuilt.exitCode).toBe(1);
+          expect(unbuilt.stderr).toContain("cli-public isn't built: run vpr build");
+
+          const built = yield* buildCli("cli-public");
+          expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          const fromBundle = yield* greet("cli-public");
+          expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });
+          expect(JSON.parse(fromBundle.stdout)).toEqual({ greeting: "Hello, Ada!" });
+        }),
+    );
+
+    it.effect(
       "pkg add creates Libraries, private and public, that typecheck, pass their tests and build",
       () =>
         Effect.gen(function* () {

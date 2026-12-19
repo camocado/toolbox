@@ -89,7 +89,7 @@ A package other code imports: it ships one module for each of its own, with thei
 _Avoid_: lib, module package
 
 **CLI**:
-A package that is only run, never imported: it ships one bundle with every dependency inside, so it installs with none.
+A package that is only run, never imported. A public one ships one bundle with every dependency inside, so it installs with none; a private one runs from its source.
 _Avoid_: tool, binary, executable, app
 
 **Starter**:

@@ -348,7 +348,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     }
     const addsClikit =
       Packages.kindOf(member) === "cli"
-        ? (yield* cliRules({ member, manifest, byName })).addsClikit
+        ? (yield* cliRules({ member, manifest, members })).addsClikit
         : yield* libraryRules({ member, manifest, byName: dependable, publicManifest }).pipe(
             Effect.as(false),
           );
@@ -496,9 +496,9 @@ const fixFields = Effect.fnUntraced(function* (options: {
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
-  readonly byName: ReadonlyMap<string, Members.Member>;
+  readonly members: ReadonlyArray<Members.Member>;
 }) {
-  const { member, manifest, byName } = options;
+  const { member, manifest, members } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
@@ -519,7 +519,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const addsClikit = !CliBuild.listsClikit((yield* PackageJson.read(manifest)).json);
   yield* findings.fix(
     `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
-    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(byName))),
+    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(members))),
   );
   const build = [
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
@@ -569,8 +569,8 @@ const cliRules = Effect.fnUntraced(function* (options: {
  * package of the Repo, else rk's version, which every Public package shares
  * (ADR-0003), so the CliKit rk is built on.
  */
-const clikitSpecifier = (byName: ReadonlyMap<string, Members.Member>) =>
-  byName.has(CliBuild.CLIKIT)
+const clikitSpecifier = (members: ReadonlyArray<Members.Member>) =>
+  members.some((member) => member.manifest.name === CliBuild.CLIKIT)
     ? RepoDependencies.specifierFor("devDependencies")
     : `^${repokitManifest.version}`;
 
@@ -840,7 +840,7 @@ export interface CreateInput {
  * **Details**
  *
  * Every file is written by itself, so a dry run lists each. The Starter's
- * placeholder name is replaced by the package's. The rules of `pkg check` then
+ * placeholder names are replaced by the package's. The rules of `pkg check` then
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
@@ -882,12 +882,21 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     path,
     path.relative(packagePath, path.join(root, "tsconfig.base.json")),
   );
+  const manifest = NewPackage.manifest({
+    name: packageName,
+    kind,
+    command: name,
+    clikit: clikitSpecifier(members),
+  });
+  /** A Starter's text, its placeholders replaced by the package's names. */
+  const named = (text: string) => {
+    const renamed = text.replaceAll(starter.packageName, packageName);
+    return starter.command === undefined ? renamed : renamed.replaceAll(starter.command, name);
+  };
   const files = [
-    ["package.json", jsonText(NewPackage.manifest({ name: packageName, kind }))],
-    ["tsconfig.json", jsonText(NewPackage.tsConfig(base))],
-    ...[...starter.files].map(
-      ([file, text]) => [file, text.replaceAll(starter.packageName, packageName)] as const,
-    ),
+    ["package.json", jsonText(manifest)],
+    ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],
+    ...[...starter.files].map(([file, text]) => [file, named(text)] as const),
   ] as const;
   for (const [file, text] of files) {
     yield* draft.writeFileString(path.join(packagePath, file), text);

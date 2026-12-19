@@ -39,8 +39,12 @@ export const withStubBins =
     bin: Object.fromEntries(names.map((name) => [name, `./${stubOf(name)}`])),
   });
 
-/** The `exports` of a CLI: nothing to import but its manifest. */
-const MANIFEST_ONLY = { "./package.json": "./package.json" };
+/**
+ * The `exports` of a CLI: nothing to import but its manifest.
+ *
+ * @internal
+ */
+export const MANIFEST_ONLY = { "./package.json": "./package.json" };
 
 /**
  * A manifest whose `exports` hold `./package.json` alone.

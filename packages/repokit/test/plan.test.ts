@@ -1111,6 +1111,7 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
 /** A small Starter, whose files name their package by its placeholder. */
 const STARTER: Starters.Starter = {
   packageName: "@starter/library",
+  command: undefined,
   files: new Map([
     ["src/index.ts", "export const greet = 1;\n"],
     ["test/index.test.ts", 'import { greet } from "@starter/library";\n'],
