@@ -1,11 +1,14 @@
 import * as TypeIdIdentity from "#src/internal/rules/type-id-identity";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
-const filename = inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } })("src", "Ask.ts");
+const filename = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } })(
+  "src",
+  "Ask.ts",
+);
 
 const identity = (id: string) => ({ messageId: "identity", data: { id } });
 
-tester.run("type-id-identity", TypeIdIdentity.rule, {
+Tester.tester.run("type-id-identity", TypeIdIdentity.rule, {
   valid: [
     // Identity, as in effect's Cause.ts and Chunk.ts.
     { code: "interface Asked { readonly [AskedTypeId]: typeof AskedTypeId }", filename },

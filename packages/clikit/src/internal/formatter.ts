@@ -8,10 +8,10 @@
  */
 import { Effect, Layer, Path, Schema } from "effect";
 import { CliError, CliOutput, TerminalCapabilities } from "effect/cli";
-import { CheckFailed, MissingInput } from "../CliKitError.ts";
+import * as CliKitError from "../CliKitError.ts";
 
-const isMissingInput = Schema.is(MissingInput);
-const isCheckFailed = Schema.is(CheckFailed);
+const isMissingInput = Schema.is(CliKitError.MissingInput);
+const isCheckFailed = Schema.is(CliKitError.CheckFailed);
 
 /** `error`'s message with `prefix` stripped, except from a command it suggests. */
 const withoutRoot = (error: CliError.UserError, prefix: string) => {

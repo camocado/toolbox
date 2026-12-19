@@ -1862,6 +1862,30 @@ describe("the private scope", () => {
     }),
   );
 
+  it.effect.each([
+    { asks: "the folder", args: [...add("cli"), "@acme/widget"] },
+    { asks: "the kind", args: ["pkg", "add", "@acme/widget", "--visibility", "private"] },
+  ])("has pkg add refuse a name given outside it before it asks for $asks", ({ args }) =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory({ patterns: ["packages/*", "packages/tooling/*"] });
+      const machine = { terminal: true, cancelled: true };
+      expect(yield* run(repo, args, machine)).toBe(1);
+      expect(yield* stderr).toContain("@acme/widget is outside the private scope @repo");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("has pkg add refuse a name given outside it once the visibility is picked", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory({ patterns: ["packages/*", "packages/tooling/*"] });
+      // Private is first. Asking for the folder next would interrupt the run.
+      const args = ["pkg", "add", "@acme/widget", "--kind", "library"];
+      expect(yield* run(repo, args, { keys: [ENTER] })).toBe(1);
+      expect(yield* stderr).toContain("@acme/widget is outside the private scope @repo");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
   it.effect("has pkg add's question take no name outside it", () =>
     Effect.gen(function* () {
       const { manifest, repo } = yield* inMemory();

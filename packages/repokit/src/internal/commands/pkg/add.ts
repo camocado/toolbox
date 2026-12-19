@@ -88,6 +88,7 @@ export const add = Command.make(
         return yield* new LinkWithoutCli();
       }
       const visibility = yield* Questions.chooseVisibility(options.visibility);
+      yield* Questions.checkGivenName({ name: options.name, visibility: Option.some(visibility) });
       // Given as a flag, it was checked before any question.
       if (Option.isNone(options.visibility) && visibility === "public") {
         yield* Compiler.requireInstalled;
@@ -120,6 +121,7 @@ export const add = Command.make(
   Command.provideEffectDiscard((input) =>
     Option.contains(input.visibility, "public") ? Compiler.requireInstalled : Effect.void,
   ),
+  Command.provideEffectDiscard((input) => Questions.checkGivenName(input)),
   Command.withDescription(
     `Create a package of one kind, its config generated and its first source and tests copied, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,
   ),

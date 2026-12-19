@@ -7,7 +7,7 @@
 import { Effect, Layer, Ref } from "effect";
 import * as Draft from "../Draft.ts";
 import * as HeldChanges from "../HeldChanges.ts";
-import { isChild, isWithin, nameIn, notFound, parentsOf } from "../internal/paths.ts";
+import * as Paths from "../internal/paths.ts";
 
 interface Memory {
   readonly files: ReadonlyMap<string, string>;
@@ -19,11 +19,13 @@ const applyTo = (memory: Memory, change: HeldChanges.HeldChange): Memory =>
   HeldChanges.HeldChange.$match(change, {
     Write: ({ path, contents }) => ({
       files: new Map(memory.files).set(path, contents),
-      dirs: new Set([...memory.dirs, ...parentsOf(path)]),
+      dirs: new Set([...memory.dirs, ...Paths.parentsOf(path)]),
     }),
     Remove: ({ path }) => ({
-      files: new Map([...memory.files].filter(([file]) => !isWithin({ dir: path, path: file }))),
-      dirs: new Set([...memory.dirs].filter((dir) => !isWithin({ dir: path, path: dir }))),
+      files: new Map(
+        [...memory.files].filter(([file]) => !Paths.isWithin({ dir: path, path: file })),
+      ),
+      dirs: new Set([...memory.dirs].filter((dir) => !Paths.isWithin({ dir: path, path: dir }))),
     }),
   });
 
@@ -31,14 +33,14 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
   const files = new Map(Object.entries(initial));
   const memory = yield* Ref.make<Memory>({
     files,
-    dirs: new Set([...files.keys()].flatMap(parentsOf)),
+    dirs: new Set([...files.keys()].flatMap(Paths.parentsOf)),
   });
   return yield* HeldChanges.make({
     readFileString: (path) =>
       Effect.flatMap(Ref.get(memory), ({ files }) => {
         const contents = files.get(path);
         return contents === undefined
-          ? notFound({ method: "readFileString", path })
+          ? Paths.notFound({ method: "readFileString", path })
           : Effect.succeed(contents);
       }),
     exists: (path) =>
@@ -48,10 +50,10 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
         dirs.has(path)
           ? Effect.succeed(
               [...files.keys(), ...dirs]
-                .filter((entry) => isChild({ dir: path, path: entry }))
-                .map((entry) => nameIn({ dir: path, path: entry })),
+                .filter((entry) => Paths.isChild({ dir: path, path: entry }))
+                .map((entry) => Paths.nameIn({ dir: path, path: entry })),
             )
-          : notFound({ method: "readDirectory", path }),
+          : Paths.notFound({ method: "readDirectory", path }),
       ),
     apply: (change) => Ref.update(memory, (now) => applyTo(now, change)),
   });

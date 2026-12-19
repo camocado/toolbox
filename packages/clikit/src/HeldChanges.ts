@@ -20,15 +20,7 @@ import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
 import { Committed } from "./internal/committed.ts";
 import * as DraftWatch from "./internal/draft-watch.ts";
-import {
-  isChild,
-  isInside,
-  isWithin,
-  nameIn,
-  notFound,
-  parentsOf,
-  withoutTrailingSeparator,
-} from "./internal/paths.ts";
+import * as Paths from "./internal/paths.ts";
 
 /**
  * One change a Draft holds, as a layer applies it. Every path is absolute.
@@ -99,10 +91,10 @@ const listing = (reads: Reads, dir: string) =>
  * listed, though reading whether it exists follows it, and finds nothing.
  */
 const isListed = Effect.fnUntraced(function* (reads: Reads, path: string) {
-  const [dir] = parentsOf(path);
+  const [dir] = Paths.parentsOf(path);
   if (dir === undefined) return false;
   const names = yield* listing(reads, dir);
-  return Option.exists(names, (all) => all.includes(nameIn({ dir, path })));
+  return Option.exists(names, (all) => all.includes(Paths.nameIn({ dir, path })));
 });
 
 /** The files as `earlier` reads them, with `change` applied. */
@@ -110,27 +102,28 @@ const overlay = (earlier: Reads, change: HeldChange): Reads =>
   HeldChange.$match(change, {
     Write: ({ path, contents }): Reads => ({
       readFileString: (p) => (p === path ? Effect.succeed(contents) : earlier.readFileString(p)),
-      exists: (p) => (isWithin({ dir: p, path }) ? Effect.succeed(true) : earlier.exists(p)),
+      exists: (p) => (Paths.isWithin({ dir: p, path }) ? Effect.succeed(true) : earlier.exists(p)),
       readDirectory: (p) =>
-        isInside({ dir: p, path })
+        Paths.isInside({ dir: p, path })
           ? Effect.map(listing(earlier, p), (names) => [
               ...Option.getOrElse(names, () => []),
-              nameIn({ dir: p, path }),
+              Paths.nameIn({ dir: p, path }),
             ])
           : earlier.readDirectory(p),
     }),
     Remove: ({ path }): Reads => ({
       readFileString: (p) =>
-        isWithin({ dir: path, path: p })
-          ? notFound({ method: "readFileString", path: p })
+        Paths.isWithin({ dir: path, path: p })
+          ? Paths.notFound({ method: "readFileString", path: p })
           : earlier.readFileString(p),
-      exists: (p) => (isWithin({ dir: path, path: p }) ? Effect.succeed(false) : earlier.exists(p)),
+      exists: (p) =>
+        Paths.isWithin({ dir: path, path: p }) ? Effect.succeed(false) : earlier.exists(p),
       readDirectory: (p) =>
-        isWithin({ dir: path, path: p })
-          ? notFound({ method: "readDirectory", path: p })
-          : isChild({ dir: p, path })
+        Paths.isWithin({ dir: path, path: p })
+          ? Paths.notFound({ method: "readDirectory", path: p })
+          : Paths.isChild({ dir: p, path })
             ? Effect.map(earlier.readDirectory(p), (names) =>
-                names.filter((name) => name !== nameIn({ dir: p, path })),
+                names.filter((name) => name !== Paths.nameIn({ dir: p, path })),
               )
             : earlier.readDirectory(p),
     }),
@@ -140,7 +133,7 @@ const overlay = (earlier: Reads, change: HeldChange): Reads =>
 const touches = (change: HeldChange, path: string) =>
   HeldChange.$match(change, {
     Write: (write) => write.path === path,
-    Remove: (remove) => isWithin({ dir: remove.path, path }),
+    Remove: (remove) => Paths.isWithin({ dir: remove.path, path }),
   });
 
 /**
@@ -239,7 +232,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
    */
   const madeBy = Effect.fnUntraced(function* (change: HeldChange) {
     const paths = HeldChange.$match(change, {
-      Write: ({ path }) => parentsOf(path),
+      Write: ({ path }) => Paths.parentsOf(path),
       Remove: () => [],
     });
     let made: string | undefined;
@@ -270,17 +263,17 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
 
   return {
     readFileString: Effect.fn("Draft.readFileString")(function* (path: string) {
-      return yield* (yield* view).readFileString(withoutTrailingSeparator(path));
+      return yield* (yield* view).readFileString(Paths.withoutTrailingSeparator(path));
     }),
     exists: Effect.fn("Draft.exists")(function* (path: string) {
-      return yield* (yield* view).exists(withoutTrailingSeparator(path));
+      return yield* (yield* view).exists(Paths.withoutTrailingSeparator(path));
     }),
     readDirectory: Effect.fn("Draft.readDirectory")(function* (path: string) {
-      const names = yield* (yield* view).readDirectory(withoutTrailingSeparator(path));
+      const names = yield* (yield* view).readDirectory(Paths.withoutTrailingSeparator(path));
       return [...new Set(names)].sort();
     }),
     writeFileString: Effect.fn("Draft.writeFileString")(function* (path: string, contents: string) {
-      const file = withoutTrailingSeparator(path);
+      const file = Paths.withoutTrailingSeparator(path);
       const now = yield* (yield* view)
         .readFileString(file)
         .pipe(ifNotFound(() => Effect.undefined));
@@ -290,7 +283,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       }
     }),
     remove: Effect.fn("Draft.remove")(function* (path: string) {
-      const target = withoutTrailingSeparator(path);
+      const target = Paths.withoutTrailingSeparator(path);
       const reads = yield* view;
       if ((yield* reads.exists(target)) || (yield* isListed(reads, target))) {
         yield* hold(HeldChange.Remove({ path: target }));

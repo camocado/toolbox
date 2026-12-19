@@ -17,7 +17,7 @@ import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
 import * as Findings from "./Findings.ts";
 import { labels } from "./internal/check-name.ts";
-import { bothWays, spell } from "./internal/command-to-run.ts";
+import * as CommandToRun from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 
@@ -110,8 +110,8 @@ export class MissingInput extends Schema.TaggedError<MissingInput>(`${TypeId}/Mi
     const offered = this.available === undefined ? "" : `. Available: ${this.available.join(", ")}`;
     const answers =
       this.negatable === true
-        ? bothWays(this.param).join(" or ")
-        : spell({ name: this.param, kind: this.kind });
+        ? CommandToRun.bothWays(this.param).join(" or ")
+        : CommandToRun.spell({ name: this.param, kind: this.kind });
     return `no prompt can be answered here, so pass ${answers}${offered}\n  ${this.usage}`;
   }
 

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as EffectIds from "#src/internal/rules/effect-ids";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
 /** A package's files on disk, since the rule reads which public modules it has. */
 const withFiles = (
@@ -16,7 +16,7 @@ const withFiles = (
 };
 
 /** A Library with public modules Ask, Spacing and cli/Prompt, and an internal one. */
-const library = withFiles(inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } }), [
+const library = withFiles(Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } }), [
   "src/Ask.ts",
   "src/Spacing.ts",
   "src/cli/Prompt.ts",
@@ -29,7 +29,7 @@ const testFile = library("test", "Ask.test.ts");
 
 /** A CLI: no public modules, so an internal one names its own. */
 const cli = withFiles(
-  inPackage({
+  Tester.inPackage({
     name: "@acme/tool",
     bin: { tool: "./bin/tool.mjs" },
     exports: { "./package.json": "./package.json" },
@@ -40,7 +40,7 @@ const cli = withFiles(
 const key = (id: string, expected: string) => ({ messageId: "key", data: { id, expected } });
 const typeId = (id: string, expected: string) => ({ messageId: "typeId", data: { id, expected } });
 
-tester.run("effect-ids", EffectIds.rule, {
+Tester.tester.run("effect-ids", EffectIds.rule, {
   valid: [
     // A public module's own type IDs and keys, as effect's are: "~effect/cli/CliError".
     { code: 'const TypeId = "~@acme/a/Ask";', filename: ask },

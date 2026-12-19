@@ -16,8 +16,8 @@
  */
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { linksPrivate, listingOf, ownerOf, ships } from "../packages.ts";
-import { everySpecifier, packageNameOf } from "../specifiers.ts";
+import * as Packages from "../packages.ts";
+import * as Specifiers from "../specifiers.ts";
 
 /**
  * The rule, for a plugin's `rules`.
@@ -35,21 +35,21 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let importer: { readonly owner: string; readonly name: string } | undefined;
-    return everySpecifier({
+    return Specifiers.everySpecifier({
       onFile: () => {
-        const owner = ownerOf(path.dirname(context.filename));
-        const listing = owner === undefined ? undefined : listingOf(owner);
+        const owner = Packages.ownerOf(path.dirname(context.filename));
+        const listing = owner === undefined ? undefined : Packages.listingOf(owner);
         importer =
           owner !== undefined &&
           listing?.name !== undefined &&
-          ships({ owner, listing, filename: context.filename })
+          Packages.ships({ owner, listing, filename: context.filename })
             ? { owner, name: listing.name }
             : undefined;
       },
       check: (specifier, node) => {
-        const name = packageNameOf(specifier);
+        const name = Specifiers.packageNameOf(specifier);
         if (importer === undefined || name === undefined) return;
-        if (linksPrivate({ owner: importer.owner, name })) {
+        if (Packages.linksPrivate({ owner: importer.owner, name })) {
           context.report({ node, messageId: "private", data: { name, importer: importer.name } });
         }
       },

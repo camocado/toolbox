@@ -33,8 +33,8 @@
 import { builtinModules } from "node:module";
 import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
-import { type PackageListing, linksPrivate, listingOf, ownerOf, ships } from "../packages.ts";
-import { everySpecifier, packageNameOf } from "../specifiers.ts";
+import * as Packages from "../packages.ts";
+import * as Specifiers from "../specifiers.ts";
 
 const builtins = new Set(builtinModules);
 
@@ -59,25 +59,25 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let owner: string | undefined;
-    let listing: PackageListing | undefined;
+    let listing: Packages.PackageListing | undefined;
     let devTypesOnly = false;
-    return everySpecifier({
+    return Specifiers.everySpecifier({
       onFile: () => {
-        owner = ownerOf(path.dirname(context.filename));
-        listing = owner === undefined ? undefined : listingOf(owner);
+        owner = Packages.ownerOf(path.dirname(context.filename));
+        listing = owner === undefined ? undefined : Packages.listingOf(owner);
         devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
           !listing.isCli &&
-          ships({ owner, listing, filename: context.filename });
+          Packages.ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {
-        const name = packageNameOf(specifier);
+        const name = Specifiers.packageNameOf(specifier);
         if (name === undefined || owner === undefined || listing === undefined) return;
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (devTypesOnly && !typeOnly && !linksPrivate({ owner, name })) {
+        } else if (devTypesOnly && !typeOnly && !Packages.linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },

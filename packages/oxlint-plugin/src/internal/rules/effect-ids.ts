@@ -14,12 +14,12 @@
  *   module's own namespace: `Members` for `internal/repo/members.ts`.
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
-import { moduleAt, type Module } from "../modules.ts";
+import * as Modules from "../modules.ts";
 
 const REFERENCE = "node_modules/effect/src";
 
 /** The module paths an ID in `module` may start from. */
-const allowedModules = (module: Module): ReadonlyArray<string> =>
+const allowedModules = (module: Modules.Module): ReadonlyArray<string> =>
   module.isPublic
     ? [module.path]
     : module.publicModules.size > 0
@@ -71,7 +71,7 @@ export const rule = defineRule({
     },
   },
   createOnce(context) {
-    let module: Module | undefined;
+    let module: Modules.Module | undefined;
     const check = (node: ESTree.Node, id: string, messageId: "typeId" | "key") => {
       if (module === undefined) return;
       const prefix = `${messageId === "typeId" ? "~" : ""}${module.packageName}/`;
@@ -81,7 +81,7 @@ export const rule = defineRule({
     };
     return {
       Program() {
-        module = moduleAt(context.filename);
+        module = Modules.moduleAt(context.filename);
       },
       VariableDeclarator(node) {
         const { id, init } = node;

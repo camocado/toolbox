@@ -1,21 +1,21 @@
 import * as NoRelativePackageImports from "#src/internal/rules/no-relative-package-imports";
 import * as path from "node:path";
-import { inPackage, inPackages, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
-const appFile = inPackages("app", "src", "index.ts");
+const appFile = Tester.inPackages("app", "src", "index.ts");
 
 /** A package whose package.json has no name, and a file in no package, beside it. */
-const nameless = inPackage({})("src", "index.ts");
-const outside = inPackage(undefined)("outside.ts");
+const nameless = Tester.inPackage({})("src", "index.ts");
+const outside = Tester.inPackage(undefined)("outside.ts");
 const relativeTo = (file: string) => path.relative(path.dirname(nameless), file);
 
-tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
+Tester.tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
   valid: [
     { code: `import * as Format from "./format.ts";`, filename: appFile },
     { code: `import pkg from "../package.json" with { type: "json" };`, filename: appFile },
     {
       code: `import * as Deep from "../../app/src/internal/deep.ts";`,
-      filename: inPackages("app", "src", "nested", "file.ts"),
+      filename: Tester.inPackages("app", "src", "nested", "file.ts"),
     },
     { code: `import * as Lib from "@repo/lib/Lib";`, filename: appFile },
     { code: `import * as fs from "node:fs";`, filename: appFile },
@@ -52,12 +52,12 @@ tester.run("no-relative-package-imports", NoRelativePackageImports.rule, {
     },
     {
       code: `import rootConfig from "../../vite.config.ts";`,
-      filename: inPackages("app", "vite.config.ts"),
+      filename: Tester.inPackages("app", "vite.config.ts"),
       errors: [{ messageId: "leavesPackage" }],
     },
     {
       code: `import * as Lib from "../lib/vite.config.ts";`,
-      filename: inPackages("app", "vite.config.ts"),
+      filename: Tester.inPackages("app", "vite.config.ts"),
       errors: [{ messageId: "leavesPackage" }],
     },
     {

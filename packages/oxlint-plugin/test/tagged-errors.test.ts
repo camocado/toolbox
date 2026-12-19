@@ -1,13 +1,13 @@
 import * as TaggedErrors from "#src/internal/rules/tagged-errors";
-import { inPackage, tester } from "./tester.ts";
+import * as Tester from "./tester.ts";
 
-const library = inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
+const library = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
 const publicModule = library("src", "Errors.ts");
 const internalModule = library("src", "internal", "errors.ts");
 const testFile = library("test", "Errors.test.ts");
 
 /** A CLI: no public modules, and its errors still take the form. */
-const cli = inPackage({
+const cli = Tester.inPackage({
   name: "@acme/tool",
   bin: { tool: "./bin/tool.mjs" },
   exports: { "./package.json": "./package.json" },
@@ -25,7 +25,7 @@ const plain = `export class NotFound extends Schema.TaggedError<NotFound>()("Not
 const identifier = { messageId: "identifier", data: { tag: "NotFound" } };
 const property = { messageId: "property", data: { tag: "NotFound" } };
 
-tester.run("tagged-errors", TaggedErrors.rule, {
+Tester.tester.run("tagged-errors", TaggedErrors.rule, {
   valid: [
     // Every module in src/, public, internal or a CLI's.
     { code: effectForm, filename: publicModule },
