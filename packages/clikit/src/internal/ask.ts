@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Layer, Path, Terminal } from "effect";
+import { Console, Effect, FileSystem, Layer, Path, Terminal } from "effect";
 import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";
@@ -33,11 +33,12 @@ const interactive = (buildCommandToRun: BuildCommandToRun) =>
       const resolve = resolveAsked(buildCommandToRun);
       return Ask.Ask.of({
         check: (param) => Effect.asVoid(resolve(param)),
-        ask: Effect.fn("Ask.ask")(function* <A, R>(options: Ask.PromptOptions<A, R>) {
+        ask: Effect.fn("Ask.ask")(function* <A>(options: Ask.PromptOptions<A>) {
           yield* resolve(options.param);
           return yield* spacer.spaced(
             Effect.andThen(
-              options.intro ?? Effect.void,
+              // On stderr, as all a run says beside its Result is.
+              options.textBefore === undefined ? Effect.void : Console.error(options.textBefore),
               EffectPrompt.run(options.prompt).pipe(
                 Effect.provideContext(context),
                 Effect.catchTag("QuitError", () => Effect.interrupt),
@@ -55,8 +56,8 @@ const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
     Ask.Ask,
     Ask.Ask.of({
       check: (param) => Effect.asVoid(resolve(param)),
-      ask: Effect.fn("Ask.ask")(function* <A, R>(
-        options: Ask.PromptOptions<A, R> & { readonly available?: ReadonlyArray<string> },
+      ask: Effect.fn("Ask.ask")(function* <A>(
+        options: Ask.PromptOptions<A> & { readonly available?: ReadonlyArray<string> },
       ) {
         const { named, usage } = yield* resolve(options.param);
         return yield* new CliKitError.MissingInput({

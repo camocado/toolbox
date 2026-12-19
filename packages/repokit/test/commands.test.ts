@@ -137,6 +137,8 @@ interface Machine {
   readonly keys?: ReadonlyArray<Terminal.UserInput>;
   /** What happens elsewhere while the first prompt waits, before any of `keys`. */
   readonly whileAsked?: Effect.Effect<void>;
+  /** Gains what the prompts show, when a test reads it. */
+  readonly shown?: Array<string>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
@@ -186,6 +188,7 @@ const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
 const answeringTerminal = (
   keys: ReadonlyArray<Terminal.UserInput>,
   whileAsked: Effect.Effect<void> = Effect.void,
+  shown: Array<string> = [],
 ) =>
   Layer.effect(
     Terminal.Terminal,
@@ -199,7 +202,7 @@ const answeringTerminal = (
         size: Effect.die("not used by this test"),
         readInput: Effect.as(whileAsked, input),
         readLine: Effect.die("not used by this test"),
-        display: () => Effect.void,
+        display: (text) => Effect.sync(() => void shown.push(text)),
       });
     }),
   );
@@ -229,7 +232,9 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     machine.onDisk === true ? Layer.empty : repoOnDisk,
     pathsFrom(machine.cwd ?? root),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
-    machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys, machine.whileAsked),
+    machine.keys === undefined
+      ? Layer.empty
+      : answeringTerminal(machine.keys, machine.whileAsked, machine.shown),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -1591,11 +1596,12 @@ describe("pkg add", () => {
     ])("at a terminal, asks whether to install it: $answer", ({ keys, linked }) =>
       Effect.gen(function* () {
         const { manifest, repo } = yield* inMemory();
-        expect(yield* run(repo, [...unlinked, "--json"], { keys })).toBe(0);
+        const shown: Array<string> = [];
+        expect(yield* run(repo, [...unlinked, "--json"], { keys, shown })).toBe(0);
         expect(yield* json).toMatchObject({ linked });
         expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
-        expect(yield* stderr).toContain(
-          "Yes adds my-cli to the devDependencies in the root's package.json, so vp exec my-cli runs it",
+        expect(shown.join("")).toContain(
+          "Yes lists my-cli in the root's package.json, so vp exec my-cli runs it.",
         );
       }),
     );

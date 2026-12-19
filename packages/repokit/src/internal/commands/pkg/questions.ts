@@ -2,7 +2,7 @@
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
  * and name.
  */
-import { Console, Effect, Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
@@ -11,7 +11,6 @@ import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
-import * as PlanOutput from "../plan-output.ts";
 
 /**
  * The question for a new package's name, `<name>`.
@@ -108,7 +107,7 @@ export const linkFlag = Flag.Boolean("link").pipe(
 
 /**
  * Whether the root lists a new CLI, so pnpm links its command: what was given,
- * or else asked, saying first what a yes does. Never asked for a Library, for
+ * or else asked, saying what a yes does. Never asked for a Library, for
  * which `--link` fails with `LinkWithoutCli`.
  *
  * @internal
@@ -126,12 +125,12 @@ export const chooseLink = Effect.fnUntraced(function* (options: {
   return yield* Ask.Toggle({
     provided,
     param: linkFlag,
-    intro: Effect.flatMap(PlanOutput.show, ({ style }) =>
-      Console.error(
-        `Yes adds ${style.code(command)} to the devDependencies in the root's package.json, so ${style.code(`vp exec ${command}`)} runs it from anywhere in the repo. No leaves the root as it is, and you run it by its path.`,
-      ),
-    ),
     message: "Install it in this repo?",
+    // A line for each answer, short enough that a terminal doesn't break it mid-word.
+    textAfter: [
+      `Yes lists ${command} in the root's package.json, so vp exec ${command} runs it.`,
+      "No leaves the root as it is, and you run it by its path.",
+    ].join("\n"),
     initial: true,
     active: "yes",
     inactive: "no",

@@ -155,7 +155,7 @@ export const conditionally = <Kind extends Param.ParamKind, A>(
  * @category models
  * @since 1.0.0
  */
-export interface PromptOptions<A, R = never> {
+export interface PromptOptions<A> {
   /** The prompt to ask. */
   readonly prompt: EffectPrompt.Prompt<A>;
   /**
@@ -163,8 +163,8 @@ export interface PromptOptions<A, R = never> {
    * one name, and the command being run has it: either failing is a defect.
    */
   readonly param: Param.Any & Asked;
-  /** Runs before the prompt, and only when it is asked, such as an explainer on stderr. */
-  readonly intro?: Effect.Effect<void, never, R>;
+  /** Text above the question, shown only when it is asked, such as a list of what it is about. */
+  readonly textBefore?: string;
 }
 
 /**
@@ -183,9 +183,9 @@ export interface Service {
    * Ask `prompt` when someone can answer; otherwise fail with `MissingInput`,
    * listing `available` for a choice.
    */
-  readonly ask: <A, R = never>(
-    options: PromptOptions<A, R> & { readonly available?: ReadonlyArray<string> },
-  ) => Effect.Effect<A, CliKitError.MissingInput, R | CommandTree>;
+  readonly ask: <A>(
+    options: PromptOptions<A> & { readonly available?: ReadonlyArray<string> },
+  ) => Effect.Effect<A, CliKitError.MissingInput, CommandTree>;
 }
 
 /**
@@ -227,9 +227,7 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * @category constructors
  * @since 1.0.0
  */
-export const Prompt = Effect.fn("Ask.Prompt")(function* <A, R = never>(
-  options: PromptOptions<A, R>,
-) {
+export const Prompt = Effect.fn("Ask.Prompt")(function* <A>(options: PromptOptions<A>) {
   const ask = yield* Ask;
   return yield* ask.ask(options);
 });
@@ -241,13 +239,18 @@ export const Prompt = Effect.fn("Ask.Prompt")(function* <A, R = never>(
  * @category models
  * @since 1.0.0
  */
-export interface Answering<A, R = never> {
+export interface Answering<A> {
   /** The flag or argument that answers it, as the command declares it, marked. */
   readonly param: Param.Param<Param.ParamKind, A> & Asked;
   /** What `param` parsed from the command line, given or not. */
   readonly provided: A;
-  /** Runs before the prompt, and only when it is asked, such as an explainer on stderr. */
-  readonly intro?: Effect.Effect<void, never, R>;
+  /** Text above the question, shown only when it is asked, such as a list of what it is about. */
+  readonly textBefore?: string;
+  /**
+   * Text below the question and above its answer, shown only when it is asked,
+   * such as what a yes does. Unstyled: Effect measures it to draw the question again.
+   */
+  readonly textAfter?: string;
 }
 
 /**
@@ -257,22 +260,21 @@ export interface Answering<A, R = never> {
  * @category models
  * @since 1.0.0
  */
-export interface StringOptions<R = never>
-  extends Answering<Option.Option<string>, R>, EffectPrompt.TextOptions {}
+export interface StringOptions extends Answering<Option.Option<string>>, EffectPrompt.TextOptions {}
 
 /** What `Ask` adds to a question's prompt, as `PromptOptions` takes it. */
-const answeredBy = <R>(options: {
+const answeredBy = (options: {
   readonly param: Param.Any & Asked;
-  readonly intro?: Effect.Effect<void, never, R> | undefined;
+  readonly textBefore?: string;
 }) => ({
   param: options.param,
-  ...(options.intro === undefined ? {} : { intro: options.intro }),
+  ...(options.textBefore === undefined ? {} : { textBefore: options.textBefore }),
 });
 
 /** `given`'s value when there is one, and otherwise `prompt` asked. */
-const givenOrAsked = <A, R>(
+const givenOrAsked = <A>(
   given: Option.Option<A>,
-  options: { readonly param: Param.Any & Asked; readonly intro?: Effect.Effect<void, never, R> },
+  options: { readonly param: Param.Any & Asked; readonly textBefore?: string },
   prompt: () => EffectPrompt.Prompt<A>,
 ) =>
   Option.match(given, {
@@ -280,12 +282,18 @@ const givenOrAsked = <A, R>(
     onNone: () => Prompt({ prompt: prompt(), ...answeredBy(options) }),
   });
 
-/** Effect's own options for a question's prompt: all but what `Ask` adds. */
+/**
+ * Effect's own options for a question's prompt: all but what `Ask` adds, with
+ * `textAfter` as lines of the message, which Effect draws again with it.
+ */
 const effectOptions = <
   T extends {
     readonly param: unknown;
     readonly provided: unknown;
-    readonly intro?: unknown;
+    /** A Select may have none, and then shows only its choices. */
+    readonly message?: string | undefined;
+    readonly textBefore?: unknown;
+    readonly textAfter?: string | undefined;
     readonly what?: unknown;
     readonly choices?: unknown;
   },
@@ -295,12 +303,20 @@ const effectOptions = <
   const {
     param: _param,
     provided: _provided,
-    intro: _intro,
+    textBefore: _textBefore,
+    textAfter,
     what: _what,
     choices: _choices,
     ...effect
   } = options;
-  return effect;
+  // A list of choices starts on its own line already; any other answer is put on one.
+  const end = "choices" in options ? "" : "\n";
+  return textAfter === undefined
+    ? effect
+    : {
+        ...effect,
+        message: `${options.message === undefined ? "" : `${options.message}\n`}${textAfter}${end}`,
+      };
 };
 
 /**
@@ -329,7 +345,7 @@ const effectOptions = <
  * @category constructors
  * @since 1.0.0
  */
-export const String = Effect.fn("Ask.String")(function* <R = never>(options: StringOptions<R>) {
+export const String = Effect.fn("Ask.String")(function* (options: StringOptions) {
   return yield* givenOrAsked(options.provided, options, () =>
     EffectPrompt.String(effectOptions(options)),
   );
@@ -343,7 +359,7 @@ export const String = Effect.fn("Ask.String")(function* <R = never>(options: Str
  * @since 1.0.0
  */
 export interface Choosing<A, E, R>
-  extends Answering<A, R>, Omit<EffectPrompt.SelectOptions<string>, "choices"> {
+  extends Answering<A>, Omit<EffectPrompt.SelectOptions<string>, "choices"> {
   /** The values to pick from, read only when no value was given. */
   readonly choices: Effect.Effect<ReadonlyArray<string | EffectPrompt.SelectChoice<string>>, E, R>;
   /** What the choices are, such as `templates`, for `EmptyChoices`. */
@@ -556,8 +572,8 @@ const confirmed = (provided: boolean): Option.Option<boolean> =>
  * @category models
  * @since 1.0.0
  */
-export interface ConfirmOptions<R = never>
-  extends Answering<boolean, R>, Omit<EffectPrompt.ConfirmOptions, "initial" | "placeholder"> {}
+export interface ConfirmOptions
+  extends Answering<boolean>, Omit<EffectPrompt.ConfirmOptions, "initial" | "placeholder"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
@@ -592,7 +608,7 @@ export interface ConfirmOptions<R = never>
  * @category constructors
  * @since 1.0.0
  */
-export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: ConfirmOptions<R>) {
+export const Confirm = Effect.fn("Ask.Confirm")(function* (options: ConfirmOptions) {
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.Confirm({ ...effectOptions(options), initial: false, placeholder: {} }),
   );
@@ -605,8 +621,8 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* <R = never>(options: C
  * @category models
  * @since 1.0.0
  */
-export interface ConfirmToggleOptions<R = never>
-  extends Answering<boolean, R>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
+export interface ConfirmToggleOptions
+  extends Answering<boolean>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
@@ -640,8 +656,8 @@ export interface ConfirmToggleOptions<R = never>
  * @category constructors
  * @since 1.0.0
  */
-export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* <R = never>(
-  options: ConfirmToggleOptions<R>,
+export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* (
+  options: ConfirmToggleOptions,
 ) {
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.Toggle({
@@ -661,8 +677,8 @@ export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* <R = never
  * @category models
  * @since 1.0.0
  */
-export interface ConfirmTypedOptions<R = never>
-  extends Answering<boolean, R>, Omit<EffectPrompt.TextOptions, "default" | "validate"> {}
+export interface ConfirmTypedOptions
+  extends Answering<boolean>, Omit<EffectPrompt.TextOptions, "default" | "validate"> {}
 
 /** A typed answer, `yes` or `no`, or the sentence asking for one. */
 const yesOrNo = (value: string) =>
@@ -680,7 +696,7 @@ const yesOrNo = (value: string) =>
  *
  * **Details**
  *
- * `message` is the question alone: it adds ` Type yes to confirm:` after it,
+ * `message` is the question alone: it adds `Type yes to confirm:` after it,
  * with `yes` styled as `code` by the run's `Style`, so the word to type stands
  * out. When nobody can answer, it fails with `MissingInput` naming the flag.
  *
@@ -704,16 +720,14 @@ const yesOrNo = (value: string) =>
  * @category constructors
  * @since 1.0.0
  */
-export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
-  options: ConfirmTypedOptions<R>,
-) {
+export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: ConfirmTypedOptions) {
   // Optional, so it fits where any confirmation does; `CliKit.layer` always provides it.
   const style = yield* Effect.serviceOption(Style.Style);
   const yes = Option.match(style, { onNone: () => "yes", onSome: ({ code }) => code("yes") });
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.String({
       ...effectOptions(options),
-      message: `${options.message} Type ${yes} to confirm:`,
+      message: `${options.message}${options.textAfter === undefined ? " " : `\n${options.textAfter}\n`}Type ${yes} to confirm:`,
       default: "",
       validate: yesOrNo,
     }).pipe(EffectPrompt.map((answer) => answer === "yes")),
@@ -727,8 +741,8 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* <R = never>(
  * @category models
  * @since 1.0.0
  */
-export interface ToggleOptions<R = never>
-  extends Answering<Option.Option<boolean>, R>, EffectPrompt.ToggleOptions {}
+export interface ToggleOptions
+  extends Answering<Option.Option<boolean>>, EffectPrompt.ToggleOptions {}
 
 /**
  * Returns a boolean flag's value when it was given, and otherwise asks at
@@ -764,7 +778,7 @@ export interface ToggleOptions<R = never>
  * @category constructors
  * @since 1.0.0
  */
-export const Toggle = Effect.fn("Ask.Toggle")(function* <R = never>(options: ToggleOptions<R>) {
+export const Toggle = Effect.fn("Ask.Toggle")(function* (options: ToggleOptions) {
   return yield* givenOrAsked(options.provided, options, () =>
     EffectPrompt.Toggle(effectOptions(options)),
   );

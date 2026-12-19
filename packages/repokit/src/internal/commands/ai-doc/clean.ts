@@ -1,4 +1,4 @@
-import { Console, Effect, Equal, Option, Record, Schema } from "effect";
+import { Effect, Equal, Option, Record, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Change from "@camocado/clikit/Change";
@@ -42,17 +42,13 @@ const text = CleanResult.match({
         }),
 });
 
-/** Lists on stderr all that will go, ahead of the question. */
-const listing = Effect.fnUntraced(function* ({ files, emptyFolders }: Clean.Contents) {
-  const show = yield* PlanOutput.show;
-  yield* Console.error(
-    [
-      "These files will be deleted. Git may not track them, so you may not be able to bring them back:",
-      ...files.map((file) => `  ${show.path(file)}`),
-      ...emptyFolders.map((folder) => `  ${show.path(folder)}/`),
-    ].join("\n"),
-  );
-});
+/** All that will go, as text above the question. */
+const listing = (show: PlanOutput.Show, { files, emptyFolders }: Clean.Contents) =>
+  [
+    "These files will be deleted. Git may not track them, so you may not be able to bring them back:",
+    ...files.map((file) => `  ${show.path(file)}`),
+    ...emptyFolders.map((folder) => `  ${show.path(folder)}/`),
+  ].join("\n");
 
 /** How much will go, such as `3 files` or `1 file and 2 empty folders`. */
 const amount = ({ files, emptyFolders }: Clean.Contents) =>
@@ -98,7 +94,7 @@ export const clean = Command.make(
         (yield* Confirmation.confirm({
           question: Ask.ConfirmTyped,
           provided: options.autoConfirm,
-          intro: listing(contents),
+          textBefore: listing(yield* PlanOutput.show, contents),
           message: `Delete ${amount(contents)}?`,
         }));
       if (!confirmed) {

@@ -253,7 +253,7 @@ const survey = Command.make(
         param: surveyColour,
         provided: options.colour,
         message: "Colour?",
-        intro: Console.error("The colour goes on the badge."),
+        textBefore: "The colour goes on the badge.",
       });
       if (options.fail) {
         return yield* new Refused({ what: "paint" });
@@ -1334,6 +1334,58 @@ describe("questions", () => {
         "stderr ",
         "stdout ada red",
       ]);
+    }),
+  );
+
+  const about = { message: "Sure?", textAfter: "Yes does it." };
+  const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
+  const yesFlag = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.ifMissing);
+  const textFlag = Flag.String("text").pipe(Flag.optional, Ask.ifMissing);
+  it.effect.each([
+    {
+      question: "Toggle",
+      ask: Effect.asVoid(Ask.Toggle({ param: onFlag, provided: Option.none(), ...about })),
+      flag: onFlag,
+      lines: ["? Sure?", "Yes does it.", " › on / off"],
+    },
+    {
+      question: "Confirm",
+      ask: Effect.asVoid(Ask.Confirm({ param: yesFlag, provided: false, ...about })),
+      flag: yesFlag,
+      lines: ["? Sure?", "Yes does it.", " › (y/N)"],
+    },
+    {
+      question: "ConfirmTyped",
+      ask: Effect.asVoid(Ask.ConfirmTyped({ param: yesFlag, provided: false, ...about })),
+      flag: yesFlag,
+      lines: ["? Sure?", "Yes does it.", "Type yes to confirm: ›"],
+    },
+    {
+      question: "Select",
+      ask: Effect.asVoid(
+        Ask.Select({
+          param: textFlag,
+          provided: Option.none(),
+          choices: Effect.succeed(["one"]),
+          what: "numbers",
+          ...about,
+        }),
+      ),
+      flag: textFlag,
+      lines: ["? Sure?", "Yes does it. ›"],
+    },
+  ])("$question shows textAfter between the question and its answer", ({ ask, flag, lines }) =>
+    Effect.gen(function* () {
+      const frames: Array<string> = [];
+      const command = Command.make("toy", { flag }, () => ask);
+      yield* runCliExit({
+        command,
+        args: [],
+        machine: { terminal: true, keys: [], cancelled: true, frames },
+      });
+      // oxlint-disable-next-line no-control-regex
+      const shown = (frames[0] ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
+      expect(shown.slice(0, lines.length).map((line) => line.trimEnd())).toEqual(lines);
     }),
   );
 
