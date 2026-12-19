@@ -1,6 +1,5 @@
 import { Effect, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
-import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as BuildConfig from "../../repo/build-config.ts";
@@ -94,9 +93,7 @@ export const add = Command.make(
         yield* Compiler.requireInstalled;
       }
       const folder = yield* Questions.chooseFolder(options.folder);
-      const name = yield* Model.decodeNewPackageName(
-        yield* Ask.String({ ...Questions.packageName, provided: options.name }),
-      );
+      const name = yield* Questions.choosePackageName({ provided: options.name, visibility });
       const link =
         kind === "cli" &&
         (yield* Questions.chooseLink({ provided: options.link, command: name.name }));

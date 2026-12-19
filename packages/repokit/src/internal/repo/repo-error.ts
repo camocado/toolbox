@@ -783,14 +783,12 @@ export class OutsideScope extends Schema.TaggedError<OutsideScope>(`${TypeId}/Ou
     unscoped: Schema.String,
     /** Whether it was to be published. */
     visibility: Schema.Literals(["public", "private"]),
-    /** The setting that holds the scope. */
-    setting: Schema.Literals(["publicScope", "privateScope"]),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten(this.setting)}`;
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package under packages/ is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten(Settings.SCOPE_SETTING[this.visibility])}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

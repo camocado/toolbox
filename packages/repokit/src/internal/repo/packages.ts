@@ -147,6 +147,27 @@ export const splitName = (
 };
 
 /**
+ * A new package's full name, in the scope its visibility gives it. Fails with
+ * `RepoError.OutsideScope` for one given in another, which `pkg check` would
+ * report.
+ *
+ * @internal
+ */
+export const fullName = (options: {
+  readonly name: Model.NewPackageName;
+  readonly visibility: Model.Visibility;
+  readonly settings: Settings.Settings;
+}): Effect.Effect<string, RepoError.OutsideScope> => {
+  const { name, visibility, settings } = options;
+  const scope = settings[Settings.SCOPE_SETTING[visibility]];
+  return name.scope === undefined || name.scope === scope
+    ? Effect.succeed(`${scope}/${name.name}`)
+    : Effect.fail(
+        new RepoError.OutsideScope({ given: name.scope, scope, unscoped: name.name, visibility }),
+      );
+};
+
+/**
  * The names a member's `bin` runs as: its keys, or for a lone path the
  * package's unscoped name, which npm gives it, or the path when it has none.
  *
@@ -186,16 +207,20 @@ const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<S
 };
 
 /**
- * The scopes the Repo's packages already use, wherever they are: never the
+ * The scopes the Repo's packages already use: those of the managed ones, which
+ * `pkg check` holds to a scope, or when they have none, of any other. Never the
  * root's.
  *
  * @internal
  */
 export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
-  const packages = everywhere(repo);
+  const commonest = (picks: (member: Members.Member) => boolean) =>
+    Option.orElse(commonestScope(managed(repo).among.filter(picks)), () =>
+      commonestScope(everywhere(repo).filter(picks)),
+    );
   return {
-    private: commonestScope(packages.filter(isPrivate)),
-    public: commonestScope(packages.filter((member) => !isPrivate(member))),
+    private: commonest(isPrivate),
+    public: commonest((member) => !isPrivate(member)),
   };
 });
 
