@@ -55,10 +55,6 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      // Before any question: a public package's build script runs the compiler.
-      if (options.visibility === "public") {
-        yield* Compiler.requireInstalled;
-      }
       const templateName = yield* Ask.Select({
         provided: options.template,
         param: templateFlag,
@@ -94,6 +90,9 @@ export const add = Command.make(
     ),
 ).pipe(
   DryRun.provide,
+  Command.provideEffectDiscard((input) =>
+    input.visibility === "public" ? Compiler.requireInstalled : Effect.void,
+  ),
   Command.withDescription(
     `Stub a new package from a template, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,
   ),

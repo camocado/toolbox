@@ -1487,6 +1487,17 @@ describe("a public package's build script", () => {
       }),
     );
 
+    it.effect.each([
+      { args: ["pkg", "add", "--visibility", "public"] },
+      { args: ["pkg", "make-public"] },
+    ])("$args fails naming tsCompiler before it asks for what was left out", ({ args }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({ files: withoutTsrs });
+        expect(yield* run(repo, args)).toBe(1);
+        expect(yield* stderr).toContain(refusal);
+      }),
+    );
+
     it.effect("a private package, whose scripts it leaves alone, is still added", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({ files: withoutTsrs });
