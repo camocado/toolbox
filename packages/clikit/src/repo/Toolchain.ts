@@ -55,6 +55,12 @@ export interface Service {
     PackageManager.InvalidWorkspace | PlatformError.PlatformError,
     Draft.Draft
   >;
+  /** The Repo's catalogs; no entries when it has none. */
+  readonly catalogs: Effect.Effect<
+    PackageManager.Catalogs,
+    PackageManager.InvalidWorkspace | PlatformError.PlatformError,
+    Draft.Draft
+  >;
   /** The folder of every package in the Repo, absolute, the root's included. */
   readonly packages: Effect.Effect<
     ReadonlyArray<string>,
@@ -158,6 +164,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   return Toolchain.of({
     packageManager: packageManager.name,
     patterns: Effect.provideService(packageManager.patterns(root), Path.Path, path),
+    catalogs: Effect.provideService(packageManager.catalogs(root), Path.Path, path),
     packages: Effect.provideContext(packageManager.packages(root), context),
     install: Effect.provideContext(packageManager.install(root), context),
     exec: Effect.fn("Toolchain.exec")(function* (tool) {

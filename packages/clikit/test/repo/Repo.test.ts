@@ -206,6 +206,37 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     );
   });
 
+  describe("pnpm's catalogs", () => {
+    const file = "/repo/pnpm-workspace.yaml";
+    const catalogsIn = (files: Readonly<Record<string, string>>) =>
+      Pnpm.packageManager.catalogs("/repo").pipe(Effect.provide(TestDraft.layer({ files })));
+
+    it.effect("are those of the workspace file, the unnamed one as default", () =>
+      Effect.gen(function* () {
+        const text = "catalog:\n  zod: 4.0.0\ncatalogs:\n  peers:\n    effect: ~4.2.1\n  empty:\n";
+        expect(yield* catalogsIn({ [file]: text })).toEqual({
+          file,
+          entries: { default: { zod: "4.0.0" }, peers: { effect: "~4.2.1" } },
+        });
+      }),
+    );
+
+    it.effect.each([{}, { [file]: "" }, { [file]: "catalog:\ncatalogs:\n" }])(
+      "have no entries in %j",
+      (files) =>
+        Effect.gen(function* () {
+          expect(yield* catalogsIn(files)).toEqual({ file, entries: {} });
+        }),
+    );
+
+    it.effect("are refused when pnpm couldn't read them, naming the file", () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(catalogsIn({ [file]: "catalogs: 1\n" }));
+        expect(error).toMatchObject({ _tag: "InvalidWorkspace", path: file });
+      }),
+    );
+  });
+
   it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
     Effect.gen(function* () {
       const root = yield* fixture({ "yarn.lock": "" });

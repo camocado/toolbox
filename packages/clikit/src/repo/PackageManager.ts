@@ -16,6 +16,19 @@ import type * as Draft from "../Draft.ts";
 const TypeId = "~@camocado/clikit/repo/PackageManager";
 
 /**
+ * The catalogs a Repo keeps its dependencies' versions in, and where.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Catalogs {
+  /** The file they are in, absolute, whether or not it is there. */
+  readonly file: string;
+  /** What each lists for a package's name, by the catalog's own; the unnamed one is `default`. */
+  readonly entries: Readonly<Record<string, Readonly<Record<string, string>>>>;
+}
+
+/**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.
  *
  * @category models
@@ -31,6 +44,14 @@ export interface PackageManager {
     root: string,
   ) => Effect.Effect<
     ReadonlyArray<string>,
+    InvalidWorkspace | PlatformError.PlatformError,
+    Draft.Draft | Path.Path
+  >;
+  /** The Repo's catalogs; no entries when it has none. */
+  readonly catalogs: (
+    root: string,
+  ) => Effect.Effect<
+    Catalogs,
     InvalidWorkspace | PlatformError.PlatformError,
     Draft.Draft | Path.Path
   >;

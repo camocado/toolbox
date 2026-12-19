@@ -1,28 +1,13 @@
 /**
- * The catalogs of the Repo's workspace file, and holding its `peers` catalog,
- * the ranges its Libraries accept, to the versions the Repo installs.
+ * Holding the Repo's `peers` catalog, the ranges its Libraries accept, to the
+ * versions the Repo installs.
  */
-import { Effect, Path, Result, Schema, SemVer, SemVerRange } from "effect";
-import * as Yaml from "effect/encoding/Yaml";
-import * as Draft from "@camocado/clikit/Draft";
+import { Effect, Result, SemVer, SemVerRange } from "effect";
 import * as Findings from "@camocado/clikit/Findings";
-import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Members from "./members.ts";
-
-/** The file that holds a Repo's catalogs. */
-const WORKSPACE_FILE = "pnpm-workspace.yaml";
 
 /** The catalog of the ranges a Repo's Libraries accept as peers. */
 const PEERS = "peers";
-
-// An empty file, and an empty catalog, are null in YAML; pnpm takes both.
-const Catalog = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
-const Workspace = Schema.NullOr(
-  Schema.Struct({
-    catalog: Schema.optionalKey(Catalog),
-    catalogs: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Catalog))),
-  }),
-);
 
 /**
  * Reports each entry of the `peers` catalog whose range doesn't allow the
@@ -38,24 +23,12 @@ const Workspace = Schema.NullOr(
  * @internal
  */
 export const checkPeers = Effect.gen(function* () {
-  const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
-  const { root } = yield* Members.Members;
-  const file = (yield* Path.Path).join(root, WORKSPACE_FILE);
-  if (!(yield* draft.exists(file))) {
-    return;
-  }
-  const workspace = yield* Effect.fromResult(Yaml.parse(yield* draft.readFileString(file))).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Workspace)),
-    Effect.mapError(
-      (error) => new PackageManager.InvalidWorkspace({ path: file, issue: error.message }),
-    ),
-  );
-  const { [PEERS]: peers, ...named } = workspace?.catalogs ?? {};
-  const others = [["default", workspace?.catalog] as const, ...Object.entries(named)];
-  for (const [name, range] of Object.entries(peers ?? {})) {
-    const versions = others.flatMap(([catalog, entries]) => {
-      const version = Result.getOrUndefined(SemVer.parse(entries?.[name] ?? ""));
+  const { file, entries } = yield* (yield* Members.Members).catalogs;
+  const { [PEERS]: peers = {}, ...others } = entries;
+  for (const [name, range] of Object.entries(peers)) {
+    const versions = Object.entries(others).flatMap(([catalog, listed]) => {
+      const version = Result.getOrUndefined(SemVer.parse(listed[name] ?? ""));
       return version === undefined ? [] : [{ catalog, version }];
     });
     const accepted = Result.getOrUndefined(SemVerRange.parse(range));

@@ -1,11 +1,13 @@
 /**
  * A Toolchain that spawns no process, for testing code that works in a Repo:
- * it lists the members it is given, and records each install and format.
+ * it lists the members it is given, reads catalogs from the Draft as pnpm does,
+ * and records each install and format.
  *
  * @since 1.0.0
  */
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import { Context, Data, Effect, Layer, Option, Path, Ref } from "effect";
+import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 
 /**
@@ -99,6 +101,7 @@ export const layer = (options: Options) =>
       const service = TestToolchain.of({
         packageManager: "pnpm",
         patterns: Effect.succeed(patterns),
+        catalogs: Effect.provideService(Pnpm.packageManager.catalogs(root), Path.Path, path),
         packages: Ref.update(timesListed, (count) => count + 1).pipe(
           Effect.as(members.map((dir) => path.join(root, dir))),
         ),
