@@ -1,12 +1,14 @@
 /**
  * What a public CLI carries to build as one bundle and run it: the fields of
- * its manifest, and a stub for each bin, which rk writes from its build
- * templates, alongside the CLI's package-local Pack config.
+ * its manifest, CliKit among its devDependencies, whose Pack options its Vite
+ * config builds with, and a stub for each bin, which rk writes from its build
+ * templates.
  *
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
  */
 import type { Schema } from "effect";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";
 import * as PublishFields from "./publish-fields.ts";
@@ -74,6 +76,37 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
     }),
   );
 };
+
+/**
+ * The package a CLI's Vite config takes its Pack options from.
+ *
+ * @internal
+ */
+export const CLIKIT = "@camocado/clikit";
+
+/**
+ * Whether a manifest's devDependencies list CliKit, where a CLI lists what its
+ * bundle holds.
+ *
+ * @internal
+ */
+export const listsClikit = (json: Schema.JsonObject): boolean => {
+  const dev = json["devDependencies"];
+  return isObject(dev) && CLIKIT in dev;
+};
+
+/**
+ * A manifest whose devDependencies list CliKit, at `specifier` when they
+ * didn't. One already listed keeps its specifier.
+ *
+ * @internal
+ */
+export const withClikit =
+  (specifier: string) =>
+  (json: Schema.JsonObject): Schema.JsonObject =>
+    listsClikit(json)
+      ? json
+      : PackageJson.withDependency({ field: "devDependencies", name: CLIKIT, specifier })(json);
 
 /**
  * A manifest whose build scripts run Vite+ Pack.

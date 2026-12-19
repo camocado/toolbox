@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "test/**/*.ts", "vite.config.ts", "rk.pack.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "vite.config.ts"],
   "compilerOptions": {
     "types": ["node"]
   }

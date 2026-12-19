@@ -1,7 +1,7 @@
 /**
- * The files a public CLI builds with Vite+ Pack from: `rk.pack.ts`, the Pack
- * options rk writes and keeps, and the package's own Vite config, which rk
- * writes once, importing them, and leaves to the package after that.
+ * A public CLI's Vite config, which builds it with Vite+ Pack from the options
+ * in `@camocado/clikit/pack`: rk writes it once, when the CLI has none, and
+ * leaves it to the package after that.
  */
 import { Effect, Path } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
@@ -12,13 +12,6 @@ import * as Draft from "@camocado/clikit/Draft";
  * @internal
  */
 export const FILE = "vite.config.ts";
-
-/**
- * The Pack options rk writes and keeps in every public CLI, and their build template.
- *
- * @internal
- */
-export const PACK = "rk.pack.ts";
 
 /** The names Vite looks for a config under, any one of which is the package's own. */
 const CONFIGS = [

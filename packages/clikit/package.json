@@ -24,6 +24,7 @@
     ".": "./dist/index.js",
     "./testing": "./dist/testing/index.js",
     "./repo": "./dist/repo/index.js",
+    "./pack": "./dist/pack/index.js",
     "./*": "./dist/*.js",
     "./internal/*": null,
     "./index": null,
@@ -39,10 +40,17 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:effect",
     "@effect/vitest": "catalog:effect",
-    "effect": "catalog:effect"
+    "effect": "catalog:effect",
+    "vite-plus": "catalog:tooling"
   },
   "peerDependencies": {
-    "effect": "~4.2.1"
+    "effect": "~4.2.1",
+    "vite-plus": "^1.10.0"
+  },
+  "peerDependenciesMeta": {
+    "vite-plus": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=26"

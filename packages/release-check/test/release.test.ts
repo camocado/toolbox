@@ -34,6 +34,43 @@ const installedHas = Effect.fnUntraced(function* (options: {
   return yield* fs.exists(path.join(root, "node_modules", name, dir));
 });
 
+/**
+ * Writes a public CLI, `@acme-public/<name>`, into the consumer's `packages/`,
+ * running `EDIT_CONFIG` from `src/bin.ts`, and removes it when the test ends,
+ * since every test shares the Repo. Gives its folder.
+ */
+const writeCli = Effect.fnUntraced(function* (options: {
+  readonly name: string;
+  readonly devDependencies: Readonly<Record<string, string>>;
+}) {
+  const { name, devDependencies } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root } = yield* Consumer.Consumer;
+  const dir = path.join(root, "packages", name);
+  yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+  yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+  yield* fs.writeFileString(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name: `@acme-public/${name}`,
+      version: "0.0.0",
+      type: "module",
+      bin: { [name]: "./src/bin.ts" },
+      exports: { "./package.json": "./package.json" },
+      devDependencies,
+    }),
+  );
+  yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
+  return dir;
+});
+
+/** Builds the CLI `writeCli` wrote as `name`, as `vpr build` would. */
+const buildCli = Effect.fnUntraced(function* (name: string) {
+  const { vp } = yield* Consumer.Consumer;
+  return yield* vp(["run", "--filter", `@acme-public/${name}`, "build"]);
+});
+
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
   describe("the tarballs", () => {
     it.effect("each carry the build and the source beside it", () =>
@@ -108,6 +145,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const fromClikit = sources.filter((source: string) => /\/clikit\//.test(source));
         expect(fromClikit.length).toBeGreaterThan(0);
         expect(fromClikit.filter((source: string) => !/\/clikit\/dist\//.test(source))).toEqual([]);
+        // Its Pack options are only its Vite config's, so it holds none of them.
+        expect(
+          fromClikit.filter((source: string) => /\/clikit\/dist\/pack\//.test(source)),
+        ).toEqual([]);
         // It works in a Repo, so it holds clikit's repo modules.
         expect(fromClikit.some((source: string) => /\/clikit\/dist\/repo\//.test(source))).toBe(
           true,
@@ -141,25 +182,13 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     it.effect(
-      "pkg check --fix writes a CLI's stub and Pack config from the templates it ships",
+      "pkg check --fix writes a CLI's stub and a Vite config on CliKit's Pack options, which build it",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { root, rk, rkAlone } = yield* Consumer.Consumer;
-          const dir = path.join(root, "packages/tool");
-          // Every test shares the Repo.
-          yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
-          yield* fs.makeDirectory(dir, { recursive: true });
-          yield* fs.writeFileString(
-            path.join(dir, "package.json"),
-            JSON.stringify({
-              name: "@acme-public/tool",
-              type: "module",
-              bin: { tool: "./src/bin.ts" },
-              exports: { "./package.json": "./package.json" },
-            }),
-          );
+          const { rk, rkAlone } = yield* Consumer.Consumer;
+          const dir = yield* writeCli({ name: "tool", devDependencies: EDIT_CONFIG_DEPENDENCIES });
           const result = yield* rk(["pkg", "check", "--fix", "--no-input"]);
           expect(result).toMatchObject({ exitCode: 0 });
           const templates = path.join(rkAlone, "node_modules/@camocado/repokit/templates/build");
@@ -167,11 +196,35 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
             yield* shipped("bin.mjs"),
           );
-          expect(yield* fs.readFileString(path.join(dir, "vite.config.ts"))).toBe(
-            yield* shipped("vite.config.ts"),
-          );
+          const config = yield* fs.readFileString(path.join(dir, "vite.config.ts"));
+          expect(config).toBe(yield* shipped("vite.config.ts"));
+          expect(config).toContain('from "@camocado/clikit/pack"');
+          expect(yield* fs.exists(path.join(dir, "rk.pack.ts"))).toBe(false);
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
+
+          const built = yield* buildCli("tool");
+          expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          expect(yield* fs.exists(path.join(dir, "dist/bin.mjs"))).toBe(true);
+          expect(yield* fs.exists(path.join(dir, "dist/bin.mjs.map"))).toBe(true);
+          const notices = yield* fs.readFileString(path.join(dir, "THIRD_PARTY_NOTICES.md"));
+          expect(notices).toContain("## effect@");
+          expect(notices).toContain("## @effect/platform-node@");
         }),
+    );
+
+    it.effect("a CLI's build fails on a package outside its devDependencies' tree", () =>
+      Effect.gen(function* () {
+        const { rk } = yield* Consumer.Consumer;
+        // The script imports @effect/platform-node, which no devDependency leads to.
+        const { "@effect/platform-node": _left, ...devDependencies } = EDIT_CONFIG_DEPENDENCIES;
+        yield* writeCli({ name: "outside", devDependencies });
+        expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+        const built = yield* buildCli("outside");
+        expect(built.exitCode).not.toBe(0);
+        expect(built.stdout + built.stderr).toMatch(
+          /@effect\/platform-node\S* is located in \S*node_modules\S* but is not included in \S*deps\.onlyBundle/,
+        );
+      }),
     );
 
     it.effect(
@@ -191,6 +244,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
               type: "module",
               bin: { "with-vite": "./src/bin.ts" },
               exports: { "./package.json": "./package.json" },
+              // Listed, so no fix adds it and installs.
+              devDependencies: { "@camocado/clikit": "*" },
             }),
           );
           const fix = () => rk(["pkg", "check", "--fix", "--no-input"]);
@@ -662,30 +717,14 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const { root, rk, vp } = yield* Consumer.Consumer;
-        const dir = path.join(root, "packages/edit-config");
-        // Every test shares the Repo.
-        yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
-        yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
-        yield* fs.writeFileString(
-          path.join(dir, "package.json"),
-          JSON.stringify({
-            name: "@acme-public/edit-config",
-            version: "0.0.0",
-            type: "module",
-            bin: { "edit-config": "./src/bin.ts" },
-            exports: { "./package.json": "./package.json" },
-            devDependencies: {
-              "@camocado/clikit": "*",
-              "@effect/platform-node": "catalog:effect",
-              effect: "catalog:effect",
-            },
-          }),
-        );
-        yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
+        const { rk } = yield* Consumer.Consumer;
+        const dir = yield* writeCli({
+          name: "edit-config",
+          devDependencies: EDIT_CONFIG_DEPENDENCIES,
+        });
         const fixed = yield* rk(["pkg", "check", "--fix", "--no-input"]);
         expect(fixed, fixed.stdout + fixed.stderr).toMatchObject({ exitCode: 0 });
-        const built = yield* vp(["run", "--filter", "@acme-public/edit-config", "build"]);
+        const built = yield* buildCli("edit-config");
         expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
         const map = path.join(dir, "dist/bin.mjs.map");
         const { sources } = JSON.parse(yield* fs.readFileString(map));
@@ -701,6 +740,13 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
   });
 });
+
+/** What `EDIT_CONFIG` imports, as a CLI's devDependencies list it. */
+const EDIT_CONFIG_DEPENDENCIES = {
+  "@camocado/clikit": "*",
+  "@effect/platform-node": "catalog:effect",
+  effect: "catalog:effect",
+};
 
 /**
  * A script of a CLI built on CliKit alone: turns `debug` off in the

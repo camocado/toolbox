@@ -38,6 +38,7 @@ import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 import * as ViteConfigs from "./vite-configs.ts";
+import repokitManifest from "../../../package.json" with { type: "json" };
 
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
@@ -225,18 +226,14 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const { publicScope: scope, tsCompiler } = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(tsCompiler);
   const names = new Set(byName.keys());
-  // What isn't the root or under packages/, such as an app, is left alone.
-  const covered = members.filter(
-    (member) =>
-      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
-  );
-  for (const member of covered) {
+  /** One member's rules; gives whether a fix adds a dependency, which only an install links. */
+  const memberRules = Effect.fnUntraced(function* (member: Members.Member) {
     yield* Effect.forEach(
       unresolvedWorkspaceDependencies({ member, names, path }),
       findings.report,
     );
     if (member.kind === "root") {
-      continue;
+      return false;
     }
     const manifest = Packages.manifestPath({ path, member });
     yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
@@ -244,21 +241,27 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
       yield* Effect.forEach(privateLeftovers(member, path), findings.report);
       yield* blockInternals(manifest);
       yield* addSourceImports(manifest);
-      continue;
+      return false;
     }
-    const kind = Packages.kindOf(member);
-    if (kind === "cli") {
-      yield* cliRules({ member, manifest });
-    } else {
-      yield* libraryRules({ member, manifest, byName, publicManifest });
-    }
+    const addsClikit =
+      Packages.kindOf(member) === "cli"
+        ? (yield* cliRules({ member, manifest, byName })).addsClikit
+        : yield* libraryRules({ member, manifest, byName, publicManifest }).pipe(Effect.as(false));
     yield* licenseRules({ member, manifest, root });
     // The scope is the single source of truth; moving a package into it is a rename, by hand.
     const name = member.manifest.name;
     if (name !== undefined && !name.startsWith(`${scope}/`)) {
       yield* findings.report(outsideScope({ manifest, name, scope }));
     }
-  }
+    return addsClikit;
+  });
+  // What isn't the root or under packages/, such as an app, is left alone.
+  const covered = members.filter(
+    (member) =>
+      member.kind === "root" || Workspaces.isUnderManaged({ root, dir: member.dir, path }),
+  );
+  const relinked = yield* Effect.forEach(covered, memberRules);
+  return { relinks: relinked.some(Boolean) };
 });
 
 /** The file a Repo's license is in, at its root and in each public package. */
@@ -360,21 +363,24 @@ const fixFields = Effect.fnUntraced(function* (options: {
 
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
- * a stub for each bin and its Pack options, as rk writes them, and a Vite
- * config, which rk writes only when it has none. It has no build config or
- * build references, and may depend on a private package, as a devDependency,
- * since it bundles it.
+ * CliKit among its devDependencies, since its Vite config takes its Pack
+ * options from `@camocado/clikit/pack`, a stub for each bin, as rk writes it,
+ * and a Vite config, which rk writes only when it has none. It has no build
+ * config or build references, and may depend on a private package, as a
+ * devDependency, since it bundles it. Gives whether it adds CliKit, which
+ * only an install links.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
+  readonly byName: ReadonlyMap<string, Members.Member>;
 }) {
-  const { member, manifest } = options;
+  const { member, manifest, byName } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const bins = Packages.binNames(member);
-  const rules = [
+  const fields = [
     ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
@@ -384,6 +390,15 @@ const cliRules = Effect.fnUntraced(function* (options: {
       "a CLI has runtime dependencies, which its bundle holds instead",
       CliBuild.withoutRuntimeDependencies,
     ],
+  ] as const;
+  yield* fixFields({ manifest, rules: fields });
+  // Read once its runtime dependencies are devDependencies, so the fix and the install agree.
+  const addsClikit = !CliBuild.listsClikit((yield* PackageJson.read(manifest)).json);
+  yield* findings.fix(
+    `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
+    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(byName))),
+  );
+  const build = [
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
       "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
@@ -394,7 +409,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
       CliBuild.withCliPublishConfig,
     ],
   ] as const;
-  yield* fixFields({ manifest, rules });
+  yield* fixFields({ manifest, rules: build });
   yield* addSourceImports(manifest);
 
   if (member.hasBuildConfig) {
@@ -413,12 +428,6 @@ const cliRules = Effect.fnUntraced(function* (options: {
       different: `the stub for bin ${bin} isn't the one rk writes`,
     });
   }
-  yield* keepFile({
-    file: path.join(member.dir, ViteConfigs.PACK),
-    text: yield* buildTemplate(ViteConfigs.PACK),
-    missing: "a CLI has no Pack options",
-    different: "the Pack options aren't the ones rk writes",
-  });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
     yield* findings.fix(
@@ -429,7 +438,18 @@ const cliRules = Effect.fnUntraced(function* (options: {
       ),
     );
   }
+  return { addsClikit };
 });
+
+/**
+ * The specifier a CLI lists CliKit at: the Repo's own CliKit when it is a
+ * package of the Repo, else rk's version, which every Public package shares
+ * (ADR-0003), so the CliKit rk is built on.
+ */
+const clikitSpecifier = (byName: ReadonlyMap<string, Members.Member>) =>
+  byName.has(CliBuild.CLIKIT)
+    ? RepoDependencies.specifierFor("devDependencies")
+    : `^${repokitManifest.version}`;
 
 /**
  * The rules of a public Library: `exports` that lead to its build in `dist/`,
@@ -536,6 +556,8 @@ const sync = (options: { readonly created?: string } = {}) =>
 export interface Checked {
   /** How many managed packages the Repo has: those under `packages/`, never a template. */
   readonly packages: number;
+  /** Whether a fix adds a dependency, which only an install links. */
+  readonly relinks: boolean;
 }
 
 /**
@@ -550,15 +572,18 @@ export interface Checked {
  * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
- * packages it builds against. A public CLI builds with Pack, from the Pack
- * options rk keeps, and has a stub for each bin. What needs a decision, such
+ * packages it builds against. A public CLI lists CliKit, whose Pack options
+ * it builds with, and has a stub for each bin. What needs a decision, such
  * as a private package that still carries publish fields, is reported.
  *
  * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
-  yield* runRules();
-  return { packages: Packages.managed(yield* Packages.current).among.length } satisfies Checked;
+  const { relinks } = yield* runRules();
+  return {
+    packages: Packages.managed(yield* Packages.current).among.length,
+    relinks,
+  } satisfies Checked;
 });
 
 /** The managed package a person named by its `package.json` name. */

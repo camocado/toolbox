@@ -532,7 +532,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     dependencyTargets: inRepo(Packages.managedPackages),
     addableDependencies: (input) => inRepo(RepoDependencies.addChoices(input)),
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
-    check: withTools(Plan.check(), { install: true, relinks: () => false }),
+    check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
     planCreate: ({ install, ...input }) =>
       withTools(Plan.create(input), { install, relinks: always }),
     planMakePublic: ({ install, ...input }) =>
