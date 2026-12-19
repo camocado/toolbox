@@ -18,6 +18,9 @@ import * as Style from "../Style.ts";
 export const INDENT = "  ";
 
 const ESC = "\u001b[";
+const BOLD = `${ESC}1m`;
+/** Ends each piece of text Effect styles, bold included. */
+const RESET = `${ESC}0m`;
 /** Turns off the bold Effect draws every line of a message in. */
 const NOT_BOLD = `${ESC}22m`;
 const NO_COLOUR = `${ESC}39m`;
@@ -38,7 +41,7 @@ const leftOn = (text: string) => {
   let bold = "";
   for (const code of codesIn(text)) {
     if (code === NOT_BOLD) bold = "";
-    else if (code === `${ESC}1m`) bold = code;
+    else if (code === BOLD) bold = code;
     else colour = code === NO_COLOUR ? "" : code;
   }
   return `${bold}${colour}`;
@@ -64,6 +67,19 @@ const wrapped = (line: string, width: number): ReadonlyArray<string> => {
   return [...pieces, piece];
 };
 
+/**
+ * A frame with the switch between `labels` bold, so it stands out from what is
+ * listed above it: the last line that shows them both.
+ */
+const withBoldSwitch = (frame: string, labels: ReadonlyArray<string>) => {
+  const lines = frame.split("\n");
+  const at = lines.findLastIndex((line) => labels.every((label) => line.includes(label)));
+  const line = lines[at];
+  return line === undefined
+    ? frame
+    : lines.with(at, `${BOLD}${line.replaceAll(RESET, `${RESET}${BOLD}`)}${NOT_BOLD}`).join("\n");
+};
+
 /** A choice as it is shown under its question. */
 interface Described {
   /** What the choice is called, such as `yes`. */
@@ -78,16 +94,16 @@ interface Described {
  * @internal
  */
 export interface LaidOut {
-  /** The lines as the message holds them, unstyled. */
-  readonly message: string;
-  /** A frame of the prompt with those lines styled, and not bold. */
+  /** The lines as the message holds them, unstyled; none when there is nothing to show. */
+  readonly message: string | undefined;
+  /** A frame of the prompt with those lines styled and not bold, and a switch bold. */
   readonly restyle: (frame: string) => string;
 }
 
 /**
  * What goes between a question and its answer: `text`, then a line for each of
  * `choices` that has a description, `- yes: …`. Indented and wrapped to the
- * terminal; nothing when there is neither.
+ * terminal. `choices` are the sides of a switch, which is drawn bold.
  *
  * @internal
  */
@@ -110,7 +126,6 @@ export const laidOut = Effect.fnUntraced(function* (
       description === undefined ? [] : [{ line: `- ${named(label)}: ${description}`, hang: "  " }],
     ),
   ];
-  if (lines.length === 0) return undefined;
   const columns = Option.isSome(terminal) ? yield* terminal.value.columns : 0;
   // A terminal that doesn't know its width says 0.
   const width = columns === 0 ? Infinity : columns - INDENT.length;
@@ -119,16 +134,17 @@ export const laidOut = Effect.fnUntraced(function* (
       (piece, index) => `${INDENT}${index === 0 ? "" : hang}${piece}`,
     ),
   );
-  const start = Option.exists(capabilities, ({ canColor }) => canColor) ? NOT_BOLD : "";
+  const colours = Option.exists(capabilities, ({ canColor }) => canColor);
+  const start = colours ? NOT_BOLD : "";
   const drawn = styled
     .map((line) => ({ plain: plainOf(line), styled: `${start}${line}` }))
     .filter(({ plain }) => plain.trim() !== "");
   return {
-    message: styled.map(plainOf).join("\n"),
+    message: styled.length === 0 ? undefined : styled.map(plainOf).join("\n"),
     restyle: (frame) => {
       // In order, so a line that reads like a later one isn't taken for it.
       let next = 0;
-      return frame
+      const restyled = frame
         .split("\n")
         .map((line) => {
           const one = drawn[next];
@@ -137,6 +153,12 @@ export const laidOut = Effect.fnUntraced(function* (
           return line.replace(one.plain, () => one.styled);
         })
         .join("\n");
+      return colours && choices.length > 0
+        ? withBoldSwitch(
+            restyled,
+            choices.map(({ label }) => label),
+          )
+        : restyled;
     },
   } satisfies LaidOut;
 });

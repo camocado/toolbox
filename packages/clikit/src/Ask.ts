@@ -290,18 +290,18 @@ const sideOf = (given: string | SwitchSide | undefined, label: string): SwitchSi
 /** What `Ask` adds to a question's prompt, as `PromptOptions` takes it. */
 const answeredBy = (
   options: { readonly param: Param.Any & Asked; readonly textBefore?: string },
-  after: TextAfter.LaidOut | undefined,
+  after: TextAfter.LaidOut,
 ) => ({
   param: options.param,
   ...(options.textBefore === undefined ? {} : { textBefore: options.textBefore }),
-  ...(after === undefined ? {} : { restyle: after.restyle }),
+  restyle: after.restyle,
 });
 
 /** `given`'s value when there is one, and otherwise `prompt` asked, `after` drawn in it. */
 const givenOrAsked = Effect.fnUntraced(function* <A>(
   given: Option.Option<A>,
   options: { readonly param: Param.Any & Asked; readonly textBefore?: string },
-  after: TextAfter.LaidOut | undefined,
+  after: TextAfter.LaidOut,
   prompt: () => EffectPrompt.Prompt<A>,
 ) {
   if (Option.isSome(given)) {
@@ -329,7 +329,7 @@ const effectOptions = <
   },
 >(
   options: T,
-  after: TextAfter.LaidOut | undefined,
+  after: TextAfter.LaidOut,
 ) => {
   const {
     param: _param,
@@ -342,7 +342,7 @@ const effectOptions = <
   } = options;
   // A list of choices starts on its own line already; any other answer is put on one.
   const end = "choices" in options ? "" : `\n${TextAfter.INDENT.slice(1)}`;
-  return after === undefined
+  return after.message === undefined
     ? effect
     : {
         ...effect,
@@ -442,7 +442,7 @@ const offered = Effect.fnUntraced(function* <A, E, R>(options: Choosing<A, E, R>
 const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
   given: Option.Option<B>,
   options: Choosing<A, E, R>,
-  after: TextAfter.LaidOut | undefined,
+  after: TextAfter.LaidOut,
   prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<string>>) => EffectPrompt.Prompt<B>,
 ) {
   if (Option.isSome(given)) {
@@ -772,7 +772,7 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: Co
   return yield* givenOrAsked(confirmed(options.provided), options, after, () =>
     EffectPrompt.String({
       ...effectOptions(options, after),
-      message: `${options.message}${after === undefined ? " " : `\n${after.message}\n${TextAfter.INDENT}`}Type ${yes} to confirm:`,
+      message: `${options.message}${after.message === undefined ? " " : `\n${after.message}\n${TextAfter.INDENT}`}Type ${yes} to confirm:`,
       default: "",
       validate: yesOrNo,
     }).pipe(EffectPrompt.map((answer) => answer === "yes")),

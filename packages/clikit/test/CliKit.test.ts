@@ -1513,6 +1513,21 @@ describe("questions", () => {
       }),
     );
 
+    it.effect("leaves the switch under it bold, in every frame", () =>
+      Effect.gen(function* () {
+        const frames = (yield* framesOf(true)).slice(0, 2);
+        for (const frame of frames) {
+          const last = frame.split("\n").at(-1) ?? "";
+          expect(last.startsWith("\u001b[1m")).toBe(true);
+          // Whatever ends a style inside it doesn't end the bold.
+          expect(last.replaceAll("\u001b[0m\u001b[1m", "")).not.toContain("\u001b[0m");
+          expect(last).toContain("yes");
+        }
+        const [plain = ""] = yield* framesOf(false);
+        expect(plain.split("\n").at(-1)).not.toContain("\u001b[1m");
+      }),
+    );
+
     it.effect("is erased by as many rows as it shows, colour or not", () =>
       Effect.gen(function* () {
         // Long enough that its codes would take its lines past the terminal's width.
