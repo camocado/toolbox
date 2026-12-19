@@ -243,8 +243,16 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     for (const { what, manifest, problem } of [
-      { what: "isn't a JSON object", manifest: "[]", problem: "isn't a JSON object" },
-      { what: "isn't JSON", manifest: "{", problem: "isn't a JSON object" },
+      {
+        what: "isn't a JSON object",
+        manifest: "[]",
+        problem: "isn't a JSON object: Expected object",
+      },
+      {
+        what: "isn't JSON",
+        manifest: "{",
+        problem: "isn't a JSON object: Expected a valid JSON string",
+      },
       {
         what: "has an invalid dependency field",
         manifest: '{ "name": "broken", "dependencies": [] }',
@@ -269,38 +277,40 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       );
     }
 
-    it.effect("a CLI bundles a package whose manifest is wrong only where it isn't read", () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const { rk } = yield* Consumer.Consumer;
-        const dir = yield* writeCli({
-          name: "legacy-dependency",
-          devDependencies: { ...EDIT_CONFIG_DEPENDENCIES, legacy: "*" },
-        });
-        yield* installInto({
-          dir,
-          name: "legacy",
-          files: {
-            // Old packages give their license as an object.
-            "package.json": JSON.stringify({
-              name: "legacy",
-              version: "1.2.3",
-              main: "index.js",
-              license: { type: "MIT" },
-              devDependencies: [],
-            }),
-            "index.js": 'console.log("legacy");\n',
-          },
-        });
-        yield* fs.writeFileString(path.join(dir, "src/bin.ts"), 'import "legacy";\n');
-        expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
-        const built = yield* buildCli("legacy-dependency");
-        expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
-        expect(yield* fs.readFileString(path.join(dir, "THIRD_PARTY_NOTICES.md"))).toContain(
-          "## legacy@1.2.3\n\nLicense: none declared\n",
-        );
-      }),
+    it.effect(
+      "a CLI bundles a package with an object license, listed as none declared, and an unread field that is invalid",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { rk } = yield* Consumer.Consumer;
+          const dir = yield* writeCli({
+            name: "legacy-dependency",
+            devDependencies: { ...EDIT_CONFIG_DEPENDENCIES, legacy: "*" },
+          });
+          yield* installInto({
+            dir,
+            name: "legacy",
+            files: {
+              // Old packages give their license as an object.
+              "package.json": JSON.stringify({
+                name: "legacy",
+                version: "1.2.3",
+                main: "index.js",
+                license: { type: "MIT" },
+                devDependencies: [],
+              }),
+              "index.js": 'console.log("legacy");\n',
+            },
+          });
+          yield* fs.writeFileString(path.join(dir, "src/bin.ts"), 'import "legacy";\n');
+          expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+          const built = yield* buildCli("legacy-dependency");
+          expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          expect(yield* fs.readFileString(path.join(dir, "THIRD_PARTY_NOTICES.md"))).toContain(
+            "## legacy@1.2.3\n\nLicense: none declared\n",
+          );
+        }),
     );
 
     it.effect(

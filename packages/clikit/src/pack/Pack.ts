@@ -14,36 +14,29 @@ import * as Fs from "node:fs";
 import * as Path from "node:path";
 import { Effect, Result, Schema } from "effect";
 import type { PackUserConfig, TsdownPlugin } from "vite-plus/pack";
+import type * as PackageJson from "../repo/PackageJson.ts";
 
 const TypeId = "~@camocado/clikit/pack/Pack";
 
-/**
- * A `package.json` the build reads that isn't a JSON object.
- *
- * @category errors
- * @since 1.0.0
- */
-export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
-  `${TypeId}/InvalidManifest`,
-)("InvalidManifest", {
-  /** The file, absolute. */
-  path: Schema.String,
-}) {
+/** A `package.json` the build reads that isn't a JSON object. */
+class InvalidManifest extends Schema.TaggedError<InvalidManifest>(`${TypeId}/InvalidManifest`)(
+  "InvalidManifest",
+  {
+    /** The file, absolute. */
+    path: Schema.String,
+    /** What is wrong with it, as the decoder reported it. */
+    issue: Schema.String,
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.path} isn't a JSON object`;
+    return `${this.path} isn't a JSON object: ${this.issue}`;
   }
 }
 
-/**
- * A `package.json` whose dependency field the build reads isn't an object of
- * version ranges by package name.
- *
- * @category errors
- * @since 1.0.0
- */
-export class InvalidDependencies extends Schema.TaggedError<InvalidDependencies>(
+/** A dependency field the build reads that isn't an object of version ranges by package name. */
+class InvalidDependencies extends Schema.TaggedError<InvalidDependencies>(
   `${TypeId}/InvalidDependencies`,
 )("InvalidDependencies", {
   /** The file, absolute. */
@@ -58,14 +51,8 @@ export class InvalidDependencies extends Schema.TaggedError<InvalidDependencies>
   }
 }
 
-/**
- * Pack wrote a bundle before it resolved its config, so the CLI's folder isn't
- * known.
- *
- * @category errors
- * @since 1.0.0
- */
-export class ConfigNotResolved extends Schema.TaggedError<ConfigNotResolved>(
+/** Pack wrote a bundle before it resolved its config, so the CLI's folder isn't known. */
+class ConfigNotResolved extends Schema.TaggedError<ConfigNotResolved>(
   `${TypeId}/ConfigNotResolved`,
 )("ConfigNotResolved", {}) {
   readonly [TypeId] = TypeId;
@@ -100,24 +87,19 @@ const decodeDependencies = Schema.decodeUnknownResult(Schema.Record(Schema.Strin
 const readManifest = (path: string) =>
   Result.getOrThrowWith(
     decodeManifest(Fs.readFileSync(path, "utf8")),
-    () => new InvalidManifest({ path }),
+    (error) => new InvalidManifest({ path, issue: error.message }),
   );
 
-type DependencyField =
-  | "dependencies"
-  | "optionalDependencies"
-  | "peerDependencies"
-  | "devDependencies";
 const dependencyFields = [
   "dependencies",
   "optionalDependencies",
   "peerDependencies",
-] satisfies ReadonlyArray<DependencyField>;
+] satisfies ReadonlyArray<PackageJson.DependencyField>;
 
 /** Reads the dependency names the bundle can reach from a package manifest. */
 const dependencyNames = (options: {
   readonly dir: string;
-  readonly fields: ReadonlyArray<DependencyField>;
+  readonly fields: ReadonlyArray<PackageJson.DependencyField>;
 }) => {
   const path = Path.join(options.dir, "package.json");
   const manifest = readManifest(path);
