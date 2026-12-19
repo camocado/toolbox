@@ -47,12 +47,12 @@ const onNode = <A, E>(
   );
 
 describe("the disk Draft", () => {
-  it.effect("holds writes, copies and removes off the disk until commit", () =>
+  it.effect("holds writes and removes off the disk until commit", () =>
     onNode(
       Effect.gen(function* () {
         const { at } = yield* folder;
         const draft = yield* Draft.Draft;
-        yield* draft.copy(at("templates/basic"), at("widget"));
+        yield* draft.writeFileString(at("widget/package.json"), "{}");
         yield* draft.writeFileString(at("docs/notes.md"), "- widget");
         yield* draft.writeFileString(at("README.md"), "# Toy, with a widget");
         yield* draft.remove(at("old.txt"));
@@ -70,7 +70,8 @@ describe("the disk Draft", () => {
         const { at } = yield* folder;
         const draft = yield* Draft.Draft;
         const ran = yield* Ref.make<ReadonlyArray<string>>([]);
-        yield* draft.copy(at("templates/basic"), at("widget"));
+        yield* draft.writeFileString(at("widget/package.json"), "{}");
+        yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
         yield* draft.writeFileString(at("widget/package.json"), '{ "name": "widget" }');
         yield* draft.writeFileString(at("docs/notes.md"), "- widget");
         yield* draft.remove(at("old.txt"));
@@ -84,8 +85,8 @@ describe("the disk Draft", () => {
         yield* draft.afterCommitAction("format", record("format"));
         const committed = yield* commit(false);
         expect(committed.changes).toEqual([
-          { _tag: "Copy", from: at("templates/basic"), to: at("widget") },
           { _tag: "Create", path: at("widget/package.json") },
+          { _tag: "Create", path: at("widget/src/index.ts") },
           { _tag: "Create", path: at("docs/notes.md") },
           { _tag: "Remove", path: at("old.txt") },
           { _tag: "Remove", path: at("widget/src") },
@@ -129,7 +130,8 @@ describe("the disk Draft", () => {
       Effect.gen(function* () {
         const { at, root } = yield* folder;
         const draft = yield* Draft.Draft;
-        yield* draft.copy(at("templates/basic"), at("widget"));
+        yield* draft.writeFileString(at("widget/package.json"), "{}");
+        yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
         yield* draft.writeFileString(at("widget/README.md"), "# Widget");
         yield* draft.remove(at("widget/src"));
         yield* draft.remove(at("old.txt"));
@@ -146,55 +148,6 @@ describe("the disk Draft", () => {
     ),
   );
 
-  it.effect("a copy onto a directory merges into it, its files replacing those there", () =>
-    onNode(
-      Effect.gen(function* () {
-        const { at } = yield* folder;
-        const fs = yield* FileSystem.FileSystem;
-        yield* fs.makeDirectory(at("widget"));
-        yield* fs.writeFileString(at("widget/package.json"), "old");
-        yield* fs.writeFileString(at("widget/kept.txt"), "kept");
-        const draft = yield* Draft.Draft;
-        yield* draft.copy(at("templates/basic"), at("widget"));
-        expect(yield* draft.readFileString(at("widget/package.json"))).toBe("{}");
-        expect(yield* draft.readDirectory(at("widget"))).toEqual([
-          "kept.txt",
-          "package.json",
-          "src",
-        ]);
-        yield* commit(false);
-        expect(yield* onDisk(at("widget/package.json"))).toBe("{}");
-        expect(yield* onDisk(at("widget/kept.txt"))).toBe("kept");
-      }),
-    ),
-  );
-
-  it.effect("a commit that fails partway removes the directories its copies made", () =>
-    onNode(
-      Effect.gen(function* () {
-        const { at } = yield* folder;
-        const fs = yield* FileSystem.FileSystem;
-        const draft = yield* Draft.Draft;
-        const ran = yield* Ref.make(false);
-        yield* draft.copy(at("templates/basic"), at("widget"));
-        yield* draft.copy(at("templates/basic"), at("packages/new/gadget"));
-        yield* draft.copy(at("templates/basic"), at("templates/basic-copy"));
-        yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
-        yield* draft.afterCommitAction("install", Ref.set(ran, true));
-        // Something else puts a file where the write needs a directory.
-        yield* fs.writeFileString(at("blocked"), "in the way");
-        const error = yield* Effect.flip(commit(false));
-        expect(error).toMatchObject({ _tag: "PlatformError" });
-        expect(yield* fs.exists(at("widget"))).toBe(false);
-        expect(yield* fs.exists(at("packages"))).toBe(false);
-        // Beside the folder it was copied from, which stays.
-        expect(yield* fs.exists(at("templates/basic-copy"))).toBe(false);
-        expect(yield* fs.exists(at("templates/basic"))).toBe(true);
-        expect(yield* Ref.get(ran)).toBe(false);
-      }),
-    ),
-  );
-
   it.effect(
     "a commit that fails partway removes the directories its writes made, and no others",
     () =>
@@ -203,19 +156,24 @@ describe("the disk Draft", () => {
           const { at } = yield* folder;
           const fs = yield* FileSystem.FileSystem;
           const draft = yield* Draft.Draft;
+          const ran = yield* Ref.make(false);
           yield* draft.writeFileString(at("packages/widget/package.json"), "{}");
           yield* draft.writeFileString(at("packages/widget/src/index.ts"), "export {}");
           yield* draft.writeFileString(at("templates/basic/new.txt"), "new");
+          yield* draft.writeFileString(at("templates/other/package.json"), "{}");
           yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
+          yield* draft.afterCommitAction("install", Ref.set(ran, true));
           // Something else puts a file where the last write needs a directory.
           yield* fs.writeFileString(at("blocked"), "in the way");
           const error = yield* Effect.flip(commit(false));
           expect(error).toMatchObject({ _tag: "PlatformError" });
           expect(yield* fs.exists(at("packages"))).toBe(false);
+          expect(yield* fs.exists(at("templates/other"))).toBe(false);
           // A folder that was there keeps what it had, and what was written into it.
           expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
           expect(yield* onDisk(at("templates/basic/new.txt"))).toBe("new");
           expect(yield* onDisk(at("blocked"))).toBe("in the way");
+          expect(yield* Ref.get(ran)).toBe(false);
         }),
       ),
   );
@@ -246,7 +204,7 @@ describe("the disk Draft", () => {
         const draft = yield* Draft.Draft;
         const ran = yield* Ref.make(false);
         const before = yield* fs.readDirectory(root, { recursive: true });
-        yield* draft.copy(at("templates/basic"), at("widget"));
+        yield* draft.writeFileString(at("widget/package.json"), "{}");
         yield* draft.writeFileString(at("README.md"), "# Changed");
         yield* draft.remove(at("old.txt"));
         yield* draft.afterCommitAction("install", Ref.set(ran, true));
@@ -254,7 +212,7 @@ describe("the disk Draft", () => {
         expect(committed).toEqual({
           dryRun: true,
           changes: [
-            { _tag: "Copy", from: at("templates/basic"), to: at("widget") },
+            { _tag: "Create", path: at("widget/package.json") },
             { _tag: "Update", path: at("README.md") },
             { _tag: "Remove", path: at("old.txt") },
           ],

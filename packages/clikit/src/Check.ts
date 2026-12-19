@@ -197,7 +197,7 @@ const printFixed = Effect.fnUntraced(function* (options: {
   const line = yield* madeLine;
   const checkOf = new Map(options.reported.map(({ location, check }) => [location, check]));
   const made = options.changes.map((change) => ({
-    check: checkOf.get("to" in change ? change.to : change.path),
+    check: checkOf.get(change.path),
     text: line(change),
   }));
   const label = labels(made.flatMap(({ check }) => check ?? []));

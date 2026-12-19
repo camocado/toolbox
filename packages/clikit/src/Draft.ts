@@ -1,7 +1,7 @@
 /**
  * The Draft: the changes a command has made to files but not yet written.
  *
- * A command reads, writes, copies and removes through it. Reads see the run's
+ * A command reads, writes and removes through it. Reads see the run's
  * earlier changes, falling through to the files as they are otherwise; the
  * changes themselves are held until `commit`, which applies them in order and
  * then runs the after-commit actions, or under a dry run applies nothing and
@@ -89,11 +89,6 @@ export interface Service {
     contents: string,
   ) => Effect.Effect<void, PlatformError.PlatformError>;
   /**
-   * Holds a copy of a file or directory, which must be there. Copied onto a
-   * directory, it merges into it, its files replacing those of the same name.
-   */
-  readonly copy: (from: string, to: string) => Effect.Effect<void, PlatformError.PlatformError>;
-  /**
    * Holds the removal of a file or directory, if it is there. A symlink is
    * removed itself, one that leads nowhere included, never what it leads to.
    */
@@ -155,8 +150,8 @@ export class Draft extends Context.Service<Draft, Service>()("@camocado/clikit/D
  *
  * **Details**
  *
- * Writes, copies and removes reach the files only when the command commits. A
- * write or copy makes the directories it needs.
+ * Writes and removes reach the files only when the command commits. A write
+ * makes the directories it needs.
  *
  * **Example** (A CLI's Draft)
  *
@@ -191,9 +186,6 @@ export const layerFileSystem: Layer.Layer<Draft, never, FileSystem.FileSystem | 
               makeParent(file),
               fs.writeFileString(file, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
             ),
-          // Effect's copy skips files already at the target unless told to overwrite them.
-          Copy: ({ from, to }) =>
-            Effect.andThen(makeParent(to), fs.copy(from, to, { overwrite: true })),
           Remove: ({ path: target }) => fs.remove(target, { recursive: true, force: true }),
         }),
       });
@@ -249,8 +241,6 @@ export const outputText = (result: Committed) =>
           `${s.tag("dry run", s.style.caution)} nothing written. Would:`,
           ...result.changes.map(
             Change.Change.match({
-              Copy: ({ from, to }) =>
-                `  ${s.label("copy", s.style.addition)} ${s.path(from)} -> ${s.path(to)}`,
               Create: ({ path }) => `  ${s.label("create", s.style.addition)} ${s.path(path)}`,
               Update: ({ path }) => `  ${s.label("update", s.style.alteration)} ${s.path(path)}`,
               Remove: ({ path }) => `  ${s.label("remove", s.style.danger)} ${s.path(path)}`,
@@ -260,7 +250,7 @@ export const outputText = (result: Committed) =>
             (label) => `  ${s.label("run", Function.identity)} ${s.style.code(label)}`,
           ),
         ]
-      : result.changes.filter((change) => change._tag !== "Copy").map(made);
+      : result.changes.map(made);
   });
 
 /**
