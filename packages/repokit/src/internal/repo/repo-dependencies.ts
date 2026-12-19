@@ -41,22 +41,31 @@ export interface Candidate {
  */
 export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
+/** Whether other packages may depend on a member: one with something to use, and never an app. */
+const canBeDependency = (
+  options: Pick<Packages.Current, "root" | "path"> & { readonly member: Members.Member },
+) => isUsable(options.member) && !Packages.isApp(options);
+
 /**
- * One side of a Repo dependency: `target`, a managed package, or `dependency`,
- * a package in any folder.
+ * One side of a Repo dependency: `target`, a managed package or an app, or
+ * `dependency`, a package in any folder, an app included, so `dep add` can say
+ * why it refuses one.
  */
 type Side = "target" | "dependency";
 
 /** The packages that can be named on `side`, where they are, and which of them an error suggests. */
 const namedOn = (options: Packages.Current & { readonly side: Side }) =>
   options.side === "target"
-    ? { ...Packages.managed(options), isAvailable: () => true }
-    : // Only a usable one can be the dependency.
-      { among: Packages.everywhere(options), where: "the Repo", isAvailable: isUsable };
+    ? { ...Packages.dependencyTargets(options), isAvailable: () => true }
+    : {
+        among: Packages.everywhere(options),
+        where: "the Repo",
+        isAvailable: (member: Members.Member) => canBeDependency({ ...options, member }),
+      };
 
 /**
- * The packages that can be a dependency, sorted by name: every one with a
- * name, in any folder, never a template or the root.
+ * The packages with a name, sorted by it, in any folder, apps included: never
+ * a template or the root.
  *
  * @internal
  */
@@ -133,9 +142,9 @@ export const cycleThrough = (options: {
 
 /**
  * What `dep add` offers as the dependency of `target` in `field`: every
- * package with `exports` or `bin` but the target and those already in that
- * field. Those it would refuse for what the target is, such as a private one
- * for a public target, stay, so the refusal can say why.
+ * package with `exports` or `bin` but an app, the target and those already in
+ * that field. Those it would refuse for what the target is, such as a private
+ * one for a public target, stay, so the refusal can say why.
  *
  * @internal
  */
@@ -148,7 +157,10 @@ export const addChoices = Effect.fnUntraced(function* (options: {
   const target = yield* find({ ...repo, side: "target", name: options.target });
   const listed = target.member.manifest[field] ?? {};
   return candidates(repo)
-    .filter(({ member, name }) => isUsable(member) && name !== target.name && !(name in listed))
+    .filter(
+      ({ member, name }) =>
+        canBeDependency({ ...repo, member }) && name !== target.name && !(name in listed),
+    )
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
       packagePath: member.dir,

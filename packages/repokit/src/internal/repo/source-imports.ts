@@ -14,20 +14,26 @@ export const SOURCE_PATTERN = "#src/*";
 export const SOURCE_TARGET = "./src/*.ts";
 
 /**
+ * Whether a manifest has a `#src/*` import, whatever it leads to.
+ *
+ * @internal
+ */
+export const hasSourceImports = ({ imports }: Schema.JsonObject) =>
+  isObject(imports) && SOURCE_PATTERN in imports;
+
+/**
  * A manifest with `#src/*` in its `imports`, keeping every other key where it
- * was, and `imports` right after `exports` when it is new. A member without
- * `exports`, such as a folder of docs, has no modules to reach and is left
- * alone.
+ * was. `imports` is right after `exports` when it is new, or last without them.
  *
  * @internal
  */
 export const withSourceImports = (json: Schema.JsonObject): Schema.JsonObject => {
   const current = json["imports"];
-  if (!("exports" in json) || (isObject(current) && current[SOURCE_PATTERN] === SOURCE_TARGET)) {
+  if (isObject(current) && current[SOURCE_PATTERN] === SOURCE_TARGET) {
     return json;
   }
   const imports = { ...(isObject(current) ? current : {}), [SOURCE_PATTERN]: SOURCE_TARGET };
-  if ("imports" in json) {
+  if ("imports" in json || !("exports" in json)) {
     return { ...json, imports };
   }
   return Object.fromEntries(

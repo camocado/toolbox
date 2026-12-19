@@ -596,8 +596,11 @@ layer(NodeServices.layer)("Repo", (it) => {
         },
         (repo, root) =>
           Effect.gen(function* () {
-            // An app is no target: rk leaves apps/ alone.
-            expect(names(yield* repo.dependencyTargets)).toEqual(["@acme/a", "@acme/b"]);
+            expect(names(yield* repo.dependencyTargets)).toEqual([
+              "@acme/a",
+              "@acme/b",
+              "@repo/web",
+            ]);
             expect(
               names(
                 yield* repo.addableDependencies({ target: ref("@acme/a"), field: "dependencies" }),
@@ -660,7 +663,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       "packages/repokit/templates/pkg/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
-    it.effect("targets are the managed packages; never an app, a template or the root", () =>
+    it.effect("targets are the managed packages and the apps; never a template or the root", () =>
       inRepo(
         files,
         (repo) =>
@@ -668,9 +671,11 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(names(yield* repo.dependencyTargets)).toEqual([
               "@camocado/repokit",
               "@repo/a",
+              "@repo/api",
               "@repo/b",
               "@repo/c",
               "@repo/docs",
+              "@repo/web",
             ]);
           }),
         { templatesIn: "packages/repokit/templates" },
@@ -678,7 +683,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect(
-      "dep add offers what has exports or bin, but the target and what is already in the field",
+      "dep add offers what has exports or bin, but an app, the target and what is already in the field",
       () =>
         inRepo(files, (repo) =>
           Effect.gen(function* () {
@@ -686,12 +691,10 @@ layer(NodeServices.layer)("Repo", (it) => {
               repo.addableDependencies({ target: ref(target), field });
             expect(names(yield* offered("@repo/a", "devDependencies"))).toEqual([
               "@camocado/repokit",
-              "@repo/api",
               "@repo/c",
             ]);
             expect(names(yield* offered("@repo/a", "dependencies"))).toEqual([
               "@camocado/repokit",
-              "@repo/api",
               "@repo/b",
               "@repo/c",
             ]);
@@ -759,7 +762,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       ),
     );
 
-    it.effect("a package in tools/ is refused, listing those under packages/", () =>
+    it.effect("a package in tools/ is refused, listing those each command can act on", () =>
       inRepo(
         files,
         (repo) =>
@@ -768,14 +771,28 @@ layer(NodeServices.layer)("Repo", (it) => {
             const install = false;
             const dependency = { target: name, dependency: ref("@repo/b"), install };
             const refusals = [
-              yield* Effect.flip(repo.planRemove({ name, install })),
-              yield* Effect.flip(repo.planMakePublic({ name, install })),
-              yield* Effect.flip(repo.planAddDependency({ ...dependency, field: "dependencies" })),
-              yield* Effect.flip(repo.planRemoveDependency(dependency)),
+              {
+                where: "packages/",
+                refused: yield* Effect.flip(repo.planRemove({ name, install })),
+              },
+              {
+                where: "packages/",
+                refused: yield* Effect.flip(repo.planMakePublic({ name, install })),
+              },
+              {
+                where: "packages/ or apps/",
+                refused: yield* Effect.flip(
+                  repo.planAddDependency({ ...dependency, field: "dependencies" }),
+                ),
+              },
+              {
+                where: "packages/ or apps/",
+                refused: yield* Effect.flip(repo.planRemoveDependency(dependency)),
+              },
             ];
-            for (const refusal of refusals) {
-              expect(refusal.message).toBe(
-                "no package in packages/ is named @repo/gen. Available: @acme/c (packages/c), @repo/a (packages/a), @repo/b (packages/tooling/b)",
+            for (const { where, refused } of refusals) {
+              expect(refused.message).toBe(
+                `no package in ${where} is named @repo/gen. Available: @acme/c (packages/c), @repo/a (packages/a), @repo/b (packages/tooling/b)`,
               );
             }
             expect((yield* commit()).changes).toEqual([]);

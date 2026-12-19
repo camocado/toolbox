@@ -116,12 +116,15 @@ export const rm = Command.make(
     "Remove a Repo dependency from a package, even one on a name no package has",
   ),
   Options.examples([
-    { args: "@repo/app @repo/core", description: "Stop depending on it, after confirming" },
-    { args: "@repo/app @repo/core --auto-confirm", description: "Without the confirmation prompt" },
+    { args: "@repo/widget @repo/core", description: "Stop depending on it, after confirming" },
     {
-      args: "@repo/app @repo/gone",
+      args: "@repo/widget @repo/core --auto-confirm",
+      description: "Without the confirmation prompt",
+    },
+    {
+      args: "@repo/widget @repo/gone",
       description: "Remove one no package is named, as pkg check reports",
     },
-    { args: "@repo/app @repo/core --dry-run", description: "Show what would change" },
+    { args: "@repo/widget @repo/core --dry-run", description: "Show what would change" },
   ]),
 );

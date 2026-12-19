@@ -109,7 +109,7 @@ export interface Service {
     LoadError,
     Draft.Draft | Settings.Current
   >;
-  /** The managed packages, which `dep add` and `dep rm` may change. */
+  /** The managed packages and the apps, which `dep add` and `dep rm` may change. */
   readonly dependencyTargets: Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError,
@@ -529,7 +529,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
     removablePackages: inRepo(Packages.managedPackages),
-    dependencyTargets: inRepo(Packages.managedPackages),
+    dependencyTargets: inRepo(Packages.targetPackages),
     addableDependencies: (input) => inRepo(RepoDependencies.addChoices(input)),
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
     check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),

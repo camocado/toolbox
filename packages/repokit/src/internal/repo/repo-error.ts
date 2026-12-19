@@ -387,6 +387,30 @@ export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(
 }
 
 /**
+ * A package can't be made public while it depends on an app, which nothing may.
+ *
+ * @internal
+ */
+export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/DependsOnApp`)(
+  "DependsOnApp",
+  {
+    /** The package's directory. */
+    dir: Schema.String,
+    /** The names of the apps it depends on. */
+    dependencies: Schema.Array(Schema.String),
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.dir} depends on apps, which nothing may depend on: ${this.dependencies.join(", ")}; move what it uses into a package under packages/, and depend on that`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A manifest with no `name` field, where the plan needs one.
  *
  * @internal
@@ -625,6 +649,28 @@ export class NothingToUse extends Schema.TaggedError<NothingToUse>(`${TypeId}/No
 
   override get message() {
     return `${this.packageName} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * An app named as a dependency, which nothing may depend on.
+ *
+ * @internal
+ */
+export class AppDependency extends Schema.TaggedError<AppDependency>(`${TypeId}/AppDependency`)(
+  "AppDependency",
+  {
+    /** The app's name. */
+    packageName: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.packageName} can't be a dependency: it is an app, under apps/, and nothing may depend on one; move what others need into a package under packages/, and name that`;
   }
   override get [CliError.userMessage]() {
     return this.message;

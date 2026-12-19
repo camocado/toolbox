@@ -1508,6 +1508,46 @@ describe("a public package's build script", () => {
   });
 });
 
+describe("an app", () => {
+  const withApp = (json: object) => ({
+    ...TestRepo.PACKAGES,
+    [`${root}/apps/web/package.json`]: JSON.stringify({ name: "@repo/web", ...json }),
+  });
+  const exports = { ".": "./src/index.ts" };
+
+  it.effect("pkg check --fix reports one that isn't private or has exports, and fails", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* inMemory({ files: withApp({ exports }) });
+      expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(1);
+      const errors = yield* stderr;
+      expect(errors).toContain("[apps/web/package.json]: an app isn't private");
+      expect(errors).toContain("[apps/web/package.json]: an app has exports");
+      expect(yield* manifest("apps/web")).toEqual({ name: "@repo/web", exports });
+    }),
+  );
+
+  it.effect("dep add and dep rm change what one depends on, which pkg rm never deletes", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* inMemory({ files: withApp({ private: true }) });
+      expect(yield* run(repo, ["dep", "add", "@repo/web", "@acme/a"])).toBe(0);
+      expect((yield* manifest("apps/web")).dependencies).toEqual({ "@acme/a": "workspace:*" });
+      expect(yield* run(repo, ["dep", "rm", "@repo/web", "@acme/a", "--auto-confirm"])).toBe(0);
+      expect(yield* manifest("apps/web")).toEqual({ name: "@repo/web", private: true });
+      expect(yield* run(repo, ["pkg", "rm", "@repo/web", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("no package in packages/ is named @repo/web");
+    }),
+  );
+
+  it.effect("dep add refuses one as the dependency, saying why, and writes nothing", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* inMemory({ files: withApp({ private: true, exports }) });
+      expect(yield* run(repo, ["dep", "add", "@repo/foo", "@repo/web", "--dev"])).toBe(1);
+      expect(yield* stderr).toContain("@repo/web can't be a dependency: it is an app");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+});
+
 describe("pkg check", () => {
   const manifest = "/repo/packages/foo/package.json";
   const buildConfig = "/repo/packages/foo/tsconfig.build.json";
@@ -4112,9 +4152,9 @@ describe("--help", () => {
       args: ["pkg", "add"],
       example: "rk pkg add @acme/widget --template pkg-effect --visibility public",
     },
-    { args: ["dep"], example: "rk dep rm @repo/app @repo/core" },
-    { args: ["dep", "add"], example: "rk dep add @repo/app @repo/core" },
-    { args: ["dep", "rm"], example: "rk dep rm @repo/app @repo/core --auto-confirm" },
+    { args: ["dep"], example: "rk dep rm @repo/widget @repo/core" },
+    { args: ["dep", "add"], example: "rk dep add @repo/widget @repo/core" },
+    { args: ["dep", "rm"], example: "rk dep rm @repo/widget @repo/core --auto-confirm" },
     { args: ["pkg", "make-public"], example: "rk pkg make-public @repo/widget" },
     { args: ["init"], example: "rk init --private-scope @repo --public-scope @acme" },
     { args: ["config"], example: "rk config --public-scope @acme" },

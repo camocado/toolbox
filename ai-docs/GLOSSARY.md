@@ -49,8 +49,12 @@ One of the folder patterns a Repo lists its packages with, such as `packages/*`.
 _Avoid_: glob, workspace glob, package folder
 
 **Managed package**:
-A package `rk` may change: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template. A package elsewhere, such as an app, `rk` leaves alone.
+A package `rk` may create, make public or remove: one under `packages/`, at any depth, so one in a group folder such as `packages/tooling/` too, but never a template.
 _Avoid_: managed pattern, managed folder, managed workspace
+
+**App**:
+A package under `apps/`, at any depth: it is deployed, never published, and may depend on other packages, but nothing depends on it.
+_Avoid_: application, import-only package, service
 
 **AI docs**:
 The Markdown files that tell agents about a Repo: those in `ai-docs/`, and in `work/` the ones every area shares and each area's own.
