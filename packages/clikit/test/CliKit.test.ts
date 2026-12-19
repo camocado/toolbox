@@ -1613,6 +1613,21 @@ describe("the root", () => {
         NodeFs.rmSync(dir, { recursive: true });
       }),
   );
+
+  it.effect("is found above a directory where looking for the marker fails", () =>
+    Effect.gen(function* () {
+      const dir = makeTree();
+      NodeFs.mkdirSync(NodePath.join(dir, ".toy"));
+      NodeFs.writeFileSync(NodePath.join(dir, ".toy", "settings.json"), "");
+      // A file where the marker's folder would be, so the check is an error, not a no.
+      NodeFs.writeFileSync(NodePath.join(dir, "a", ".toy"), "");
+      const machine = { cwd: NodePath.join(dir, "a", "b") };
+      const rootMarker = ".toy/settings.json";
+      expect(yield* runCli({ command: toy, args: ["root"], rootMarker, machine })).toBe(0);
+      expect(yield* stdoutLines).toEqual([dir]);
+      NodeFs.rmSync(dir, { recursive: true });
+    }),
+  );
 });
 
 describe("a group without a subcommand", () => {

@@ -102,11 +102,13 @@ export class NoWorkspacePatterns extends Schema.TaggedError<NoWorkspacePatterns>
 )("NoWorkspacePatterns", {
   /** The folder `init` was run in. */
   root: Schema.String,
+  /** The command that sets a Repo up, such as `rk init`. */
+  initCommand: Schema.String,
 }) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.root} lists no workspace patterns, such as packages/*, and only a monorepo can be set up: add them where its package manager reads them, and run init again`;
+    return `${this.root} lists no workspace patterns, such as packages/*, and only a monorepo can be set up: add them where its package manager reads them, and run ${this.initCommand} again`;
   }
   override get [CliError.userMessage]() {
     return this.message;

@@ -26,6 +26,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import { ProcessExited } from "@camocado/clikit/CliKitError";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/internal/commands/rk";
 import * as RepoError from "#src/internal/repo/repo-error";
 import * as Settings from "#src/internal/repo/settings";
@@ -4676,8 +4677,13 @@ describe("finding the Repo", () => {
 
   it.effect("init sets up no folder above the one it is run in", () =>
     Effect.gen(function* () {
-      const { run, exists } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST, "packages/a.md": "" });
+      const { dir, run, exists } = yield* folderWith({
+        ...PNPM,
+        ...ROOT_MANIFEST,
+        "packages/a.md": "",
+      });
       expect(yield* run(["init", ...scopes], "packages")).toBe(1);
+      expect(yield* said).toContain(`Could not tell which package manager ${dir}/packages uses`);
       expect(yield* exists(".rk")).toBe(false);
       expect(yield* exists("packages/.rk")).toBe(false);
     }),
@@ -4692,6 +4698,8 @@ describe("finding the Repo", () => {
         // Enough for init to set it up, were it not inside one.
         "packages/foo/pnpm-workspace.yaml": "packages:\n  - packages/*\n",
         "packages/foo/package.json": ROOT_MANIFEST["package.json"],
+        // Looking for `.rk/settings.json` in this folder fails, as it can't hold one.
+        "packages/.rk": "",
       });
       expect(yield* run(["init", ...scopes], "packages/foo")).toBe(1);
       expect(yield* said).toContain(
@@ -4702,6 +4710,18 @@ describe("finding the Repo", () => {
     }),
   );
 
+  it.effect("init inside a Repo whose tools rk doesn't support refuses the same way", () =>
+    Effect.gen(function* () {
+      const { run } = yield* folderWith({
+        "bun.lock": "",
+        ".rk/settings.json": SET_UP[SETTINGS_FILE],
+        "packages/foo/package.json": "{}",
+      });
+      expect(yield* run(["init", ...scopes], "packages/foo")).toBe(1);
+      expect(yield* said).toContain("packages/foo is inside the repo at");
+    }),
+  );
+
   it.effect.each([
     { holding: "only a lockfile", files: { "pnpm-lock.yaml": "" } },
     { holding: "a workspace file listing no packages", files: { "pnpm-workspace.yaml": "" } },
@@ -4709,7 +4729,7 @@ describe("finding the Repo", () => {
     Effect.gen(function* () {
       const { run, exists } = yield* folderWith({ ...ROOT_MANIFEST, ...files });
       expect(yield* run(["init", ...scopes])).toBe(1);
-      expect(yield* said).toContain("lists no workspace patterns");
+      expect(yield* said).toMatch(/lists no workspace patterns.*and run rk init again/);
       expect(yield* exists(".rk")).toBe(false);
     }),
   );
@@ -4804,11 +4824,15 @@ describe("a repo that can't be loaded", () => {
     Effect.gen(function* () {
       const failing = Layer.effect(
         Repo.Repo,
-        Effect.fail(new RepoError.InvalidScope({ input: "Acme" })),
+        Effect.fail(
+          new Toolchain.UnsupportedPackageManager({ root: "/nowhere", supported: ["pnpm"] }),
+        ),
       );
       expect(yield* runIn(failing, ["pkg", "check", "--json"])).toBe(1);
       expect(yield* stdoutLines).toEqual([]);
-      expect(yield* stderr).toContain("ERROR\n  Acme is not a valid scope");
+      expect(yield* stderr).toContain(
+        "ERROR\n  Could not tell which package manager /nowhere uses; supported: pnpm",
+      );
     }),
   );
 });

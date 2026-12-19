@@ -6,6 +6,7 @@
 import { Effect, FileSystem, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
+import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
@@ -18,12 +19,7 @@ import * as Options from "./options.ts";
 import * as SettingFlags from "./setting-flags.ts";
 import * as SettingsOutput from "./settings-output.ts";
 
-/**
- * The command's name.
- *
- * @internal
- */
-export const INIT = "init";
+const INIT = "init";
 
 const settingFlags = SettingFlags.make("prompts when omitted");
 /** In the order they are asked, which a refusal names them in. */
@@ -99,19 +95,35 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
 });
 
 /**
- * Fails unless `init` was run in `root`: CliKit's root is the folder it was run
- * in, except inside a Repo already set up, whose root it is.
+ * The command that sets a Repo up, as an error names it: `rk init`.
+ *
+ * @internal
  */
-const atRoot = Effect.fnUntraced(function* (root: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const cwd = (yield* Path.Path).resolve();
-  // As CliKit resolves the root: one that can't be is used as it is.
-  const folder = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => cwd));
-  if (folder !== root) {
-    const cli = yield* Ask.CommandTree;
-    return yield* new RepoError.InsideRepo({ folder, root, initCommand: `${cli.name} ${INIT}` });
-  }
-});
+export const initCommand = Effect.map(Ask.CommandTree, (cli) => `${cli.name} ${INIT}`);
+
+/**
+ * Fails `command` before it runs, and before its Repo loads, inside a Repo
+ * already set up: CliKit's `Root` is the folder it was run in, except there,
+ * where it is that Repo's.
+ *
+ * @internal
+ */
+export const refuseInsideRepo = <const Name extends string, Input, ContextInput, E, R>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+) =>
+  Command.provideEffectDiscard(
+    command,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* CliKit.Root;
+      const cwd = (yield* Path.Path).resolve();
+      // As CliKit resolves the root: one that can't be is used as it is.
+      const folder = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => cwd));
+      if (folder !== root) {
+        return yield* new RepoError.InsideRepo({ folder, root, initCommand: yield* initCommand });
+      }
+    }),
+  );
 
 /** @internal */
 export const init = Command.make(
@@ -123,9 +135,11 @@ export const init = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      yield* atRoot(repo.root);
       if ((yield* repo.workspacePatterns).length === 0) {
-        return yield* new RepoError.NoWorkspacePatterns({ root: repo.root });
+        return yield* new RepoError.NoWorkspacePatterns({
+          root: repo.root,
+          initCommand: yield* initCommand,
+        });
       }
       const current = yield* SettingsFile.readPartial(repo.root);
       // First, so a Repo that lists no compiler fails before any question.

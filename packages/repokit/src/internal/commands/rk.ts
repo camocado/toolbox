@@ -10,7 +10,7 @@ import { aiDoc } from "./ai-doc.ts";
 import { config } from "./config.ts";
 import { dep } from "./dep.ts";
 import { doctor } from "./doctor.ts";
-import { init } from "./init.ts";
+import { init, refuseInsideRepo } from "./init.ts";
 import { jsdoc } from "./jsdoc.ts";
 import { pkg } from "./pkg.ts";
 import * as Settings from "./settings.ts";
@@ -25,8 +25,9 @@ import * as Settings from "./settings.ts";
  *
  * The `rk` executable runs it with CliKit's run mode and layer, and provides
  * the Draft on the disk. Each command is given `repo` itself, not the root
- * command, so that all but `init` check for the settings file before the Repo
- * loads: outside one its tools can't be told, and that isn't what is wrong.
+ * command, so that its own check comes before the Repo loads: for the settings
+ * file, or for `init`, that it isn't inside another Repo. Loading first would
+ * fail on the Repo's tools instead, which isn't what is wrong.
  *
  * @internal
  */
@@ -36,7 +37,7 @@ export const make = <E, R>(repo: Layer.Layer<Repo.Repo, E, R>) =>
     Settings.required,
     Command.withDescription("Manage this repo"),
     Command.withSubcommands([
-      init.pipe(Command.provide(repo)),
+      init.pipe(Command.provide(repo), refuseInsideRepo),
       config.pipe(Command.provide(repo), Settings.required),
       doctor.pipe(Command.provide(repo), Settings.provide),
       pkg.pipe(Command.provide(repo), Settings.provide),

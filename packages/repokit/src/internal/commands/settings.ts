@@ -5,20 +5,18 @@
  */
 import { Effect, Option, Path } from "effect";
 import { Command } from "effect/cli";
-import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as RepoError from "../repo/repo-error.ts";
 import * as Settings from "../repo/settings.ts";
 import * as SettingsFile from "../repo/settings-file.ts";
-import { INIT } from "./init.ts";
+import { initCommand } from "./init.ts";
 
 /** The failure of a command run where no Repo is set up, naming the command that sets one up. */
 const notSetUp = Effect.gen(function* () {
-  const cli = yield* Ask.CommandTree;
   return yield* new RepoError.NotSetUp({
     start: (yield* Path.Path).resolve(),
-    initCommand: `${cli.name} ${INIT}`,
+    initCommand: yield* initCommand,
   });
 });
 
