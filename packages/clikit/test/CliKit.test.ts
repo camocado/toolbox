@@ -1528,6 +1528,19 @@ describe("questions", () => {
       }),
     );
 
+    it.effect("are dim, beside titles that are bold, in every frame", () =>
+      Effect.gen(function* () {
+        const { frames } = yield* picking(true);
+        const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
+        for (const frame of frames.slice(0, 2)) {
+          expect(frame).toContain("\u001b[1myes\u001b[0m");
+          expect(frame).toContain("\u001b[1mno\u001b[0m");
+          expect(frame).toContain(dim(`runs ${code("toy go")} once`));
+          expect(frame).toContain(dim("leaves it"));
+        }
+      }),
+    );
+
     it.effect("keep their styles in every frame", () =>
       Effect.gen(function* () {
         const { frames } = yield* picking(true);

@@ -21,7 +21,9 @@ const ESC = "\u001b[";
 const BOLD = `${ESC}1m`;
 /** Ends each piece of text Effect styles, bold included. */
 const RESET = `${ESC}0m`;
-/** Turns off the bold Effect draws every line of a message in. */
+/** Fainter than the text around it, in whatever colour it has. */
+const DIM = `${ESC}2m`;
+/** Turns off dim, and the bold Effect draws every line of a message in. */
 const NOT_BOLD = `${ESC}22m`;
 const NO_COLOUR = `${ESC}39m`;
 
@@ -171,8 +173,8 @@ const AFTER_TITLE = " ";
 
 /**
  * A Select's choices with each one's description beside its title, in a column
- * and wrapped under itself, where Effect shows only the current choice's. The
- * title Effect is given holds both, plain; `restyle` puts the styles in, and
+ * and wrapped under itself, where Effect shows only the current choice's. Its
+ * title is bold and its description dim, so the answers stand out. The title Effect is given holds both, plain; `restyle` puts the styles in, and
  * leaves the title alone once it is picked.
  *
  * @internal
@@ -198,8 +200,10 @@ export const describedChoices = Effect.fnUntraced(function* <A>(
       const space = `${index === 0 ? "" : POINTER}${" ".repeat(indent - start.length)}`;
       return {
         plain: `${start}${space}${plainOf(piece)}`,
-        // The title keeps how Effect draws it, and the description has its own styles.
-        styled: `${start}${colours ? RESET : ""}${space}${piece}`,
+        // The title is bold in how Effect draws it, and the description dim in its own styles.
+        styled: colours
+          ? `${start === "" ? "" : BOLD}${start}${RESET}${space}${DIM}${piece}${NOT_BOLD}`
+          : `${start}${space}${piece}`,
       };
     });
     const title = choice.title;
