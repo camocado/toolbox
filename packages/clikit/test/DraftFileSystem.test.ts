@@ -195,6 +195,31 @@ describe("the disk Draft", () => {
     ),
   );
 
+  it.effect(
+    "a commit that fails partway removes the directories its writes made, and no others",
+    () =>
+      onNode(
+        Effect.gen(function* () {
+          const { at } = yield* folder;
+          const fs = yield* FileSystem.FileSystem;
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(at("packages/widget/package.json"), "{}");
+          yield* draft.writeFileString(at("packages/widget/src/index.ts"), "export {}");
+          yield* draft.writeFileString(at("templates/basic/new.txt"), "new");
+          yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
+          // Something else puts a file where the last write needs a directory.
+          yield* fs.writeFileString(at("blocked"), "in the way");
+          const error = yield* Effect.flip(commit(false));
+          expect(error).toMatchObject({ _tag: "PlatformError" });
+          expect(yield* fs.exists(at("packages"))).toBe(false);
+          // A folder that was there keeps what it had, and what was written into it.
+          expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
+          expect(yield* onDisk(at("templates/basic/new.txt"))).toBe("new");
+          expect(yield* onDisk(at("blocked"))).toBe("in the way");
+        }),
+      ),
+  );
+
   it.effect("under a dry run writes nothing and runs nothing, and reports the same", () =>
     onNode(
       Effect.gen(function* () {
