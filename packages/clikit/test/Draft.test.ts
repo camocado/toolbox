@@ -29,10 +29,9 @@ const disk = {
 };
 
 /**
- * Writes a template's manifest elsewhere, writes a file and reads it back, builds on what it read,
- * then removes a file, and queues two after-commit actions, which record
- * themselves in `ran`.
- * `--no-install` leaves the install to the person.
+ * Makes each kind of change, some from what it read back, and queues two
+ * after-commit actions, which record themselves in `ran`. `--no-install`
+ * leaves the install to the person.
  */
 const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
   Command.make(

@@ -74,6 +74,7 @@ describe("the disk Draft", () => {
         yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
         yield* draft.writeFileString(at("widget/package.json"), '{ "name": "widget" }');
         yield* draft.writeFileString(at("docs/notes.md"), "- widget");
+        yield* draft.writeFileString(at("README.md"), "# Changed");
         yield* draft.remove(at("old.txt"));
         yield* draft.remove(at("widget/src"));
         // Each action records what it finds on the disk when it runs.
@@ -88,6 +89,7 @@ describe("the disk Draft", () => {
           { _tag: "Create", path: at("widget/package.json") },
           { _tag: "Create", path: at("widget/src/index.ts") },
           { _tag: "Create", path: at("docs/notes.md") },
+          { _tag: "Update", path: at("README.md") },
           { _tag: "Remove", path: at("old.txt") },
           { _tag: "Remove", path: at("widget/src") },
         ]);
@@ -96,9 +98,9 @@ describe("the disk Draft", () => {
           'format: { "name": "widget" }',
         ]);
         expect(yield* onDisk(at("docs/notes.md"))).toBe("- widget");
+        expect(yield* onDisk(at("README.md"))).toBe("# Changed");
         expect(yield* onDisk(at("old.txt"))).toBeUndefined();
         expect(yield* onDisk(at("widget/src/index.ts"))).toBeUndefined();
-        expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
       }),
     ),
   );
@@ -149,7 +151,7 @@ describe("the disk Draft", () => {
   );
 
   it.effect(
-    "a commit that fails partway removes the directories its writes made, and no others",
+    "a commit that fails partway removes only the directories its writes made, and runs no action",
     () =>
       onNode(
         Effect.gen(function* () {
