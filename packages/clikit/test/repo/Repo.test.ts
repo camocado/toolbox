@@ -237,6 +237,20 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     );
   });
 
+  it.effect("pnpm's overrides are those of the workspace file, and none without one", () =>
+    Effect.gen(function* () {
+      const file = "/repo/pnpm-workspace.yaml";
+      const overridesIn = (files: Readonly<Record<string, string>>) =>
+        Pnpm.packageManager.overrides("/repo").pipe(Effect.provide(TestDraft.layer({ files })));
+      expect(yield* overridesIn({ [file]: "overrides:\n  vite@*: 8.0.0\n" })).toEqual({
+        file,
+        entries: { "vite@*": "8.0.0" },
+      });
+      expect(yield* overridesIn({ [file]: "overrides:\n" })).toEqual({ file, entries: {} });
+      expect(yield* overridesIn({})).toEqual({ file, entries: {} });
+    }),
+  );
+
   it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
     Effect.gen(function* () {
       const root = yield* fixture({ "yarn.lock": "" });

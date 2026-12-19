@@ -809,7 +809,7 @@ describe("a Repo's settings file", () => {
     ["config"],
     ["pkg"],
     ["pkg", "check"],
-    ["pkg", "add", "@repo/widget", "--kind", "library"],
+    ["pkg", "add", "@repo/widget", "--kind", "library", "--visibility", "private"],
     ["pkg", "make-public", "@repo/foo"],
     ["pkg", "rm", "@repo/foo", "--auto-confirm"],
     ["dep", "add", "@acme/a", "@acme/b"],
@@ -1100,7 +1100,8 @@ describe("pkg rm", () => {
 });
 
 describe("pkg add", () => {
-  const args = ["pkg", "add", "@repo/widget", "--kind", "library"];
+  const ofKind = ["pkg", "add", "@repo/widget", "--kind", "library"];
+  const args = [...ofKind, "--visibility", "private"];
   const widget = "/repo/packages/widget";
   const create = (file: string) => ({ _tag: "Create", path: `${widget}/${file}` });
   /** Every file of a private Library. */
@@ -1210,18 +1211,22 @@ describe("pkg add", () => {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "add", "@repo/widget"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --kind. Available: library\n  rk pkg add @repo/widget --kind <kind>",
+        "so pass --kind. Available: library\n  rk pkg add @repo/widget --kind <kind> --visibility <visibility>",
       );
     }),
   );
 
-  it.effect("no longer takes --template", () =>
-    Effect.gen(function* () {
-      const { commits, repo } = yield* inMemory();
-      expect(yield* run(repo, [...args, "--template", "pkg-effect"])).toBe(1);
-      expect(yield* stderr).toContain("--template");
-      expect(yield* commits).toEqual([]);
-    }),
+  it.effect(
+    "without --visibility and without a terminal, refuses naming it, and adds nothing",
+    () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, ofKind)).toBe(1);
+        expect(yield* stderr).toContain(
+          "so pass --visibility. Available: private, public\n  rk pkg add @repo/widget --kind library --visibility <visibility>",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
   );
 
   it.effect.each([
@@ -1242,15 +1247,6 @@ describe("pkg add", () => {
       }),
   );
 
-  it.effect("without --visibility and without a terminal, adds a private package", () =>
-    Effect.gen(function* () {
-      const { manifest, repo } = yield* inMemory();
-      expect(yield* run(repo, [...args, "--json"])).toBe(0);
-      expect(yield* json).toMatchObject({ visibility: "private" });
-      expect(yield* manifest("packages/widget")).toMatchObject({ private: true });
-    }),
-  );
-
   it.effect("a private package changes nothing in another, even one pkg check would fix", () =>
     Effect.gen(function* () {
       const drifted = TestRepo.privatePackage("foo", { exports: { "./*": "./src/*.ts" } });
@@ -1263,7 +1259,7 @@ describe("pkg add", () => {
   it.effect("an unknown --visibility is a bad command line, under --json too", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory();
-      expect(yield* run(repo, [...args, "--visibility", "secret", "--json"])).toBe(1);
+      expect(yield* run(repo, [...ofKind, "--visibility", "secret", "--json"])).toBe(1);
       expect(yield* stderr).toContain("--visibility");
       expect(yield* commits).toEqual([]);
     }),
@@ -1272,7 +1268,7 @@ describe("pkg add", () => {
   it.effect("an unknown --visibility shows the help and the error, in text mode", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      expect(yield* run(repo, [...args, "--visibility", "secret"])).toBe(1);
+      expect(yield* run(repo, [...ofKind, "--visibility", "secret"])).toBe(1);
       expect((yield* stdoutLines).join("\n")).toContain("USAGE");
       expect(yield* stderr).toContain("--visibility");
     }),
@@ -1299,7 +1295,9 @@ describe("pkg add", () => {
           terminal: true,
         }),
       ).toBe(1);
-      expect(yield* stderr).toContain("rk pkg add @repo/widget --json --no-input --kind <kind>");
+      expect(yield* stderr).toContain(
+        "rk pkg add @repo/widget --json --no-input --kind <kind> --visibility <visibility>",
+      );
     }),
   );
 
@@ -1318,7 +1316,7 @@ describe("pkg add", () => {
 
   it.effect.each([
     { flags: ["--dry-run"], dryRun: true },
-    { flags: ["--visibility", "private"], dryRun: false },
+    { flags: [], dryRun: false },
   ])("with $flags --json, reports each file and the tools it runs", ({ flags, dryRun }) =>
     Effect.gen(function* () {
       const { exists, repo } = yield* inMemory();
@@ -1625,7 +1623,7 @@ describe("a public package's build script", () => {
     it.effect("a private package, whose scripts it leaves alone, is still added", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({ files: withoutTsrs });
-        const args = ["pkg", "add", "@repo/widget", "--kind", "library"];
+        const args = ["pkg", "add", "@repo/widget", "--kind", "library", "--visibility", "private"];
         expect(yield* run(repo, args)).toBe(0);
       }),
     );
@@ -4252,7 +4250,16 @@ describe("colour", () => {
   it.effect("styles a dry run's changes by what they do to the Repo", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory();
-      const add = ["pkg", "add", "@repo/widget", "--kind", "library", "--dry-run"];
+      const add = [
+        "pkg",
+        "add",
+        "@repo/widget",
+        "--kind",
+        "library",
+        "--visibility",
+        "private",
+        "--dry-run",
+      ];
       expect(yield* run(repo, add, { colors: true })).toBe(0);
       const { repo: other } = yield* inMemory();
       const publish = ["pkg", "make-public", "@repo/foo", "--dry-run"];

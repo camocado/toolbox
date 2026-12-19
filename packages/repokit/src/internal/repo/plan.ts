@@ -39,6 +39,7 @@ import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
 import type * as Starters from "./starters.ts";
 import * as ViteConfigs from "./vite-configs.ts";
+import * as ViteOverride from "./vite-override.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
 
 /**
@@ -688,7 +689,8 @@ export interface Checked {
  * rest, all through `Findings`. An app, a package under `apps/`, has rules of
  * its own. No package, wherever it is, may depend on an
  * app or share another's name, the root's included. The workspace file's `peers`
- * catalog allows each version its other catalogs have.
+ * catalog allows each version its other catalogs have, and a Repo that tests
+ * with `@effect/vitest` under Vite+ overrides `vite` with its core.
  *
  * **Details**
  *
@@ -707,6 +709,7 @@ export interface Checked {
  */
 export const check = Effect.fn("Plan.check")(function* () {
   yield* Catalogs.checkPeers;
+  yield* ViteOverride.check;
   const { relinks } = yield* runRules();
   return {
     packages: Packages.managed(yield* Packages.current).among.length,

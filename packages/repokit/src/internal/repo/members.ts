@@ -55,6 +55,8 @@ export interface Service {
   readonly patterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** The Repo's catalogs, and the file they are in. */
   readonly catalogs: Effect.Effect<PackageManager.Catalogs, LoadError, Draft.Draft>;
+  /** The Repo's overrides, and the file they are in. */
+  readonly overrides: Effect.Effect<PackageManager.Overrides, LoadError, Draft.Draft>;
   /** The folder the files repokit copies are in, absolute. */
   readonly templatesDir: string;
   /** Every member as this run has left it, the root included. */
@@ -119,6 +121,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       RepoError.draftFailed,
     ),
     catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
+    overrides: toolchain.overrides.pipe(RepoError.draftFailed),
     templatesDir,
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf)),

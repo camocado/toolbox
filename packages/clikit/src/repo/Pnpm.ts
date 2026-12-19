@@ -21,6 +21,11 @@ const WithCatalogs = Schema.NullOr(
     catalogs: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Catalog))),
   }),
 );
+const WithOverrides = Schema.NullOr(
+  Schema.Struct({
+    overrides: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  }),
+);
 const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
 
 /**
@@ -65,7 +70,8 @@ const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Sche
 });
 
 /**
- * pnpm: its Workspace patterns and catalogs are those in `pnpm-workspace.yaml`.
+ * pnpm: its Workspace patterns, catalogs and overrides are those in
+ * `pnpm-workspace.yaml`.
  *
  * @category models
  * @since 1.0.0
@@ -87,6 +93,10 @@ export const packageManager: PackageManager.PackageManager = {
         ),
       ),
     };
+  }),
+  overrides: Effect.fn("Pnpm.overrides")(function* (root) {
+    const workspace = yield* readWorkspace(root, WithOverrides);
+    return { file: yield* workspaceFile(root), entries: workspace?.overrides ?? {} };
   }),
   packages: (root) => listed(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
   install: (root) =>

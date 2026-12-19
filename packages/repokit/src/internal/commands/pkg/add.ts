@@ -82,7 +82,7 @@ export const add = Command.make(
   ),
   Options.examples([
     {
-      args: "@repo/widget --kind library",
+      args: "@repo/widget --kind library --visibility private",
       description: "Add a private Library",
     },
     {
@@ -90,11 +90,11 @@ export const add = Command.make(
       description: "Add a Library published to npm, in the repo's public scope",
     },
     {
-      args: "@repo/widget --kind library --folder packages/tooling",
+      args: "@repo/widget --kind library --visibility private --folder packages/tooling",
       description: `Choose the folder, when Workspace patterns reach several under ${Workspaces.WHERE}`,
     },
     {
-      args: "@repo/widget --kind library --dry-run",
+      args: "@repo/widget --kind library --visibility private --dry-run",
       description: "List every file that would be written, and write nothing",
     },
   ]),

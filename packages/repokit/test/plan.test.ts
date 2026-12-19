@@ -362,6 +362,80 @@ describe("Plan.check", () => {
     });
   });
 
+  describe("the override of vite, in a Repo that tests with @effect/vitest under Vite+", () => {
+    const CORE = "npm:@voidzero-dev/vite-plus-core@8.4.2000";
+    /** A Repo with `workspace` in its workspace file, and what its root and a package list. */
+    const testing = (options: {
+      readonly workspace: ReadonlyArray<string>;
+      readonly root?: Schema.JsonObject;
+      readonly tests?: Schema.JsonObject;
+    }) => {
+      const {
+        workspace,
+        root = { "vite-plus": "1.10.0" },
+        tests = { "@effect/vitest": "4.2.1" },
+      } = options;
+      return repoOf({
+        "pnpm-workspace.yaml": [...workspace, ""].join("\n"),
+        "package.json": { ...ROOT_MANIFEST, devDependencies: root },
+        "packages/a/package.json": { name: "@repo/a", private: true, devDependencies: tests },
+      });
+    };
+
+    it.each([
+      ["there is none", ["packages:", "  - packages/*"]],
+      ["it is another Vite", ["overrides:", "  vite: 8.0.0"]],
+      ["it is for one package alone", ["overrides:", `  "other>vite": ${CORE}`]],
+      [
+        "its catalog has another Vite",
+        ["catalog:", "  vite: 8.0.0", "overrides:", '  vite: "catalog:"'],
+      ],
+    ])("is reported when %s, and not written", (_when, workspace) => {
+      const repo = testing({ workspace });
+      expect(findingsOf(repo)).toEqual([
+        {
+          location: "pnpm-workspace.yaml",
+          problem:
+            "vite isn't overridden with Vite+'s core, so @effect/vitest gets a vitest apart from the one vp test runs, and tests that share a layer fail",
+          fix: Findings.manual(
+            'add "vite@*": "npm:@voidzero-dev/vite-plus-core@<version>" to overrides, at the version vite-plus depends on, and install',
+          ),
+        },
+      ]);
+      expect(writes(repo)).toEqual([]);
+    });
+
+    it.each([
+      { how: "names the core", workspace: ["overrides:", `  vite@*: ${CORE}`], root: {} },
+      {
+        how: "names a catalog that has it",
+        workspace: [
+          "catalogs:",
+          "  tooling:",
+          `    vite: ${CORE}`,
+          "overrides:",
+          '  vite: "catalog:tooling"',
+        ],
+        root: {},
+      },
+      {
+        how: "names the root's own",
+        workspace: ["overrides:", "  vite: $vite"],
+        root: { vite: CORE },
+      },
+    ])("is accepted when it $how", ({ workspace, root }) => {
+      const repo = testing({ workspace, root: { "vite-plus": "1.10.0", ...root } });
+      expect(run(check(repo))).toEqual(NOTHING);
+    });
+
+    it.each([
+      { without: "Vite+", lists: { root: {} } },
+      { without: "@effect/vitest", lists: { tests: {} } },
+    ])("isn't needed without $without", ({ lists }) => {
+      expect(run(check(testing({ workspace: [], ...lists })))).toEqual(NOTHING);
+    });
+  });
+
   describe("an app, a package under apps/", () => {
     const manifest = "apps/web/package.json";
     const notPrivate = {

@@ -9,7 +9,6 @@ import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
-import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Options from "../options.ts";
 
 /**
@@ -56,18 +55,15 @@ export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<M
 /** @internal */
 export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
   Flag.withDescription(
-    "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted; private when nobody can answer)",
+    "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted)",
   ),
   Flag.optional,
-  // Asked whenever it is missing, but not needed: marked `ifMissing`, the command
-  // to run instead would ask for it, when leaving it out means private.
-  Ask.conditionally,
+  Ask.ifMissing,
 );
 
 /**
  * A new package's visibility: the one given, or else one picked, private
- * first. When nobody can answer it is private, so nothing is made public by
- * accident.
+ * first. There is no default: a package is made public, or not, on purpose.
  *
  * @internal
  */
@@ -83,7 +79,7 @@ export const chooseVisibility = Effect.fnUntraced(function* (
       { title: "public", value: "public", description: "published to npm" },
     ]),
     what: "visibilities",
-  }).pipe(Effect.catchIf(Schema.is(CliKitError.MissingInput), () => Effect.succeed("private")));
+  });
   return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
 });
 

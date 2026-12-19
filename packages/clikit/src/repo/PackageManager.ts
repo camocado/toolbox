@@ -29,6 +29,19 @@ export interface Catalogs {
 }
 
 /**
+ * The versions a Repo forces on every package in its tree, and where.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Overrides {
+  /** The file they are in, absolute, whether or not it is there. */
+  readonly file: string;
+  /** The specifier each forces, by what it applies to, as written: `vite`, or `vite@*`. */
+  readonly entries: Readonly<Record<string, string>>;
+}
+
+/**
  * A package manager a CLI supports. `root` is the Repo's root, absolute.
  *
  * @category models
@@ -52,6 +65,14 @@ export interface PackageManager {
     root: string,
   ) => Effect.Effect<
     Catalogs,
+    InvalidWorkspace | PlatformError.PlatformError,
+    Draft.Draft | Path.Path
+  >;
+  /** The Repo's overrides; no entries when it has none. */
+  readonly overrides: (
+    root: string,
+  ) => Effect.Effect<
+    Overrides,
     InvalidWorkspace | PlatformError.PlatformError,
     Draft.Draft | Path.Path
   >;
@@ -106,8 +127,8 @@ export class UnexpectedOutput extends Schema.TaggedError<UnexpectedOutput>(
 }
 
 /**
- * The file that lists a Repo's Workspace patterns, and may hold its catalogs,
- * can't be read as one.
+ * The file that lists a Repo's Workspace patterns, and may hold its catalogs
+ * and overrides, can't be read as one.
  *
  * @category errors
  * @since 1.0.0
