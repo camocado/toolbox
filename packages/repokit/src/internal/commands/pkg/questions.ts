@@ -59,6 +59,8 @@ export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.liter
     "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted; private when nobody can answer)",
   ),
   Flag.optional,
+  // Asked whenever it is missing, but not needed: marked `ifMissing`, the command
+  // to run instead would ask for it, when leaving it out means private.
   Ask.conditionally,
 );
 

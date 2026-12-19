@@ -81,7 +81,7 @@ const marked = <Kind extends Param.ParamKind, A>(
  *
  * **When to use**
  *
- * For a value every run of the command needs, such as `pkg add`'s template.
+ * For a value every run of the command needs, such as `pkg add`'s kind.
  * For one only some runs need, use `Ask.conditionally`.
  *
  * **Details**
@@ -437,7 +437,7 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R>(
  *   param: templateFlag,
  *   provided: given,
  *   message: "Which template?",
- *   choices: Effect.succeed(["pkg-effect"]),
+ *   choices: Effect.succeed(["minimal", "full"]),
  *   what: "templates"
  * })
  * ```

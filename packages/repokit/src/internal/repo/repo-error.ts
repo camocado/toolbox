@@ -241,6 +241,28 @@ export class AlreadyExists extends Schema.TaggedError<AlreadyExists>(`${TypeId}/
 }
 
 /**
+ * A name another package of the Repo has, so `pkg add` won't give it to a
+ * second one.
+ *
+ * @internal
+ */
+export class NameTaken extends Schema.TaggedError<NameTaken>(`${TypeId}/NameTaken`)("NameTaken", {
+  /** The name, scope included. */
+  packageName: Schema.String,
+  /** The directory of the package that has it. */
+  dir: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.packageName} is already the name of the package in ${this.dir}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A package that other manifests still list as a dependency, so `pkg rm`
  * refuses it.
  *

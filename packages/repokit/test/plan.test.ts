@@ -1302,6 +1302,26 @@ layer(Path.layer)("Plan.create", (it) => {
   );
 });
 
+layer(Path.layer)("Plan.create, of a name another package has", (it) => {
+  it.effect("refuses it in another folder, naming the package that has it, and holds nothing", () =>
+    Effect.gen(function* () {
+      const repo = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
+      const { error, changes } = yield* Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
+        );
+        return { error, changes: (yield* commit).changes };
+      }).pipe(inRepo(repo));
+      expect(error).toMatchObject({
+        _tag: "NameTaken",
+        packageName: "@repo/widget",
+        dir: at("packages/widget"),
+      });
+      expect(changes).toEqual([]);
+    }),
+  );
+});
+
 layer(Path.layer)("Plan.remove", (it) => {
   it.effect("refuses while any member depends on it, listing each field", () =>
     Effect.gen(function* () {

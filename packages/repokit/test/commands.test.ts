@@ -1104,15 +1104,7 @@ describe("pkg add", () => {
   const widget = "/repo/packages/widget";
   const create = (file: string) => ({ _tag: "Create", path: `${widget}/${file}` });
   /** Every file of a private Library. */
-  const created = [
-    "package.json",
-    "tsconfig.json",
-    "src/Greeter.ts",
-    "src/index.ts",
-    "src/internal/format.ts",
-    "test/Greeter.test.ts",
-    "test/fixtures/sample.json",
-  ].map(create);
+  const created = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES].map(create);
   const dependencies = {
     peerDependencies: { effect: "catalog:peers" },
     devDependencies: {
@@ -4275,15 +4267,9 @@ describe("colour", () => {
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
-        ...[
-          "package.json",
-          "tsconfig.json",
-          "src/Greeter.ts",
-          "src/index.ts",
-          "src/internal/format.ts",
-          "test/Greeter.test.ts",
-          "test/fixtures/sample.json",
-        ].map((file) => `  ${green("create")} ${code(`packages/widget/${file}`)}`),
+        ...["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES].map(
+          (file) => `  ${green("create")} ${code(`packages/widget/${file}`)}`,
+        ),
         ...tools,
         heading,
         `  ${yellow("update")} ${code("packages/foo/package.json")}`,

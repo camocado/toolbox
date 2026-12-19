@@ -293,18 +293,19 @@ const appRules = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** Which packages a run of the rules holds to them. */
-interface RulesOptions {
-  /** A package this run created, absolute, which the Repo doesn't list yet. */
-  readonly created?: string;
-  /** Whether only that one is held to them; every package unless given. */
-  readonly alone?: boolean;
-}
+/** Which packages a run of the rules holds to them: every one, unless `alone`. */
+type RulesOptions =
+  | { readonly created?: never; readonly alone?: never }
+  | {
+      /** A package this run created, absolute, which the Repo doesn't list yet. */
+      readonly created: string;
+      /** Whether only that one is held to them. */
+      readonly alone?: boolean;
+    };
 
 /**
  * The rules every package is held to, run on each in turn: a public one's by
- * its kind, and an app's of its own. `created` is a package this run created,
- * which the Repo doesn't list yet.
+ * its kind, and an app's of its own.
  */
 const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   const findings = yield* Findings.Findings;
@@ -840,7 +841,7 @@ export interface CreateInput {
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
- * and a public package named outside the public scope. A private package named
+ * a name another package has, and a public package named outside the public scope. A private package named
  * in a scope of its own keeps it.
  *
  * @internal
@@ -867,6 +868,12 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   }
   const ownScope = visibility === "public" ? settings.publicScope : settings.privateScope;
   const packageName = `${nameScope ?? ownScope}/${name}`;
+  // In another folder, where the directory is free: `check` reports a shared name.
+  const { members } = yield* Packages.current;
+  const taken = members.find(({ manifest }) => manifest.name === packageName);
+  if (taken !== undefined) {
+    return yield* new RepoError.NameTaken({ packageName, dir: taken.dir });
+  }
 
   const base = BuildConfig.toPosix(
     path,

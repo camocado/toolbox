@@ -149,7 +149,7 @@ export const PACKAGES: Readonly<Record<string, string>> = {
 };
 
 /** The Library Starter's files repokit ships, by path from the package's folder, in the order it reads them. */
-const STARTER_FILES = [
+export const STARTER_FILES = [
   "src/Greeter.ts",
   "src/index.ts",
   "src/internal/format.ts",
