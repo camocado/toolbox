@@ -65,6 +65,21 @@ const writeCli = Effect.fnUntraced(function* (options: {
   return dir;
 });
 
+/** Writes the package `name`, with `files`, into the `node_modules` of the CLI at `dir`. */
+const installInto = Effect.fnUntraced(function* (options: {
+  readonly dir: string;
+  readonly name: string;
+  readonly files: Readonly<Record<string, string>>;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const installed = path.join(options.dir, "node_modules", options.name);
+  yield* fs.makeDirectory(installed, { recursive: true });
+  for (const [file, text] of Object.entries(options.files)) {
+    yield* fs.writeFileString(path.join(installed, file), text);
+  }
+});
+
 /** Builds the CLI `writeCli` wrote as `name`, as `vpr build` would. */
 const buildCli = Effect.fnUntraced(function* (name: string) {
   const { vp } = yield* Consumer.Consumer;
@@ -225,6 +240,77 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           /@effect\/platform-node\S* is located in \S*node_modules\S* but is not included in \S*deps\.onlyBundle/,
         );
       }),
+    );
+
+    for (const { what, manifest, problem } of [
+      {
+        what: "isn't a JSON object",
+        manifest: "[]",
+        problem: "isn't a JSON object: Expected object",
+      },
+      {
+        what: "isn't JSON",
+        manifest: "{",
+        problem: "isn't a JSON object: Expected a valid JSON string",
+      },
+      {
+        what: "has an invalid dependency field",
+        manifest: '{ "name": "broken", "dependencies": [] }',
+        problem: "has an invalid dependencies field",
+      },
+    ]) {
+      it.effect(`a CLI's build fails naming a dependency's package.json that ${what}`, () =>
+        Effect.gen(function* () {
+          const { rk } = yield* Consumer.Consumer;
+          const dir = yield* writeCli({
+            name: "broken-dependency",
+            devDependencies: { ...EDIT_CONFIG_DEPENDENCIES, broken: "*" },
+          });
+          yield* installInto({ dir, name: "broken", files: { "package.json": manifest } });
+          expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+          const built = yield* buildCli("broken-dependency");
+          expect(built.exitCode).not.toBe(0);
+          expect(built.stdout + built.stderr).toContain(
+            `broken-dependency/node_modules/broken/package.json ${problem}`,
+          );
+        }),
+      );
+    }
+
+    it.effect(
+      "a CLI bundles a package with an object license, listed as none declared, and an unread field that is invalid",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { rk } = yield* Consumer.Consumer;
+          const dir = yield* writeCli({
+            name: "legacy-dependency",
+            devDependencies: { ...EDIT_CONFIG_DEPENDENCIES, legacy: "*" },
+          });
+          yield* installInto({
+            dir,
+            name: "legacy",
+            files: {
+              // Old packages give their license as an object.
+              "package.json": JSON.stringify({
+                name: "legacy",
+                version: "1.2.3",
+                main: "index.js",
+                license: { type: "MIT" },
+                devDependencies: [],
+              }),
+              "index.js": 'console.log("legacy");\n',
+            },
+          });
+          yield* fs.writeFileString(path.join(dir, "src/bin.ts"), 'import "legacy";\n');
+          expect(yield* rk(["pkg", "check", "--fix", "--no-input"])).toMatchObject({ exitCode: 0 });
+          const built = yield* buildCli("legacy-dependency");
+          expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          expect(yield* fs.readFileString(path.join(dir, "THIRD_PARTY_NOTICES.md"))).toContain(
+            "## legacy@1.2.3\n\nLicense: none declared\n",
+          );
+        }),
     );
 
     it.effect(
