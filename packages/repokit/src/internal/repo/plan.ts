@@ -37,7 +37,7 @@ import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
-import type * as Starters from "./starters.ts";
+import * as Starters from "./starters.ts";
 import * as ViteConfigs from "./vite-configs.ts";
 import * as ViteOverride from "./vite-override.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
@@ -100,6 +100,8 @@ export interface MakePublic {
 export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
+  /** Whether the root listed it to link its command, an entry that goes with it. */
+  readonly unlinked: boolean;
 }
 
 const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
@@ -876,6 +878,24 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.NameTaken({ packageName, dir: taken.dir });
   }
 
+  if (link) {
+    const rootMember = members.find(({ kind: member }) => member === "root");
+    const fromNpm =
+      rootMember === undefined
+        ? undefined
+        : npmEntryIn(
+            RepoDependencies.entriesFor({ manifest: rootMember.manifest, name: packageName }),
+          );
+    if (fromNpm !== undefined) {
+      return yield* new RepoError.InstalledFromNpm({
+        target: rootMember?.manifest.name ?? "the root",
+        dependency: packageName,
+        specifier: fromNpm.specifier,
+        operation: "add",
+      });
+    }
+  }
+
   const base = BuildConfig.toPosix(
     path,
     path.relative(packagePath, path.join(root, "tsconfig.base.json")),
@@ -885,17 +905,10 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     kind,
     clikit: clikitSpecifier(members),
   });
-  /** A Starter's text, its placeholders replaced by the package's names. */
-  const named = (text: string) =>
-    // The command first: a package's name may hold its placeholder, as `mycli-tools` does.
-    (starter.command === undefined ? text : text.replaceAll(starter.command, name)).replaceAll(
-      starter.packageName,
-      packageName,
-    );
   const files = [
     ["package.json", jsonText(manifest)],
     ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],
-    ...[...starter.files].map(([file, text]) => [file, named(text)] as const),
+    ...Starters.filesFor(starter, { packageName, command: name }),
   ] as const;
   for (const [file, text] of files) {
     yield* draft.writeFileString(path.join(packagePath, file), text);
@@ -927,13 +940,33 @@ export interface RemoveInput {
 }
 
 /**
+ * Whether the root's devDependencies list `target` as `create` does to link its
+ * command: a CLI from the Repo, not a version from npm. Never repokit, which a
+ * Repo lists to run `rk`.
+ */
+const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
+  const { name } = target.manifest;
+  const root = members.find(({ kind }) => kind === "root");
+  return (
+    name !== undefined &&
+    name !== repokitManifest.name &&
+    Packages.kindOf(target) === "cli" &&
+    root !== undefined &&
+    RepoDependencies.entriesFor({ manifest: root.manifest, name }).some(
+      ({ field, specifier }) =>
+        field === "devDependencies" && Dependencies.isRepoSpecifier(specifier),
+    )
+  );
+};
+
+/**
  * Plans deleting a package, then syncing.
  *
  * **Details**
  *
  * It refuses a name no managed package has, and a package any member still
- * depends on, managed or not. The root listing a CLI only links its command, so
- * that entry goes with it.
+ * depends on, managed or not. The entry `create` adds to the root to link a
+ * CLI's command goes with it.
  *
  * @internal
  */
@@ -944,15 +977,16 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const packagePath = target.dir;
   const packageName: string = input.name;
   const rootManifest = repo.path.join(repo.root, "package.json");
-  const all = dependentsOf(repo, packageName);
-  const dependents =
-    Packages.kindOf(target) === "cli" ? all.filter(({ path }) => path !== rootManifest) : all;
+  const links = linksIn(repo, target);
+  const dependents = dependentsOf(repo, packageName).filter(
+    ({ path, field }) => !(links && path === rootManifest && field === "devDependencies"),
+  );
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
   }
 
   yield* draft.remove(packagePath);
-  if (all.length > 0) {
+  if (links) {
     yield* PackageJson.removeDependency(rootManifest, packageName);
   }
   yield* sync();
@@ -960,6 +994,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),
+    unlinked: links,
   } satisfies Remove;
 });
 

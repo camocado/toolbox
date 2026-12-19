@@ -1,6 +1,6 @@
 /**
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
- * and name.
+ * and name, and whether the root links a new CLI.
  */
 import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
@@ -10,7 +10,6 @@ import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
-import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
 
 /**
@@ -48,8 +47,8 @@ export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
  *
  * @internal
  */
-export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<Model.NewKind>) {
-  return yield* Ask.Select({
+export const chooseKind = (provided: Option.Option<Model.NewKind>) =>
+  Ask.Select({
     provided,
     param: kindFlag,
     message: "Which kind of package?",
@@ -62,7 +61,6 @@ export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<M
     ),
     what: "kinds of package",
   });
-});
 
 /** @internal */
 export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
@@ -79,10 +77,8 @@ export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.liter
  *
  * @internal
  */
-export const chooseVisibility = Effect.fnUntraced(function* (
-  provided: Option.Option<Model.Visibility>,
-) {
-  return yield* Ask.Select({
+export const chooseVisibility = (provided: Option.Option<Model.Visibility>) =>
+  Ask.Select({
     provided,
     param: visibilityFlag,
     message: "Private or public?",
@@ -92,7 +88,6 @@ export const chooseVisibility = Effect.fnUntraced(function* (
     ]),
     what: "visibilities",
   });
-});
 
 /** @internal */
 export const linkFlag = Flag.Boolean("link").pipe(
@@ -105,21 +100,16 @@ export const linkFlag = Flag.Boolean("link").pipe(
 
 /**
  * Whether the root lists a new CLI, so pnpm links its command: what was given,
- * or else asked, saying what each answer does. Never asked for a Library, for
- * which `--link` fails with `LinkWithoutCli`.
+ * or else asked, saying what each answer does.
  *
  * @internal
  */
 export const chooseLink = Effect.fnUntraced(function* (options: {
   readonly provided: Option.Option<boolean>;
-  readonly kind: Model.NewKind;
   /** What the CLI runs as. */
   readonly command: string;
 }) {
-  const { provided, kind, command } = options;
-  if (kind !== "cli") {
-    return Option.contains(provided, true) ? yield* new LinkWithoutCli() : false;
-  }
+  const { provided, command } = options;
   const style = yield* Style.Style;
   return yield* Ask.Select({
     provided,

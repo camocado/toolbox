@@ -21,6 +21,14 @@ import * as PublishFields from "./publish-fields.ts";
 export const STUB_TEMPLATE = "bin.mjs";
 
 /**
+ * The entry of a CLI, from the package's folder, with `/`: what a private one's
+ * bin runs, and a public one is bundled from.
+ *
+ * @internal
+ */
+export const ENTRY = "src/bin.ts";
+
+/**
  * The stub every bin of a CLI runs, since each runs the one bundle, from the
  * package's folder, with `/`.
  *

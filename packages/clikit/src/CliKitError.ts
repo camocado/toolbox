@@ -17,7 +17,7 @@ import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
 import * as Findings from "./Findings.ts";
 import { labels } from "./internal/check-name.ts";
-import { spell } from "./internal/command-to-run.ts";
+import { bothWays, spell } from "./internal/command-to-run.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 
@@ -100,13 +100,19 @@ export class MissingInput extends Schema.TaggedError<MissingInput>(`${TypeId}/Mi
     usage: Schema.String,
     /** The values the prompt would have offered, when it was a choice. */
     available: Schema.optional(Schema.Array(Schema.String)),
+    /** Whether `--no-` before the flag answers the prompt too, so the message names both. */
+    negatable: Schema.optional(Schema.Boolean),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
     const offered = this.available === undefined ? "" : `. Available: ${this.available.join(", ")}`;
-    return `no prompt can be answered here, so pass ${spell({ name: this.param, kind: this.kind })}${offered}\n  ${this.usage}`;
+    const answers =
+      this.negatable === true
+        ? bothWays(this.param).join(" or ")
+        : spell({ name: this.param, kind: this.kind });
+    return `no prompt can be answered here, so pass ${answers}${offered}\n  ${this.usage}`;
   }
 
   override get [CliError.userMessage]() {

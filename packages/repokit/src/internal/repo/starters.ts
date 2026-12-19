@@ -51,3 +51,22 @@ export const read = Effect.fn("Starters.read")(function* (options: {
     files: new Map([...files].filter(([file]) => /^(src|test)\//.test(file))),
   } satisfies Starter;
 });
+
+/**
+ * A Starter's files for the package `packageName`, run as `command`, with its
+ * placeholders replaced.
+ *
+ * @internal
+ */
+export const filesFor = (
+  starter: Starter,
+  names: { readonly packageName: string; readonly command: string },
+): ReadonlyArray<readonly [file: string, text: string]> =>
+  Array.from(starter.files, ([file, text]) => [
+    file,
+    // The command first: a package's name may hold its placeholder, as `mycli-tools` does.
+    (starter.command === undefined
+      ? text
+      : text.replaceAll(starter.command, names.command)
+    ).replaceAll(starter.packageName, names.packageName),
+  ]);

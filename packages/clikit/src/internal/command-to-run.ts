@@ -74,6 +74,23 @@ export interface Named {
 }
 
 /**
+ * The parameter a question asks for, and whether `--no-` before its name
+ * answers it as well.
+ *
+ * @internal
+ */
+export interface Asked extends Named {
+  readonly negatable?: boolean;
+}
+
+/**
+ * Both ways to give a flag `--no-` turns off: `--link` and `--no-link`.
+ *
+ * @internal
+ */
+export const bothWays = (name: string) => [`--${name}`, `--no-${name}`] as const;
+
+/**
  * How a question names a parameter: `--name` for a flag, `<name>` for an
  * argument.
  *
@@ -165,7 +182,8 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
  * placeholder for every suggested parameter not given, and for `asked` when
  * it isn't one. A given flag marked `ReplaceWhenAsked` is replaced when it
  * is `asked`. A placeholder for a parameter that repeats says so, as
- * `<name...>` or `--flag <metavar>...`. `undefined` when the arguments don't
+ * `<name...>` or `--flag <metavar>...`, and one for a flag its `--no-` answers
+ * too gives both, as `<--flag|--no-flag>`. `undefined` when the arguments don't
  * choose a command, or the command has no parameter `asked`.
  *
  * @internal
@@ -175,7 +193,7 @@ export const toRun = Effect.fnUntraced(function* (options: {
   readonly root: Command.Command.Any;
   readonly builtIns: Arguments.BuiltIns;
   readonly args: ReadonlyArray<string>;
-  readonly asked: Named;
+  readonly asked: Asked;
 }) {
   const reading = yield* Arguments.read(options);
   if (Option.isNone(reading)) {
@@ -197,7 +215,10 @@ export const toRun = Effect.fnUntraced(function* (options: {
     })),
     ...spec.flags.map((flag) => ({
       named: flagNamed(flag),
-      placeholder: flagPlaceholder(flag),
+      placeholder:
+        options.asked.negatable === true && isAsked(flagNamed(flag))
+          ? `<${bothWays(flag.name).join("|")}>`
+          : flagPlaceholder(flag),
       given: flag !== replace && flags.has(flag.name),
       suggested: isSuggested(flag),
     })),

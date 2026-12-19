@@ -6,7 +6,7 @@
  * | Function     | Marks                                       | On a terminal  |
  * | ------------ | ------------------------------------------- | -------------- |
  * | `code`       | a name, path, flag or setting in a sentence | cyan           |
- * | `label`      | what a line is about: a finding's file, a choice | yellow    |
+ * | `label`      | the file a finding is about                 | yellow         |
  * | `success`    | a check that passed                         | green          |
  * | `addition`   | a change that only adds                     | green          |
  * | `alteration` | a change to what is there                   | yellow         |
@@ -31,6 +31,7 @@
  */
 import { Context, Effect, Layer } from "effect";
 import { TerminalCapabilities } from "effect/cli";
+import * as Ansi from "./internal/ansi.ts";
 
 /**
  * What a piece of text marks, which decides how it is styled.
@@ -77,18 +78,17 @@ export type Service = { readonly [M in Meaning]: (text: string) => string } & {
  */
 export class Style extends Context.Service<Style, Service>()("@camocado/clikit/Style") {}
 
-const ESC = "\x1b[";
 const SGR: Record<Meaning, readonly [open: string, close: string]> = {
-  code: [`${ESC}36m`, `${ESC}39m`],
-  label: [`${ESC}33m`, `${ESC}39m`],
-  success: [`${ESC}32m`, `${ESC}39m`],
-  addition: [`${ESC}32m`, `${ESC}39m`],
-  alteration: [`${ESC}33m`, `${ESC}39m`],
-  danger: [`${ESC}31m`, `${ESC}39m`],
-  caution: [`${ESC}38;5;208m`, `${ESC}39m`],
-  info: [`${ESC}38;5;117m`, `${ESC}39m`],
+  code: [`\u001b[36m`, Ansi.NO_COLOUR],
+  label: [`\u001b[33m`, Ansi.NO_COLOUR],
+  success: [`\u001b[32m`, Ansi.NO_COLOUR],
+  addition: [`\u001b[32m`, Ansi.NO_COLOUR],
+  alteration: [`\u001b[33m`, Ansi.NO_COLOUR],
+  danger: [`\u001b[31m`, Ansi.NO_COLOUR],
+  caution: [`\u001b[38;5;208m`, Ansi.NO_COLOUR],
+  info: [`\u001b[38;5;117m`, Ansi.NO_COLOUR],
 };
-const BOLD = [`${ESC}1m`, `${ESC}22m`] as const;
+const BOLD = [Ansi.BOLD, Ansi.NOT_BOLD] as const;
 
 const wrap =
   ([open, close]: readonly [string, string], colors: boolean) =>

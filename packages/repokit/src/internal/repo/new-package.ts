@@ -55,7 +55,7 @@ const kinds = {
   cli: {
     // Everything in devDependencies, private or public, so it is ready to bundle.
     manifest: ({ name, clikit }) => ({
-      bin: { [Packages.splitName(name).unscoped]: "./src/bin.ts" },
+      bin: { [Packages.splitName(name).unscoped]: `./${CliBuild.ENTRY}` },
       exports: CliBuild.MANIFEST_ONLY,
       devDependencies: { [CliBuild.CLIKIT]: clikit, ...devDependencies },
     }),

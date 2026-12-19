@@ -229,10 +229,11 @@ describe("the disk Draft", () => {
         yield* draft.writeFileString(at("bin/toy"), "#!/usr/bin/env node\n");
         yield* draft.writeFileString(at("notes.md"), "# Toy");
         yield* commit(false);
-        const isExecutable = (file: string) =>
-          Effect.map(fs.stat(at(file)), ({ mode }) => (mode & 0o100) !== 0);
-        expect(yield* isExecutable("bin/toy")).toBe(true);
-        expect(yield* isExecutable("notes.md")).toBe(false);
+        yield* fs.writeFileString(at("plain.md"), "");
+        const mode = (file: string) => Effect.map(fs.stat(at(file)), (stat) => stat.mode & 0o777);
+        expect((yield* mode("bin/toy")) & 0o100).toBe(0o100);
+        // As any new file there, by the process's umask.
+        expect(yield* mode("notes.md")).toBe(yield* mode("plain.md"));
       }),
     ),
   );

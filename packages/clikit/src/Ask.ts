@@ -27,9 +27,9 @@
 import { Context, Effect, Option } from "effect";
 import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
-import * as Style from "./Style.ts";
 import * as CommandToRun from "./internal/command-to-run.ts";
-import * as TextAfter from "./internal/text-after.ts";
+import * as Ansi from "./internal/ansi.ts";
+import * as DescribedSelect from "./internal/described-select.ts";
 
 /**
  * The root command, with the run mode's flags, as `CliKit.withRunMode` gives
@@ -165,7 +165,7 @@ export interface PromptOptions<A> {
    */
   readonly param: Param.Any & Asked;
   /** Text above the question, shown only when it is asked, such as a list of what it is about. */
-  readonly textBefore?: string;
+  readonly textBefore?: string | undefined;
 }
 
 /**
@@ -186,9 +186,9 @@ export interface Service {
    */
   readonly ask: <A>(
     options: PromptOptions<A> & {
-      readonly available?: ReadonlyArray<string>;
-      /** Puts in the styles of a frame, whose rows Effect counts without them. */
-      readonly restyle?: (frame: string) => string;
+      readonly available?: ReadonlyArray<string> | undefined;
+      /** Whether `--no-` before a flag answers it as well, for a refusal to name both. */
+      readonly negatable?: boolean;
     },
   ) => Effect.Effect<A, CliKitError.MissingInput, CommandTree>;
 }
@@ -250,13 +250,7 @@ export interface Answering<A> {
   /** What `param` parsed from the command line, given or not. */
   readonly provided: A;
   /** Text above the question, shown only when it is asked, such as a list of what it is about. */
-  readonly textBefore?: string;
-  /**
-   * Text below the question and above its answer, shown only when it is asked,
-   * such as a note on answering. It is indented and wrapped to the terminal,
-   * and may be styled with `Style`.
-   */
-  readonly textAfter?: string;
+  readonly textBefore?: string | undefined;
 }
 
 /**
@@ -268,86 +262,46 @@ export interface Answering<A> {
  */
 export interface StringOptions extends Answering<Option.Option<string>>, EffectPrompt.TextOptions {}
 
-/**
- * One side of a switch: its label, and what picking it does, which is listed
- * under the question as `- yes: …`. The description may be styled with `Style`,
- * such as a command as `code`.
- *
- * @category models
- * @since 1.0.0
- */
-export interface SwitchSide {
-  /** What the side is called, such as `yes`. */
-  readonly label: string;
-  /** What picking it does; a side without one isn't listed. */
-  readonly description?: string;
+/** What every question has, however its parameter parses. */
+interface Question {
+  readonly param: Param.Any & Asked;
+  readonly textBefore?: string | undefined;
 }
 
-/** A side as given, its label alone or with a description, or else labelled `label`. */
-const sideOf = (given: string | SwitchSide | undefined, label: string): SwitchSide =>
-  typeof given === "string" ? { label: given } : (given ?? { label });
-
-/** What `Ask` adds to a question's prompt, as `PromptOptions` takes it. */
-const answeredBy = (
-  options: { readonly param: Param.Any & Asked; readonly textBefore?: string },
-  after: TextAfter.LaidOut,
-) => ({
-  param: options.param,
-  ...(options.textBefore === undefined ? {} : { textBefore: options.textBefore }),
-  restyle: after.restyle,
-});
-
-/** `given`'s value when there is one, and otherwise `prompt` asked, `after` drawn in it. */
+/** `given`'s value when there is one, and otherwise `prompt` asked. */
 const givenOrAsked = Effect.fnUntraced(function* <A>(
   given: Option.Option<A>,
-  options: { readonly param: Param.Any & Asked; readonly textBefore?: string },
-  after: TextAfter.LaidOut,
+  { param, textBefore, negatable = false }: Question & { readonly negatable?: boolean },
   prompt: () => EffectPrompt.Prompt<A>,
 ) {
   if (Option.isSome(given)) {
     return given.value;
   }
   const ask = yield* Ask;
-  return yield* ask.ask({ prompt: prompt(), ...answeredBy(options, after) });
+  return yield* ask.ask({ prompt: prompt(), param, textBefore, negatable });
 });
 
-/**
- * Effect's own options for a question's prompt: all but what `Ask` adds, with
- * `after`, its `textAfter` and its sides' descriptions laid out, as lines of the message, which Effect
- * draws again with it.
- */
+/** Effect's own options for a question's prompt: all but what `Ask` adds. */
 const effectOptions = <
   T extends {
     readonly param: unknown;
     readonly provided: unknown;
-    /** A Select may have none, and then shows only its choices. */
-    readonly message?: string | undefined;
     readonly textBefore?: unknown;
-    readonly textAfter?: string | undefined;
     readonly what?: unknown;
     readonly choices?: unknown;
   },
 >(
   options: T,
-  after: TextAfter.LaidOut,
 ) => {
   const {
     param: _param,
     provided: _provided,
     textBefore: _textBefore,
-    textAfter: _textAfter,
     what: _what,
     choices: _choices,
     ...effect
   } = options;
-  // A list of choices starts on its own line already; any other answer is put on one.
-  const end = "choices" in options ? "" : `\n${TextAfter.INDENT.slice(1)}`;
-  return after.message === undefined
-    ? effect
-    : {
-        ...effect,
-        message: `${options.message === undefined ? "" : `${options.message}\n`}${after.message}${end}`,
-      };
+  return effect;
 };
 
 /**
@@ -377,9 +331,8 @@ const effectOptions = <
  * @since 1.0.0
  */
 export const String = Effect.fn("Ask.String")(function* (options: StringOptions) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
-  return yield* givenOrAsked(options.provided, options, after, () =>
-    EffectPrompt.String(effectOptions(options, after)),
+  return yield* givenOrAsked(options.provided, options, () =>
+    EffectPrompt.String(effectOptions(options)),
   );
 });
 
@@ -451,28 +404,23 @@ const offered = Effect.fnUntraced(function* <A, E, R, V>(options: Choosing<A, E,
 const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R, V>(
   given: Option.Option<B>,
   options: Choosing<A, E, R, V>,
-  after: TextAfter.LaidOut,
-  prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<V>>) => Effect.Effect<{
-    readonly prompt: EffectPrompt.Prompt<B>;
-    /** Puts in the styles of the choices, where they are laid out. */
-    readonly restyle?: (frame: string) => string;
-  }>,
+  prompt: (choices: ReadonlyArray<EffectPrompt.SelectChoice<V>>) => EffectPrompt.Prompt<B>,
 ) {
   if (Option.isSome(given)) {
     return given.value;
   }
+  const { param, textBefore } = options;
   const ask = yield* Ask;
-  yield* ask.check(options.param);
+  yield* ask.check(param);
   const { choices, available } = yield* offered(options);
-  const asked = yield* prompt(choices);
-  const { restyle = (frame: string) => frame } = asked;
-  // A boolean flag is given alone, never with one of the titles.
-  const isFlag = choices.some(({ value }) => typeof value === "boolean");
+  // A boolean flag is given alone or as its `--no-`, never with one of the titles.
+  const negatable = choices.some(({ value }) => typeof value === "boolean");
   return yield* ask.ask({
-    ...answeredBy(options, after),
-    prompt: asked.prompt,
-    restyle: (frame) => restyle(after.restyle(frame)),
-    ...(isFlag ? {} : { available }),
+    prompt: prompt(choices),
+    param,
+    textBefore,
+    negatable,
+    available: negatable ? undefined : available,
   });
 });
 
@@ -521,19 +469,15 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R, V>(
 export const Select = Effect.fn("Ask.Select")(function* <V = string, E = never, R = never>(
   options: SelectOptions<V, E, R>,
 ) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
   return yield* givenOrPicked<V, Option.Option<V>, E, R, V>(
     options.provided,
     options,
-    after,
-    (choices) =>
-      Effect.map(TextAfter.describedChoices(choices), (described) => ({
-        prompt: EffectPrompt.Select({
-          ...effectOptions(options, after),
-          choices: described.choices,
-        }),
-        restyle: described.restyle,
-      })),
+    (choices) => {
+      const asked = { ...effectOptions(options), choices };
+      return choices.some(({ description }) => description !== undefined)
+        ? DescribedSelect.make(asked)
+        : EffectPrompt.Select(asked);
+    },
   );
 });
 
@@ -581,8 +525,9 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
  *
  * **Details**
  *
- * `choices` runs only when no value was given, and is shown as `Ask.Select`
- * shows it, failing the same way with `EmptyChoices` when it comes up empty.
+ * `choices` runs only when no value was given, failing as `Ask.Select` does
+ * with `EmptyChoices` when it comes up empty. Effect shows the description of
+ * the current choice alone, without any styles in it.
  * The picks come back in the order `choices` lists them.
  *
  * `min` and `max` are Effect's: the prompt won't submit fewer or more, and
@@ -618,17 +563,21 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
 export const MultiSelect = Effect.fn("Ask.MultiSelect")(function* <E = never, R = never>(
   options: MultiSelectOptions<E, R>,
 ) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
   if (options.provided.length > 0) {
     return yield* withinBounds(options);
   }
   const picked = givenOrPicked<ReadonlyArray<string>, ReadonlyArray<string>, E, R, string>(
     Option.none(),
     options,
-    after,
     (choices) =>
-      Effect.succeed({
-        prompt: EffectPrompt.MultiSelect({ ...effectOptions(options, after), choices }),
+      EffectPrompt.MultiSelect({
+        ...effectOptions(options),
+        // Plain, since Effect counts a style as width when it erases.
+        choices: choices.map((choice) =>
+          choice.description === undefined
+            ? choice
+            : { ...choice, description: Ansi.plain(choice.description) },
+        ),
       }),
   );
   return yield* (options.min ?? 0) > 0
@@ -684,9 +633,8 @@ export interface ConfirmOptions
  * @since 1.0.0
  */
 export const Confirm = Effect.fn("Ask.Confirm")(function* (options: ConfirmOptions) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
-  return yield* givenOrAsked(confirmed(options.provided), options, after, () =>
-    EffectPrompt.Confirm({ ...effectOptions(options, after), initial: false, placeholder: {} }),
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
+    EffectPrompt.Confirm({ ...effectOptions(options), initial: false, placeholder: {} }),
   );
 });
 
@@ -698,12 +646,7 @@ export const Confirm = Effect.fn("Ask.Confirm")(function* (options: ConfirmOptio
  * @since 1.0.0
  */
 export interface ConfirmToggleOptions
-  extends Answering<boolean>, Omit<EffectPrompt.ToggleOptions, "initial" | "active" | "inactive"> {
-  /** The side that answers yes, `yes` unless given. */
-  readonly active?: string | SwitchSide;
-  /** The side that answers no, `no` unless given. */
-  readonly inactive?: string | SwitchSide;
-}
+  extends Answering<boolean>, Omit<EffectPrompt.ToggleOptions, "initial"> {}
 
 /**
  * Returns `true` when the flag was given, and otherwise asks at Effect's
@@ -740,14 +683,11 @@ export interface ConfirmToggleOptions
 export const ConfirmToggle = Effect.fn("Ask.ConfirmToggle")(function* (
   options: ConfirmToggleOptions,
 ) {
-  const active = sideOf(options.active, "yes");
-  const inactive = sideOf(options.inactive, "no");
-  const after = yield* TextAfter.laidOut(options.textAfter, [active, inactive]);
-  return yield* givenOrAsked(confirmed(options.provided), options, after, () =>
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.Toggle({
-      ...effectOptions(options, after),
-      active: active.label,
-      inactive: inactive.label,
+      active: "yes",
+      inactive: "no",
+      ...effectOptions(options),
       initial: false,
     }),
   );
@@ -780,9 +720,7 @@ const yesOrNo = (value: string) =>
  *
  * **Details**
  *
- * `message` is the question alone: it adds `Type yes to confirm:` after it,
- * with `yes` styled as `code` by the run's `Style`, so the word to type stands
- * out. When nobody can answer, it fails with `MissingInput` naming the flag.
+ * `message` is the question alone: it adds `Type yes to confirm:` after it. When nobody can answer, it fails with `MissingInput` naming the flag.
  *
  * **Example** (Confirming a deletion that can't be undone)
  *
@@ -805,14 +743,10 @@ const yesOrNo = (value: string) =>
  * @since 1.0.0
  */
 export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: ConfirmTypedOptions) {
-  const after = yield* TextAfter.laidOut(options.textAfter);
-  // Optional, so it fits where any confirmation does; `CliKit.layer` always provides it.
-  const style = yield* Effect.serviceOption(Style.Style);
-  const yes = Option.match(style, { onNone: () => "yes", onSome: ({ code }) => code("yes") });
-  return yield* givenOrAsked(confirmed(options.provided), options, after, () =>
+  return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.String({
-      ...effectOptions(options, after),
-      message: `${options.message}${after.message === undefined ? " " : `\n${after.message}\n${TextAfter.INDENT}`}Type ${yes} to confirm:`,
+      ...effectOptions(options),
+      message: `${options.message} Type yes to confirm:`,
       default: "",
       validate: yesOrNo,
     }).pipe(EffectPrompt.map((answer) => answer === "yes")),
@@ -827,14 +761,7 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: Co
  * @since 1.0.0
  */
 export interface ToggleOptions
-  extends
-    Answering<Option.Option<boolean>>,
-    Omit<EffectPrompt.ToggleOptions, "active" | "inactive"> {
-  /** The side that answers yes, `on` unless given. */
-  readonly active?: string | SwitchSide;
-  /** The side that answers no, `off` unless given. */
-  readonly inactive?: string | SwitchSide;
-}
+  extends Answering<Option.Option<boolean>>, EffectPrompt.ToggleOptions {}
 
 /**
  * Returns a boolean flag's value when it was given, and otherwise asks at
@@ -868,8 +795,6 @@ export interface ToggleOptions
  *   param: watch,
  *   provided: given,
  *   message: "Watch for changes?",
- *   active: { label: "yes", description: "builds again on each change" },
- *   inactive: { label: "no", description: "builds once" }
  * })
  * ```
  *
@@ -877,15 +802,7 @@ export interface ToggleOptions
  * @since 1.0.0
  */
 export const Toggle = Effect.fn("Ask.Toggle")(function* (options: ToggleOptions) {
-  // Effect's own labels, for a side that gives none.
-  const active = sideOf(options.active, "on");
-  const inactive = sideOf(options.inactive, "off");
-  const after = yield* TextAfter.laidOut(options.textAfter, [active, inactive]);
-  return yield* givenOrAsked(options.provided, options, after, () =>
-    EffectPrompt.Toggle({
-      ...effectOptions(options, after),
-      active: active.label,
-      inactive: inactive.label,
-    }),
+  return yield* givenOrAsked(options.provided, { ...options, negatable: true }, () =>
+    EffectPrompt.Toggle(effectOptions(options)),
   );
 });

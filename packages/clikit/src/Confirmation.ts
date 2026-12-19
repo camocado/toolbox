@@ -32,7 +32,7 @@ export const flag = Flag.Boolean("auto-confirm").pipe(
  */
 export interface ConfirmOptions extends Pick<
   Ask.ConfirmOptions,
-  "provided" | "message" | "textBefore" | "textAfter" | "theme"
+  "provided" | "message" | "textBefore" | "theme"
 > {
   /** The confirmation to ask, such as `Ask.Confirm`, `Ask.ConfirmToggle` or `Ask.ConfirmTyped`. */
   readonly question: typeof Ask.Confirm;

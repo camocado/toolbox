@@ -185,13 +185,11 @@ export const layerFileSystem: Layer.Layer<Draft, never, FileSystem.FileSystem | 
         exists: (file) => fs.exists(file),
         readDirectory: (dir) => fs.readDirectory(dir),
         apply: HeldChanges.HeldChange.$match({
-          // A script can be run by its path as soon as it is written. One already there keeps its mode.
+          // A new script can be run by its path at once. One already there keeps its mode.
           Write: ({ path: file, contents }) =>
             Effect.andThen(
               makeParent(file),
-              fs.writeFileString(file, contents, {
-                mode: contents.startsWith("#!") ? 0o755 : 0o644,
-              }),
+              fs.writeFileString(file, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
             ),
           // Effect's copy skips files already at the target unless told to overwrite them.
           Copy: ({ from, to }) =>

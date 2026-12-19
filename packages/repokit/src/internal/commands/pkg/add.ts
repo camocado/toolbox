@@ -15,6 +15,7 @@ import * as Workspaces from "../../repo/workspaces.ts";
 import * as Compiler from "./compiler.ts";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
+import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -47,7 +48,7 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const path = yield* Path.Path;
   const folder = BuildConfig.toPosix(path, path.relative(root, result.packagePath));
   const command = Packages.splitName(result.packageName).unscoped;
-  const file = result.visibility === "public" ? CliBuild.STUB : "src/bin.ts";
+  const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
   const toRun = result.linked ? byName : style.code(`node ${folder}/${file} --help`);
   const built = result.visibility === "public" ? `${style.code("vpr build")}, then ` : "";
@@ -83,6 +84,10 @@ export const add = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const kind = yield* Questions.chooseKind(options.kind);
+      // Before any other question, so nothing is answered for nothing.
+      if (kind !== "cli" && Option.contains(options.link, true)) {
+        return yield* new LinkWithoutCli();
+      }
       const visibility = yield* Questions.chooseVisibility(options.visibility);
       // Given as a flag, it was checked before any question.
       if (Option.isNone(options.visibility) && visibility === "public") {
@@ -92,11 +97,9 @@ export const add = Command.make(
       const name = yield* Model.decodeNewPackageName(
         yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
-      const link = yield* Questions.chooseLink({
-        provided: options.link,
-        kind,
-        command: name.name,
-      });
+      const link =
+        kind === "cli" &&
+        (yield* Questions.chooseLink({ provided: options.link, command: name.name }));
       const plan = yield* repo.planCreate({
         kind,
         folder,

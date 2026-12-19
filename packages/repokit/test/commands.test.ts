@@ -1007,6 +1007,7 @@ describe("pkg rm", () => {
         packageName: "@repo/foo",
         packagePath: "/repo/packages/foo",
         wasPublic: false,
+        unlinked: false,
       });
     }),
   );
@@ -1097,6 +1098,46 @@ describe("pkg rm", () => {
       expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(0);
       expect(yield* exists("/repo/packages/c")).toBe(false);
       expect((yield* manifest("")).devDependencies).toEqual({ tsrs: "1.0.0" });
+      expect(yield* stdoutLines).toEqual([
+        "[removed] @acme/c at packages/c, and from the root's devDependencies",
+      ]);
+    }),
+  );
+
+  it.effect("of a CLI the root lists, says so in the question", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot("@acme/c", TestRepo.publicCli("c"));
+      const shown: Array<string> = [];
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c"], { keys: [type("n")], shown })).toBe(0);
+      expect(shown.join("")).toContain(
+        "Delete @acme/c (packages/c) and its entry in the root's devDependencies?",
+      );
+    }),
+  );
+
+  it.effect.each([
+    { what: "from npm", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
+    { what: "in another field", listed: { dependencies: { "@acme/c": "workspace:*" } } },
+  ])("of a CLI the root lists $what, refuses", ({ listed }) =>
+    Effect.gen(function* () {
+      const root = JSON.stringify({ name: "monorepo", private: true, ...listed });
+      const { commits, repo } = yield* inMemory({
+        files: { ...TestRepo.PACKAGES, ...TestRepo.publicCli("c"), "/repo/package.json": root },
+      });
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("@acme/c is still a dependency");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("of rk itself, which the root lists to run it, refuses", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot(
+        "@camocado/repokit",
+        TestRepo.publicCli("c", { name: "@camocado/repokit" }),
+      );
+      expect(yield* run(repo, ["pkg", "rm", "@camocado/repokit", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("@camocado/repokit is still a dependency");
     }),
   );
 
@@ -1390,9 +1431,9 @@ describe("pkg add", () => {
   );
 
   describe("a CLI", () => {
-    const addCli = (visibility: string, name = "my-cli") => [
-      ...["pkg", "add", name, "--kind", "cli"],
-      ...["--visibility", visibility, "--no-link"],
+    const addCli = (visibility: string, name = "my-cli", link = "--no-link") => [
+      ...["pkg", "add", name, "--kind", "cli", "--visibility", visibility],
+      link,
     ];
     const dir = "/repo/packages/my-cli";
     /** What a private and a public one's `package.json` share. */
@@ -1579,8 +1620,7 @@ describe("pkg add", () => {
       ({ visibility, name, run: command }) =>
         Effect.gen(function* () {
           const { manifest, repo } = yield* inMemory();
-          const args = [...unlinked.slice(0, -1), visibility, "--link"];
-          expect(yield* run(repo, args)).toBe(0);
+          expect(yield* run(repo, addCli(visibility, "my-cli", "--link"))).toBe(0);
           expect((yield* manifest("")).devDependencies).toEqual({
             [name]: "workspace:*",
             "@effect/tsgo": "1.0.0",
@@ -1611,15 +1651,35 @@ describe("pkg add", () => {
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
         expect(yield* run(repo, unlinked)).toBe(1);
-        expect(yield* stderr).toContain("so pass --link");
+        expect(yield* stderr).toContain(
+          "so pass --link or --no-link\n  rk pkg add my-cli --kind cli --visibility private <--link|--no-link>",
+        );
         expect(yield* commits).toEqual([]);
       }),
     );
 
-    it.effect("--link is refused for a library", () =>
+    it.effect("--link over a version from npm in the root is refused, and adds nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            "/repo/package.json": JSON.stringify({
+              name: "monorepo",
+              private: true,
+              dependencies: { "@repo/my-cli": "^1.0.0" },
+            }),
+          },
+        });
+        expect(yield* run(repo, [...unlinked, "--link"])).toBe(1);
+        expect(yield* stderr).toContain("monorepo installs @repo/my-cli from npm (^1.0.0)");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("--link is refused for a library, before anything is asked", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
-        expect(yield* run(repo, [...args, "--link"])).toBe(1);
+        expect(yield* run(repo, ["pkg", "add", "--kind", "library", "--link"])).toBe(1);
         expect(yield* stderr).toContain("--link is only for a CLI");
         expect(yield* commits).toEqual([]);
       }),

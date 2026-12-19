@@ -22,7 +22,7 @@ export const greet = Command.make(
   "greet",
   { name: Argument.String("name").pipe(Argument.withDescription("Who to greet")) },
   ({ name }) =>
-    Effect.succeed({ greeting: `Hello, ${name}!` }).pipe(
+    Effect.succeed(Greeting.make({ greeting: `Hello, ${name}!` })).pipe(
       Output.command({ result: Greeting, text }),
     ),
 ).pipe(

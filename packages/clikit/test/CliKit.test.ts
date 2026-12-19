@@ -775,7 +775,8 @@ export const runModeTypes: [
 /**
  * Type-level: each question takes only a parameter marked with when it is
  * asked (`Ask.ifMissing` or `Ask.conditionally`), whose value is what it
- * answers with: `Ask.String`, `Ask.Select` an `Option<string>`,
+ * answers with: `Ask.String` an `Option<string>`, `Ask.Select` an
+ * `Option` of its choices' values,
  * `Ask.MultiSelect` a `ReadonlyArray<string>`, `Ask.Toggle` an
  * `Option<boolean>`, the confirmations a `boolean`, and `Ask.Prompt` any. A
  * parameter of the wrong type doesn't compile. If any of these stops holding,
@@ -1132,17 +1133,12 @@ describe("a typed confirmation", () => {
     }),
   );
 
-  it.effect.each([
-    { colors: true, yes: "\x1b[36myes\x1b[39m" },
-    { colors: false, yes: "yes" },
-  ])(
-    "with colors $colors, says to type yes after its question, yes styled as code",
-    ({ colors, yes }) =>
-      Effect.gen(function* () {
-        const frames: Array<string> = [];
-        yield* onScreen(["typed"], type("no"), { colors, frames });
-        expect(frames[0]).toContain(`Drop it? Type ${yes} to confirm:`);
-      }),
+  it.effect("says to type yes after its question, unstyled so Effect erases the right rows", () =>
+    Effect.gen(function* () {
+      const frames: Array<string> = [];
+      yield* onScreen(["typed"], type("no"), { colors: true, frames });
+      expect(frames[0]).toContain("Drop it? Type yes to confirm:");
+    }),
   );
 
   it.effect("won't take Enter alone, even with a default given, and asks again", () =>
@@ -1161,6 +1157,174 @@ describe("a typed confirmation", () => {
       );
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+/** A frame as it reads, without its escape codes or the spaces that end a line. */
+const linesShown = (frame = "") =>
+  frame
+    // oxlint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+    .split("\n")
+    .map((line) => line.trimEnd());
+
+describe("a Select whose choices have descriptions", () => {
+  const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
+  const numberFlag = Flag.Int("number").pipe(Flag.optional, Ask.ifMissing);
+  const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
+  const coloured = { theme: EffectPrompt.makeTheme({ colors: true }) };
+  const rowsErased = (frame = "") => frame.split("\u001b[2K").length - 1;
+
+  /** What is picked by pressing `keys`, and each frame drawn, the cursor's last aside. */
+  const picking = Effect.fnUntraced(function* (options: {
+    /** Each choice's title and description; its value is its place. */
+    readonly choices: ReadonlyArray<readonly [title: string, description: string]>;
+    readonly keys: ReadonlyArray<string>;
+    readonly theme?: EffectPrompt.Theme;
+  }) {
+    const { choices, keys, theme = EffectPrompt.makeTheme({ colors: false }) } = options;
+    const frames: Array<string> = [];
+    const picked: Array<number> = [];
+    const command = Command.make("toy", { flag: numberFlag }, () =>
+      Ask.Select({
+        param: numberFlag,
+        provided: Option.none(),
+        message: "Which?",
+        choices: Effect.succeed(
+          choices.map(([title, description], value) => ({ title, description, value })),
+        ),
+        what: "numbers",
+        theme,
+      }).pipe(Effect.map((value) => void picked.push(value))),
+    );
+    yield* runCliExit({
+      command,
+      args: [],
+      machine: { terminal: true, keys: keys.map(press), cancelled: true, frames },
+    });
+    return { picked, frames: frames.slice(0, -1) };
+  });
+  const yesNo = [
+    ["yes", `runs ${code("toy go")} once`],
+    ["no", "leaves it"],
+  ] as const;
+
+  it.effect("shows them all, whichever is current, and only the title picked", () =>
+    Effect.gen(function* () {
+      const { picked, frames } = yield* picking({ choices: yesNo, keys: ["down", "return"] });
+      expect(frames.map(linesShown)).toEqual([
+        ["? Which? ›", "❯ yes   runs toy go once", "  no    leaves it"],
+        ["? Which? ›", "  yes   runs toy go once", "❯ no    leaves it"],
+        ["✔ Which? …  no", ""],
+      ]);
+      expect(picked).toEqual([1]);
+    }),
+  );
+
+  it.effect("draws titles bold and descriptions dim, with their own styles", () =>
+    Effect.gen(function* () {
+      const { frames } = yield* picking({ choices: yesNo, keys: ["down"], ...coloured });
+      expect(frames).toHaveLength(2);
+      for (const frame of frames) {
+        expect(frame).toContain(`\u001b[2mruns ${code("toy go")} once\u001b[0m`);
+        expect(frame).toContain("\u001b[2mleaves it\u001b[0m");
+      }
+      expect(frames[0]).toContain("\u001b[1mno\u001b[0m");
+      expect(frames[1]).toContain("\u001b[1myes\u001b[0m");
+    }),
+  );
+
+  it.effect("stays dim after bold text in a description", () =>
+    Effect.gen(function* () {
+      const choices = [["yes", "a \u001b[1mbold\u001b[22m word"]] as const;
+      const { frames } = yield* picking({ choices, keys: [], ...coloured });
+      expect(frames[0]).toContain("\u001b[1mbold\u001b[22m\u001b[2m word");
+    }),
+  );
+
+  it.effect("has no styles in a theme without colours", () =>
+    Effect.gen(function* () {
+      const { frames } = yield* picking({ choices: yesNo, keys: [] });
+      expect(frames[0]).not.toContain("\u001b[36m");
+      expect(frames[0]).not.toContain("\u001b[1m");
+    }),
+  );
+
+  it.effect.each([
+    { what: "wraps between words", description: `${"word ".repeat(14)}end`, second: "end" },
+    { what: "breaks at a line break", description: "one\ntwo", second: "two" },
+  ])("$what, under its own start, and erases what it drew", ({ description, second }) =>
+    Effect.gen(function* () {
+      const styled = code(description);
+      const { frames } = yield* picking({
+        choices: [
+          ["yes", styled],
+          ["no", "leaves it"],
+        ],
+        keys: ["down"],
+        ...coloured,
+      });
+      expect(linesShown(frames[0])[2]).toBe(`        ${second}`);
+      // The style the break fell in goes on after it.
+      expect(frames[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
+      expect(rowsErased(frames[1])).toBe(4);
+    }),
+  );
+
+  it.effect("lines descriptions up after a title of wide characters", () =>
+    Effect.gen(function* () {
+      const choices = [
+        ["日本", "one"],
+        ["four", "two"],
+      ] as const;
+      const { frames } = yield* picking({ choices, keys: [] });
+      expect(linesShown(frames[0]).slice(1)).toEqual(["❯ 日本   one", "  four   two"]);
+    }),
+  );
+
+  it.effect("shows the title picked when another choice has the same one", () =>
+    Effect.gen(function* () {
+      const choices = [
+        ["a", "same"],
+        ["a", "same but more"],
+      ] as const;
+      const { picked, frames } = yield* picking({ choices, keys: ["down", "return"] });
+      expect(linesShown(frames.at(-1))).toEqual(["✔ Which? …  a", ""]);
+      expect(picked).toEqual([1]);
+    }),
+  );
+
+  it.effect("with more than the terminal's 24 rows, shows those around the current one", () =>
+    Effect.gen(function* () {
+      const choices = Array.from(
+        { length: 14 },
+        (_, index) => [`choice-${index}`, "word ".repeat(40).trim()] as const,
+      );
+      const keys = Array.from({ length: 13 }, () => "down");
+      const { frames } = yield* picking({ choices, keys });
+      expect(frames).toHaveLength(14);
+      frames.forEach((frame, index) => {
+        const lines = linesShown(frame);
+        expect(lines.length).toBeLessThan(24);
+        expect(lines.filter((line) => line.startsWith("❯")).join()).toContain(`choice-${index} `);
+        expect(rowsErased(frames[index + 1])).toBe(index === 13 ? 0 : lines.length);
+      });
+    }),
+  );
+
+  it.effect("for a boolean flag, a refusal names both ways to give it", () =>
+    Effect.gen(function* () {
+      const ask = Ask.Select({
+        param: onFlag,
+        provided: Option.none(),
+        message: "Sure?",
+        choices: Effect.succeed([{ title: "yes", value: true }]),
+        what: "answers",
+      });
+      const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
+      expect(yield* runCli({ command, args: [] })).toBe(1);
+      expect(yield* stderr).toContain("so pass --on or --no-on\n  toy <--on|--no-on>");
     }),
   );
 });
@@ -1190,7 +1354,7 @@ describe("a setting toggle", () => {
   it.effect("not given, with nobody to answer, fails naming the flag", () =>
     Effect.gen(function* () {
       expect(yield* run(["watch"])).toBe(1);
-      expect(yield* stderr).toContain("so pass --watch");
+      expect(yield* stderr).toContain("so pass --watch or --no-watch");
     }),
   );
 });
@@ -1336,323 +1500,6 @@ describe("questions", () => {
       ]);
     }),
   );
-
-  const about = { message: "Sure?", textAfter: "Yes does it." };
-  const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
-  const yesFlag = Flag.Boolean("yes").pipe(Flag.withDefault(false), Ask.ifMissing);
-  const textFlag = Flag.String("text").pipe(Flag.optional, Ask.ifMissing);
-  it.effect.each([
-    {
-      question: "Toggle",
-      ask: Effect.asVoid(Ask.Toggle({ param: onFlag, provided: Option.none(), ...about })),
-      flag: onFlag,
-      lines: ["? Sure?", "  Yes does it.", "  › on / off"],
-    },
-    {
-      question: "Confirm",
-      ask: Effect.asVoid(Ask.Confirm({ param: yesFlag, provided: false, ...about })),
-      flag: yesFlag,
-      lines: ["? Sure?", "  Yes does it.", "  › (y/N)"],
-    },
-    {
-      question: "ConfirmTyped",
-      ask: Effect.asVoid(Ask.ConfirmTyped({ param: yesFlag, provided: false, ...about })),
-      flag: yesFlag,
-      lines: ["? Sure?", "  Yes does it.", "  Type yes to confirm: ›"],
-    },
-    {
-      question: "Select",
-      ask: Effect.asVoid(
-        Ask.Select({
-          param: textFlag,
-          provided: Option.none(),
-          choices: Effect.succeed(["one"]),
-          what: "numbers",
-          ...about,
-        }),
-      ),
-      flag: textFlag,
-      lines: ["? Sure?", "  Yes does it. ›"],
-    },
-  ])("$question shows textAfter between the question and its answer", ({ ask, flag, lines }) =>
-    Effect.gen(function* () {
-      const frames: Array<string> = [];
-      const command = Command.make("toy", { flag }, () => ask);
-      yield* runCliExit({
-        command,
-        args: [],
-        machine: { terminal: true, keys: [], cancelled: true, frames },
-      });
-      // oxlint-disable-next-line no-control-regex
-      const shown = (frames[0] ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
-      expect(shown.slice(0, lines.length).map((line) => line.trimEnd())).toEqual(lines);
-    }),
-  );
-
-  const sides = (active: string, inactive: string) => ({
-    active: { label: active, description: "does it" },
-    inactive: { label: inactive, description: "leaves it" },
-  });
-  it.effect.each([
-    {
-      what: "a Toggle, under its textAfter",
-      ask: Ask.Toggle({ param: onFlag, provided: Option.none(), ...about, ...sides("on", "off") }),
-      flag: onFlag,
-      lines: ["? Sure?", "  Yes does it.", "  - on: does it", "  - off: leaves it", "  › on / off"],
-    },
-    {
-      what: "a ConfirmToggle",
-      ask: Ask.ConfirmToggle({
-        param: yesFlag,
-        provided: false,
-        message: "Sure?",
-        ...sides("yes", "no"),
-      }),
-      flag: yesFlag,
-      lines: ["? Sure?", "  - yes: does it", "  - no: leaves it", "  › yes / no"],
-    },
-    {
-      what: "one side alone, by its own label",
-      ask: Ask.Toggle({
-        param: onFlag,
-        provided: Option.none(),
-        message: "Sure?",
-        active: { label: "go", description: "does it" },
-        inactive: "stop",
-      }),
-      flag: onFlag,
-      lines: ["? Sure?", "  - go: does it", "  › go / stop"],
-    },
-    {
-      what: "a long one, wrapped under its own text",
-      ask: Ask.Toggle({
-        param: onFlag,
-        provided: Option.none(),
-        message: "Sure?",
-        active: { label: "on", description: `${"word ".repeat(14)}end` },
-      }),
-      flag: onFlag,
-      lines: ["? Sure?", `  - on: ${"word ".repeat(14)}`.trimEnd(), "    end", "  › on / off"],
-    },
-  ])("lists what each choice does: $what", ({ ask, flag, lines }) =>
-    Effect.gen(function* () {
-      const frames: Array<string> = [];
-      const command = Command.make("toy", { flag }, () => Effect.asVoid(ask));
-      const machine = { terminal: true, keys: [], cancelled: true, frames };
-      yield* runCliExit({ command, args: [], machine });
-      // oxlint-disable-next-line no-control-regex
-      const shown = (frames[0] ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
-      expect(shown.map((line) => line.trimEnd())).toEqual(lines);
-    }),
-  );
-
-  it.effect("textAfter isn't bold, and wraps between words within the terminal", () =>
-    Effect.gen(function* () {
-      const frames: Array<string> = [];
-      const text = "Yes does a long thing that goes on. ".repeat(6).trim();
-      const ask = Ask.Toggle({
-        param: onFlag,
-        provided: Option.none(),
-        message: "Sure?",
-        textAfter: text,
-      });
-      const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
-      yield* runCliExit({
-        command,
-        args: [],
-        machine: { terminal: true, keys: [], cancelled: true, frames, colors: true },
-      });
-      const lines = (frames[0] ?? "").split("\n").slice(1, -1);
-      expect(lines.length).toBeGreaterThan(1);
-      const start = "\u001b[22m  ";
-      const shown = lines.map((line) => line.slice(line.indexOf(start) + start.length));
-      expect(lines.filter((line) => !line.includes(start))).toEqual([]);
-      // Whole words, in order, each line within the terminal's 80 columns.
-      const plain = shown.map((line) => line.split("\u001b")[0] ?? "");
-      expect(plain.join(" ")).toBe(text);
-      expect(Math.max(...plain.map((line) => line.length + 2))).toBeLessThanOrEqual(80);
-    }),
-  );
-
-  describe("a Select's descriptions", () => {
-    const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
-    const keyed = (name: string): Terminal.UserInput => ({
-      input: Option.none(),
-      key: { name, ctrl: false, meta: false, shift: false },
-    });
-    /** The frames of a Select for a boolean flag, moved down once and submitted, and what it gave. */
-    const picking = Effect.fnUntraced(function* (colors: boolean, before = "") {
-      const frames: Array<string> = [];
-      const picked: Array<boolean> = [];
-      const command = Command.make("toy", { flag: onFlag }, () =>
-        Effect.flatMap(Style.Style, (style) =>
-          Ask.Select({
-            param: onFlag,
-            provided: Option.none(),
-            message: "Sure?",
-            choices: Effect.succeed([
-              {
-                title: "yes",
-                value: true,
-                description: `${before}runs ${style.code("toy go")} once`,
-              },
-              { title: "no", value: false, description: "leaves it" },
-            ]),
-            what: "answers",
-          }),
-        ).pipe(Effect.map((answer) => void picked.push(answer))),
-      );
-      const keys = [keyed("down"), keyed("return")];
-      yield* runCliExit({ command, args: [], machine: { terminal: true, keys, frames, colors } });
-      return { frames, picked };
-    });
-    const shownIn = (frame = "") =>
-      frame
-        // oxlint-disable-next-line no-control-regex
-        .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
-        .split("\n")
-        .map((line) => line.trimEnd());
-
-    it.effect("are all shown, whichever choice is current, and go once one is picked", () =>
-      Effect.gen(function* () {
-        const { frames, picked } = yield* picking(false);
-        for (const frame of frames.slice(0, 2)) {
-          expect(
-            shownIn(frame)
-              .slice(1)
-              .map((line) => line.slice(2)),
-          ).toEqual(["yes   runs toy go once", "no    leaves it"]);
-        }
-        expect(shownIn(frames[2])).toEqual(["✔ Sure? …  no", ""]);
-        expect(picked).toEqual([false]);
-      }),
-    );
-
-    it.effect("are dim, beside titles that are bold, in every frame", () =>
-      Effect.gen(function* () {
-        const { frames } = yield* picking(true);
-        const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
-        for (const frame of frames.slice(0, 2)) {
-          expect(frame).toContain("\u001b[1myes\u001b[0m");
-          expect(frame).toContain("\u001b[1mno\u001b[0m");
-          expect(frame).toContain(dim(`runs ${code("toy go")} once`));
-          expect(frame).toContain(dim("leaves it"));
-        }
-      }),
-    );
-
-    it.effect("keep their styles in every frame", () =>
-      Effect.gen(function* () {
-        const { frames } = yield* picking(true);
-        for (const frame of frames.slice(0, 2)) {
-          expect(frame).toContain(`runs ${code("toy go")} once`);
-        }
-      }),
-    );
-
-    it.effect("wrap under themselves, and are erased by as many rows as they show", () =>
-      Effect.gen(function* () {
-        const before = "word ".repeat(14);
-        const plain = yield* picking(false, before);
-        const [, first = "", second = ""] = shownIn(plain.frames[0]);
-        expect(first.length).toBeLessThanOrEqual(80);
-        expect(second).toMatch(/^ {8}\S/);
-        const rowsErased = (frames: ReadonlyArray<string>) =>
-          (frames[1] ?? "").split("\u001b[2K").length;
-        expect(rowsErased((yield* picking(true, before)).frames)).toBe(rowsErased(plain.frames));
-      }),
-    );
-
-    it.effect("for a boolean flag, a refusal names the flag alone", () =>
-      Effect.gen(function* () {
-        const ask = Ask.Select({
-          param: onFlag,
-          provided: Option.none(),
-          message: "Sure?",
-          choices: Effect.succeed([{ title: "yes", value: true }]),
-          what: "answers",
-        });
-        const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
-        expect(yield* runCli({ command, args: [] })).toBe(1);
-        expect(yield* stderr).toContain("so pass --on\n");
-      }),
-    );
-  });
-
-  describe("a styled description", () => {
-    const cyan = "\u001b[36m";
-    const yellow = "\u001b[33m";
-    /** The frames of a switch, moved once, whose description has a command in `code`. */
-    const framesOf = Effect.fnUntraced(function* (colors: boolean, before = "") {
-      const frames: Array<string> = [];
-      const command = Command.make("toy", { flag: onFlag }, () =>
-        Effect.flatMap(Style.Style, (style) =>
-          Ask.Toggle({
-            param: onFlag,
-            provided: Option.none(),
-            message: "Sure?",
-            active: { label: "yes", description: `${before}runs ${style.code("toy go now")} once` },
-            inactive: { label: "no", description: "leaves it" },
-          }),
-        ).pipe(Effect.asVoid),
-      );
-      const right: Terminal.UserInput = {
-        input: Option.none(),
-        key: { name: "right", ctrl: false, meta: false, shift: false },
-      };
-      const machine = { terminal: true, keys: [right], cancelled: true, frames, colors };
-      yield* runCliExit({ command, args: [], machine });
-      return frames;
-    });
-
-    it.effect("keeps its styles, and its label is coloured, in every frame", () =>
-      Effect.gen(function* () {
-        const frames = (yield* framesOf(true)).slice(0, 2);
-        expect(frames).toHaveLength(2);
-        for (const frame of frames) {
-          expect(frame).toContain(
-            `- ${yellow}yes\u001b[39m: runs ${cyan}toy go now\u001b[39m once`,
-          );
-          expect(frame).toContain(`- ${yellow}no\u001b[39m: leaves it`);
-        }
-      }),
-    );
-
-    it.effect("leaves the switch under it bold, in every frame", () =>
-      Effect.gen(function* () {
-        const frames = (yield* framesOf(true)).slice(0, 2);
-        for (const frame of frames) {
-          const last = frame.split("\n").at(-1) ?? "";
-          expect(last.startsWith("\u001b[1m")).toBe(true);
-          // Whatever ends a style inside it doesn't end the bold.
-          expect(last.replaceAll("\u001b[0m\u001b[1m", "")).not.toContain("\u001b[0m");
-          expect(last).toContain("yes");
-        }
-        const [plain = ""] = yield* framesOf(false);
-        expect(plain.split("\n").at(-1)).not.toContain("\u001b[1m");
-      }),
-    );
-
-    it.effect("is erased by as many rows as it shows, colour or not", () =>
-      Effect.gen(function* () {
-        // Long enough that its codes would take its lines past the terminal's width.
-        const before = "word ".repeat(12);
-        const rowsErased = (frames: ReadonlyArray<string>) =>
-          (frames[1] ?? "").split("\u001b[2K").length;
-        const plain = rowsErased(yield* framesOf(false, before));
-        expect(plain).toBeGreaterThan(4);
-        expect(rowsErased(yield* framesOf(true, before))).toBe(plain);
-      }),
-    );
-
-    it.effect("goes on in its style where a line breaks inside it", () =>
-      Effect.gen(function* () {
-        const [frame = ""] = yield* framesOf(true, "word ".repeat(12));
-        const [, rest = ""] = frame.split(`${cyan}toy`);
-        expect(rest.split("\n")[1]).toContain(cyan);
-      }),
-    );
-  });
 
   it.effect("without a separator, leave out the padding below it", () =>
     Effect.gen(function* () {
