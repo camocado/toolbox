@@ -306,6 +306,15 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   return JSON.parse(lines[0] ?? "");
 });
 
+/** Makes `dir` a git repository, which `ai-doc check` asks for its files. */
+const gitInit = (dir: string) =>
+  ChildProcessSpawner.ChildProcessSpawner.pipe(
+    Effect.flatMap((spawner) =>
+      spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
+    ),
+    Effect.provide(NodeServices.layer),
+  );
+
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {}) =>
   runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
@@ -2056,6 +2065,20 @@ describe("an app", () => {
 });
 
 describe("pkg check", () => {
+  /** Expects `pkg check` to report `finds` as its one problem, and nothing once `--fix` has run. */
+  const findsOnceThenFixes = Effect.fnUntraced(function* (
+    repo: InMemory,
+    finds: ReadonlyArray<string>,
+  ) {
+    expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+    expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
+    expect(yield* stderr).toContain(
+      "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+    );
+    expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+    expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+  });
+
   const manifest = "/repo/packages/foo/package.json";
   const buildConfig = "/repo/packages/foo/tsconfig.build.json";
 
@@ -2482,14 +2505,8 @@ describe("pkg check", () => {
     ])("gives one Finding for the rule: $rule, which --fix fixes", ({ json, finds, fixed }) =>
       Effect.gen(function* () {
         const { repo, manifest } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
-        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
-        expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
-        expect(yield* stderr).toContain(
-          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
-        );
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+        yield* findsOnceThenFixes(repo, finds);
         expect(yield* manifest("packages/c")).toMatchObject(fixed);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
       }),
     );
 
@@ -2785,13 +2802,7 @@ describe("pkg check", () => {
     ])("gives one Finding for the rule: $rule, which --fix fixes", ({ files, finds }) =>
       Effect.gen(function* () {
         const { repo } = yield* withLibrary(files);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
-        expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
-        expect(yield* stderr).toContain(
-          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
-        );
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+        yield* findsOnceThenFixes(repo, finds);
       }),
     );
 
@@ -3221,19 +3232,25 @@ describe("jsdoc check", () => {
     message: "Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
   };
 
+  /** A Repo in memory that records each compiler it is asked to check examples with. */
+  const recordingCompilers = Effect.gen(function* () {
+    const compilers: Array<ReadonlyArray<string>> = [];
+    const { repo } = yield* inMemory({
+      overrides: {
+        checkExamples: ({ compiler }) =>
+          Effect.sync(() => compilers.push(compiler)).pipe(
+            Effect.as({ packages: [], failures: [] }),
+          ),
+      },
+    });
+    return { compilers, repo };
+  });
+
   it.effect(
     "typechecks with the compiler after --, flags included, and the Repo's without one",
     () =>
       Effect.gen(function* () {
-        const compilers: Array<ReadonlyArray<string>> = [];
-        const { repo } = yield* inMemory({
-          overrides: {
-            checkExamples: ({ compiler }) =>
-              Effect.sync(() => compilers.push(compiler)).pipe(
-                Effect.as({ packages: [], failures: [] }),
-              ),
-          },
-        });
+        const { compilers, repo } = yield* recordingCompilers;
         expect(yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs", "--fast"])).toBe(0);
         expect(yield* run(repo, ["jsdoc", "check", "--json", "--", "tsgo"])).toBe(0);
         expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
@@ -3247,15 +3264,7 @@ describe("jsdoc check", () => {
 
   it.effect("runs the compiler alone when effectTsGo is false", () =>
     Effect.gen(function* () {
-      const compilers: Array<ReadonlyArray<string>> = [];
-      const { repo } = yield* inMemory({
-        overrides: {
-          checkExamples: ({ compiler }) =>
-            Effect.sync(() => compilers.push(compiler)).pipe(
-              Effect.as({ packages: [], failures: [] }),
-            ),
-        },
-      });
+      const { compilers, repo } = yield* recordingCompilers;
       const { draft } = yield* draftWith({
         [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace('"effectTsGo": true', '"effectTsGo": false'),
       });
@@ -4180,12 +4189,7 @@ describe("ai-doc area add", () => {
   it.effect("ai-doc check finds nothing once an area is added", () =>
     Effect.gen(function* () {
       const { dir, run } = yield* repoOnRealDisk({});
-      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
-        Effect.flatMap((spawner) =>
-          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
-        ),
-        Effect.provide(NodeServices.layer),
-      );
+      yield* gitInit(dir);
       yield* run(add("finance"));
       yield* run(add("client-work"));
       expect(yield* run(["ai-doc", "check", "--json"])).toBe(0);
@@ -4363,12 +4367,7 @@ describe("ai-doc area rm", () => {
   it.effect("ai-doc check finds nothing once an area added is removed", () =>
     Effect.gen(function* () {
       const { dir, run } = yield* repoOnRealDisk({});
-      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
-        Effect.flatMap((spawner) =>
-          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
-        ),
-        Effect.provide(NodeServices.layer),
-      );
+      yield* gitInit(dir);
       yield* run(["ai-doc", "area", "add", "finance", "--purpose", "money."]);
       yield* run(["ai-doc", "area", "add", "client-work", "--purpose", "briefs."]);
       expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);

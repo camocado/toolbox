@@ -9,6 +9,7 @@ import { TestDraft } from "@camocado/clikit/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo } from "@camocado/clikit/repo";
 import * as TestRepo from "./TestRepo.ts";
+import { newName, ref } from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
 import * as Members from "#src/internal/repo/members";
@@ -1133,11 +1134,6 @@ const createLibrary = (options: {
     link: false,
   });
 };
-
-/** An existing package as a person names it: its package.json name. */
-const ref = (value: string) => Model.PackageRef.make(value);
-/** A new package's package.json name, decoded as `pkg add` decodes it. */
-const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
 
 /** What a planner decided in `repo`, with what it changed there once committed. */
 const planned = <A extends object, E, R>(

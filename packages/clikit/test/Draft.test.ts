@@ -1,24 +1,24 @@
-import * as NodeFs from "node:fs";
-import * as NodePath from "node:path";
-import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { ConfigProvider, Effect, Exit, Layer, type PlatformError, Ref, Stdio } from "effect";
-import { Command, Flag, TerminalCapabilities } from "effect/cli";
-import { TestConsole } from "effect/testing";
-import * as CliKit from "@camocado/clikit/CliKit";
+import { Effect, Exit, type PlatformError, Ref } from "effect";
+import { Command, Flag } from "effect/cli";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import { TestDraft } from "@camocado/clikit/testing";
 import * as Output from "@camocado/clikit/Output";
+import {
+  at,
+  contentsAt,
+  json,
+  ROOT_MARKER,
+  runCliExit,
+  stderrLines,
+  stdoutLines,
+} from "./TestCli.ts";
 
 /**
  * The Draft through its public API: a small command run in-process, as a CLI
  * starts, over the in-memory layer, and the service itself for what a read sees.
  */
-
-/** The root CliKit finds from here with `package.json` as its marker: this directory. */
-const root = NodeFs.realpathSync(process.cwd());
-const at = (relative: string) => NodePath.join(root, relative);
 
 /** What the in-memory disk holds before each run. */
 const disk = {
@@ -67,50 +67,14 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
       ),
   ).pipe(DryRun.provide);
 
-/** A terminal with no colour that nobody can answer. */
-const noColor = Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-  canColor: false,
-  canAnimate: false,
-  canPrompt: false,
-});
-
-/** Node, with `args` as the command line, on a terminal nobody can answer. */
-const platform = (args: ReadonlyArray<string>) =>
-  Layer.mergeAll(
-    NodeServices.layer,
-    Stdio.layerTest({ args: Effect.succeed(args) }),
-    ConfigProvider.layer(ConfigProvider.fromUnknown({})),
-    noColor,
-  );
-
 /**
  * Run `scaffold` on `args` over the Draft in context, as a CLI starts; whether
  * it succeeded, and what the after-commit actions recorded.
  */
 const runScaffold = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const ran = yield* Ref.make<ReadonlyArray<string>>([]);
-  const exit = yield* Command.run(CliKit.withRunMode(scaffold(ran)), { version: "1.0.0" }).pipe(
-    Effect.provide(
-      Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(args)),
-    ),
-    Effect.exit,
-  );
+  const exit = yield* runCliExit({ command: scaffold(ran), args, rootMarker: ROOT_MARKER });
   return { succeeded: Exit.isSuccess(exit), ran: yield* Ref.get(ran) };
-});
-
-/** What the Draft reads now, at `relative`, or `undefined` for nothing there. */
-const contentsAt = (relative: string) =>
-  Effect.flatMap(Draft.Draft, (draft) =>
-    Effect.flatMap(draft.exists(at(relative)), (exists) =>
-      exists ? draft.readFileString(at(relative)) : Effect.undefined,
-    ),
-  );
-
-const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
-const stderrLines = Effect.map(TestConsole.errorLines, (lines) => lines.map(String));
-const json = Effect.map(stdoutLines, (lines): unknown => {
-  expect(lines).toHaveLength(1);
-  return JSON.parse(lines[0] ?? "");
 });
 
 const inMemory = TestDraft.layer({ files: disk });

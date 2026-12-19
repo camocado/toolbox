@@ -97,6 +97,24 @@ const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return ran;
 });
 
+/** What importing each of `specifiers` in the consumer gives: `imported`, or the error's code. */
+const importing = Effect.fnUntraced(function* (specifiers: ReadonlyArray<string>) {
+  const { node } = yield* Consumer.Consumer;
+  const result = yield* node([
+    "--input-type=module",
+    "-e",
+    [
+      `const specifiers = ${JSON.stringify(specifiers)};`,
+      "const codes = await Promise.all(",
+      "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
+      ");",
+      "console.log(JSON.stringify(codes));",
+    ].join("\n"),
+  ]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  return JSON.parse(result.stdout);
+});
+
 /**
  * Runs `rk pkg add` for `packages/<folder>`, named `name`, without installing,
  * and removes it when the test ends, since every test shares the Repo.
@@ -783,7 +801,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const { root, node, packages } = yield* Consumer.Consumer;
+        const { root, packages } = yield* Consumer.Consumer;
         const libraries = packages.filter((name) => name !== REPOKIT);
         // An internal module each Library has, so the block, not a missing file, refuses it.
         const specifiers: Array<string> = [];
@@ -795,19 +813,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(module, name).toBeDefined();
           specifiers.push(`${name}/internal/${module?.slice(0, -3)}`);
         }
-        const result = yield* node([
-          "--input-type=module",
-          "-e",
-          [
-            `const specifiers = ${JSON.stringify(specifiers)};`,
-            "const codes = await Promise.all(",
-            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
-            ");",
-            "console.log(JSON.stringify(codes));",
-          ].join("\n"),
-        ]);
-        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual(
+        expect(yield* importing(specifiers)).toEqual(
           libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
         );
       }),
@@ -863,20 +869,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
   describe("repokit from node_modules", () => {
     it.effect("is a CLI: nothing in it can be imported", () =>
       Effect.gen(function* () {
-        const { node } = yield* Consumer.Consumer;
-        const result = yield* node([
-          "--input-type=module",
-          "-e",
-          [
-            'const specifiers = ["@camocado/repokit", "@camocado/repokit/bin", "@camocado/repokit/index"];',
-            "const codes = await Promise.all(",
-            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
-            ");",
-            "console.log(JSON.stringify(codes));",
-          ].join("\n"),
-        ]);
-        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual([
+        const codes = yield* importing(["", "/bin", "/index"].map((path) => `${REPOKIT}${path}`));
+        expect(codes).toEqual([
           "ERR_PACKAGE_PATH_NOT_EXPORTED",
           "ERR_PACKAGE_PATH_NOT_EXPORTED",
           "ERR_PACKAGE_PATH_NOT_EXPORTED",

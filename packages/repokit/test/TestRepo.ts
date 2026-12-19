@@ -11,7 +11,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit/repo";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
-import type * as Model from "#src/internal/repo/model";
+import * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";
 import * as Starters from "#src/internal/repo/starters";
 import * as TestToolchain from "./TestToolchain.ts";
@@ -210,3 +210,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
   );
 });
+
+/** An existing package as a person names it: its package.json name. */
+export const ref = (value: string) => Model.PackageRef.make(value);
+/** A new package's package.json name, decoded as `pkg add` decodes it. */
+export const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
