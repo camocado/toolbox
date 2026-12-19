@@ -51,8 +51,6 @@ export const makePublic = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
-      // Before any question: a public package's build script runs the compiler.
-      yield* Compiler.requireInstalled;
       const name = yield* Choices.choosePackage({
         provided: options.name,
         param: Options.nameArgument,
@@ -73,6 +71,7 @@ export const makePublic = Command.make(
     }).pipe(RepoError.draftFailed, Output.command({ result: MakePublicResult, text, advice })),
 ).pipe(
   DryRun.provide,
+  Command.provideEffectDiscard(Compiler.requireInstalled),
   Command.withDescription("Make a private package publishable to npm"),
   Options.examples([
     { args: "@repo/widget", description: "Publish under the repo's public scope" },

@@ -1,6 +1,7 @@
 /**
- * The check the commands that write a public package's `build` script run
- * first: the compiler that script runs is installed.
+ * The check `pkg add`, for a public package, and `pkg make-public` run before
+ * they ask anything: the compiler a public package's `build` script runs is
+ * installed. Each declares it on the command, so it runs before the handler.
  */
 import { Effect } from "effect";
 import * as Ask from "@camocado/clikit/Ask";
