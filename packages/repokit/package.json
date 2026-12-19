@@ -13,8 +13,8 @@
   "files": [
     "src/**/*.ts",
     "templates/",
+    "!templates/starters/*/node_modules",
     "settings.schema.json",
-    "!templates/pkg/*/node_modules",
     "bin/rk.mjs",
     "dist/bin.mjs",
     "dist/bin.mjs.map",

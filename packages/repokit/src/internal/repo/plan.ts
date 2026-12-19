@@ -6,8 +6,8 @@
  * is what it decided, such as the new package's name. Every refusal happens
  * before it holds anything, so a commit only fails when the disk or a tool does.
  *
- * Each but `create` of a private package ends by writing what `check` would, so
- * it leaves nothing for a check to fix.
+ * Each ends by writing what `check` would, so it leaves nothing for a check to
+ * fix; `create` of a private package does so in that package alone.
  *
  * Paths are absolute inside, under the Repo's real root, and relative only
  * at the edges: in text written into config files (relative, with `/`), and in
@@ -19,9 +19,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as Template from "@camocado/clikit/repo/Template";
 import * as TsConfig from "@camocado/clikit/repo/TsConfig";
-import * as Manifest from "./manifest.ts";
 import * as Members from "./members.ts";
 import * as Rename from "./rename.ts";
 import type * as Model from "./model.ts";
@@ -34,11 +32,14 @@ import * as CliBuild from "./cli-build.ts";
 import * as Dependencies from "./dependencies.ts";
 import * as Fragments from "./fragments.ts";
 import * as InternalExports from "./internal-exports.ts";
+import * as NewPackage from "./new-package.ts";
 import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
+import type * as Starters from "./starters.ts";
 import * as ViteConfigs from "./vite-configs.ts";
+import * as ViteOverride from "./vite-override.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
 
 /**
@@ -293,16 +294,25 @@ const appRules = Effect.fnUntraced(function* (options: {
   }
 });
 
+/** Which packages a run of the rules holds to them: every one, unless `alone`. */
+type RulesOptions =
+  | { readonly created?: never; readonly alone?: never }
+  | {
+      /** A package this run created, absolute, which the Repo doesn't list yet. */
+      readonly created: string;
+      /** Whether only that one is held to them. */
+      readonly alone?: boolean;
+    };
+
 /**
  * The rules every package is held to, run on each in turn: a public one's by
- * its kind, and an app's of its own. `created` is a package this run created,
- * which the Repo doesn't list yet.
+ * its kind, and an app's of its own.
  */
-const runRules = Effect.fnUntraced(function* (options: { readonly created?: string } = {}) {
+const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   const findings = yield* Findings.Findings;
   const { at } = yield* Members.Members;
   const { root, members: listed, path } = yield* Packages.current;
-  const { created } = options;
+  const { created, alone = false } = options;
   const members =
     created === undefined || listed.some(({ dir }) => dir === created)
       ? listed
@@ -350,7 +360,8 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
     }
     return addsClikit;
   });
-  const relinked = yield* Effect.forEach(members, (member) =>
+  const held = alone ? members.filter(({ dir }) => dir === created) : members;
+  const relinked = yield* Effect.forEach(held, (member) =>
     Effect.gen(function* () {
       const manifest = Packages.manifestPath({ path, member });
       yield* Effect.forEach(sharedName({ member, manifest, members, root, path }), findings.report);
@@ -657,7 +668,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
  * Applies what the rules fix, for a planner to end with. Their Findings go
  * unread: each planner already refuses what would need a decision.
  */
-const sync = (options: { readonly created?: string } = {}) =>
+const sync = (options: RulesOptions = {}) =>
   runRules(options).pipe(Effect.provideServiceEffect(Findings.Findings, Findings.make));
 
 /**
@@ -666,19 +677,20 @@ const sync = (options: { readonly created?: string } = {}) =>
  * @internal
  */
 export interface Checked {
-  /** How many managed packages the Repo has: those under `packages/`, never a template. */
+  /** How many managed packages the Repo has: those under `packages/`. */
   readonly packages: number;
   /** Whether a fix adds a dependency, which only an install links. */
   readonly relinks: boolean;
 }
 
 /**
- * Checks the manifest and build config of every package under `packages/`,
- * templates included, against the Repo: fixes what can be derived, in the
- * Draft, and reports the rest, all through `Findings`. An app, a package under
- * `apps/`, has rules of its own. No package, wherever it is, may depend on an
+ * Checks the manifest and build config of every package under `packages/`
+ * against the Repo: fixes what can be derived, in the Draft, and reports the
+ * rest, all through `Findings`. An app, a package under `apps/`, has rules of
+ * its own. No package, wherever it is, may depend on an
  * app or share another's name, the root's included. The workspace file's `peers`
- * catalog allows each version its other catalogs have.
+ * catalog allows each version its other catalogs have, and a Repo that tests
+ * with `@effect/vitest` under Vite+ overrides `vite` with its core.
  *
  * **Details**
  *
@@ -697,6 +709,7 @@ export interface Checked {
  */
 export const check = Effect.fn("Plan.check")(function* () {
   yield* Catalogs.checkPeers;
+  yield* ViteOverride.check;
   const { relinks } = yield* runRules();
   return {
     packages: Packages.managed(yield* Packages.current).among.length,
@@ -808,8 +821,10 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
  * @internal
  */
 export interface CreateInput {
-  /** The template to copy. */
-  readonly template: Template.Template;
+  /** What the new package is. */
+  readonly kind: Model.NewKind;
+  /** The source and tests it starts with: the Starter for `kind`. */
+  readonly starter: Starters.Starter;
   /** The folder to create it in, from the root, such as `packages`. */
   readonly folder: string;
   /** The new package's name: its directory in `folder`, and the scope it was given in, if any. */
@@ -819,30 +834,32 @@ export interface CreateInput {
 }
 
 /**
- * Plans copying a template to a new package, in a folder.
+ * Plans a new package: its config, generated from its name, kind and
+ * visibility, and the source and tests its kind starts with.
  *
  * **Details**
  *
- * The copy repoints the template's own package name at the new one, and its
- * tsconfig `extends` at the new depth. A public package is named into the scope
- * as it is copied, then published exactly as `makePublic` would. It refuses a
- * directory that is already there, and a public package named outside the
- * public scope. A private package named in a scope of its own keeps it.
+ * Every file is written by itself, so a dry run lists each. The Starter's
+ * placeholder name is replaced by the package's. The rules of `pkg check` then
+ * write the fields they hold a package to: a private package's in the new
+ * package alone, while a public one is named into the scope and published
+ * exactly as `makePublic` would. It refuses a directory that is already there,
+ * a name another package has, and a public package named outside the public scope. A private package named
+ * in a scope of its own keeps it.
  *
  * @internal
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
-  const { template, visibility } = input;
+  const { kind, starter, visibility } = input;
   const { name, scope: nameScope } = input.name;
   const draft = yield* Draft.Draft;
-  const members = yield* Members.Members;
+  const { root } = yield* Members.Members;
   const path = yield* Path.Path;
-  const packagePath = path.join(members.root, input.folder, name);
-  // A directory that is not a package in the Repo still blocks the copy.
+  const packagePath = path.join(root, input.folder, name);
+  // A directory that is not a package in the Repo still blocks it.
   if (yield* draft.exists(packagePath)) {
     return yield* new RepoError.AlreadyExists({ dir: packagePath });
   }
-  const repo = yield* Packages.current;
   const settings = yield* Settings.Current;
   // Every public package is in the public scope: `check` reports any other.
   if (visibility === "public" && nameScope !== undefined && nameScope !== settings.publicScope) {
@@ -854,43 +871,35 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   }
   const ownScope = visibility === "public" ? settings.publicScope : settings.privateScope;
   const packageName = `${nameScope ?? ownScope}/${name}`;
-
-  // The template's own package name is the string to repoint, so templates are
-  // free to name themselves anything without the CLI knowing about it.
-  const templateManifestPath = path.join(template.dir, "package.json");
-  const templateManifest = template.files.get("package.json");
-  if (templateManifest === undefined) {
-    return yield* new RepoError.MissingName({ path: templateManifestPath });
-  }
-  const templateJson = yield* RepoError.decodeManifestText(templateManifest, templateManifestPath);
-  const manifest = yield* Manifest.decode(templateJson, templateManifestPath);
-  const templatePackageName = manifest.name;
-  if (templatePackageName === undefined) {
-    return yield* new RepoError.MissingName({ path: templateManifestPath });
-  }
-  if (visibility === "public") {
-    yield* ensurePublishable(repo, { dir: packagePath, manifest });
+  // In another folder, where the directory is free: `check` reports a shared name.
+  const { members } = yield* Packages.current;
+  const taken = members.find(({ manifest }) => manifest.name === packageName);
+  if (taken !== undefined) {
+    return yield* new RepoError.NameTaken({ packageName, dir: taken.dir });
   }
 
-  yield* Template.copy({
-    template,
-    to: packagePath,
-    transform: (file) =>
-      Rename.hasExtension(file.path, Rename.TEMPLATE_EXTENSIONS)
-        ? file.text.replaceAll(templatePackageName, packageName)
-        : file.text,
-  });
-  if (template.files.has("tsconfig.json")) {
-    yield* BuildConfig.retargetExtends({
-      file: path.join(packagePath, "tsconfig.json"),
-      fromDir: template.dir,
-    });
+  const base = BuildConfig.toPosix(
+    path,
+    path.relative(packagePath, path.join(root, "tsconfig.base.json")),
+  );
+  const files = [
+    ["package.json", jsonText(NewPackage.manifest({ name: packageName, kind }))],
+    ["tsconfig.json", jsonText(NewPackage.tsConfig(base))],
+    ...[...starter.files].map(
+      ([file, text]) => [file, text.replaceAll(starter.packageName, packageName)] as const,
+    ),
+  ] as const;
+  for (const [file, text] of files) {
+    yield* draft.writeFileString(path.join(packagePath, file), text);
   }
-  if (visibility === "public") {
-    yield* publish(packagePath);
-  }
+  yield* visibility === "public"
+    ? publish(packagePath)
+    : sync({ created: packagePath, alone: true });
   return { packageName, packagePath } satisfies Create;
 });
+
+/** A new config file's text. */
+const jsonText = (json: object) => `${JSON.stringify(json, null, 2)}\n`;
 
 /**
  * The input to `remove`.

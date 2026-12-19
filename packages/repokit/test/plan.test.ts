@@ -8,7 +8,6 @@ import * as Findings from "@camocado/clikit/Findings";
 import { TestDraft } from "@camocado/clikit/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo } from "@camocado/clikit/repo";
-import type * as Template from "@camocado/clikit/repo/Template";
 import * as TestRepo from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
@@ -16,6 +15,7 @@ import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
+import type * as Starters from "#src/internal/repo/starters";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them
@@ -243,17 +243,17 @@ describe("Plan.check", () => {
       ]);
     });
 
-    it("are reported wherever they are: the root, a template, and outside packages/ and apps/", () => {
-      const template = "packages/repokit/templates/pkg/pkg-web";
+    it("are reported wherever they are: the root, a group folder, and outside packages/ and apps/", () => {
+      const grouped = "packages/tooling/web";
       const repo = repoOf({
         "package.json": web,
-        [`${template}/package.json`]: web,
+        [`${grouped}/package.json`]: web,
         "libs/web/package.json": web,
       });
       expect(findingsOf(repo)).toEqual([
-        shares("package.json", `${template} and libs/web`),
-        shares(`${template}/package.json`, "the root and libs/web"),
-        shares("libs/web/package.json", `the root and ${template}`),
+        shares("package.json", `${grouped} and libs/web`),
+        shares(`${grouped}/package.json`, "the root and libs/web"),
+        shares("libs/web/package.json", `the root and ${grouped}`),
       ]);
     });
 
@@ -362,6 +362,80 @@ describe("Plan.check", () => {
     });
   });
 
+  describe("the override of vite, in a Repo that tests with @effect/vitest under Vite+", () => {
+    const CORE = "npm:@voidzero-dev/vite-plus-core@8.4.2000";
+    /** A Repo with `workspace` in its workspace file, and what its root and a package list. */
+    const testing = (options: {
+      readonly workspace: ReadonlyArray<string>;
+      readonly root?: Schema.JsonObject;
+      readonly tests?: Schema.JsonObject;
+    }) => {
+      const {
+        workspace,
+        root = { "vite-plus": "1.10.0" },
+        tests = { "@effect/vitest": "4.2.1" },
+      } = options;
+      return repoOf({
+        "pnpm-workspace.yaml": [...workspace, ""].join("\n"),
+        "package.json": { ...ROOT_MANIFEST, devDependencies: root },
+        "packages/a/package.json": { name: "@repo/a", private: true, devDependencies: tests },
+      });
+    };
+
+    it.each([
+      ["there is none", ["packages:", "  - packages/*"]],
+      ["it is another Vite", ["overrides:", "  vite: 8.0.0"]],
+      ["it is for one package alone", ["overrides:", `  "other>vite": ${CORE}`]],
+      [
+        "its catalog has another Vite",
+        ["catalog:", "  vite: 8.0.0", "overrides:", '  vite: "catalog:"'],
+      ],
+    ])("is reported when %s, and not written", (_when, workspace) => {
+      const repo = testing({ workspace });
+      expect(findingsOf(repo)).toEqual([
+        {
+          location: "pnpm-workspace.yaml",
+          problem:
+            "vite isn't overridden with Vite+'s core, so @effect/vitest gets a vitest apart from the one vp test runs, and tests that share a layer fail",
+          fix: Findings.manual(
+            'add "vite@*": "npm:@voidzero-dev/vite-plus-core@<version>" to overrides, at the version vite-plus depends on, and install',
+          ),
+        },
+      ]);
+      expect(writes(repo)).toEqual([]);
+    });
+
+    it.each([
+      { how: "names the core", workspace: ["overrides:", `  vite@*: ${CORE}`], root: {} },
+      {
+        how: "names a catalog that has it",
+        workspace: [
+          "catalogs:",
+          "  tooling:",
+          `    vite: ${CORE}`,
+          "overrides:",
+          '  vite: "catalog:tooling"',
+        ],
+        root: {},
+      },
+      {
+        how: "names the root's own",
+        workspace: ["overrides:", "  vite: $vite"],
+        root: { vite: CORE },
+      },
+    ])("is accepted when it $how", ({ workspace, root }) => {
+      const repo = testing({ workspace, root: { "vite-plus": "1.10.0", ...root } });
+      expect(run(check(repo))).toEqual(NOTHING);
+    });
+
+    it.each([
+      { without: "Vite+", lists: { root: {} } },
+      { without: "@effect/vitest", lists: { tests: {} } },
+    ])("isn't needed without $without", ({ lists }) => {
+      expect(run(check(testing({ workspace: [], ...lists })))).toEqual(NOTHING);
+    });
+  });
+
   describe("an app, a package under apps/", () => {
     const manifest = "apps/web/package.json";
     const notPrivate = {
@@ -434,11 +508,6 @@ describe("Plan.check", () => {
           dependencies: workspace,
           devDependencies: workspace,
         },
-        "packages/repokit/templates/pkg/pkg-lib/package.json": {
-          name: "@repo/pkg-lib",
-          private: true,
-          dependencies: workspace,
-        },
         "libs/ui/package.json": {
           name: "@repo/ui",
           private: true,
@@ -451,7 +520,6 @@ describe("Plan.check", () => {
         dependsOnApp("apps/admin/package.json", "peerDependencies"),
         dependsOnApp("packages/a/package.json", "dependencies"),
         dependsOnApp("packages/a/package.json", "devDependencies"),
-        dependsOnApp("packages/repokit/templates/pkg/pkg-lib/package.json", "dependencies"),
         dependsOnApp("libs/ui/package.json", "optionalDependencies"),
       ];
       expect(found).toEqual(expect.arrayContaining(expected));
@@ -1040,18 +1108,29 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
   };
 };
 
-/** `repo` with the files of `template`, and an install for the copy to leave out. */
-const withTemplate = (repo: RepoFiles, template: Template.Template): RepoFiles => ({
-  ...repo,
-  files: {
-    ...repo.files,
-    ...Object.fromEntries(
-      [...template.files, ...template.skipped.map((dir) => [`${dir}/x.js`, ""] as const)].map(
-        ([file, contents]) => [path.posix.join(template.dir, file), contents],
-      ),
-    ),
-  },
-});
+/** A small Starter, whose files name their package by its placeholder. */
+const STARTER: Starters.Starter = {
+  packageName: "@starter/library",
+  files: new Map([
+    ["src/index.ts", "export const greet = 1;\n"],
+    ["test/index.test.ts", 'import { greet } from "@starter/library";\n'],
+  ]),
+};
+/** `Plan.create` of a Library from `STARTER`, in `packages/` unless given another folder. */
+const createLibrary = (options: {
+  readonly name: string;
+  readonly visibility: Model.Visibility;
+  readonly folder?: string;
+}) => {
+  const { name, visibility, folder = "packages" } = options;
+  return Plan.create({
+    kind: "library",
+    starter: STARTER,
+    folder,
+    name: newName(name),
+    visibility,
+  });
+};
 
 /** An existing package as a person names it: its package.json name. */
 const ref = (value: string) => Model.PackageRef.make(value);
@@ -1205,74 +1284,51 @@ layer(Path.layer)("Plan.makePublic", (it) => {
 });
 
 layer(Path.layer)("Plan.create", (it) => {
-  const template: Template.Template = {
-    dir: "/repo/packages/repokit/templates/pkg/pkg-lib",
-    files: new Map([
-      ["package.json", '{\n  "name": "@repo/template",\n  "private": true\n}\n'],
-      ["tsconfig.json", '{\n  // keep me\n  "extends": "../../../../../tsconfig.base.json"\n}\n'],
-      ["test/index.test.ts", 'import { greet } from "@repo/template";\n'],
-      ["src/index.ts", "export const greet = 1;\n"],
-    ]),
-    skipped: ["node_modules"],
-  };
-
-  it.effect("private: copies, prunes, then repoints the name and the extends", () =>
+  it.effect("private: writes each file, its name in place of the placeholder", () =>
     Effect.gen(function* () {
-      const repo = repoOf({});
       const plan = yield* planned(
-        withTemplate(repo, template),
-        Plan.create({
-          template,
-          folder: "packages",
-          name: newName("@repo/widget"),
-          visibility: "private",
-        }),
+        repoOf({}),
+        createLibrary({ name: "@repo/widget", visibility: "private" }),
       );
-
       expect(plan).toMatchObject({
         packageName: "@repo/widget",
         packagePath: at("packages/widget"),
       });
-      expect(plan.changes.slice(0, 2)).toEqual([
-        { _tag: "Copy", from: template.dir, to: at("packages/widget") },
-        { _tag: "Remove", path: at("packages/widget/node_modules") },
-      ]);
-      expect(writtenJson(plan, "packages/widget/package.json").name).toBe("@repo/widget");
-      expect(written(plan, "packages/widget/tsconfig.json")).toBe(
-        '{\n  // keep me\n  "extends": "../../tsconfig.base.json"\n}\n',
+      expect(plan.changes).toEqual(
+        ["package.json", "tsconfig.json", "src/index.ts", "test/index.test.ts"].map((file) => ({
+          _tag: "Create",
+          path: at(`packages/widget/${file}`),
+        })),
       );
       expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@repo/widget"');
-      // Unchanged by the copy, so not rewritten.
-      expect(written(plan, "packages/widget/src/index.ts")).toBeUndefined();
-      expect(written(plan, "packages/widget/tsconfig.build.json")).toBeUndefined();
     }),
   );
 
-  it.effect("public: names the copy into the scope and gives it a build config", () =>
+  it.effect("extends the root's shared rules from any depth", () =>
     Effect.gen(function* () {
-      const repo = repoOf({});
       const plan = yield* planned(
-        withTemplate(repo, template),
-        Plan.create({
-          template,
-          folder: "packages",
-          name: newName("@acme/widget"),
-          visibility: "public",
-        }),
+        repoOf({}),
+        createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
       );
+      expect(writtenJson(plan, "packages/tooling/widget/tsconfig.json").extends).toBe(
+        "../../../tsconfig.base.json",
+      );
+    }),
+  );
 
+  it.effect("public: names it into the scope and gives it a build config", () =>
+    Effect.gen(function* () {
+      const plan = yield* planned(
+        repoOf({}),
+        createLibrary({ name: "@acme/widget", visibility: "public" }),
+      );
       expect(plan.packageName).toBe("@acme/widget");
       const manifest = writtenJson(plan, "packages/widget/package.json");
       expect(manifest.private).toBeUndefined();
       expect(manifest.publishConfig.access).toBe("public");
       expect(written(plan, "packages/widget/tsconfig.build.json")).toBeDefined();
       expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@acme/widget"');
-      // Inside the copied directory, so new to the Repo, though the copy puts the template's there first.
-      const kinds = plan.changes
-        .filter((change) => plan.contents.has("path" in change ? change.path : ""))
-        .map((change) => change._tag);
-      expect(kinds.length).toBeGreaterThan(0);
-      expect(kinds.every((kind) => kind === "Create")).toBe(true);
+      expect(new Set(plan.changes.map((change) => change._tag))).toEqual(new Set(["Create"]));
     }),
   );
 
@@ -1282,10 +1338,7 @@ layer(Path.layer)("Plan.create", (it) => {
       Effect.gen(function* () {
         const repo = repoOf({});
         const create = (full: string, visibility: Model.Visibility) =>
-          planned(
-            withTemplate(repo, template),
-            Plan.create({ template, folder: "packages", name: newName(full), visibility }),
-          );
+          planned(repo, createLibrary({ name: full, visibility }));
         // A bare name is named into the scope its visibility gives.
         expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
         expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
@@ -1316,17 +1369,29 @@ layer(Path.layer)("Plan.create", (it) => {
     Effect.gen(function* () {
       const taken = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
       const exists = yield* Effect.flip(
-        planned(
-          withTemplate(taken, template),
-          Plan.create({
-            template,
-            folder: "packages",
-            name: newName("@repo/widget"),
-            visibility: "private",
-          }),
-        ),
+        planned(taken, createLibrary({ name: "@repo/widget", visibility: "private" })),
       );
       expect(exists._tag).toBe("AlreadyExists");
+    }),
+  );
+});
+
+layer(Path.layer)("Plan.create, of a name another package has", (it) => {
+  it.effect("refuses it in another folder, naming the package that has it, and holds nothing", () =>
+    Effect.gen(function* () {
+      const repo = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
+      const { error, changes } = yield* Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
+        );
+        return { error, changes: (yield* commit).changes };
+      }).pipe(inRepo(repo));
+      expect(error).toMatchObject({
+        _tag: "NameTaken",
+        packageName: "@repo/widget",
+        dir: at("packages/widget"),
+      });
+      expect(changes).toEqual([]);
     }),
   );
 });
@@ -1403,20 +1468,11 @@ layer(Path.layer)("the scopes in the settings", (it) => {
     privateScope: Settings.Scope.make("@internal"),
     publicScope: Settings.Scope.make("@given"),
   });
-  const template: Template.Template = {
-    dir: "/repo/packages/repokit/templates/pkg/pkg-lib",
-    files: new Map([["package.json", '{ "name": "@repo/template", "private": true }']]),
-    skipped: [],
-  };
 
   it.effect("name a new package by its visibility, writing nothing to the root", () =>
     Effect.gen(function* () {
       const create = (visibility: Model.Visibility) =>
-        planned(
-          withTemplate(repoOf({}), template),
-          Plan.create({ template, folder: "packages", name: newName("widget"), visibility }),
-          settings,
-        );
+        planned(repoOf({}), createLibrary({ name: "widget", visibility }), settings);
       const internal = yield* create("private");
       expect(internal.packageName).toBe("@internal/widget");
       expect(written(internal, "package.json")).toBeUndefined();
@@ -1640,19 +1696,13 @@ layer(Path.layer)("Plan.addDependency", (it) => {
       }),
   );
 
-  it.effect("refuses a template or the root as the dependency, even with exports", () =>
+  it.effect("refuses the root as the dependency, even with exports", () =>
     Effect.gen(function* () {
       const repo = depsRepo({
         "package.json": { ...ROOT_MANIFEST, exports: EXPORTS },
-        "packages/repokit/templates/pkg/pkg-lib/package.json": {
-          name: "@repo/pkg",
-          exports: EXPORTS,
-        },
       });
-      for (const name of ["@repo/pkg", "monorepo"]) {
-        const refused = yield* Effect.flip(add(repo, "@repo/priv", name));
-        expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: name });
-      }
+      const refused = yield* Effect.flip(add(repo, "@repo/priv", "monorepo"));
+      expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "monorepo" });
     }),
   );
 

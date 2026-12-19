@@ -1,6 +1,7 @@
 /**
  * A Toolchain that spawns no process, for testing code that works in a Repo:
- * it lists the members it is given, reads catalogs from the Draft as pnpm does,
+ * it lists the members it is given, reads catalogs and overrides from the Draft
+ * as pnpm does,
  * and records each install and format.
  *
  * @since 1.0.0
@@ -102,6 +103,7 @@ export const layer = (options: Options) =>
         packageManager: "pnpm",
         patterns: Effect.succeed(patterns),
         catalogs: Effect.provideService(Pnpm.packageManager.catalogs(root), Path.Path, path),
+        overrides: Effect.provideService(Pnpm.packageManager.overrides(root), Path.Path, path),
         packages: Ref.update(timesListed, (count) => count + 1).pipe(
           Effect.as(members.map((dir) => path.join(root, dir))),
         ),

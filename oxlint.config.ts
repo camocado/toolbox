@@ -31,6 +31,12 @@ export default {
   },
   overrides: [
     {
+      // `rk pkg add` generates a new package's dependencies, so the manifest beside a
+      // Starter lists none: its imports resolve to repokit's own.
+      files: ["packages/repokit/templates/starters/**/*.ts"],
+      rules: { "camocado/no-extraneous-dependencies": "off" },
+    },
+    {
       // A test reaches a package's public modules by its name, so the `exports` map holds
       // for it too, and its own internal modules as `#src/<path>`.
       files: ["**/test/**/*.ts", "**/*.test.ts"],

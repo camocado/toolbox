@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Checks the Starter where it sits. `pkg add` copies neither this file nor
+  // the package.json beside it: it generates a new package's own.
+  "extends": "../../../../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "test/**/*.ts", "test/**/*.json"],
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}

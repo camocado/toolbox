@@ -28,7 +28,7 @@ export const current = Effect.gen(function* () {
 });
 
 /**
- * Every package, wherever it is: never the root itself or a template.
+ * Every package, wherever it is: never the root itself.
  *
  * @internal
  */
@@ -37,7 +37,7 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
 
 /**
  * The packages a command may change, those under `packages/`, and how an
- * error says where they are: never the root itself or a template.
+ * error says where they are: never the root itself.
  *
  * @internal
  */
@@ -187,7 +187,7 @@ const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<S
 
 /**
  * The scopes the Repo's packages already use, wherever they are: never the
- * root's or a template's.
+ * root's.
  *
  * @internal
  */

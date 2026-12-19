@@ -1,6 +1,5 @@
 /**
- * Which files a package name is rewritten in, and how. Two collections use these: a
- * template copied into a new package, and `pkg make-public` across the repo.
+ * Which files `pkg make-public` rewrites a package's name in, across the Repo, and how.
  */
 
 /**
@@ -16,19 +15,6 @@ export const REPO_PRUNE: ReadonlySet<string> = new Set([
 ]);
 /** @internal */
 export const REPO_EXTENSIONS: ReadonlyArray<string> = [".ts", ".tsx", ".json"];
-
-/**
- * Directories never carried over from a template: they belong to its own install.
- *
- * @internal
- */
-export const TEMPLATE_PRUNE: ReadonlySet<string> = new Set(["node_modules", "dist"]);
-/** @internal */
-export const TEMPLATE_EXTENSIONS: ReadonlyArray<string> = [".ts", ".json"];
-
-/** @internal */
-export const hasExtension = (file: string, extensions: ReadonlyArray<string>) =>
-  extensions.some((extension) => file.endsWith(extension));
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 

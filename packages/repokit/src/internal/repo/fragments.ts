@@ -8,6 +8,20 @@ import type * as Settings from "./settings.ts";
 import { BUILD_CONFIG, libraryEmit } from "./build-config.ts";
 
 /**
+ * What is particular to the runtime a package here runs on: Node, the only one.
+ *
+ * @internal
+ */
+export const runtime = {
+  /** Effect's package for the platform. */
+  platform: "@effect/platform-node",
+  /** The package of its ambient types, and the name a `tsconfig.json` lists them by. */
+  types: { package: "@types/node", ambient: "node" },
+  /** The `engines` of a package that is published. */
+  engines: { node: ">=26" },
+} as const;
+
+/**
  * The `files` entries of a public Library: its source, and the build beside it.
  *
  * @internal
@@ -38,9 +52,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
     publishConfig: {
       access: "public",
     } satisfies OmitIndexSignature<PackageJson.PublishConfig>,
-    engines: {
-      node: ">=26",
-    },
+    engines: runtime.engines,
   } satisfies OmitIndexSignature<PackageJson>;
 };
 
@@ -63,9 +75,7 @@ export const cliManifest = {
   publishConfig: {
     access: "public",
   } satisfies OmitIndexSignature<PackageJson.PublishConfig>,
-  engines: {
-    node: ">=26",
-  },
+  engines: runtime.engines,
 } satisfies OmitIndexSignature<PackageJson>;
 
 /**

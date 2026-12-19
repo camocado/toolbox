@@ -77,13 +77,13 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
  * const error = new CliKitError.MissingInput({
- *   param: "template",
+ *   param: "kind",
  *   kind: "flag",
- *   usage: "rk pkg add widget --template <template>",
- *   available: ["pkg-effect"]
+ *   usage: "rk pkg add widget --kind <kind>",
+ *   available: ["library"]
  * })
  * error.message
- * // => "no prompt can be answered here, so pass --template. Available: pkg-effect\n  rk pkg add widget --template <template>"
+ * // => "no prompt can be answered here, so pass --kind. Available: library\n  rk pkg add widget --kind <kind>"
  * ```
  *
  * @category errors

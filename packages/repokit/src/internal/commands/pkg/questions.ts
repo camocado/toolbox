@@ -1,7 +1,8 @@
 /**
- * The `pkg` commands' own questions: a new package's name, and its folder.
+ * The `pkg` commands' own questions: a new package's kind, visibility, folder
+ * and name.
  */
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
@@ -26,6 +27,61 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
       ),
     ),
 };
+
+/** @internal */
+export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
+  Flag.withDescription("library: a package other code imports (prompts when omitted)"),
+  Flag.optional,
+  Ask.ifMissing,
+);
+
+/**
+ * A new package's kind: the one given, or else one picked.
+ *
+ * @internal
+ */
+export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<Model.NewKind>) {
+  const kind = yield* Ask.Select({
+    provided,
+    param: kindFlag,
+    message: "Which kind of package?",
+    choices: Effect.succeed(Model.NewKind.literals),
+    what: "kinds of package",
+  });
+  // One of the choices, so decoding only gives it back its type.
+  return yield* Schema.decodeUnknownEffect(Model.NewKind)(kind).pipe(Effect.orDie);
+});
+
+/** @internal */
+export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
+  Flag.withDescription(
+    "public: published to npm, in the repo's public scope; private: used only inside the repo (prompts when omitted)",
+  ),
+  Flag.optional,
+  Ask.ifMissing,
+);
+
+/**
+ * A new package's visibility: the one given, or else one picked, private
+ * first. There is no default: a package is made public, or not, on purpose.
+ *
+ * @internal
+ */
+export const chooseVisibility = Effect.fnUntraced(function* (
+  provided: Option.Option<Model.Visibility>,
+) {
+  const visibility = yield* Ask.Select({
+    provided,
+    param: visibilityFlag,
+    message: "Private or public?",
+    choices: Effect.succeed([
+      { title: "private", value: "private", description: "used only inside the repo" },
+      { title: "public", value: "public", description: "published to npm" },
+    ]),
+    what: "visibilities",
+  });
+  return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
+});
 
 /** @internal */
 export const folderFlag = Flag.String("folder").pipe(

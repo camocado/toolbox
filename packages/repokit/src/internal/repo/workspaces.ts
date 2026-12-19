@@ -3,7 +3,7 @@
  * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
  * every one under `apps/`. And the folders a new package can go in.
  */
-import { Effect, Path } from "effect";
+import { Effect, type Path } from "effect";
 import * as Members from "./members.ts";
 
 /** What makes a pattern match more than the folders it spells out. */
@@ -45,8 +45,7 @@ export const MANAGED = "packages";
 export const WHERE = `${MANAGED}/`;
 
 /**
- * Whether the package in `dir` is under `packages/`. Its kind is the
- * caller's to check: a template there isn't managed.
+ * Whether the package in `dir` is under `packages/`, at any depth.
  *
  * @internal
  */
@@ -92,17 +91,13 @@ const isBelow = (options: {
 /**
  * The folders under `packages/` a new package can go in, from the root, in
  * the workspace file's order: those a Workspace pattern with a wildcard at its
- * end reaches, whatever the package's name. One that reaches only repokit's
- * own templates is left out.
+ * end reaches, whatever the package's name.
  *
  * @internal
  */
 export const newPackageFolders = Effect.gen(function* () {
-  const { root, patterns, inTemplates } = yield* Members.Members;
-  const path = yield* Path.Path;
-  const usable = (yield* patterns).filter(
-    (pattern) => WILDCARD.test(pattern) && !inTemplates(path.join(root, split(pattern).folder)),
-  );
+  const { patterns } = yield* Members.Members;
+  const usable = (yield* patterns).filter((pattern) => WILDCARD.test(pattern));
   return foldersIn(usable).filter((folder) => folder.split("/")[0] === MANAGED);
 });
 

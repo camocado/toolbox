@@ -65,7 +65,7 @@ const namedOn = (options: Packages.Current & { readonly side: Side }) =>
 
 /**
  * The packages with a name, sorted by it, in any folder, apps included: never
- * a template or the root.
+ * the root.
  *
  * @internal
  */

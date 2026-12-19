@@ -11,7 +11,7 @@
 import { Context, Effect, Layer, Schema } from "effect";
 import { format } from "./internal/format.ts";
 
-const TypeId = "~@repo/pkg-effect/Greeter";
+const TypeId = "~@starter/library/Greeter";
 
 /**
  * There was nobody to greet.
@@ -48,7 +48,7 @@ export interface Service {
  *
  * ```ts
  * import { Effect } from "effect"
- * import * as Greeter from "@repo/pkg-effect/Greeter"
+ * import * as Greeter from "@starter/library/Greeter"
  *
  * const program = Effect.gen(function* () {
  *   const greeter = yield* Greeter.Greeter
@@ -60,7 +60,7 @@ export interface Service {
  * @category services
  * @since 1.0.0
  */
-export class Greeter extends Context.Service<Greeter, Service>()("@repo/pkg-effect/Greeter") {}
+export class Greeter extends Context.Service<Greeter, Service>()("@starter/library/Greeter") {}
 
 const greet = Effect.fn("Greeter.greet")(function* (name: string) {
   const trimmed = name.trim();

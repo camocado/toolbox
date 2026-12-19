@@ -48,19 +48,13 @@ const fixture = Effect.fnUntraced(function* (files: Record<string, Schema.JsonOb
   return { root, memberDirs };
 });
 
-/** The files of the template the tests' CLI ships, its own install included. */
-const TEMPLATE: Readonly<Record<string, string>> = {
-  "package.json": JSON.stringify({
-    name: "@repo/pkg-effect",
-    version: "0.0.0",
-    private: true,
-    exports: { ".": "./src/index.ts" },
-  }),
-  "tsconfig.json": '{ "extends": "../../../../../tsconfig.base.json" }\n',
+/** The Library Starter the tests' CLI ships, with the config beside it that is never copied. */
+const STARTER: Readonly<Record<string, string>> = {
+  "package.json": JSON.stringify({ name: "@starter/library", private: true, starter: true }),
+  "tsconfig.json": '{ "extends": "./starter-only.json" }\n',
   "src/index.ts": 'export * as Greeter from "./Greeter.ts";\n',
-  "src/Greeter.ts": 'export const id = "@repo/pkg-effect/Greeter";\n',
-  "test/Greeter.test.ts": 'import { Greeter } from "@repo/pkg-effect";\n\nGreeter.id;\n',
-  "node_modules/effect/package.json": JSON.stringify({ name: "effect" }),
+  "src/Greeter.ts": 'export const id = "@starter/library/Greeter";\n',
+  "test/Greeter.test.ts": 'import { Greeter } from "@starter/library";\n\nGreeter.id;\n',
 };
 
 /** A CLI's templates directory, outside the Repo it works in, as an installed CLI's is. */
@@ -68,8 +62,8 @@ const templatesFixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const templatesDir = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-templates-" });
-  for (const [file, contents] of Object.entries(TEMPLATE)) {
-    const full = path.join(templatesDir, "pkg/pkg-effect", file);
+  for (const [file, contents] of Object.entries(STARTER)) {
+    const full = path.join(templatesDir, "starters/library", file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
     yield* fs.writeFileString(full, contents);
   }
@@ -86,15 +80,12 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   files: Record<string, Schema.JsonObject | string>,
   use: (repo: Repo.Service, root: string) => Effect.Effect<A, E, R>,
   toolchain: Pick<TestToolchain.Options, "format" | "patterns"> & {
-    /** The CLI's templates, from the root, when they are in the Repo itself. */
-    readonly templatesIn?: string;
     readonly settings?: Settings.Settings;
   } = {},
 ) {
   const { root, memberDirs } = yield* fixture(files);
-  const { templatesIn, settings = SETTINGS, ...faked } = toolchain;
-  const templatesDir =
-    templatesIn === undefined ? yield* templatesFixture : `${root}/${templatesIn}`;
+  const { settings = SETTINGS, ...faked } = toolchain;
+  const templatesDir = yield* templatesFixture;
   return yield* Effect.gen(function* () {
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
@@ -395,12 +386,11 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("planCreate and commit", () => {
-    it.effect("copies the template, prunes its install, and writes the renamed copy", () =>
+    it.effect("writes the Starter under the new name, with a config of its own", () =>
       inRepo({}, (repo, root) =>
         Effect.gen(function* () {
-          const template = yield* repo.template("pkg-effect");
           const plan = yield* repo.planCreate({
-            template,
+            kind: "library",
             folder: "packages",
             name: newName("@acme/widget"),
             visibility: "public",
@@ -413,12 +403,15 @@ layer(NodeServices.layer)("Repo", (it) => {
           expect(manifest.name).toBe("@acme/widget");
           expect(manifest.exports["."]).toBe("./dist/index.js");
           expect(manifest.engines).toEqual({ node: ">=26" });
-          expect(yield* exists(root, "packages/widget/node_modules")).toBe(false);
+          expect(manifest).not.toHaveProperty("starter");
+          expect(JSON.parse(yield* read(root, "packages/widget/tsconfig.json")).extends).toBe(
+            "../../tsconfig.base.json",
+          );
           expect(yield* exists(root, "packages/widget/tsconfig.build.json")).toBe(true);
           expect(yield* read(root, "packages/widget/test/Greeter.test.ts")).toContain(
             'from "@acme/widget"',
           );
-          // The template's name is repointed wherever it appears, service ids included.
+          // The placeholder is replaced wherever it appears, service ids included.
           expect(yield* read(root, "packages/widget/src/Greeter.ts")).toContain(
             '"@acme/widget/Greeter"',
           );
@@ -429,30 +422,17 @@ layer(NodeServices.layer)("Repo", (it) => {
     it.effect("refuses a directory that exists but is not a member", () =>
       Effect.gen(function* () {
         const error = yield* inRepo({ "packages/widget/notes.txt": "" }, (repo) =>
-          Effect.gen(function* () {
-            const template = yield* repo.template("pkg-effect");
-            return yield* Effect.flip(
-              repo.planCreate({
-                template,
-                folder: "packages",
-                name: newName("@repo/widget"),
-                visibility: "private",
-                install: false,
-              }),
-            );
-          }),
+          Effect.flip(
+            repo.planCreate({
+              kind: "library",
+              folder: "packages",
+              name: newName("@repo/widget"),
+              visibility: "private",
+              install: false,
+            }),
+          ),
         );
         expect(error).toMatchObject({ _tag: "AlreadyExists" });
-      }),
-    );
-
-    it.effect("refuses an unknown template, listing the ones there are", () =>
-      Effect.gen(function* () {
-        const error = yield* inRepo({}, (repo) => Effect.flip(repo.template("nope")));
-        expect(error).toMatchObject({ _tag: "UnknownTemplate", template: "nope" });
-        if (error._tag === "UnknownTemplate") {
-          expect(error.available).toContain("pkg-effect");
-        }
       }),
     );
   });
@@ -463,10 +443,9 @@ layer(NodeServices.layer)("Repo", (it) => {
       repo: Repo.Service,
       options: { readonly install: boolean },
     ) {
-      const template = yield* repo.template("pkg-effect");
       const name = newName("@repo/widget");
       yield* repo.planCreate({
-        template,
+        kind: "library",
         folder: "packages",
         name,
         visibility: "private",
@@ -643,8 +622,7 @@ layer(NodeServices.layer)("Repo", (it) => {
 
   describe("the names dep add and dep rm offer", () => {
     const files = {
-      "pnpm-workspace.yaml":
-        "packages:\n  - apps/*\n  - packages/*\n  - packages/repokit/templates/pkg/*\n",
+      "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
       "packages/a/package.json": {
         name: "@repo/a",
         private: true,
@@ -660,25 +638,21 @@ layer(NodeServices.layer)("Repo", (it) => {
       "apps/api/package.json": { name: "@repo/api", private: true, exports: EXPORTS },
       "apps/web/package.json": { name: "@repo/web", private: true },
       "packages/repokit/package.json": { name: "@camocado/repokit", bin: { rk: "./src/bin.ts" } },
-      "packages/repokit/templates/pkg/pkg-effect/package.json": { name: "@repo/pkg-effect" },
     };
 
-    it.effect("targets are the managed packages and the apps; never a template or the root", () =>
-      inRepo(
-        files,
-        (repo) =>
-          Effect.gen(function* () {
-            expect(names(yield* repo.dependencyTargets)).toEqual([
-              "@camocado/repokit",
-              "@repo/a",
-              "@repo/api",
-              "@repo/b",
-              "@repo/c",
-              "@repo/docs",
-              "@repo/web",
-            ]);
-          }),
-        { templatesIn: "packages/repokit/templates" },
+    it.effect("targets are the managed packages and the apps; never the root", () =>
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          expect(names(yield* repo.dependencyTargets)).toEqual([
+            "@camocado/repokit",
+            "@repo/a",
+            "@repo/api",
+            "@repo/b",
+            "@repo/c",
+            "@repo/docs",
+            "@repo/web",
+          ]);
+        }),
       ),
     );
 
@@ -717,19 +691,16 @@ layer(NodeServices.layer)("Repo", (it) => {
     );
 
     it.effect("an unknown target fails before anything is offered", () =>
-      inRepo(
-        files,
-        (repo) =>
-          Effect.gen(function* () {
-            const failed = yield* Effect.flip(
-              repo.removableDependencies({ target: ref("@repo/pkg-effect") }),
-            );
-            expect(failed).toMatchObject({
-              _tag: "UnknownPackage",
-              packageName: "@repo/pkg-effect",
-            });
-          }),
-        { templatesIn: "packages/repokit/templates" },
+      inRepo(files, (repo) =>
+        Effect.gen(function* () {
+          const failed = yield* Effect.flip(
+            repo.removableDependencies({ target: ref("@repo/nope") }),
+          );
+          expect(failed).toMatchObject({
+            _tag: "UnknownPackage",
+            packageName: "@repo/nope",
+          });
+        }),
       ),
     );
   });
@@ -827,9 +798,8 @@ layer(NodeServices.layer)("Repo", (it) => {
         files,
         (repo, root) =>
           Effect.gen(function* () {
-            const template = yield* repo.template("pkg-effect");
             yield* repo.planCreate({
-              template,
+              kind: "library",
               folder: "packages/tooling",
               name: newName("widget"),
               visibility: "public",
@@ -932,23 +902,16 @@ layer(NodeServices.layer)("Repo", (it) => {
   });
 
   describe("newPackageFolders", () => {
-    it.effect(
-      "are those under packages/ a pattern reaches whatever the name, never templates",
-      () =>
-        Effect.gen(function* () {
-          const folders = yield* inRepo(
-            { "packages/repokit/templates/pkg/t/package.json": { name: "@repo/t" } },
-            (repo) => repo.newPackageFolders,
-            {
-              patterns: [
-                ...["ai-docs", "lib/*", "packages/*", "./packages/tooling/*"],
-                ...["packages/*/*", "packages/repokit/templates/pkg/*", "!packages/old-*"],
-              ],
-              templatesIn: "packages/repokit/templates",
-            },
-          );
-          expect(folders).toEqual(["packages", "packages/tooling"]);
-        }),
+    it.effect("are those under packages/ a pattern reaches whatever the name", () =>
+      Effect.gen(function* () {
+        const folders = yield* inRepo({}, (repo) => repo.newPackageFolders, {
+          patterns: [
+            ...["ai-docs", "lib/*", "packages/*", "./packages/tooling/*"],
+            ...["packages/*/*", "!packages/old-*"],
+          ],
+        });
+        expect(folders).toEqual(["packages", "packages/tooling"]);
+      }),
     );
   });
 

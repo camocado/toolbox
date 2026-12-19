@@ -117,7 +117,7 @@ export interface Service {
    * order. Under a dry run, applies and runs nothing. Either way it reports
    * them and empties the Draft. A command that needs no action when nothing
    * changed queues none. When a change fails, the directories this commit
-   * copied that weren't there before are removed.
+   * made are removed, with all they hold.
    */
   readonly commit: Effect.Effect<
     Committed,

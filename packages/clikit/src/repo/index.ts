@@ -50,7 +50,7 @@ export * as Pnpm from "./Pnpm.ts";
 export * as Repo from "./Repo.ts";
 
 /**
- * Copying a folder the CLI provides into the Repo.
+ * Reading a folder of files the CLI provides, to write into the Repo.
  *
  * @since 1.0.0
  */

@@ -99,19 +99,6 @@ export const edit = Effect.fn("TsConfig.edit")(function* (
 });
 
 /**
- * Sets what the tsconfig at `file` starts from.
- *
- * @category transforming
- * @since 1.0.0
- */
-export const setExtends = Effect.fn("TsConfig.setExtends")(function* (
-  file: string,
-  from: string | ReadonlyArray<string>,
-) {
-  yield* edit(file, (json) => ({ ...json, extends: from }));
-});
-
-/**
  * Sets the projects built before this one, each a path relative to the file's
  * folder, with `/` between its segments. One already there keeps what else it says.
  *

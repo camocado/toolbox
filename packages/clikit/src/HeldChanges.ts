@@ -6,7 +6,7 @@
  * top, the same for every layer: the ordered list of held changes, reads that
  * see them, a rewrite of a file merged into its earlier write while nothing in
  * between touches it, the after-commit actions, and `commit`, which applies
- * the changes in order and removes the directories it copied when one fails.
+ * the changes in order and removes the directories it made when one fails.
  *
  * `Draft.layerFileSystem` is the layer over Effect's `FileSystem`, and
  * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
@@ -282,23 +282,28 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     Ref.update(state, (s) => ({ ...s, actions: [...s.actions, action] }));
 
   /**
-   * The outermost directory a copy to `to` makes: `to` itself or the highest
-   * missing directory above it, read just before the copy applies; none when
-   * `to` is there already.
+   * The outermost path `change` makes beyond a file: for a copy its target, or
+   * the highest missing directory above it; for a write only such a directory.
+   * Read just before the change applies; none when all of it is there already.
    */
-  const madeByCopyTo = Effect.fnUntraced(function* (to: string) {
+  const madeBy = Effect.fnUntraced(function* (change: HeldChange) {
+    const paths = HeldChange.$match(change, {
+      Write: ({ path }) => parentsOf(path),
+      Copy: ({ to }) => [to, ...parentsOf(to)],
+      Remove: () => [],
+    });
     let made: string | undefined;
-    for (const dir of [to, ...parentsOf(to)]) {
+    for (const dir of paths) {
       if (yield* files.exists(dir)) break;
       made = dir;
     }
     return made;
   });
 
-  /** Applies `held` in order; when one fails, removes the directories its copies made. */
+  /** Applies `held` in order; when one fails, removes the directories they made. */
   const apply = Effect.fnUntraced(function* (held: ReadonlyArray<HeldChange>) {
     const made = yield* Ref.make<ReadonlyArray<string>>([]);
-    const undoCopies = Effect.flatMap(Ref.get(made), (dirs) =>
+    const undoMade = Effect.flatMap(Ref.get(made), (dirs) =>
       Effect.forEach(
         dirs.toReversed(),
         (path) => files.apply(HeldChange.Remove({ path })).pipe(Effect.ignore),
@@ -306,13 +311,11 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       ),
     );
     const applyOne = Effect.fnUntraced(function* (change: HeldChange) {
-      if (HeldChange.$is("Copy")(change)) {
-        const dir = yield* madeByCopyTo(change.to);
-        if (dir !== undefined) yield* Ref.update(made, (dirs) => [...dirs, dir]);
-      }
+      const dir = yield* madeBy(change);
+      if (dir !== undefined) yield* Ref.update(made, (dirs) => [...dirs, dir]);
       yield* files.apply(change);
     });
-    yield* Effect.forEach(held, applyOne, { discard: true }).pipe(Effect.onError(() => undoCopies));
+    yield* Effect.forEach(held, applyOne, { discard: true }).pipe(Effect.onError(() => undoMade));
   });
 
   return {

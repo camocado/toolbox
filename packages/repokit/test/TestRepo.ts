@@ -2,21 +2,19 @@
  * A Repo held in memory, for testing the commands that work in one: the real
  * `Repo`, planners and refusals included, so what a command asks for is what
  * changes. Only what reaches past the Draft is given: the Toolchain, and the
- * templates read from disk.
+ * Starter read from disk.
  */
 import { readFileSync } from "node:fs";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit/repo";
-import type * as Template from "@camocado/clikit/repo/Template";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
 import * as Repo from "#src/internal/repo/repo";
-import * as RepoError from "#src/internal/repo/repo-error";
+import type * as Starters from "#src/internal/repo/starters";
 import * as TestToolchain from "./TestToolchain.ts";
 
 export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
-const PACKAGE_TEMPLATES = `${TEMPLATES}/pkg`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
 /** A file of the build templates repokit ships, as it is on the real disk. */
@@ -133,23 +131,10 @@ export const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   [`${ROOT}/node_modules/.bin/tsrs`]: "#!/bin/sh\n",
 };
 
-/**
- * The root, its compiler installed, and two templates, each with a file of
- * its own, beside the build templates.
- */
+/** The root, its compiler installed, beside the build templates. */
 export const EMPTY: Readonly<Record<string, string>> = {
   ...INSTALLED_COMPILER,
   ...BUILD,
-  [`${PACKAGE_TEMPLATES}/pkg-bare/package.json`]: JSON.stringify({
-    name: "@repo/pkg-bare",
-    private: true,
-  }),
-  [`${PACKAGE_TEMPLATES}/pkg-bare/bare.ts`]: "export {};\n",
-  [`${PACKAGE_TEMPLATES}/pkg-effect/package.json`]: JSON.stringify({
-    name: "@repo/pkg-effect",
-    private: true,
-  }),
-  [`${PACKAGE_TEMPLATES}/pkg-effect/src/index.ts`]: "export {};\n",
 };
 
 /**
@@ -163,16 +148,24 @@ export const PACKAGES: Readonly<Record<string, string>> = {
   ...privatePackage("foo"),
 };
 
-/** The templates `pkg add` copies in `files`, by name. */
-const templatesIn = (files: Readonly<Record<string, string>>) => {
-  const found = new Map<string, Map<string, string>>();
-  for (const [file, text] of Object.entries(files)) {
-    if (file.startsWith(`${PACKAGE_TEMPLATES}/`)) {
-      const [name = "", ...inside] = file.slice(PACKAGE_TEMPLATES.length + 1).split("/");
-      found.set(name, (found.get(name) ?? new Map<string, string>()).set(inside.join("/"), text));
-    }
-  }
-  return found;
+/** The Library Starter's files repokit ships, by path from the package's folder, in the order it reads them. */
+export const STARTER_FILES = [
+  "src/Greeter.ts",
+  "src/index.ts",
+  "src/internal/format.ts",
+  "test/Greeter.test.ts",
+  "test/fixtures/sample.json",
+];
+
+/** The Library Starter, as it is on the real disk. */
+export const STARTER: Starters.Starter = {
+  packageName: "@starter/library",
+  files: new Map(
+    STARTER_FILES.map((file) => [
+      file,
+      readFileSync(new URL(`../templates/starters/library/${file}`, import.meta.url), "utf8"),
+    ]),
+  ),
 };
 
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
@@ -186,11 +179,10 @@ export interface Options extends Pick<TestToolchain.Options, "format" | "pattern
 export const make = Effect.fnUntraced(function* (options: Options) {
   const { files, ignored = [], ...toolchain } = options;
   const members = Object.keys(files)
-    .filter((file) => file.endsWith("/package.json") && !file.startsWith(TEMPLATES))
+    .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
-  const templates = templatesIn(files);
-  const service = yield* Repo.make({
-    templatesDir: TEMPLATES,
+  return yield* Repo.make({
+    starter: () => Effect.succeed(STARTER),
     keptFiles: Effect.succeed(
       Object.keys(files)
         .filter((file) => !ignored.includes(file))
@@ -215,20 +207,4 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       ),
     ),
   );
-  return Repo.Repo.of({
-    ...service,
-    templates: Effect.succeed([...templates.keys()].sort()),
-    template: (name) => {
-      const found = templates.get(name);
-      return found === undefined
-        ? Effect.fail(
-            new RepoError.UnknownTemplate({ template: name, available: [...templates.keys()] }),
-          )
-        : Effect.succeed({
-            dir: `${PACKAGE_TEMPLATES}/${name}`,
-            files: found,
-            skipped: [],
-          } satisfies Template.Template);
-    },
-  });
 });
