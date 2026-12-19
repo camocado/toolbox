@@ -28,6 +28,25 @@ export class ConflictingFlags extends Schema.TaggedError<ConflictingFlags>(
 }
 
 /**
+ * `pkg add --link` given for a Library, which has no command to run by name.
+ *
+ * @internal
+ */
+export class LinkWithoutCli extends Schema.TaggedError<LinkWithoutCli>(`${TypeId}/LinkWithoutCli`)(
+  "LinkWithoutCli",
+  {},
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return "--link is only for a CLI, which it lets you run by name; leave it out for a library";
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * `ai-doc clean` given no folder to clear.
  *
  * @internal

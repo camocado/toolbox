@@ -827,6 +827,8 @@ export interface CreateInput {
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
+  /** Whether the root lists it in its devDependencies, so pnpm links its command. */
+  readonly link: boolean;
 }
 
 /**
@@ -841,12 +843,12 @@ export interface CreateInput {
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
  * a name another package has, and a public package named outside the public scope. A private package named
- * in a scope of its own keeps it.
+ * in a scope of its own keeps it. With `link`, the root's manifest lists it too.
  *
  * @internal
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
-  const { kind, starter, visibility } = input;
+  const { kind, starter, visibility, link } = input;
   const { name, scope: nameScope } = input.name;
   const draft = yield* Draft.Draft;
   const { root } = yield* Members.Members;
@@ -898,6 +900,13 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   for (const [file, text] of files) {
     yield* draft.writeFileString(path.join(packagePath, file), text);
   }
+  if (link) {
+    yield* PackageJson.setDependency(path.join(root, "package.json"), {
+      name: packageName,
+      field: "devDependencies",
+      specifier: RepoDependencies.specifierFor("devDependencies"),
+    });
+  }
   yield* visibility === "public"
     ? publish(packagePath)
     : sync({ created: packagePath, alone: true });
@@ -923,7 +932,8 @@ export interface RemoveInput {
  * **Details**
  *
  * It refuses a name no managed package has, and a package any member still
- * depends on, managed or not.
+ * depends on, managed or not. The root listing a CLI only links its command, so
+ * that entry goes with it.
  *
  * @internal
  */
@@ -933,12 +943,18 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { member: target } = yield* findManaged(repo, input.name);
   const packagePath = target.dir;
   const packageName: string = input.name;
-  const dependents = dependentsOf(repo, packageName);
+  const rootManifest = repo.path.join(repo.root, "package.json");
+  const all = dependentsOf(repo, packageName);
+  const dependents =
+    Packages.kindOf(target) === "cli" ? all.filter(({ path }) => path !== rootManifest) : all;
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
   }
 
   yield* draft.remove(packagePath);
+  if (all.length > 0) {
+    yield* PackageJson.removeDependency(rootManifest, packageName);
+  }
   yield* sync();
   return {
     packageName,

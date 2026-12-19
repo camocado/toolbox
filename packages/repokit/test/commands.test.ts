@@ -117,9 +117,12 @@ const inMemory = Effect.fnUntraced(function* (
   return {
     commits: Ref.get(commits),
     exists: draft.exists,
-    /** A package's `package.json` as the run left it, by its directory from the root. */
+    /** A package's `package.json` as the run left it, by its directory from the root; the root's is "". */
     manifest: (dir: string) =>
-      Effect.map(draft.readFileString(`${root}/${dir}/package.json`), (text) => JSON.parse(text)),
+      Effect.map(
+        draft.readFileString([root, dir, "package.json"].filter((part) => part !== "").join("/")),
+        (text) => JSON.parse(text),
+      ),
     repo: { service, draft } satisfies InMemory,
   };
 });
@@ -1069,6 +1072,51 @@ describe("pkg rm", () => {
     }),
   );
 
+  /** A Repo whose root lists `name`, the package in `files`. */
+  const listedInRoot = (name: string, files: Readonly<Record<string, string>>) =>
+    inMemory({
+      files: {
+        ...TestRepo.PACKAGES,
+        ...files,
+        "/repo/package.json": JSON.stringify({
+          name: "monorepo",
+          private: true,
+          devDependencies: { [name]: "workspace:*", tsrs: "1.0.0" },
+        }),
+      },
+    });
+
+  it.effect("of a CLI the root lists, takes it out of the root too", () =>
+    Effect.gen(function* () {
+      const { exists, manifest, repo } = yield* listedInRoot("@acme/c", TestRepo.publicCli("c"));
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(0);
+      expect(yield* exists("/repo/packages/c")).toBe(false);
+      expect((yield* manifest("")).devDependencies).toEqual({ tsrs: "1.0.0" });
+    }),
+  );
+
+  it.effect("of a CLI another package lists too, refuses naming only that one", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* listedInRoot("@acme/c", {
+        ...TestRepo.publicCli("c"),
+        ...TestRepo.privatePackage("foo", { devDependencies: { "@acme/c": "workspace:*" } }),
+      });
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "Remove it from these first:\n  packages/foo/package.json (devDependencies)",
+      );
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("of a library the root lists, refuses", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot("@acme/a", {});
+      expect(yield* run(repo, ["pkg", "rm", "@acme/a", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("package.json (devDependencies)");
+    }),
+  );
+
   it.effect("of a package that does not exist, fails listing the packages it could remove", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory();
@@ -1330,6 +1378,7 @@ describe("pkg add", () => {
         packagePath: widget,
         kind: "library",
         visibility: "private",
+        linked: false,
       });
       expect(yield* exists(widget)).toBe(!dryRun);
     }),
@@ -1338,7 +1387,7 @@ describe("pkg add", () => {
   describe("a CLI", () => {
     const addCli = (visibility: string, name = "my-cli") => [
       ...["pkg", "add", name, "--kind", "cli"],
-      ...["--visibility", visibility],
+      ...["--visibility", visibility, "--no-link"],
     ];
     const dir = "/repo/packages/my-cli";
     /** What a private and a public one's `package.json` share. */
@@ -1468,7 +1517,7 @@ describe("pkg add", () => {
         name: "@acme/my-cli",
       },
     ])(
-      "that is $visibility says on stderr how to run it, at once and by name",
+      "that is $visibility and not linked says on stderr how to run it, at once and by name",
       ({ visibility, run: command, name }) =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory();
@@ -1515,6 +1564,77 @@ describe("pkg add", () => {
         }),
     );
 
+    const unlinked = ["pkg", "add", "my-cli", "--kind", "cli", "--visibility", "private"];
+
+    it.effect.each([
+      { visibility: "private", name: "@repo/my-cli", run: "vp exec my-cli --help" },
+      { visibility: "public", name: "@acme/my-cli", run: "vpr build, then vp exec my-cli --help" },
+    ])(
+      "that is $visibility, with --link, is in the root's devDependencies and runs by name",
+      ({ visibility, name, run: command }) =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* inMemory();
+          const args = [...unlinked.slice(0, -1), visibility, "--link"];
+          expect(yield* run(repo, args)).toBe(0);
+          expect((yield* manifest("")).devDependencies).toEqual({
+            [name]: "workspace:*",
+            "@effect/tsgo": "1.0.0",
+            tsrs: "1.0.0",
+          });
+          expect(yield* stderrLines).toEqual([`[next] run ${command} to try it`]);
+        }),
+    );
+
+    it.effect.each([
+      { answer: "yes, where it starts", keys: [ENTER], linked: true },
+      { answer: "no", keys: [press("right"), ENTER], linked: false },
+    ])("at a terminal, asks whether to install it: $answer", ({ keys, linked }) =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        expect(yield* run(repo, [...unlinked, "--json"], { keys })).toBe(0);
+        expect(yield* json).toMatchObject({ linked });
+        expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
+        expect(yield* stderr).toContain(
+          "Yes adds my-cli to the devDependencies in the root's package.json, so vp exec my-cli runs it",
+        );
+      }),
+    );
+
+    it.effect("without --link and without a terminal, refuses naming it, and adds nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, unlinked)).toBe(1);
+        expect(yield* stderr).toContain("so pass --link");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("--link is refused for a library", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, [...args, "--link"])).toBe(1);
+        expect(yield* stderr).toContain("--link is only for a CLI");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("linked, then made public, is in the root under its new name", () =>
+      Effect.gen(function* () {
+        const added = yield* inMemory();
+        expect(yield* run(added.repo, [...unlinked, "--link"])).toBe(0);
+        const files = {
+          ...TestRepo.PACKAGES,
+          ...(yield* read(added.repo, privateCli.files)),
+          "/repo/package.json": yield* added.repo.draft.readFileString("/repo/package.json"),
+        };
+        const made = yield* inMemory({ files });
+        expect(yield* run(made.repo, ["pkg", "make-public", "@repo/my-cli"])).toBe(0);
+        const { devDependencies } = yield* made.manifest("");
+        expect(devDependencies).toHaveProperty("@acme/my-cli", "workspace:*");
+        expect(devDependencies).not.toHaveProperty("@repo/my-cli");
+      }),
+    );
+
     it.effect("gives its kind in the JSON Result", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
@@ -1526,7 +1646,7 @@ describe("pkg add", () => {
     it.effect("is the second kind a terminal offers", () =>
       Effect.gen(function* () {
         const { manifest, repo } = yield* inMemory();
-        const keys = [DOWN, ENTER, ENTER];
+        const keys = [DOWN, ENTER, ENTER, ENTER];
         expect(yield* run(repo, ["pkg", "add", "my-cli"], { keys })).toBe(0);
         expect(yield* manifest("packages/my-cli")).toHaveProperty("bin");
       }),

@@ -1130,6 +1130,7 @@ const createLibrary = (options: {
     folder,
     name: newName(name),
     visibility,
+    link: false,
   });
 };
 

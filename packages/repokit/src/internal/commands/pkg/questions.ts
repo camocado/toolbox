@@ -2,14 +2,16 @@
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
  * and name.
  */
-import { Effect, Option, Schema } from "effect";
+import { Console, Effect, Option, Schema } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
+import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
+import * as PlanOutput from "../plan-output.ts";
 
 /**
  * The question for a new package's name, `<name>`.
@@ -93,6 +95,47 @@ export const chooseVisibility = Effect.fnUntraced(function* (
     what: "visibilities",
   });
   return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
+});
+
+/** @internal */
+export const linkFlag = Flag.Boolean("link").pipe(
+  Flag.withDescription(
+    "For a CLI, list it in the root's devDependencies, so it runs by name; --no-link leaves the root as it is (prompts when omitted)",
+  ),
+  Flag.optional,
+  Ask.conditionally,
+);
+
+/**
+ * Whether the root lists a new CLI, so pnpm links its command: what was given,
+ * or else asked, saying first what a yes does. Never asked for a Library, for
+ * which `--link` fails with `LinkWithoutCli`.
+ *
+ * @internal
+ */
+export const chooseLink = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<boolean>;
+  readonly kind: Model.NewKind;
+  /** What the CLI runs as. */
+  readonly command: string;
+}) {
+  const { provided, kind, command } = options;
+  if (kind !== "cli") {
+    return Option.contains(provided, true) ? yield* new LinkWithoutCli() : false;
+  }
+  return yield* Ask.Toggle({
+    provided,
+    param: linkFlag,
+    intro: Effect.flatMap(PlanOutput.show, ({ style }) =>
+      Console.error(
+        `Yes adds ${style.code(command)} to the devDependencies in the root's package.json, so ${style.code(`vp exec ${command}`)} runs it from anywhere in the repo. No leaves the root as it is, and you run it by its path.`,
+      ),
+    ),
+    message: "Install it in this repo?",
+    initial: true,
+    active: "yes",
+    inactive: "no",
+  });
 });
 
 /** @internal */

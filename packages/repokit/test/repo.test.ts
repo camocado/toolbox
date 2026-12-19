@@ -391,6 +391,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         Effect.gen(function* () {
           const plan = yield* repo.planCreate({
             kind: "library",
+            link: false,
             folder: "packages",
             name: newName("@acme/widget"),
             visibility: "public",
@@ -425,6 +426,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.flip(
             repo.planCreate({
               kind: "library",
+              link: false,
               folder: "packages",
               name: newName("@repo/widget"),
               visibility: "private",
@@ -446,6 +448,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       const name = newName("@repo/widget");
       yield* repo.planCreate({
         kind: "library",
+        link: false,
         folder: "packages",
         name,
         visibility: "private",
@@ -800,6 +803,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.gen(function* () {
             yield* repo.planCreate({
               kind: "library",
+              link: false,
               folder: "packages/tooling",
               name: newName("widget"),
               visibility: "public",

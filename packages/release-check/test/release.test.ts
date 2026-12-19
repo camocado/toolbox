@@ -115,6 +115,8 @@ const addPackage = Effect.fnUntraced(function* (options: {
   yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
   const added = yield* rk([
     ...["pkg", "add", folder, "--kind", kind, "--visibility", visibility],
+    // A CLI in the root's devDependencies, so it runs by name.
+    ...(kind === "cli" ? ["--link"] : []),
     ...["--no-install", "--no-input", "--json"],
   ]);
   expect(added, added.stderr).toMatchObject({ exitCode: 0 });
@@ -574,18 +576,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           );
           yield* Effect.forEach(clis, ({ command, name, visibility }) =>
             addPackage({ folder: command, kind: "cli", name, visibility }),
-          );
-          // pnpm links the bin of a package something depends on.
-          const manifest = JSON.parse(before);
-          yield* fs.writeFileString(
-            rootManifest,
-            JSON.stringify({
-              ...manifest,
-              devDependencies: {
-                ...manifest.devDependencies,
-                ...Object.fromEntries(clis.map(({ name }) => [name, "workspace:*"])),
-              },
-            }),
           );
           // CI installs with a frozen lockfile unless told not to.
           yield* succeeds(["install", "--no-frozen-lockfile"]);

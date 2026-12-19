@@ -23,6 +23,8 @@ export const AddResult = Schema.Struct({
   ...Plan.PackageTarget.fields,
   kind: Model.NewKind,
   visibility: Model.Visibility,
+  /** Whether the root lists it, so it runs by name: never a Library. */
+  linked: Schema.Boolean,
 });
 /** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
@@ -36,8 +38,8 @@ const text = (result: AddResult) =>
   ]);
 
 /**
- * How to run a new CLI from the root: at once by its path, and by its name,
- * which pnpm links only for a package that depends on it.
+ * How to run a new CLI: by its name when the root lists it, and otherwise by
+ * its path, with what would let it run by name.
  */
 const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
@@ -45,15 +47,18 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const path = yield* Path.Path;
   const folder = BuildConfig.toPosix(path, path.relative(root, result.packagePath));
   const command = Packages.splitName(result.packageName).unscoped;
-  const byPath = (file: string) => style.code(`node ${folder}/${file} --help`);
-  const steps = {
-    private: byPath("src/bin.ts"),
-    public: `${style.code("vpr build")}, then ${byPath(CliBuild.STUB)}`,
-  };
+  const file = result.visibility === "public" ? CliBuild.STUB : "src/bin.ts";
+  const byName = style.code(`vp exec ${command} --help`);
+  const toRun = result.linked ? byName : style.code(`node ${folder}/${file} --help`);
+  const built = result.visibility === "public" ? `${style.code("vpr build")}, then ` : "";
   const next = tag("next", "info");
   return [
-    `${next} run ${steps[result.visibility]} to try it`,
-    `${next} to run it as ${style.code(command)}, add ${style.code(`"${result.packageName}": "workspace:*"`)} to the root's devDependencies, then run ${style.code("vp install")} and ${style.code(`vp exec ${command} --help`)}`,
+    `${next} run ${built}${toRun} to try it`,
+    ...(result.linked
+      ? []
+      : [
+          `${next} to run it as ${style.code(command)}, add ${style.code(`"${result.packageName}": "workspace:*"`)} to the root's devDependencies, then run ${style.code("vp install")} and ${byName}`,
+        ]),
   ];
 });
 
@@ -70,6 +75,7 @@ export const add = Command.make(
     kind: Questions.kindFlag,
     visibility: Questions.visibilityFlag,
     folder: Questions.folderFlag,
+    link: Questions.linkFlag,
     dryRun: DryRun.flag,
     install: Options.installFlag,
   },
@@ -86,11 +92,17 @@ export const add = Command.make(
       const name = yield* Model.decodeNewPackageName(
         yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
+      const link = yield* Questions.chooseLink({
+        provided: options.link,
+        kind,
+        command: name.name,
+      });
       const plan = yield* repo.planCreate({
         kind,
         folder,
         name,
         visibility,
+        link,
         install: options.install,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
@@ -100,6 +112,7 @@ export const add = Command.make(
         packagePath: plan.packagePath,
         kind,
         visibility,
+        linked: link,
       });
     }).pipe(RepoError.draftFailed, Output.command({ result: AddResult, text, advice })),
 ).pipe(
@@ -120,8 +133,8 @@ export const add = Command.make(
       description: "Add a Library published to npm, in the repo's public scope",
     },
     {
-      args: "@repo/widget --kind cli --visibility private",
-      description: "Add a CLI that runs from its source, as widget",
+      args: "@repo/widget --kind cli --visibility private --link",
+      description: "Add a CLI that runs from its source, installed in the repo as widget",
     },
     {
       args: "@repo/widget --kind library --visibility private --folder packages/tooling",
