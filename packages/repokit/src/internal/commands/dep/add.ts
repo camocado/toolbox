@@ -116,7 +116,7 @@ export const add = Command.make(
         install: options.install,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
-      return {
+      return DepAddResult.make({
         ...outcome,
         target: plan.target,
         targetVisibility: plan.targetVisibility,
@@ -124,7 +124,7 @@ export const add = Command.make(
         dependencyVisibility: plan.dependencyVisibility,
         field,
         change: plan.change,
-      } satisfies DepAddResult;
+      });
     }).pipe(RepoError.draftFailed, Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
   DryRun.provide,

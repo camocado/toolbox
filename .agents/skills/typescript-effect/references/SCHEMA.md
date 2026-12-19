@@ -19,13 +19,39 @@ export interface User extends Schema.Schema.Type<typeof User> {}
 Guidance:
 
 - Add `.annotate({ identifier: "User" })` only when tooling consumes it: HTTP API, RPC, OpenAPI/JSON Schema, docs, diagnostics, or codegen.
-- Use `schema.make(...)` when construction is trusted.
+- Use `schema.make(...)` when construction is trusted, in place of a literal checked by `satisfies` or an annotation: see Construct Through The Schema.
 - Use `schema.makeEffect(...)` when construction failure should stay in the Effect error channel. It validates typed constructor input and fails with `SchemaIssue.Issue`, not `Schema.SchemaError`.
 - Use `schema.makeOption(...)` when constructor validation details may be discarded.
 - Decode unknown input at boundaries with `Schema.decodeUnknownEffect(...)` by default.
 - Use `Schema.decodeUnknownSync(...)` only in scripts, tests, or startup paths where throwing is acceptable.
 - Use `Schema.decodeUnknownOption(...)` only when mismatch details are intentionally discarded.
 - Use `Schema.decodeUnknownResult(...)` for pure code that wants explicit success/failure without Effect.
+
+### Construct Through The Schema
+
+A value whose type has a schema is built by that schema: `.make(...)`, or `.cases.<Tag>.make(...)` for a tagged union.
+
+```ts
+const Summary = Schema.Struct({ checked: Schema.Int, packages: Schema.Array(Schema.String) })
+interface Summary extends Schema.Schema.Type<typeof Summary> {}
+
+// Don't. Compiles with checked: 1.5, and with whatever else `outcome` holds.
+return { ...outcome, packages: [] } satisfies Summary
+
+// Do.
+return Summary.make({ ...outcome, packages: [] })
+```
+
+`satisfies` compares TypeScript types alone, so it misses what only the schema knows:
+
+- Refinements: `Schema.Int` is `number` to TypeScript. `.make` throws on `1.5`.
+- Extra properties that arrive through a spread, which TypeScript doesn't report. `.make` drops them.
+- Constructor defaults. `.make` fills them in.
+- Class instances: a plain object satisfies a `Schema.Class` by shape, and fails `instanceof`.
+
+The expression also keeps the literal's type, so `packages: []` is `never[]`; `.make` returns the schema's type. An annotation fixes only this one.
+
+`satisfies` stays right for a record that has only an `interface`, as in Effect's `src/chat/ChatTest.ts`, and for compile-time configuration. Add a schema where a value needs validation, encoding or decoding, not to gain `.make`.
 
 ### Construction Versus Decoding
 

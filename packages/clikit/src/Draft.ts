@@ -34,6 +34,7 @@ import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
 import * as HeldChanges from "./HeldChanges.ts";
 import { madeLine } from "./internal/change-text.ts";
+import { Committed as CommittedSchema } from "./internal/committed.ts";
 import * as Style from "./Style.ts";
 
 /**
@@ -43,16 +44,16 @@ import * as Style from "./Style.ts";
  * @category schemas
  * @since 1.0.0
  */
-export const Committed = Schema.Struct({
+export const Committed: Schema.Struct<{
   /** Whether this was a dry run, which wrote nothing and ran nothing. */
-  dryRun: Schema.Boolean,
+  readonly dryRun: Schema.Boolean;
   /** The changes, in the order they apply. */
-  changes: Schema.Array(Change.Change),
+  readonly changes: Schema.$Array<typeof Change.Change>;
   /** The after-commit actions that ran, or under a dry run would run, in order. */
-  runs: Schema.Array(Schema.String),
+  readonly runs: Schema.$Array<Schema.String>;
   /** The after-commit actions left for the user to run, in order. */
-  userRuns: Schema.Array(Schema.String),
-});
+  readonly userRuns: Schema.$Array<Schema.String>;
+}> = CommittedSchema;
 /**
  * What committing a Draft did, or under a dry run what it would have done.
  *

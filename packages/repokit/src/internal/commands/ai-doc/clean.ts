@@ -1,7 +1,7 @@
 import { Console, Effect, Equal, Option, Record, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
-import type * as Change from "@camocado/clikit/Change";
+import * as Change from "@camocado/clikit/Change";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -36,10 +36,9 @@ const text = CleanResult.match({
       : // Every file, where the Draft's own changes name only the subfolder it was in.
         Draft.outputText({
           ...result,
-          changes: [...result.files, ...result.emptyFolders].map((path): Change.Change => ({
-            _tag: "Remove",
-            path,
-          })),
+          changes: [...result.files, ...result.emptyFolders].map((path) =>
+            Change.Change.cases.Remove.make({ path }),
+          ),
         }),
 });
 
