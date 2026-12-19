@@ -19,6 +19,8 @@ export const RmResult = Schema.Union([
     ...Plan.PackageTarget.fields,
     /** A public package may also be on npm, which removing it here leaves untouched. */
     wasPublic: Schema.Boolean,
+    /** Whether the root listed it, so it ran by name, and no longer does. */
+    unlinked: Schema.Boolean,
   }),
   /** Declined at the confirmation prompt: nothing was deleted. */
   Schema.TaggedStruct("Aborted", Plan.PackageTarget.fields),
@@ -30,7 +32,7 @@ const text = RmResult.match({
   Aborted: () => PlanOutput.nothingDeleted,
   Removed: (result) =>
     PlanOutput.planText(result, (show) => [
-      `${show.tag("removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+      `${show.tag("removed", "danger")} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}${result.unlinked ? ", and from the root's devDependencies" : ""}`,
     ]),
 });
 
@@ -76,7 +78,7 @@ export const rm = Command.make(
         .planRemove({ name, install: options.install })
         .pipe(Choices.listingAvailable(repo.removablePackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
-      const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})?`;
+      const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})${plan.unlinked ? " and its entry in the root's devDependencies" : ""}?`;
       const confirmed = yield* Confirmation.confirm({
         question: Ask.Confirm,
         provided: options.autoConfirm,
@@ -86,7 +88,12 @@ export const rm = Command.make(
         return RmResult.cases.Aborted.make(target);
       }
       const outcome = yield* draft.commit;
-      return RmResult.cases.Removed.make({ ...outcome, ...target, wasPublic: plan.wasPublic });
+      return RmResult.cases.Removed.make({
+        ...outcome,
+        ...target,
+        wasPublic: plan.wasPublic,
+        unlinked: plan.unlinked,
+      });
     }).pipe(RepoError.draftFailed, Output.command({ result: RmResult, text, advice })),
 ).pipe(
   DryRun.provide,

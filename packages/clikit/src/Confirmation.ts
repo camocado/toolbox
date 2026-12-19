@@ -30,12 +30,12 @@ export const flag = Flag.Boolean("auto-confirm").pipe(
  * @category models
  * @since 1.0.0
  */
-export interface ConfirmOptions<R = never> extends Pick<
-  Ask.ConfirmOptions<R>,
-  "provided" | "message" | "intro" | "theme"
+export interface ConfirmOptions extends Pick<
+  Ask.ConfirmOptions,
+  "provided" | "message" | "textBefore" | "theme"
 > {
   /** The confirmation to ask, such as `Ask.Confirm`, `Ask.ConfirmToggle` or `Ask.ConfirmTyped`. */
-  readonly question: typeof Ask.Confirm<R>;
+  readonly question: typeof Ask.Confirm;
 }
 
 /**
@@ -65,10 +65,10 @@ export interface ConfirmOptions<R = never> extends Pick<
  * @category constructors
  * @since 1.0.0
  */
-export const confirm = Effect.fn("Confirmation.confirm")(function* <R = never>({
+export const confirm = Effect.fn("Confirmation.confirm")(function* ({
   question,
   ...options
-}: ConfirmOptions<R>) {
+}: ConfirmOptions) {
   if (yield* DryRun) {
     return true;
   }

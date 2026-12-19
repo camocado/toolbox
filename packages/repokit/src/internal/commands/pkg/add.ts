@@ -1,9 +1,12 @@
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Path, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as BuildConfig from "../../repo/build-config.ts";
+import * as CliBuild from "../../repo/cli-build.ts";
 import * as Model from "../../repo/model.ts";
+import * as Packages from "../../repo/packages.ts";
 import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
@@ -12,6 +15,7 @@ import * as Workspaces from "../../repo/workspaces.ts";
 import * as Compiler from "./compiler.ts";
 import * as Questions from "./questions.ts";
 import * as PlanOutput from "../plan-output.ts";
+import { LinkWithoutCli } from "../errors.ts";
 import * as Options from "../options.ts";
 
 /** @internal */
@@ -20,14 +24,49 @@ export const AddResult = Schema.Struct({
   ...Plan.PackageTarget.fields,
   kind: Model.NewKind,
   visibility: Model.Visibility,
+  /** Whether the root lists it, so it runs by name: never a Library. */
+  linked: Schema.Boolean,
 });
 /** @internal */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
+/** Each kind as a person reads it. */
+const kindNames = { library: "library", cli: "CLI" } satisfies Record<Model.NewKind, string>;
+
 const text = (result: AddResult) =>
   PlanOutput.planText(result, (show) => [
-    `${show.tag("created", "addition")} ${result.visibility} ${result.kind} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
+    `${show.tag("created", "addition")} ${result.visibility} ${kindNames[result.kind]} ${show.style.code(result.packageName)} at ${show.path(result.packagePath)}`,
   ]);
+
+/**
+ * How to run a new CLI: by its name when the root lists it, and otherwise by
+ * its path, with what would let it run by name.
+ */
+const howToRun = Effect.fnUntraced(function* (result: AddResult) {
+  const { style, tag } = yield* PlanOutput.show;
+  const { root } = yield* Repo.Repo;
+  const path = yield* Path.Path;
+  const folder = BuildConfig.toPosix(path, path.relative(root, result.packagePath));
+  const command = Packages.splitName(result.packageName).unscoped;
+  const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
+  const byName = style.code(`vp exec ${command} --help`);
+  const toRun = result.linked ? byName : style.code(`node ${folder}/${file} --help`);
+  const built = result.visibility === "public" ? `${style.code("vpr build")}, then ` : "";
+  const next = tag("next", "info");
+  return [
+    `${next} run ${built}${toRun} to try it`,
+    ...(result.linked
+      ? []
+      : [
+          `${next} to run it as ${style.code(command)}, add ${style.code(`"${result.packageName}": "workspace:*"`)} to the root's devDependencies, then run ${style.code("vp install")} and ${byName}`,
+        ]),
+  ];
+});
+
+const advice = Effect.fnUntraced(function* (result: AddResult) {
+  const tools = yield* PlanOutput.advice(result);
+  return result.kind === "cli" ? [...tools, ...(yield* howToRun(result))] : tools;
+});
 
 /** @internal */
 export const add = Command.make(
@@ -37,6 +76,7 @@ export const add = Command.make(
     kind: Questions.kindFlag,
     visibility: Questions.visibilityFlag,
     folder: Questions.folderFlag,
+    link: Questions.linkFlag,
     dryRun: DryRun.flag,
     install: Options.installFlag,
   },
@@ -44,6 +84,10 @@ export const add = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       const kind = yield* Questions.chooseKind(options.kind);
+      // Before any other question, so nothing is answered for nothing.
+      if (kind !== "cli" && Option.contains(options.link, true)) {
+        return yield* new LinkWithoutCli();
+      }
       const visibility = yield* Questions.chooseVisibility(options.visibility);
       // Given as a flag, it was checked before any question.
       if (Option.isNone(options.visibility) && visibility === "public") {
@@ -53,11 +97,15 @@ export const add = Command.make(
       const name = yield* Model.decodeNewPackageName(
         yield* Ask.String({ ...Questions.packageName, provided: options.name }),
       );
+      const link =
+        kind === "cli" &&
+        (yield* Questions.chooseLink({ provided: options.link, command: name.name }));
       const plan = yield* repo.planCreate({
         kind,
         folder,
         name,
         visibility,
+        link,
         install: options.install,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
@@ -67,11 +115,9 @@ export const add = Command.make(
         packagePath: plan.packagePath,
         kind,
         visibility,
+        linked: link,
       });
-    }).pipe(
-      RepoError.draftFailed,
-      Output.command({ result: AddResult, text, advice: PlanOutput.advice }),
-    ),
+    }).pipe(RepoError.draftFailed, Output.command({ result: AddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.provideEffectDiscard((input) =>
@@ -88,6 +134,10 @@ export const add = Command.make(
     {
       args: "@acme/widget --kind library --visibility public",
       description: "Add a Library published to npm, in the repo's public scope",
+    },
+    {
+      args: "@repo/widget --kind cli --visibility private --link",
+      description: "Add a CLI that runs from its source, installed in the repo as widget",
     },
     {
       args: "@repo/widget --kind library --visibility private --folder packages/tooling",

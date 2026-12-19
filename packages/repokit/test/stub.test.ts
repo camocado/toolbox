@@ -9,17 +9,18 @@ import { expect, it } from "@effect/vitest";
  * in a package with no build beside it, as after a fresh clone.
  */
 
-it("with no build, exits 1 naming the bin and vpr build", () => {
+it("with no build, exits 1 naming the package and vpr build", () => {
   const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), "repokit-stub-"));
   try {
-    const stub = Path.join(dir, "bin", "rk.mjs");
+    const stub = Path.join(dir, "bin", "bin.mjs");
     Fs.mkdirSync(Path.dirname(stub));
+    Fs.writeFileSync(Path.join(dir, "package.json"), '{ "name": "@acme/tool" }');
     Fs.copyFileSync(new URL("../templates/build/bin.mjs", import.meta.url), stub);
     const ran = ChildProcess.spawnSync(process.execPath, [stub, "--help"], { encoding: "utf8" });
     expect({ status: ran.status, stdout: ran.stdout, stderr: ran.stderr }).toEqual({
       status: 1,
       stdout: "",
-      stderr: "ERROR\n  rk isn't built: run vpr build\n",
+      stderr: "ERROR\n  @acme/tool isn't built: run vpr build\n",
     });
   } finally {
     Fs.rmSync(dir, { recursive: true, force: true });

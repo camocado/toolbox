@@ -3,7 +3,7 @@
  * whole CLI.
  *
  * A run's questions form one block: `questionTopPadding` blank lines before
- * the first question, or before its intro when it has one, and `questionGap`
+ * the first question, or before its `textBefore` when it has one, and `questionGap`
  * before each later one. Once a run has asked anything, the block closes
  * after the last answer, before the Result or the error, with
  * `questionBottomPadding` blank lines, then `resultSeparator`, then
@@ -38,9 +38,9 @@ import { Context, Layer, Option, Schema } from "effect";
  * @since 1.0.0
  */
 export const Service = Schema.Struct({
-  /** Blank lines before the run's first question, or its intro. */
+  /** Blank lines before the run's first question, or its `textBefore`. */
   questionTopPadding: Schema.Natural,
-  /** Blank lines before each later question, or its intro. */
+  /** Blank lines before each later question, or its `textBefore`. */
   questionGap: Schema.Natural,
   /** Blank lines after the last answer. */
   questionBottomPadding: Schema.Natural,

@@ -1,5 +1,5 @@
 import { NodeServices } from "@effect/platform-node";
-import { describe, expect, layer } from "@effect/vitest";
+import { describe, expect, layer, vi } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Consumer from "@repo/release-check/Consumer";
 
@@ -15,6 +15,9 @@ const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
 
 /** The CLI among the Public packages; the others are Libraries. */
 const REPOKIT = "@camocado/repokit";
+
+// Each test runs real processes, such as an install or a build, which can pass the 5-second default on CI.
+vi.setConfig({ testTimeout: 60_000 });
 
 /** Every file under `dir`, relative to it. */
 const filesUnder = Effect.fnUntraced(function* (dir: string) {
@@ -84,6 +87,66 @@ const installInto = Effect.fnUntraced(function* (options: {
 const buildCli = Effect.fnUntraced(function* (name: string) {
   const { vp } = yield* Consumer.Consumer;
   return yield* vp(["run", "--filter", `@acme-public/${name}`, "build"]);
+});
+
+/** Runs `vp` in the consumer, whose output says what went wrong when it fails. */
+const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+  const { vp } = yield* Consumer.Consumer;
+  const ran = yield* vp(args);
+  expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
+  return ran;
+});
+
+/** What importing each of `specifiers` in the consumer gives: `imported`, or the error's code. */
+const importing = Effect.fnUntraced(function* (specifiers: ReadonlyArray<string>) {
+  const { node } = yield* Consumer.Consumer;
+  const result = yield* node([
+    "--input-type=module",
+    "-e",
+    [
+      `const specifiers = ${JSON.stringify(specifiers)};`,
+      "const codes = await Promise.all(",
+      "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
+      ");",
+      "console.log(JSON.stringify(codes));",
+    ].join("\n"),
+  ]);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  return JSON.parse(result.stdout);
+});
+
+/**
+ * Runs `rk pkg add` for `packages/<folder>`, named `name`, without installing,
+ * and removes it when the test ends, since every test shares the Repo.
+ */
+const addPackage = Effect.fnUntraced(function* (options: {
+  readonly folder: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly visibility: string;
+}) {
+  const { folder, kind, name, visibility } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root, rk } = yield* Consumer.Consumer;
+  const dir = path.join(root, "packages", folder);
+  yield* Effect.addFinalizer(() => fs.remove(dir, { recursive: true }).pipe(Effect.ignore));
+  const added = yield* rk([
+    ...["pkg", "add", folder, "--kind", kind, "--visibility", visibility],
+    // A CLI in the root's devDependencies, so it runs by name.
+    ...(kind === "cli" ? ["--link"] : []),
+    ...["--no-install", "--no-input", "--json"],
+  ]);
+  expect(added, added.stderr).toMatchObject({ exitCode: 0 });
+  expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind });
+});
+
+/** Typechecks `packages/<folder>` and runs its tests. */
+const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
+  const path = yield* Path.Path;
+  const { root } = yield* Consumer.Consumer;
+  yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", folder)]);
+  yield* succeeds(["test", "run", `packages/${folder}`]);
 });
 
 layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release check", (it) => {
@@ -219,7 +282,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(result).toMatchObject({ exitCode: 0 });
           const templates = path.join(rkAlone, "node_modules/@camocado/repokit/templates/build");
           const shipped = (file: string) => fs.readFileString(path.join(templates, file));
-          expect(yield* fs.readFileString(path.join(dir, "bin/tool.mjs"))).toBe(
+          expect(yield* fs.readFileString(path.join(dir, "bin/bin.mjs"))).toBe(
             yield* shipped("bin.mjs"),
           );
           const config = yield* fs.readFileString(path.join(dir, "vite.config.ts"));
@@ -513,36 +576,75 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
     );
 
     it.effect(
+      "pkg add creates CLIs, private and public, that typecheck, pass their tests and run by name",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, rk, vp, node } = yield* Consumer.Consumer;
+          const clis = [
+            { command: "cli-private", name: "@acme/cli-private", visibility: "private" },
+            { command: "cli-public", name: "@acme-public/cli-public", visibility: "public" },
+          ];
+          // Every test shares the Repo.
+          const rootManifest = path.join(root, "package.json");
+          const before = yield* fs.readFileString(rootManifest);
+          yield* Effect.addFinalizer(() =>
+            fs.writeFileString(rootManifest, before).pipe(Effect.ignore),
+          );
+          yield* Effect.forEach(clis, ({ command, name, visibility }) =>
+            addPackage({ folder: command, kind: "cli", name, visibility }),
+          );
+          // CI installs with a frozen lockfile unless told not to.
+          yield* succeeds(["install", "--no-frozen-lockfile"]);
+          const checked = yield* rk(["pkg", "check", "--no-input"]);
+          expect(checked, checked.stderr).toMatchObject({ exitCode: 0 });
+
+          for (const { command } of clis) {
+            yield* typechecksAndPasses(command);
+          }
+
+          const greet = (command: string) => vp(["exec", command, "greet", "Ada", "--json"]);
+          // The private one runs from source; the public one's stub says to build first.
+          const fromSource = yield* greet("cli-private");
+          expect(fromSource, fromSource.stderr).toMatchObject({ exitCode: 0 });
+          expect(JSON.parse(fromSource.stdout)).toEqual({ greeting: "Hello, Ada!" });
+          // Its help goes by the same name, not the Starter's placeholder.
+          const help = yield* succeeds(["exec", "cli-private", "--help"]);
+          expect(help.stdout).toContain("cli-private <subcommand>");
+          expect(help.stdout).toContain("greet");
+          expect(help.stdout).not.toContain("mycli");
+          // By its path too, as pkg add says to try it.
+          const byPath = yield* node(["packages/cli-private/src/bin.ts", "greet", "Ada", "--json"]);
+          expect(byPath, byPath.stderr).toMatchObject({ exitCode: 0 });
+          const unbuilt = yield* greet("cli-public");
+          expect(unbuilt.exitCode).toBe(1);
+          expect(unbuilt.stderr).toContain("@acme-public/cli-public isn't built: run vpr build");
+
+          const built = yield* buildCli("cli-public");
+          expect(built, built.stdout + built.stderr).toMatchObject({ exitCode: 0 });
+          const stubByPath = yield* node(["packages/cli-public/bin/bin.mjs", "greet", "Ada"]);
+          expect(stubByPath, stubByPath.stderr).toMatchObject({ exitCode: 0 });
+          const fromBundle = yield* greet("cli-public");
+          expect(fromBundle, fromBundle.stderr).toMatchObject({ exitCode: 0 });
+          expect(JSON.parse(fromBundle.stdout)).toEqual({ greeting: "Hello, Ada!" });
+        }),
+    );
+
+    it.effect(
       "pkg add creates Libraries, private and public, that typecheck, pass their tests and build",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { root, rk, vp } = yield* Consumer.Consumer;
-          /** Runs `vp`, whose output says what went wrong when it fails. */
-          const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
-            const ran = yield* vp(args);
-            expect(ran, ran.stdout + ran.stderr).toMatchObject({ exitCode: 0 });
-            return ran;
-          });
+          const { root, rk } = yield* Consumer.Consumer;
           const libraries = [
             { folder: "lib-private", name: "@acme/lib-private", visibility: "private" },
             { folder: "lib-public", name: "@acme-public/lib-public", visibility: "public" },
           ];
-          for (const { folder, name, visibility } of libraries) {
-            // Every test shares the Repo.
-            yield* Effect.addFinalizer(() =>
-              fs
-                .remove(path.join(root, "packages", folder), { recursive: true })
-                .pipe(Effect.ignore),
-            );
-            const added = yield* rk([
-              ...["pkg", "add", folder, "--kind", "library", "--visibility", visibility],
-              ...["--no-install", "--no-input", "--json"],
-            ]);
-            expect(added, added.stderr).toMatchObject({ exitCode: 0 });
-            expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind: "library" });
-          }
+          yield* Effect.forEach(libraries, (library) =>
+            addPackage({ ...library, kind: "library" }),
+          );
           // CI installs with a frozen lockfile unless told not to.
           yield* succeeds(["install", "--no-frozen-lockfile"]);
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
@@ -550,8 +652,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           // The public one runs its build, so it is built before anything imports it.
           yield* succeeds(["run", "--filter", "@acme-public/lib-public", "build"]);
           for (const { folder } of libraries) {
-            yield* succeeds(["exec", "tsrs", "-p", path.join(root, "packages", folder)]);
-            yield* succeeds(["test", "run", `packages/${folder}`]);
+            yield* typechecksAndPasses(folder);
           }
           const examples = yield* rk(["jsdoc", "check", "--json"]);
           expect(examples, examples.stderr).toMatchObject({ exitCode: 0 });
@@ -700,7 +801,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const { root, node, packages } = yield* Consumer.Consumer;
+        const { root, packages } = yield* Consumer.Consumer;
         const libraries = packages.filter((name) => name !== REPOKIT);
         // An internal module each Library has, so the block, not a missing file, refuses it.
         const specifiers: Array<string> = [];
@@ -712,19 +813,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           expect(module, name).toBeDefined();
           specifiers.push(`${name}/internal/${module?.slice(0, -3)}`);
         }
-        const result = yield* node([
-          "--input-type=module",
-          "-e",
-          [
-            `const specifiers = ${JSON.stringify(specifiers)};`,
-            "const codes = await Promise.all(",
-            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
-            ");",
-            "console.log(JSON.stringify(codes));",
-          ].join("\n"),
-        ]);
-        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual(
+        expect(yield* importing(specifiers)).toEqual(
           libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
         );
       }),
@@ -780,20 +869,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
   describe("repokit from node_modules", () => {
     it.effect("is a CLI: nothing in it can be imported", () =>
       Effect.gen(function* () {
-        const { node } = yield* Consumer.Consumer;
-        const result = yield* node([
-          "--input-type=module",
-          "-e",
-          [
-            'const specifiers = ["@camocado/repokit", "@camocado/repokit/bin", "@camocado/repokit/index"];',
-            "const codes = await Promise.all(",
-            "  specifiers.map((specifier) => import(specifier).then(() => 'imported', (error) => error.code)),",
-            ");",
-            "console.log(JSON.stringify(codes));",
-          ].join("\n"),
-        ]);
-        expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual([
+        const codes = yield* importing(["", "/bin", "/index"].map((path) => `${REPOKIT}${path}`));
+        expect(codes).toEqual([
           "ERR_PACKAGE_PATH_NOT_EXPORTED",
           "ERR_PACKAGE_PATH_NOT_EXPORTED",
           "ERR_PACKAGE_PATH_NOT_EXPORTED",

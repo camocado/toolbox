@@ -9,6 +9,7 @@ import { TestDraft } from "@camocado/clikit/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo } from "@camocado/clikit/repo";
 import * as TestRepo from "./TestRepo.ts";
+import { newName, ref } from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
 import * as Members from "#src/internal/repo/members";
@@ -1111,6 +1112,7 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
 /** A small Starter, whose files name their package by its placeholder. */
 const STARTER: Starters.Starter = {
   packageName: "@starter/library",
+  command: undefined,
   files: new Map([
     ["src/index.ts", "export const greet = 1;\n"],
     ["test/index.test.ts", 'import { greet } from "@starter/library";\n'],
@@ -1129,13 +1131,9 @@ const createLibrary = (options: {
     folder,
     name: newName(name),
     visibility,
+    link: false,
   });
 };
-
-/** An existing package as a person names it: its package.json name. */
-const ref = (value: string) => Model.PackageRef.make(value);
-/** A new package's package.json name, decoded as `pkg add` decodes it. */
-const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
 
 /** What a planner decided in `repo`, with what it changed there once committed. */
 const planned = <A extends object, E, R>(
@@ -1221,13 +1219,13 @@ layer(Path.layer)("Plan.makePublic", (it) => {
       const plan = yield* makePublic(repo, "@repo/foo");
 
       const manifest = writtenJson(plan, "packages/foo/package.json");
-      expect(manifest.bin).toEqual({ foo: "./bin/foo.mjs" });
+      expect(manifest.bin).toEqual({ foo: "./bin/bin.mjs" });
       expect(manifest.publishConfig).toEqual({ access: "public" });
       expect(manifest.files).toContain("AGENTS.md");
       expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
       const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
       const files = Object.fromEntries(
-        ["packages/foo/bin/foo.mjs", "packages/foo/vite.config.ts"].map((file) => [
+        ["packages/foo/bin/bin.mjs", "packages/foo/vite.config.ts"].map((file) => [
           at(file),
           written(plan, file) ?? "",
         ]),

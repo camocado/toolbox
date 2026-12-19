@@ -117,9 +117,12 @@ const inMemory = Effect.fnUntraced(function* (
   return {
     commits: Ref.get(commits),
     exists: draft.exists,
-    /** A package's `package.json` as the run left it, by its directory from the root. */
+    /** A package's `package.json` as the run left it, by its directory from the root; the root's is "". */
     manifest: (dir: string) =>
-      Effect.map(draft.readFileString(`${root}/${dir}/package.json`), (text) => JSON.parse(text)),
+      Effect.map(
+        draft.readFileString([root, dir, "package.json"].filter((part) => part !== "").join("/")),
+        (text) => JSON.parse(text),
+      ),
     repo: { service, draft } satisfies InMemory,
   };
 });
@@ -134,6 +137,8 @@ interface Machine {
   readonly keys?: ReadonlyArray<Terminal.UserInput>;
   /** What happens elsewhere while the first prompt waits, before any of `keys`. */
   readonly whileAsked?: Effect.Effect<void>;
+  /** Gains what the prompts show, when a test reads it. */
+  readonly shown?: Array<string>;
   /** The terminal shows colour. */
   readonly colors?: boolean;
   /** The directory the run starts in; the repo root unless a test says otherwise. */
@@ -183,6 +188,7 @@ const answer = (text: string): ReadonlyArray<Terminal.UserInput> => [
 const answeringTerminal = (
   keys: ReadonlyArray<Terminal.UserInput>,
   whileAsked: Effect.Effect<void> = Effect.void,
+  shown: Array<string> = [],
 ) =>
   Layer.effect(
     Terminal.Terminal,
@@ -196,7 +202,7 @@ const answeringTerminal = (
         size: Effect.die("not used by this test"),
         readInput: Effect.as(whileAsked, input),
         readLine: Effect.die("not used by this test"),
-        display: () => Effect.void,
+        display: (text) => Effect.sync(() => void shown.push(text)),
       });
     }),
   );
@@ -226,7 +232,9 @@ const platform = (args: ReadonlyArray<string>, machine: Machine) =>
     machine.onDisk === true ? Layer.empty : repoOnDisk,
     pathsFrom(machine.cwd ?? root),
     machine.cancelled === true ? cancellingTerminal : Layer.empty,
-    machine.keys === undefined ? Layer.empty : answeringTerminal(machine.keys, machine.whileAsked),
+    machine.keys === undefined
+      ? Layer.empty
+      : answeringTerminal(machine.keys, machine.whileAsked, machine.shown),
     Stdio.layerTest({ args: Effect.succeed(args) }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
@@ -297,6 +305,15 @@ const json = Effect.map(stdoutLines, (lines): unknown => {
   expect(lines).toHaveLength(1);
   return JSON.parse(lines[0] ?? "");
 });
+
+/** Makes `dir` a git repository, which `ai-doc check` asks for its files. */
+const gitInit = (dir: string) =>
+  ChildProcessSpawner.ChildProcessSpawner.pipe(
+    Effect.flatMap((spawner) =>
+      spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
+    ),
+    Effect.provide(NodeServices.layer),
+  );
 
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {}) =>
@@ -999,6 +1016,7 @@ describe("pkg rm", () => {
         packageName: "@repo/foo",
         packagePath: "/repo/packages/foo",
         wasPublic: false,
+        unlinked: false,
       });
     }),
   );
@@ -1069,6 +1087,91 @@ describe("pkg rm", () => {
     }),
   );
 
+  /** A Repo whose root lists `name`, the package in `files`. */
+  const listedInRoot = (name: string, files: Readonly<Record<string, string>>) =>
+    inMemory({
+      files: {
+        ...TestRepo.PACKAGES,
+        ...files,
+        "/repo/package.json": JSON.stringify({
+          name: "monorepo",
+          private: true,
+          devDependencies: { [name]: "workspace:*", tsrs: "1.0.0" },
+        }),
+      },
+    });
+
+  it.effect("of a CLI the root lists, takes it out of the root too", () =>
+    Effect.gen(function* () {
+      const { exists, manifest, repo } = yield* listedInRoot("@acme/c", TestRepo.publicCli("c"));
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(0);
+      expect(yield* exists("/repo/packages/c")).toBe(false);
+      expect((yield* manifest("")).devDependencies).toEqual({ tsrs: "1.0.0" });
+      expect(yield* stdoutLines).toEqual([
+        "[removed] @acme/c at packages/c, and from the root's devDependencies",
+      ]);
+    }),
+  );
+
+  it.effect("of a CLI the root lists, says so in the question", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot("@acme/c", TestRepo.publicCli("c"));
+      const shown: Array<string> = [];
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c"], { keys: [type("n")], shown })).toBe(0);
+      expect(shown.join("")).toContain(
+        "Delete @acme/c (packages/c) and its entry in the root's devDependencies?",
+      );
+    }),
+  );
+
+  it.effect.each([
+    { what: "from npm", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
+    { what: "in another field", listed: { dependencies: { "@acme/c": "workspace:*" } } },
+  ])("of a CLI the root lists $what, refuses", ({ listed }) =>
+    Effect.gen(function* () {
+      const root = JSON.stringify({ name: "monorepo", private: true, ...listed });
+      const { commits, repo } = yield* inMemory({
+        files: { ...TestRepo.PACKAGES, ...TestRepo.publicCli("c"), "/repo/package.json": root },
+      });
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("@acme/c is still a dependency");
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("of rk itself, which the root lists to run it, refuses", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot(
+        "@camocado/repokit",
+        TestRepo.publicCli("c", { name: "@camocado/repokit" }),
+      );
+      expect(yield* run(repo, ["pkg", "rm", "@camocado/repokit", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("@camocado/repokit is still a dependency");
+    }),
+  );
+
+  it.effect("of a CLI another package lists too, refuses naming only that one", () =>
+    Effect.gen(function* () {
+      const { commits, repo } = yield* listedInRoot("@acme/c", {
+        ...TestRepo.publicCli("c"),
+        ...TestRepo.privatePackage("foo", { devDependencies: { "@acme/c": "workspace:*" } }),
+      });
+      expect(yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "Remove it from these first:\n  packages/foo/package.json (devDependencies)",
+      );
+      expect(yield* commits).toEqual([]);
+    }),
+  );
+
+  it.effect("of a library the root lists, refuses", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* listedInRoot("@acme/a", {});
+      expect(yield* run(repo, ["pkg", "rm", "@acme/a", "--auto-confirm"])).toBe(1);
+      expect(yield* stderr).toContain("package.json (devDependencies)");
+    }),
+  );
+
   it.effect("of a package that does not exist, fails listing the packages it could remove", () =>
     Effect.gen(function* () {
       const { commits, repo } = yield* inMemory();
@@ -1105,7 +1208,7 @@ describe("pkg add", () => {
   const widget = "/repo/packages/widget";
   const create = (file: string) => ({ _tag: "Create", path: `${widget}/${file}` });
   /** Every file of a private Library. */
-  const created = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES].map(create);
+  const created = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.library].map(create);
   const dependencies = {
     peerDependencies: { effect: "catalog:peers" },
     devDependencies: {
@@ -1211,7 +1314,7 @@ describe("pkg add", () => {
       const { repo } = yield* inMemory();
       expect(yield* run(repo, ["pkg", "add", "@repo/widget"])).toBe(1);
       expect(yield* stderr).toContain(
-        "so pass --kind. Available: library\n  rk pkg add @repo/widget --kind <kind> --visibility <visibility>",
+        "so pass --kind. Available: library, cli\n  rk pkg add @repo/widget --kind <kind> --visibility <visibility>",
       );
     }),
   );
@@ -1330,10 +1433,301 @@ describe("pkg add", () => {
         packagePath: widget,
         kind: "library",
         visibility: "private",
+        linked: false,
       });
       expect(yield* exists(widget)).toBe(!dryRun);
     }),
   );
+
+  describe("a CLI", () => {
+    const addCli = (visibility: string, name = "my-cli", link = "--no-link") => [
+      ...["pkg", "add", name, "--kind", "cli", "--visibility", visibility],
+      link,
+    ];
+    const dir = "/repo/packages/my-cli";
+    /** What a private and a public one's `package.json` share. */
+    const shared = {
+      version: "0.0.0",
+      type: "module",
+      exports: { "./package.json": "./package.json" },
+      imports: { "#src/*": "./src/*.ts" },
+      devDependencies: { "@camocado/clikit": "^0.0.0", ...dependencies.devDependencies },
+    };
+    const privateFiles = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.cli];
+    const privateCli = {
+      visibility: "private",
+      files: privateFiles,
+      manifest: {
+        ...shared,
+        name: "@repo/my-cli",
+        private: true,
+        bin: { "my-cli": "./src/bin.ts" },
+      },
+    };
+    const publicCli = {
+      visibility: "public",
+      files: [...privateFiles, "bin/bin.mjs", "vite.config.ts"],
+      manifest: {
+        ...shared,
+        name: "@acme/my-cli",
+        bin: { "my-cli": "./bin/bin.mjs" },
+        files: [
+          "bin/bin.mjs",
+          "dist/bin.mjs",
+          "dist/bin.mjs.map",
+          "src/**/*.ts",
+          "THIRD_PARTY_NOTICES.md",
+        ],
+        scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
+        publishConfig: { access: "public" },
+        engines: { node: ">=26" },
+      },
+    };
+    const clis = [privateCli, publicCli];
+    /** The text of each of `files` of the new CLI, by its absolute path, as the run left it. */
+    const read = (repo: InMemory, files: ReadonlyArray<string>) =>
+      Effect.map(
+        Effect.forEach(files, (file) =>
+          Effect.map(
+            repo.draft.readFileString(`${dir}/${file}`),
+            (text) => [`${dir}/${file}`, text] as const,
+          ),
+        ),
+        (entries): Readonly<Record<string, string>> => Object.fromEntries(entries),
+      );
+
+    it.effect.each(clis)("that is $visibility has exactly its files", ({ visibility, files }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, addCli(visibility))).toBe(0);
+        const changes = (yield* commits).flatMap((commit) => commit.changes);
+        expect(changes.map((change) => JSON.stringify(change)).sort()).toEqual(
+          files.map((file) => JSON.stringify({ _tag: "Create", path: `${dir}/${file}` })).sort(),
+        );
+      }),
+    );
+
+    it.effect.each(clis)(
+      "that is $visibility has the config of its kind",
+      ({ visibility, manifest: expected }) =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          expect(yield* manifest("packages/my-cli")).toEqual(expected);
+          expect(JSON.parse(yield* repo.draft.readFileString(`${dir}/tsconfig.json`))).toEqual({
+            $schema: "https://json.schemastore.org/tsconfig",
+            extends: "../../tsconfig.base.json",
+            include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json", "vite.config.ts"],
+            compilerOptions: { types: ["node"] },
+          });
+        }),
+    );
+
+    it.effect.each(clis)(
+      "that is $visibility leaves pkg check nothing to find",
+      ({ visibility, files }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          const after = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, ...(yield* read(repo, files)) },
+          });
+          expect(yield* run(after.repo, ["pkg", "check"])).toBe(0);
+        }),
+    );
+
+    it.effect.each([{ name: "my-cli" }, { name: "mycli-tools" }])(
+      "named $name has a command of that name, and no placeholder left",
+      ({ name }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli("private", name))).toBe(0);
+          const texts = yield* Effect.forEach(privateFiles, (file) =>
+            repo.draft.readFileString(`/repo/packages/${name}/${file}`),
+          );
+          expect(texts.join("\n")).toMatch(new RegExp(`Command\\.make\\(\\s*"${name}"`));
+          expect(texts.filter((text) => /@starter|"mycli"/.test(text))).toEqual([]);
+        }),
+    );
+
+    it.effect("is reported as a CLI, in text", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        expect(yield* run(repo, addCli("private"))).toBe(0);
+        expect(yield* stdoutLines).toEqual([
+          "[created] private CLI @repo/my-cli at packages/my-cli",
+        ]);
+      }),
+    );
+
+    it.effect.each([
+      {
+        visibility: "private",
+        run: "node packages/my-cli/src/bin.ts --help",
+        name: "@repo/my-cli",
+      },
+      {
+        visibility: "public",
+        run: "vpr build, then node packages/my-cli/bin/bin.mjs --help",
+        name: "@acme/my-cli",
+      },
+    ])(
+      "that is $visibility and not linked says on stderr how to run it, at once and by name",
+      ({ visibility, run: command, name }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          expect(yield* stderrLines).toEqual([
+            `[next] run ${command} to try it`,
+            `[next] to run it as my-cli, add "${name}": "workspace:*" to the root's devDependencies, then run vp install and vp exec my-cli --help`,
+          ]);
+        }),
+    );
+
+    it.effect("made public is the same as one created public", () =>
+      Effect.gen(function* () {
+        const added = yield* inMemory();
+        expect(yield* run(added.repo, addCli("private"))).toBe(0);
+        const before = yield* read(added.repo, privateCli.files);
+        const made = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...before } });
+        expect(yield* run(made.repo, ["pkg", "make-public", "@repo/my-cli"])).toBe(0);
+        const created = yield* inMemory();
+        expect(yield* run(created.repo, addCli("public"))).toBe(0);
+
+        const parsed = (files: Readonly<Record<string, string>>) => ({
+          ...files,
+          [`${dir}/package.json`]: JSON.parse(files[`${dir}/package.json`] ?? ""),
+        });
+        expect(parsed(yield* read(made.repo, publicCli.files))).toEqual(
+          parsed(yield* read(created.repo, publicCli.files)),
+        );
+      }),
+    );
+
+    it.effect.each([{ visibility: "private" }, { visibility: "public" }])(
+      "that is $visibility lists CliKit at workspace:* when it is a package of the Repo",
+      ({ visibility }) =>
+        Effect.gen(function* () {
+          const clikit = TestRepo.publicPackage("clikit", { json: { name: "@camocado/clikit" } });
+          const { manifest, repo } = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, ...clikit },
+          });
+          expect(yield* run(repo, addCli(visibility))).toBe(0);
+          expect((yield* manifest("packages/my-cli")).devDependencies).toMatchObject({
+            "@camocado/clikit": "workspace:*",
+          });
+        }),
+    );
+
+    const unlinked = ["pkg", "add", "my-cli", "--kind", "cli", "--visibility", "private"];
+
+    it.effect.each([
+      { visibility: "private", name: "@repo/my-cli", run: "vp exec my-cli --help" },
+      { visibility: "public", name: "@acme/my-cli", run: "vpr build, then vp exec my-cli --help" },
+    ])(
+      "that is $visibility, with --link, is in the root's devDependencies and runs by name",
+      ({ visibility, name, run: command }) =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* inMemory();
+          expect(yield* run(repo, addCli(visibility, "my-cli", "--link"))).toBe(0);
+          expect((yield* manifest("")).devDependencies).toEqual({
+            [name]: "workspace:*",
+            "@effect/tsgo": "1.0.0",
+            tsrs: "1.0.0",
+          });
+          expect(yield* stderrLines).toEqual([`[next] run ${command} to try it`]);
+        }),
+    );
+
+    it.effect.each([
+      { answer: "yes, where it starts", keys: [ENTER], linked: true },
+      { answer: "no", keys: [DOWN, ENTER], linked: false },
+    ])("at a terminal, asks whether to install it: $answer", ({ keys, linked }) =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        const shown: Array<string> = [];
+        expect(yield* run(repo, [...unlinked, "--json"], { keys, shown })).toBe(0);
+        expect(yield* json).toMatchObject({ linked });
+        expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
+        expect(shown.join("")).toContain("no    leaves the root as it is");
+        expect(shown.join("")).toContain(
+          "yes   lists my-cli in the root's package.json, so vp exec my-cli runs it",
+        );
+      }),
+    );
+
+    it.effect("without --link and without a terminal, refuses naming it, and adds nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, unlinked)).toBe(1);
+        expect(yield* stderr).toContain(
+          "so pass --link or --no-link\n  rk pkg add my-cli --kind cli --visibility private <--link|--no-link>",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("--link over a version from npm in the root is refused, and adds nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            "/repo/package.json": JSON.stringify({
+              name: "monorepo",
+              private: true,
+              dependencies: { "@repo/my-cli": "^1.0.0" },
+            }),
+          },
+        });
+        expect(yield* run(repo, [...unlinked, "--link"])).toBe(1);
+        expect(yield* stderr).toContain("monorepo installs @repo/my-cli from npm (^1.0.0)");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("--link is refused for a library, before anything is asked", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect(yield* run(repo, ["pkg", "add", "--kind", "library", "--link"])).toBe(1);
+        expect(yield* stderr).toContain("--link is only for a CLI");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("linked, then made public, is in the root under its new name", () =>
+      Effect.gen(function* () {
+        const added = yield* inMemory();
+        expect(yield* run(added.repo, [...unlinked, "--link"])).toBe(0);
+        const files = {
+          ...TestRepo.PACKAGES,
+          ...(yield* read(added.repo, privateCli.files)),
+          "/repo/package.json": yield* added.repo.draft.readFileString("/repo/package.json"),
+        };
+        const made = yield* inMemory({ files });
+        expect(yield* run(made.repo, ["pkg", "make-public", "@repo/my-cli"])).toBe(0);
+        const { devDependencies } = yield* made.manifest("");
+        expect(devDependencies).toHaveProperty("@acme/my-cli", "workspace:*");
+        expect(devDependencies).not.toHaveProperty("@repo/my-cli");
+      }),
+    );
+
+    it.effect("gives its kind in the JSON Result", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        expect(yield* run(repo, [...addCli("private"), "--json"])).toBe(0);
+        expect(yield* json).toMatchObject({ kind: "cli", packageName: "@repo/my-cli" });
+      }),
+    );
+
+    it.effect("is the second kind a terminal offers", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        const keys = [DOWN, ENTER, ENTER, ENTER];
+        expect(yield* run(repo, ["pkg", "add", "my-cli"], { keys })).toBe(0);
+        expect(yield* manifest("packages/my-cli")).toHaveProperty("bin");
+      }),
+    );
+  });
 });
 
 describe("pkg add's folder", () => {
@@ -1671,6 +2065,20 @@ describe("an app", () => {
 });
 
 describe("pkg check", () => {
+  /** Expects `pkg check` to report `finds` as its one problem, and nothing once `--fix` has run. */
+  const findsOnceThenFixes = Effect.fnUntraced(function* (
+    repo: InMemory,
+    finds: ReadonlyArray<string>,
+  ) {
+    expect(yield* run(repo, ["pkg", "check"])).toBe(1);
+    expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
+    expect(yield* stderr).toContain(
+      "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
+    );
+    expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+    expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+  });
+
   const manifest = "/repo/packages/foo/package.json";
   const buildConfig = "/repo/packages/foo/tsconfig.build.json";
 
@@ -1992,9 +2400,9 @@ describe("pkg check", () => {
         json: { bin: { c: "./src/bin.ts" } },
         finds: [
           "  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/",
-          '    bin.c is "./src/bin.ts"; it should be "./bin/c.mjs"',
+          '    bin.c is "./src/bin.ts"; it should be "./bin/bin.mjs"',
         ],
-        fixed: { bin: { c: "./bin/c.mjs" } },
+        fixed: { bin: { c: "./bin/bin.mjs" } },
       },
       {
         rule: "exports",
@@ -2056,7 +2464,7 @@ describe("pkg check", () => {
           files: [
             "src/**/*.ts",
             "templates/",
-            "bin/c.mjs",
+            "bin/bin.mjs",
             "dist/bin.mjs",
             "dist/bin.mjs.map",
             "THIRD_PARTY_NOTICES.md",
@@ -2065,13 +2473,13 @@ describe("pkg check", () => {
       },
       {
         rule: "files without the third-party notices",
-        json: { files: ["bin/c.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
+        json: { files: ["bin/bin.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
         finds: [
           "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
         ],
         fixed: {
           files: [
-            "bin/c.mjs",
+            "bin/bin.mjs",
             "dist/bin.mjs",
             "dist/bin.mjs.map",
             "src/**/*.ts",
@@ -2097,25 +2505,19 @@ describe("pkg check", () => {
     ])("gives one Finding for the rule: $rule, which --fix fixes", ({ json, finds, fixed }) =>
       Effect.gen(function* () {
         const { repo, manifest } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
-        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
-        expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
-        expect(yield* stderr).toContain(
-          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
-        );
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
+        yield* findsOnceThenFixes(repo, finds);
         expect(yield* manifest("packages/c")).toMatchObject(fixed);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
       }),
     );
 
     it.effect.each([
       {
         file: "stub",
-        path: "/repo/packages/c/bin/c.mjs",
-        location: "packages/c/bin/c.mjs",
+        path: "/repo/packages/c/bin/bin.mjs",
+        location: "packages/c/bin/bin.mjs",
         text: TestRepo.buildTemplate("bin.mjs"),
-        missing: "a CLI has no stub for its bin c",
-        different: "the stub for bin c isn't the one rk writes",
+        missing: "a CLI has no stub for its bins to run",
+        different: "the stub isn't the one rk writes",
       },
     ])(
       "reports the $file missing or changed, and --fix writes it",
@@ -2140,7 +2542,7 @@ describe("pkg check", () => {
     );
 
     it.effect(
-      "a nested CLI gets a stub for each bin and a Vite config on CliKit's Pack options",
+      "a nested CLI gets one stub for all its bins and a Vite config on CliKit's Pack options",
       () =>
         Effect.gen(function* () {
           const dir = "/repo/packages/tools/c";
@@ -2148,14 +2550,13 @@ describe("pkg check", () => {
             files: {
               ...TestRepo.PACKAGES,
               [`${dir}/package.json`]: cliManifest({
-                bin: { c: "./bin/c.mjs", cc: "./bin/cc.mjs" },
+                bin: { c: "./src/bin.ts", cc: "./src/bin.ts" },
               }),
             },
             patterns: ["packages/*", "packages/tools/*"],
           });
           expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-          expect(yield* exists(`${dir}/bin/c.mjs`)).toBe(true);
-          expect(yield* exists(`${dir}/bin/cc.mjs`)).toBe(true);
+          expect(yield* repo.draft.readDirectory(`${dir}/bin`)).toEqual(["bin.mjs"]);
           const config = yield* repo.draft.readFileString(`${dir}/vite.config.ts`);
           expect(config).toBe(TestRepo.buildTemplate("vite.config.ts"));
           expect(config).toContain('from "@camocado/clikit/pack"');
@@ -2401,13 +2802,7 @@ describe("pkg check", () => {
     ])("gives one Finding for the rule: $rule, which --fix fixes", ({ files, finds }) =>
       Effect.gen(function* () {
         const { repo } = yield* withLibrary(files);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(1);
-        expect(yield* stderr).toContain(["ERROR", ...finds].join("\n"));
-        expect(yield* stderr).toContain(
-          "  rk pkg check: 1 problem found, 1 fixable with rk pkg check --fix",
-        );
-        expect(yield* run(repo, ["pkg", "check", "--fix"])).toBe(0);
-        expect(yield* run(repo, ["pkg", "check"])).toBe(0);
+        yield* findsOnceThenFixes(repo, finds);
       }),
     );
 
@@ -2837,19 +3232,25 @@ describe("jsdoc check", () => {
     message: "Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
   };
 
+  /** A Repo in memory that records each compiler it is asked to check examples with. */
+  const recordingCompilers = Effect.gen(function* () {
+    const compilers: Array<ReadonlyArray<string>> = [];
+    const { repo } = yield* inMemory({
+      overrides: {
+        checkExamples: ({ compiler }) =>
+          Effect.sync(() => compilers.push(compiler)).pipe(
+            Effect.as({ packages: [], failures: [] }),
+          ),
+      },
+    });
+    return { compilers, repo };
+  });
+
   it.effect(
     "typechecks with the compiler after --, flags included, and the Repo's without one",
     () =>
       Effect.gen(function* () {
-        const compilers: Array<ReadonlyArray<string>> = [];
-        const { repo } = yield* inMemory({
-          overrides: {
-            checkExamples: ({ compiler }) =>
-              Effect.sync(() => compilers.push(compiler)).pipe(
-                Effect.as({ packages: [], failures: [] }),
-              ),
-          },
-        });
+        const { compilers, repo } = yield* recordingCompilers;
         expect(yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs", "--fast"])).toBe(0);
         expect(yield* run(repo, ["jsdoc", "check", "--json", "--", "tsgo"])).toBe(0);
         expect(yield* run(repo, ["jsdoc", "check"])).toBe(0);
@@ -2863,15 +3264,7 @@ describe("jsdoc check", () => {
 
   it.effect("runs the compiler alone when effectTsGo is false", () =>
     Effect.gen(function* () {
-      const compilers: Array<ReadonlyArray<string>> = [];
-      const { repo } = yield* inMemory({
-        overrides: {
-          checkExamples: ({ compiler }) =>
-            Effect.sync(() => compilers.push(compiler)).pipe(
-              Effect.as({ packages: [], failures: [] }),
-            ),
-        },
-      });
+      const { compilers, repo } = yield* recordingCompilers;
       const { draft } = yield* draftWith({
         [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace('"effectTsGo": true', '"effectTsGo": false'),
       });
@@ -3796,12 +4189,7 @@ describe("ai-doc area add", () => {
   it.effect("ai-doc check finds nothing once an area is added", () =>
     Effect.gen(function* () {
       const { dir, run } = yield* repoOnRealDisk({});
-      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
-        Effect.flatMap((spawner) =>
-          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
-        ),
-        Effect.provide(NodeServices.layer),
-      );
+      yield* gitInit(dir);
       yield* run(add("finance"));
       yield* run(add("client-work"));
       expect(yield* run(["ai-doc", "check", "--json"])).toBe(0);
@@ -3979,12 +4367,7 @@ describe("ai-doc area rm", () => {
   it.effect("ai-doc check finds nothing once an area added is removed", () =>
     Effect.gen(function* () {
       const { dir, run } = yield* repoOnRealDisk({});
-      yield* ChildProcessSpawner.ChildProcessSpawner.pipe(
-        Effect.flatMap((spawner) =>
-          spawner.exitCode(ChildProcess.make("git", ["init", "--quiet"], { cwd: dir })),
-        ),
-        Effect.provide(NodeServices.layer),
-      );
+      yield* gitInit(dir);
       yield* run(["ai-doc", "area", "add", "finance", "--purpose", "money."]);
       yield* run(["ai-doc", "area", "add", "client-work", "--purpose", "briefs."]);
       expect(yield* run(rm("finance", "--auto-confirm"))).toBe(0);
@@ -4274,7 +4657,7 @@ describe("colour", () => {
       const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
       expect(yield* stdoutLines).toEqual([
         heading,
-        ...["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES].map(
+        ...["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.library].map(
           (file) => `  ${green("create")} ${code(`packages/widget/${file}`)}`,
         ),
         ...tools,

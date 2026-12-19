@@ -15,6 +15,7 @@ import * as Settings from "#src/internal/repo/settings";
 import * as TsCompiler from "#src/internal/repo/ts-compiler";
 import { SETTINGS } from "./settings.ts";
 import * as TestRepo from "./TestRepo.ts";
+import { newName, ref } from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
 
@@ -103,11 +104,6 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
 
 /** What a package that can be a dependency exports. */
 const EXPORTS = { ".": "./src/index.ts" };
-
-/** An existing package as a person names it: its package.json name. */
-const ref = (value: string) => Model.PackageRef.make(value);
-/** A new package's package.json name, decoded as `pkg add` decodes it. */
-const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));
 
 /** The names a list of packages gives back when picked. */
 const names = (listed: ReadonlyArray<Model.ListedPackage>) => listed.map((one) => one.packageName);
@@ -391,6 +387,7 @@ layer(NodeServices.layer)("Repo", (it) => {
         Effect.gen(function* () {
           const plan = yield* repo.planCreate({
             kind: "library",
+            link: false,
             folder: "packages",
             name: newName("@acme/widget"),
             visibility: "public",
@@ -425,6 +422,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.flip(
             repo.planCreate({
               kind: "library",
+              link: false,
               folder: "packages",
               name: newName("@repo/widget"),
               visibility: "private",
@@ -446,6 +444,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       const name = newName("@repo/widget");
       yield* repo.planCreate({
         kind: "library",
+        link: false,
         folder: "packages",
         name,
         visibility: "private",
@@ -800,6 +799,7 @@ layer(NodeServices.layer)("Repo", (it) => {
           Effect.gen(function* () {
             yield* repo.planCreate({
               kind: "library",
+              link: false,
               folder: "packages/tooling",
               name: newName("widget"),
               visibility: "public",

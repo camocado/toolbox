@@ -1,7 +1,7 @@
 /**
  * What a public CLI carries to build as one bundle and run it: the fields of
  * its manifest, CliKit among its devDependencies, whose Pack options its Vite
- * config builds with, and a stub for each bin, which rk writes from its build
+ * config builds with, and the stub its bins run, which rk writes from its build
  * templates.
  *
  * The bundle holds every dependency, so a CLI lists none at run time, and
@@ -14,21 +14,30 @@ import { isObject } from "./json.ts";
 import * as PublishFields from "./publish-fields.ts";
 
 /**
- * The build template of a bin's stub.
+ * The build template of the stub.
  *
  * @internal
  */
 export const STUB_TEMPLATE = "bin.mjs";
 
 /**
- * The stub the bin `name` runs, from the package's folder, with `/`.
+ * The entry of a CLI, from the package's folder, with `/`: what a private one's
+ * bin runs, and a public one is bundled from.
  *
  * @internal
  */
-export const stubOf = (name: string) => `bin/${name}.mjs`;
+export const ENTRY = "src/bin.ts";
 
 /**
- * A manifest whose `bin` runs the stub of each of `names`.
+ * The stub every bin of a CLI runs, since each runs the one bundle, from the
+ * package's folder, with `/`.
+ *
+ * @internal
+ */
+export const STUB = "bin/bin.mjs";
+
+/**
+ * A manifest whose `bin` runs the stub under each of `names`.
  *
  * @internal
  */
@@ -36,11 +45,15 @@ export const withStubBins =
   (names: ReadonlyArray<string>) =>
   (json: Schema.JsonObject): Schema.JsonObject => ({
     ...json,
-    bin: Object.fromEntries(names.map((name) => [name, `./${stubOf(name)}`])),
+    bin: Object.fromEntries(names.map((name) => [name, `./${STUB}`])),
   });
 
-/** The `exports` of a CLI: nothing to import but its manifest. */
-const MANIFEST_ONLY = { "./package.json": "./package.json" };
+/**
+ * The `exports` of a CLI: nothing to import but its manifest.
+ *
+ * @internal
+ */
+export const MANIFEST_ONLY = { "./package.json": "./package.json" };
 
 /**
  * A manifest whose `exports` hold `./package.json` alone.
@@ -122,24 +135,22 @@ export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
 };
 
 /**
- * A manifest whose `files` hold the stub of each of `names`, the bundle, its
- * map, `src/` and its third-party notices, without a Library's build. Entries of its own stay.
+ * A manifest whose `files` hold the stub, the bundle, its map, `src/` and its
+ * third-party notices, without a Library's build. Entries of its own stay.
  *
  * @internal
  */
-export const withFiles =
-  (names: ReadonlyArray<string>) =>
-  (json: Schema.JsonObject): Schema.JsonObject => {
-    const wanted: ReadonlyArray<string> = [...names.map(stubOf), ...Fragments.cliManifest.files];
-    const current = json["files"];
-    const kept = (Array.isArray(current) ? current : []).filter(
-      (entry) =>
-        typeof entry !== "string" ||
-        !Fragments.libraryFiles.includes(entry) ||
-        wanted.includes(entry),
-    );
-    return { ...json, files: [...kept, ...wanted.filter((entry) => !kept.includes(entry))] };
-  };
+export const withFiles = (json: Schema.JsonObject): Schema.JsonObject => {
+  const wanted: ReadonlyArray<string> = Fragments.cliManifest.files;
+  const current = json["files"];
+  const kept = (Array.isArray(current) ? current : []).filter(
+    (entry) =>
+      typeof entry !== "string" ||
+      !Fragments.libraryFiles.includes(entry) ||
+      wanted.includes(entry),
+  );
+  return { ...json, files: [...kept, ...wanted.filter((entry) => !kept.includes(entry))] };
+};
 
 /**
  * A manifest whose `publishConfig` swaps nothing in, with repokit's defaults

@@ -1,42 +1,29 @@
 import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
-import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  Cause,
-  ConfigProvider,
-  Console,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Path,
-  Queue,
-  Result,
-  Runtime,
-  Schema,
-  Stdio,
-  Terminal,
-} from "effect";
-import {
-  Argument,
-  CliError,
-  Command,
-  Flag,
-  GlobalFlag,
-  Prompt as EffectPrompt,
-  TerminalCapabilities,
-} from "effect/cli";
-import { TestConsole } from "effect/testing";
+import { Effect, Exit, Layer, Option, Result, Runtime, Schema, Terminal } from "effect";
+import { Argument, CliError, Command, Flag, GlobalFlag, Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Spacing from "@camocado/clikit/Spacing";
 import * as Style from "@camocado/clikit/Style";
+import {
+  exitCodeOf,
+  interleaved,
+  json,
+  type Machine,
+  press,
+  runCli,
+  runCliExit,
+  stderr,
+  stdout,
+  stdoutLines,
+  type,
+} from "./TestCli.ts";
 
 /**
  * Seam A: CliKit's contract, through Effect's own `Command.run` with
@@ -253,7 +240,7 @@ const survey = Command.make(
         param: surveyColour,
         provided: options.colour,
         message: "Colour?",
-        intro: Console.error("The colour goes on the badge."),
+        textBefore: "The colour goes on the badge.",
       });
       if (options.fail) {
         return yield* new Refused({ what: "paint" });
@@ -464,7 +451,7 @@ const miswired = Command.make(
 const miswiredPick = Command.make("miswired-pick", {}, () =>
   Ask.Select({
     param: stray,
-    provided: Option.none(),
+    provided: Option.none<string>(),
     message: "Which?",
     choices: Effect.succeed([]),
     what: "strays",
@@ -523,161 +510,6 @@ const toy = Command.make("toy").pipe(
   Command.withGlobalFlags([Profile]),
 );
 
-/** What a run sees of the machine. stdin is not a terminal unless a test says so. */
-interface Machine {
-  /** stdin and stdout are terminals, so a prompt can be answered. */
-  readonly terminal?: boolean;
-  /** The terminal's input ends at the first prompt, or after `keys`, as on Ctrl-C. */
-  readonly cancelled?: boolean;
-  /** The keys a person presses at the terminal's prompts, in order. */
-  readonly keys?: ReadonlyArray<Terminal.UserInput>;
-  /** Where the terminal records that it showed a prompt, as `prompt`. */
-  readonly screen?: Array<string>;
-  /** Every frame a prompt draws, as it draws it, escape codes and all. */
-  readonly frames?: Array<string>;
-  /** The terminal shows colour. */
-  readonly colors?: boolean;
-  /** The directory the run starts in. */
-  readonly cwd?: string;
-  /** The CLI's own spacing, given as `Spacing.layer` is; CliKit's defaults when left out. */
-  readonly spacing?: Partial<Spacing.Service>;
-}
-
-/** A terminal whose input has already ended: what a prompt sees on Ctrl-C. */
-const cancellingTerminal = Layer.succeed(
-  Terminal.Terminal,
-  Terminal.make({
-    columns: Effect.succeed(80),
-    rows: Effect.succeed(24),
-    size: Effect.die("not used by this test"),
-    readInput: Effect.gen(function* () {
-      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
-      yield* Queue.end(input);
-      return input;
-    }),
-    readLine: Effect.fail(new Terminal.QuitError({})),
-    display: () => Effect.void,
-  }),
-);
-
-/** A key pressed at a prompt, by its name, such as `return` or `down`. */
-const press = (name: string): Terminal.UserInput => ({
-  input: Option.none(),
-  key: { name, ctrl: false, meta: false, shift: false },
-});
-
-/** Text typed at a prompt, then return. */
-const type = (text: string): ReadonlyArray<Terminal.UserInput> => [
-  ...Array.from(text, (char) => ({
-    input: Option.some(char),
-    key: { name: char, ctrl: false, meta: false, shift: false },
-  })),
-  press("return"),
-];
-
-/**
- * A terminal a person answers by pressing `keys`, recording each prompt it
- * shows on `screen` as one `prompt` line, however many frames it draws. Its
- * input ends after `keys` when `quits`, as on Ctrl-C.
- */
-const answeringTerminal = (
-  keys: ReadonlyArray<Terminal.UserInput>,
-  screen: Array<string>,
-  quits: boolean,
-  frames: Array<string> = [],
-) =>
-  Layer.effect(
-    Terminal.Terminal,
-    Effect.gen(function* () {
-      const input = yield* Queue.make<Terminal.UserInput, Cause.Done>();
-      yield* Queue.offerAll(input, keys);
-      if (quits) {
-        yield* Queue.end(input);
-      }
-      return Terminal.make({
-        columns: Effect.succeed(80),
-        rows: Effect.succeed(24),
-        size: Effect.die("not used by this test"),
-        readInput: Effect.succeed(input),
-        readLine: Effect.die("not used by this test"),
-        display: (text) =>
-          Effect.sync(() => {
-            frames.push(text);
-            if (screen.at(-1) !== "prompt") {
-              screen.push("prompt");
-            }
-          }),
-      });
-    }),
-  );
-
-/** The platform's paths, with `cwd` as the current directory. */
-const pathsFrom = (cwd: string) =>
-  Layer.effect(
-    Path.Path,
-    Effect.map(Path.Path, (path) =>
-      Path.make({ ...path, resolve: (...segments) => path.resolve(cwd, ...segments) }),
-    ),
-  ).pipe(Layer.provide(Path.layer));
-
-/** Node, with `args` as the command line, on the terminal `machine` describes. */
-const platform = (args: ReadonlyArray<string>, machine: Machine) =>
-  Layer.mergeAll(
-    NodeServices.layer,
-    machine.cwd === undefined ? Layer.empty : pathsFrom(machine.cwd),
-    machine.spacing === undefined ? Layer.empty : Spacing.layer(machine.spacing),
-    machine.cancelled === true && machine.keys === undefined ? cancellingTerminal : Layer.empty,
-    machine.keys === undefined
-      ? Layer.empty
-      : answeringTerminal(
-          machine.keys,
-          machine.screen ?? [],
-          machine.cancelled === true,
-          machine.frames,
-        ),
-    Stdio.layerTest({ args: Effect.succeed(args) }),
-    ConfigProvider.layer(ConfigProvider.fromUnknown({})),
-    Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-      canColor: machine.colors ?? false,
-      canAnimate: false,
-      canPrompt: machine.terminal ?? false,
-    }),
-  );
-
-/** The exit code the process would end with, as Effect's runtime decides it. */
-const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
-  let code = 0;
-  // `defaultTeardown` hands the code to its callback synchronously.
-  Runtime.defaultTeardown(exit, (exitCode) => (code = exitCode));
-  return code;
-};
-
-/** Run `command`, as a CLI starts, on `args`; how it ended. */
-const runCliExit = <Name extends string, Input, ContextInput, E, R>(options: {
-  readonly command: Command.Command<Name, Input, ContextInput, E, R>;
-  readonly args: ReadonlyArray<string>;
-  readonly rootMarker?: string;
-  readonly machine?: Machine;
-}) =>
-  Command.run(CliKit.withRunMode(options.command), { version: "1.2.3" }).pipe(
-    Effect.provide(
-      Layer.provideMerge(
-        options.rootMarker === undefined
-          ? CliKit.layer()
-          : CliKit.layer({
-              rootMarker: options.rootMarker,
-            }),
-        platform(options.args, options.machine ?? {}),
-      ),
-    ),
-    Effect.exit,
-  );
-
-/** Run `command`, as a CLI starts, on `args`; its exit code. */
-const runCli = <Name extends string, Input, ContextInput, E, R>(
-  options: Parameters<typeof runCliExit<Name, Input, ContextInput, E, R>>[0],
-) => Effect.map(runCliExit(options), exitCodeOf);
-
 /** Run the toy on `args`. */
 const run = (args: ReadonlyArray<string>, machine?: Machine) =>
   runCli({ command: toy, args, ...(machine === undefined ? {} : { machine }) });
@@ -687,41 +519,6 @@ const defectOf = (args: ReadonlyArray<string>, machine?: Machine) =>
   runCliExit({ command: toy, args, ...(machine === undefined ? {} : { machine }) }).pipe(
     Effect.map((exit) => Result.getSuccess(Exit.findDefect(exit))),
   );
-
-const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
-/** stdout as one string. */
-const stdout = Effect.map(stdoutLines, (lines) => lines.join("\n"));
-/** stderr as one string. */
-const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String).join("\n"));
-/** stdout as the one JSON value `--json` prints: a test fails unless stdout is exactly one value. */
-const json = Effect.map(stdoutLines, (lines): unknown => {
-  expect(lines).toHaveLength(1);
-  return JSON.parse(lines[0] ?? "");
-});
-
-/**
- * Run `effect`, keeping its output as a terminal shows it: stdout and stderr
- * in the order written, each line marked with its stream.
- */
-const interleaved = Effect.fnUntraced(function* <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-  written: Array<string> = [],
-) {
-  const console = yield* Console.consoleWith(Effect.succeed);
-  const recording: Console.Console = {
-    ...console,
-    log: (...args) => {
-      written.push(`stdout ${args.join(" ")}`);
-      console.log(...args);
-    },
-    error: (...args) => {
-      written.push(`stderr ${args.join(" ")}`);
-      console.error(...args);
-    },
-  };
-  const value = yield* effect.pipe(Effect.provideService(Console.Console, recording));
-  return { value, written };
-});
 
 /**
  * Run the toy on `args` at a terminal where a person presses `keys`: its exit
@@ -775,7 +572,8 @@ export const runModeTypes: [
 /**
  * Type-level: each question takes only a parameter marked with when it is
  * asked (`Ask.ifMissing` or `Ask.conditionally`), whose value is what it
- * answers with: `Ask.String`, `Ask.Select` an `Option<string>`,
+ * answers with: `Ask.String` an `Option<string>`, `Ask.Select` an
+ * `Option` of its choices' values,
  * `Ask.MultiSelect` a `ReadonlyArray<string>`, `Ask.Toggle` an
  * `Option<boolean>`, the confirmations a `boolean`, and `Ask.Prompt` any. A
  * parameter of the wrong type doesn't compile. If any of these stops holding,
@@ -1132,17 +930,12 @@ describe("a typed confirmation", () => {
     }),
   );
 
-  it.effect.each([
-    { colors: true, yes: "\x1b[36myes\x1b[39m" },
-    { colors: false, yes: "yes" },
-  ])(
-    "with colors $colors, says to type yes after its question, yes styled as code",
-    ({ colors, yes }) =>
-      Effect.gen(function* () {
-        const frames: Array<string> = [];
-        yield* onScreen(["typed"], type("no"), { colors, frames });
-        expect(frames[0]).toContain(`Drop it? Type ${yes} to confirm:`);
-      }),
+  it.effect("says to type yes after its question, unstyled so Effect erases the right rows", () =>
+    Effect.gen(function* () {
+      const frames: Array<string> = [];
+      yield* onScreen(["typed"], type("no"), { colors: true, frames });
+      expect(frames[0]).toContain("Drop it? Type yes to confirm:");
+    }),
   );
 
   it.effect("won't take Enter alone, even with a default given, and asks again", () =>
@@ -1161,6 +954,174 @@ describe("a typed confirmation", () => {
       );
       expect(code).toBe(0);
       expect(yield* stdoutLines).toEqual(["true"]);
+    }),
+  );
+});
+
+/** A frame as it reads, without its escape codes or the spaces that end a line. */
+const linesShown = (frame = "") =>
+  frame
+    // oxlint-disable-next-line no-control-regex
+    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+    .split("\n")
+    .map((line) => line.trimEnd());
+
+describe("a Select whose choices have descriptions", () => {
+  const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
+  const numberFlag = Flag.Int("number").pipe(Flag.optional, Ask.ifMissing);
+  const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
+  const coloured = { theme: EffectPrompt.makeTheme({ colors: true }) };
+  const rowsErased = (frame = "") => frame.split("\u001b[2K").length - 1;
+
+  /** What is picked by pressing `keys`, and each frame drawn, the cursor's last aside. */
+  const picking = Effect.fnUntraced(function* (options: {
+    /** Each choice's title and description; its value is its place. */
+    readonly choices: ReadonlyArray<readonly [title: string, description: string]>;
+    readonly keys: ReadonlyArray<string>;
+    readonly theme?: EffectPrompt.Theme;
+  }) {
+    const { choices, keys, theme = EffectPrompt.makeTheme({ colors: false }) } = options;
+    const frames: Array<string> = [];
+    const picked: Array<number> = [];
+    const command = Command.make("toy", { flag: numberFlag }, () =>
+      Ask.Select({
+        param: numberFlag,
+        provided: Option.none(),
+        message: "Which?",
+        choices: Effect.succeed(
+          choices.map(([title, description], value) => ({ title, description, value })),
+        ),
+        what: "numbers",
+        theme,
+      }).pipe(Effect.map((value) => void picked.push(value))),
+    );
+    yield* runCliExit({
+      command,
+      args: [],
+      machine: { terminal: true, keys: keys.map(press), cancelled: true, frames },
+    });
+    return { picked, frames: frames.slice(0, -1) };
+  });
+  const yesNo = [
+    ["yes", `runs ${code("toy go")} once`],
+    ["no", "leaves it"],
+  ] as const;
+
+  it.effect("shows them all, whichever is current, and only the title picked", () =>
+    Effect.gen(function* () {
+      const { picked, frames } = yield* picking({ choices: yesNo, keys: ["down", "return"] });
+      expect(frames.map(linesShown)).toEqual([
+        ["? Which? ›", "❯ yes   runs toy go once", "  no    leaves it"],
+        ["? Which? ›", "  yes   runs toy go once", "❯ no    leaves it"],
+        ["✔ Which? …  no", ""],
+      ]);
+      expect(picked).toEqual([1]);
+    }),
+  );
+
+  it.effect("draws titles bold and descriptions dim, with their own styles", () =>
+    Effect.gen(function* () {
+      const { frames } = yield* picking({ choices: yesNo, keys: ["down"], ...coloured });
+      expect(frames).toHaveLength(2);
+      for (const frame of frames) {
+        expect(frame).toContain(`\u001b[2mruns ${code("toy go")} once\u001b[0m`);
+        expect(frame).toContain("\u001b[2mleaves it\u001b[0m");
+      }
+      expect(frames[0]).toContain("\u001b[1mno\u001b[0m");
+      expect(frames[1]).toContain("\u001b[1myes\u001b[0m");
+    }),
+  );
+
+  it.effect("stays dim after bold text in a description", () =>
+    Effect.gen(function* () {
+      const choices = [["yes", "a \u001b[1mbold\u001b[22m word"]] as const;
+      const { frames } = yield* picking({ choices, keys: [], ...coloured });
+      expect(frames[0]).toContain("\u001b[1mbold\u001b[22m\u001b[2m word");
+    }),
+  );
+
+  it.effect("has no styles in a theme without colours", () =>
+    Effect.gen(function* () {
+      const { frames } = yield* picking({ choices: yesNo, keys: [] });
+      expect(frames[0]).not.toContain("\u001b[36m");
+      expect(frames[0]).not.toContain("\u001b[1m");
+    }),
+  );
+
+  it.effect.each([
+    { what: "wraps between words", description: `${"word ".repeat(14)}end`, second: "end" },
+    { what: "breaks at a line break", description: "one\ntwo", second: "two" },
+  ])("$what, under its own start, and erases what it drew", ({ description, second }) =>
+    Effect.gen(function* () {
+      const styled = code(description);
+      const { frames } = yield* picking({
+        choices: [
+          ["yes", styled],
+          ["no", "leaves it"],
+        ],
+        keys: ["down"],
+        ...coloured,
+      });
+      expect(linesShown(frames[0])[2]).toBe(`        ${second}`);
+      // The style the break fell in goes on after it.
+      expect(frames[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
+      expect(rowsErased(frames[1])).toBe(4);
+    }),
+  );
+
+  it.effect("lines descriptions up after a title of wide characters", () =>
+    Effect.gen(function* () {
+      const choices = [
+        ["日本", "one"],
+        ["four", "two"],
+      ] as const;
+      const { frames } = yield* picking({ choices, keys: [] });
+      expect(linesShown(frames[0]).slice(1)).toEqual(["❯ 日本   one", "  four   two"]);
+    }),
+  );
+
+  it.effect("shows the title picked when another choice has the same one", () =>
+    Effect.gen(function* () {
+      const choices = [
+        ["a", "same"],
+        ["a", "same but more"],
+      ] as const;
+      const { picked, frames } = yield* picking({ choices, keys: ["down", "return"] });
+      expect(linesShown(frames.at(-1))).toEqual(["✔ Which? …  a", ""]);
+      expect(picked).toEqual([1]);
+    }),
+  );
+
+  it.effect("with more than the terminal's 24 rows, shows those around the current one", () =>
+    Effect.gen(function* () {
+      const choices = Array.from(
+        { length: 14 },
+        (_, index) => [`choice-${index}`, "word ".repeat(40).trim()] as const,
+      );
+      const keys = Array.from({ length: 13 }, () => "down");
+      const { frames } = yield* picking({ choices, keys });
+      expect(frames).toHaveLength(14);
+      frames.forEach((frame, index) => {
+        const lines = linesShown(frame);
+        expect(lines.length).toBeLessThan(24);
+        expect(lines.filter((line) => line.startsWith("❯")).join()).toContain(`choice-${index} `);
+        expect(rowsErased(frames[index + 1])).toBe(index === 13 ? 0 : lines.length);
+      });
+    }),
+  );
+
+  it.effect("for a boolean flag, a refusal names both ways to give it", () =>
+    Effect.gen(function* () {
+      const ask = Ask.Select({
+        param: onFlag,
+        provided: Option.none(),
+        message: "Sure?",
+        choices: Effect.succeed([{ title: "yes", value: true }]),
+        what: "answers",
+      });
+      const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
+      expect(yield* runCli({ command, args: [] })).toBe(1);
+      expect(yield* stderr).toContain("so pass --on or --no-on\n  toy <--on|--no-on>");
     }),
   );
 });
@@ -1190,7 +1151,7 @@ describe("a setting toggle", () => {
   it.effect("not given, with nobody to answer, fails naming the flag", () =>
     Effect.gen(function* () {
       expect(yield* run(["watch"])).toBe(1);
-      expect(yield* stderr).toContain("so pass --watch");
+      expect(yield* stderr).toContain("so pass --watch or --no-watch");
     }),
   );
 });

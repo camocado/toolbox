@@ -37,7 +37,7 @@ import * as Packages from "./packages.ts";
 import * as PublishFields from "./publish-fields.ts";
 import * as RepoDependencies from "./repo-dependencies.ts";
 import * as SourceImports from "./source-imports.ts";
-import type * as Starters from "./starters.ts";
+import * as Starters from "./starters.ts";
 import * as ViteConfigs from "./vite-configs.ts";
 import * as ViteOverride from "./vite-override.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
@@ -100,6 +100,8 @@ export interface MakePublic {
 export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
   readonly wasPublic: boolean;
+  /** Whether the root listed it to link its command, an entry that goes with it. */
+  readonly unlinked: boolean;
 }
 
 const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
@@ -348,7 +350,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     }
     const addsClikit =
       Packages.kindOf(member) === "cli"
-        ? (yield* cliRules({ member, manifest, byName })).addsClikit
+        ? (yield* cliRules({ member, manifest, members })).addsClikit
         : yield* libraryRules({ member, manifest, byName: dependable, publicManifest }).pipe(
             Effect.as(false),
           );
@@ -487,7 +489,7 @@ const fixFields = Effect.fnUntraced(function* (options: {
 /**
  * The rules of a public CLI: its manifest's fields, a Finding for each rule,
  * CliKit among its devDependencies, since its Vite config takes its Pack
- * options from `@camocado/clikit/pack`, a stub for each bin, as rk writes it,
+ * options from `@camocado/clikit/pack`, the stub its bins run, as rk writes it,
  * and a Vite config, which rk writes only when it has none. It has no build
  * config or build references, and may depend on a private package, as a
  * devDependency, since it bundles it. Gives whether it adds CliKit, which
@@ -496,15 +498,14 @@ const fixFields = Effect.fnUntraced(function* (options: {
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
-  readonly byName: ReadonlyMap<string, Members.Member>;
+  readonly members: ReadonlyArray<Members.Member>;
 }) {
-  const { member, manifest, byName } = options;
+  const { member, manifest, members } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const bins = Packages.binNames(member);
   const fields = [
-    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(bins)],
+    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(Packages.binNames(member))],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,
@@ -519,13 +520,13 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const addsClikit = !CliBuild.listsClikit((yield* PackageJson.read(manifest)).json);
   yield* findings.fix(
     `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
-    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(byName))),
+    PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(members))),
   );
   const build = [
     ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
       "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
-      CliBuild.withFiles(bins),
+      CliBuild.withFiles,
     ],
     [
       "publishConfig swaps what a CLI runs, or misses repokit's defaults",
@@ -542,15 +543,12 @@ const cliRules = Effect.fnUntraced(function* (options: {
       fix: Findings.manual("delete it"),
     });
   }
-  const stub = yield* buildTemplate(CliBuild.STUB_TEMPLATE);
-  for (const bin of bins) {
-    yield* keepFile({
-      file: path.join(member.dir, CliBuild.stubOf(bin)),
-      text: stub,
-      missing: `a CLI has no stub for its bin ${bin}`,
-      different: `the stub for bin ${bin} isn't the one rk writes`,
-    });
-  }
+  yield* keepFile({
+    file: path.join(member.dir, CliBuild.STUB),
+    text: yield* buildTemplate(CliBuild.STUB_TEMPLATE),
+    missing: "a CLI has no stub for its bins to run",
+    different: "the stub isn't the one rk writes",
+  });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
     yield* findings.fix(
@@ -569,8 +567,8 @@ const cliRules = Effect.fnUntraced(function* (options: {
  * package of the Repo, else rk's version, which every Public package shares
  * (ADR-0003), so the CliKit rk is built on.
  */
-const clikitSpecifier = (byName: ReadonlyMap<string, Members.Member>) =>
-  byName.has(CliBuild.CLIKIT)
+const clikitSpecifier = (members: ReadonlyArray<Members.Member>) =>
+  members.some((member) => member.manifest.name === CliBuild.CLIKIT)
     ? RepoDependencies.specifierFor("devDependencies")
     : `^${repokitManifest.version}`;
 
@@ -699,7 +697,7 @@ export interface Checked {
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
  * packages it builds against. A public CLI lists CliKit, whose Pack options
- * it builds with, and has a stub for each bin. What needs a decision, such
+ * it builds with, and has the stub its bins run. What needs a decision, such
  * as a private package that still carries publish fields, is reported.
  *
  * An app is private and has no `exports`, and no package, wherever it is,
@@ -831,6 +829,8 @@ export interface CreateInput {
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
+  /** Whether the root lists it in its devDependencies, so pnpm links its command. */
+  readonly link: boolean;
 }
 
 /**
@@ -840,17 +840,17 @@ export interface CreateInput {
  * **Details**
  *
  * Every file is written by itself, so a dry run lists each. The Starter's
- * placeholder name is replaced by the package's. The rules of `pkg check` then
+ * placeholder names are replaced by the package's. The rules of `pkg check` then
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
  * a name another package has, and a public package named outside the public scope. A private package named
- * in a scope of its own keeps it.
+ * in a scope of its own keeps it. With `link`, the root's manifest lists it too.
  *
  * @internal
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
-  const { kind, starter, visibility } = input;
+  const { kind, starter, visibility, link } = input;
   const { name, scope: nameScope } = input.name;
   const draft = yield* Draft.Draft;
   const { root } = yield* Members.Members;
@@ -878,19 +878,47 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     return yield* new RepoError.NameTaken({ packageName, dir: taken.dir });
   }
 
+  if (link) {
+    const rootMember = members.find(({ kind: member }) => member === "root");
+    const fromNpm =
+      rootMember === undefined
+        ? undefined
+        : npmEntryIn(
+            RepoDependencies.entriesFor({ manifest: rootMember.manifest, name: packageName }),
+          );
+    if (fromNpm !== undefined) {
+      return yield* new RepoError.InstalledFromNpm({
+        target: rootMember?.manifest.name ?? "the root",
+        dependency: packageName,
+        specifier: fromNpm.specifier,
+        operation: "add",
+      });
+    }
+  }
+
   const base = BuildConfig.toPosix(
     path,
     path.relative(packagePath, path.join(root, "tsconfig.base.json")),
   );
+  const manifest = NewPackage.manifest({
+    name: packageName,
+    kind,
+    clikit: clikitSpecifier(members),
+  });
   const files = [
-    ["package.json", jsonText(NewPackage.manifest({ name: packageName, kind }))],
-    ["tsconfig.json", jsonText(NewPackage.tsConfig(base))],
-    ...[...starter.files].map(
-      ([file, text]) => [file, text.replaceAll(starter.packageName, packageName)] as const,
-    ),
+    ["package.json", jsonText(manifest)],
+    ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],
+    ...Starters.filesFor(starter, { packageName, command: name }),
   ] as const;
   for (const [file, text] of files) {
     yield* draft.writeFileString(path.join(packagePath, file), text);
+  }
+  if (link) {
+    yield* PackageJson.setDependency(path.join(root, "package.json"), {
+      name: packageName,
+      field: "devDependencies",
+      specifier: RepoDependencies.specifierFor("devDependencies"),
+    });
   }
   yield* visibility === "public"
     ? publish(packagePath)
@@ -912,12 +940,33 @@ export interface RemoveInput {
 }
 
 /**
+ * Whether the root's devDependencies list `target` as `create` does to link its
+ * command: a CLI from the Repo, not a version from npm. Never repokit, which a
+ * Repo lists to run `rk`.
+ */
+const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
+  const { name } = target.manifest;
+  const root = members.find(({ kind }) => kind === "root");
+  return (
+    name !== undefined &&
+    name !== repokitManifest.name &&
+    Packages.kindOf(target) === "cli" &&
+    root !== undefined &&
+    RepoDependencies.entriesFor({ manifest: root.manifest, name }).some(
+      ({ field, specifier }) =>
+        field === "devDependencies" && Dependencies.isRepoSpecifier(specifier),
+    )
+  );
+};
+
+/**
  * Plans deleting a package, then syncing.
  *
  * **Details**
  *
  * It refuses a name no managed package has, and a package any member still
- * depends on, managed or not.
+ * depends on, managed or not. The entry `create` adds to the root to link a
+ * CLI's command goes with it.
  *
  * @internal
  */
@@ -927,17 +976,25 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const { member: target } = yield* findManaged(repo, input.name);
   const packagePath = target.dir;
   const packageName: string = input.name;
-  const dependents = dependentsOf(repo, packageName);
+  const rootManifest = repo.path.join(repo.root, "package.json");
+  const links = linksIn(repo, target);
+  const dependents = dependentsOf(repo, packageName).filter(
+    ({ path, field }) => !(links && path === rootManifest && field === "devDependencies"),
+  );
   if (dependents.length > 0) {
     return yield* new RepoError.HasDependents({ packageName, dependents });
   }
 
   yield* draft.remove(packagePath);
+  if (links) {
+    yield* PackageJson.removeDependency(rootManifest, packageName);
+  }
   yield* sync();
   return {
     packageName,
     packagePath,
     wasPublic: !Packages.isPrivate(target),
+    unlinked: links,
   } satisfies Remove;
 });
 

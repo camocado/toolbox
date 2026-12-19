@@ -2,15 +2,18 @@
  * A Repo held in memory, for testing the commands that work in one: the real
  * `Repo`, planners and refusals included, so what a command asks for is what
  * changes. Only what reaches past the Draft is given: the Toolchain, and the
- * Starter read from disk.
+ * Starters read from disk.
  */
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { NodeServices } from "@effect/platform-node";
 import * as CliKit from "@camocado/clikit/CliKit";
 import { Repo as LibraryRepo } from "@camocado/clikit/repo";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
+import * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";
-import type * as Starters from "#src/internal/repo/starters";
+import * as Starters from "#src/internal/repo/starters";
 import * as TestToolchain from "./TestToolchain.ts";
 
 export const ROOT = "/repo";
@@ -36,9 +39,9 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
 export const publicCli = (folder: string, json: object = {}) => ({
   [`${ROOT}/packages/${folder}/package.json`]: JSON.stringify({
     name: `@acme/${folder}`,
-    bin: { [folder]: `./bin/${folder}.mjs` },
+    bin: { [folder]: "./bin/bin.mjs" },
     files: [
-      `bin/${folder}.mjs`,
+      "bin/bin.mjs",
       "dist/bin.mjs",
       "dist/bin.mjs.map",
       "THIRD_PARTY_NOTICES.md",
@@ -52,7 +55,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     engines: { node: ">=26" },
     ...json,
   }),
-  [`${ROOT}/packages/${folder}/bin/${folder}.mjs`]: buildTemplate("bin.mjs"),
+  [`${ROOT}/packages/${folder}/bin/bin.mjs`]: buildTemplate("bin.mjs"),
   [`${ROOT}/packages/${folder}/vite.config.ts`]: buildTemplate("vite.config.ts"),
 });
 
@@ -148,25 +151,24 @@ export const PACKAGES: Readonly<Record<string, string>> = {
   ...privatePackage("foo"),
 };
 
-/** The Library Starter's files repokit ships, by path from the package's folder, in the order it reads them. */
-export const STARTER_FILES = [
-  "src/Greeter.ts",
-  "src/index.ts",
-  "src/internal/format.ts",
-  "test/Greeter.test.ts",
-  "test/fixtures/sample.json",
-];
+/** The files of each Starter repokit ships, by path from the package's folder, in the order it reads them. */
+export const STARTER_FILES = {
+  library: [
+    "src/Greeter.ts",
+    "src/index.ts",
+    "src/internal/format.ts",
+    "test/Greeter.test.ts",
+    "test/fixtures/sample.json",
+  ],
+  cli: ["src/bin.ts", "src/internal/cli.ts", "src/internal/commands/greet.ts", "test/cli.test.ts"],
+} satisfies Record<Model.NewKind, ReadonlyArray<string>>;
 
-/** The Library Starter, as it is on the real disk. */
-export const STARTER: Starters.Starter = {
-  packageName: "@starter/library",
-  files: new Map(
-    STARTER_FILES.map((file) => [
-      file,
-      readFileSync(new URL(`../templates/starters/library/${file}`, import.meta.url), "utf8"),
-    ]),
-  ),
-};
+/** The Starter for `kind`, read from the real disk as repokit reads it. */
+const starter = (kind: Model.NewKind) =>
+  Starters.read({
+    templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
+    kind,
+  }).pipe(Effect.provide(NodeServices.layer));
 
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
   /** Each file, absolute: the same ones the run's Draft holds. */
@@ -182,7 +184,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
   return yield* Repo.make({
-    starter: () => Effect.succeed(STARTER),
+    starter,
     keptFiles: Effect.succeed(
       Object.keys(files)
         .filter((file) => !ignored.includes(file))
@@ -208,3 +210,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
   );
 });
+
+/** An existing package as a person names it: its package.json name. */
+export const ref = (value: string) => Model.PackageRef.make(value);
+/** A new package's package.json name, decoded as `pkg add` decodes it. */
+export const newName = (value: string) => Effect.runSync(Model.decodeNewPackageName(value));

@@ -1,14 +1,15 @@
 /**
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
- * and name.
+ * and name, and whether the root links a new CLI.
  */
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option } from "effect";
 import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repo-error.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
+import * as Style from "@camocado/clikit/Style";
 import * as Options from "../options.ts";
 
 /**
@@ -28,9 +29,15 @@ export const packageName: Omit<Ask.StringOptions, "provided"> = {
     ),
 };
 
+/** What each kind of package is. */
+const kinds = {
+  library: "a package other code imports",
+  cli: "a package that is only run",
+} satisfies Record<Model.NewKind, string>;
+
 /** @internal */
 export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
-  Flag.withDescription("library: a package other code imports (prompts when omitted)"),
+  Flag.withDescription(`library: ${kinds.library}; cli: ${kinds.cli} (prompts when omitted)`),
   Flag.optional,
   Ask.ifMissing,
 );
@@ -40,17 +47,20 @@ export const kindFlag = Flag.Literals("kind", Model.NewKind.literals).pipe(
  *
  * @internal
  */
-export const chooseKind = Effect.fnUntraced(function* (provided: Option.Option<Model.NewKind>) {
-  const kind = yield* Ask.Select({
+export const chooseKind = (provided: Option.Option<Model.NewKind>) =>
+  Ask.Select({
     provided,
     param: kindFlag,
     message: "Which kind of package?",
-    choices: Effect.succeed(Model.NewKind.literals),
+    choices: Effect.succeed(
+      Model.NewKind.literals.map((kind) => ({
+        title: kind,
+        value: kind,
+        description: kinds[kind],
+      })),
+    ),
     what: "kinds of package",
   });
-  // One of the choices, so decoding only gives it back its type.
-  return yield* Schema.decodeUnknownEffect(Model.NewKind)(kind).pipe(Effect.orDie);
-});
 
 /** @internal */
 export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.literals).pipe(
@@ -67,20 +77,58 @@ export const visibilityFlag = Flag.Literals("visibility", Model.Visibility.liter
  *
  * @internal
  */
-export const chooseVisibility = Effect.fnUntraced(function* (
-  provided: Option.Option<Model.Visibility>,
-) {
-  const visibility = yield* Ask.Select({
+export const chooseVisibility = (provided: Option.Option<Model.Visibility>) =>
+  Ask.Select({
     provided,
     param: visibilityFlag,
     message: "Private or public?",
     choices: Effect.succeed([
-      { title: "private", value: "private", description: "used only inside the repo" },
-      { title: "public", value: "public", description: "published to npm" },
+      { title: "private", value: "private" as const, description: "used only inside the repo" },
+      { title: "public", value: "public" as const, description: "published to npm" },
     ]),
     what: "visibilities",
   });
-  return yield* Schema.decodeUnknownEffect(Model.Visibility)(visibility).pipe(Effect.orDie);
+
+/** @internal */
+export const linkFlag = Flag.Boolean("link").pipe(
+  Flag.withDescription(
+    "For a CLI, list it in the root's devDependencies, so it runs by name; --no-link leaves the root as it is (prompts when omitted)",
+  ),
+  Flag.optional,
+  Ask.conditionally,
+);
+
+/**
+ * Whether the root lists a new CLI, so pnpm links its command: what was given,
+ * or else asked, saying what each answer does.
+ *
+ * @internal
+ */
+export const chooseLink = Effect.fnUntraced(function* (options: {
+  readonly provided: Option.Option<boolean>;
+  /** What the CLI runs as. */
+  readonly command: string;
+}) {
+  const { provided, command } = options;
+  const style = yield* Style.Style;
+  return yield* Ask.Select({
+    provided,
+    param: linkFlag,
+    message: "Install it in this repo?",
+    choices: Effect.succeed([
+      {
+        title: "yes",
+        value: true,
+        description: `lists ${style.code(command)} in the root's ${style.code("package.json")}, so ${style.code(`vp exec ${command}`)} runs it`,
+      },
+      {
+        title: "no",
+        value: false,
+        description: "leaves the root as it is, and you run it by its path",
+      },
+    ]),
+    what: "answers",
+  });
 });
 
 /** @internal */

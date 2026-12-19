@@ -1,6 +1,6 @@
 /**
  * The `rk` executable, the entry its bundle is built from. The stub in
- * `bin/rk.mjs` runs the bundle, once it has turned on what Node offers it.
+ * `bin/bin.mjs` runs the bundle, once it has turned on what Node offers it.
  *
  * @since 1.0.0
  */

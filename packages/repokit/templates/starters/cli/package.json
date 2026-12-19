@@ -1,0 +1,15 @@
+{
+  "name": "@starter/cli",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "mycli": "./src/bin.ts"
+  },
+  "type": "module",
+  "imports": {
+    "#src/*": "./src/*.ts"
+  },
+  "exports": {
+    "./package.json": "./package.json"
+  }
+}

@@ -8,3 +8,4 @@ CliKit adds to `effect/cli` only what Effect can't do: questions asked from a co
 - A failure is never printed as JSON: under `--json` it goes to stderr as text, and only a Result goes to stdout.
 - A bare command group shows help and exits 0, as Effect's does.
 - CliKit changes how Effect prints an error only to show paths relative to `Root`, the project's root or where the CLI ran, through Effect's own `Formatter`: Effect prints errors, but can't know the application's root.
+- CliKit draws one prompt of its own, on Effect's `Prompt.Custom`: a Select whose choices have descriptions. Effect's shows only the current choice's, and can't measure a styled one. It takes Effect's theme, keys and paging, and every other prompt is Effect's as it is.

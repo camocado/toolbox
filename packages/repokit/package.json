@@ -8,14 +8,14 @@
     "directory": "packages/repokit"
   },
   "bin": {
-    "rk": "./bin/rk.mjs"
+    "rk": "./bin/bin.mjs"
   },
   "files": [
     "src/**/*.ts",
     "templates/",
     "!templates/starters/*/node_modules",
     "settings.schema.json",
-    "bin/rk.mjs",
+    "bin/bin.mjs",
     "dist/bin.mjs",
     "dist/bin.mjs.map",
     "THIRD_PARTY_NOTICES.md"

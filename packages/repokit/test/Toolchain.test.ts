@@ -22,6 +22,24 @@ const realRepo = (root: string) =>
     templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
   }).pipe(Layer.provide(Repo.toolchain.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))));
 
+/** Writes `files` under `root`, each text by its path from there. */
+const writeFiles = Effect.fnUntraced(function* (
+  root: string,
+  files: Readonly<Record<string, string>>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  for (const [file, contents] of Object.entries(files)) {
+    yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
+    yield* fs.writeFileString(path.join(root, file), contents);
+  }
+});
+
+/** A temporary root for examples to be checked in, as a real path. */
+const docsRoot = Effect.flatMap(FileSystem.FileSystem, (fs) =>
+  Effect.flatMap(fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }), fs.realPath),
+);
+
 layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("fixes a repo opened through a symlink, then finds nothing to do", () =>
     Effect.gen(function* () {
@@ -36,10 +54,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
           exports: { ".": "./src/index.ts" },
         }),
       };
-      for (const [file, contents] of Object.entries(files)) {
-        yield* fs.makeDirectory(path.dirname(path.join(real, file)), { recursive: true });
-        yield* fs.writeFileString(path.join(real, file), contents);
-      }
+      yield* writeFiles(real, files);
       const link = `${real}-link`;
       yield* fs.symlink(real, link);
       yield* Effect.addFinalizer(() => fs.remove(link).pipe(Effect.ignore));
@@ -83,9 +98,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
-      );
+      const root = yield* docsRoot;
       const greeter = [
         "/**",
         " * Greets.",
@@ -140,10 +153,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         "packages/a/src/deep/internal/Util.ts": util,
         "packages/a/.rk-docs-old/example-1.ts": "left by a killed run",
       };
-      for (const [file, contents] of Object.entries(files)) {
-        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
-        yield* fs.writeFileString(path.join(root, file), contents);
-      }
+      yield* writeFiles(root, files);
       // As an install would link it: this Repo's own effect-tsgo, whose shim follows the link.
       yield* fs.makeDirectory(path.join(root, "node_modules/.bin"), { recursive: true });
       yield* fs.symlink(
@@ -176,9 +186,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "repokit-docs-" }),
-      );
+      const root = yield* docsRoot;
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
         "package.json": JSON.stringify({ name: "monorepo", private: true }),
@@ -186,10 +194,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         "packages/a/tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"] }),
         "packages/a/src/A.ts": "/**\n * ```ts\n * const a = 1\n * ```\n */\nexport const a = 1;\n",
       };
-      for (const [file, contents] of Object.entries(files)) {
-        yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true });
-        yield* fs.writeFileString(path.join(root, file), contents);
-      }
+      yield* writeFiles(root, files);
       // A compiler no Repo has, wherever the tests run: pnpm exec fails before any check.
       const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["no-such-compiler"] }),

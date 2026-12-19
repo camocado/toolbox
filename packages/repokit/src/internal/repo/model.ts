@@ -226,7 +226,7 @@ export type Visibility = typeof Visibility.Type;
  *
  * @internal
  */
-export const NewKind = Schema.Literals(["library"]);
+export const NewKind = Schema.Literals(["library", "cli"]);
 /**
  * The kinds of package `pkg add` makes.
  *

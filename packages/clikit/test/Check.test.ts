@@ -1,37 +1,27 @@
-import * as NodeFs from "node:fs";
-import * as NodePath from "node:path";
-import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  Exit,
-  Layer,
-  type PlatformError,
-  Ref,
-  Runtime,
-  Schema,
-  Stdio,
-} from "effect";
-import { Argument, Command, TerminalCapabilities } from "effect/cli";
-import { TestConsole } from "effect/testing";
+import { Effect, Exit, type PlatformError, Ref, Schema } from "effect";
+import { Argument, Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
-import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import { TestDraft } from "@camocado/clikit/testing";
+import {
+  at,
+  contentsAt,
+  exitCodeOf,
+  ROOT_MARKER,
+  runCliExit,
+  stderr,
+  stdoutLines,
+} from "./TestCli.ts";
 
 /**
  * A check through its public API: a small command run in-process, as a CLI
  * starts, over the in-memory Draft.
  */
-
-/** The root CliKit finds from here with `package.json` as its marker: this directory. */
-const root = NodeFs.realpathSync(process.cwd());
-const at = (relative: string) => NodePath.join(root, relative);
 
 /** What `tidy` is asked to find in one run. */
 interface Wrong {
@@ -77,52 +67,45 @@ const toy = (wrong: Wrong, ran: Ref.Ref<ReadonlyArray<string>>) => {
     ),
   ).pipe(Check.provide);
   const files = Command.make("files").pipe(Command.withSubcommands([check]));
-  return Command.make("toy").pipe(Command.withSubcommands([files]), CliKit.withRunMode);
+  return Command.make("toy").pipe(Command.withSubcommands([files]));
 };
-
-const platform = (args: ReadonlyArray<string>) =>
-  Layer.mergeAll(
-    NodeServices.layer,
-    Stdio.layerTest({ args: Effect.succeed(args) }),
-    ConfigProvider.layer(ConfigProvider.fromUnknown({})),
-    Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-      canColor: false,
-      canAnimate: false,
-      canPrompt: false,
-    }),
-  );
 
 /** Run `toy files check` with `flags`: its exit code, and the after-commit actions that ran. */
 const runCheck = Effect.fnUntraced(function* (wrong: Wrong, flags: ReadonlyArray<string> = []) {
   const ran = yield* Ref.make<ReadonlyArray<string>>([]);
   const args = ["files", "check", ...flags];
-  const exit = yield* Command.run(toy(wrong, ran), { version: "1.0.0" }).pipe(
-    Effect.provide(
-      Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(args)),
-    ),
-    Effect.exit,
-  );
+  const exit = yield* runCliExit({ command: toy(wrong, ran), args, rootMarker: ROOT_MARKER });
   return { exitCode: exitCodeOf(exit), ran: yield* Ref.get(ran) };
 });
 
-/** The exit code the process would end with, as Effect's runtime decides it. */
-const exitCodeOf = <E>(exit: Exit.Exit<void, E>) => {
-  let code = 0;
-  // `defaultTeardown` hands the code to its callback synchronously.
-  Runtime.defaultTeardown(exit, (exitCode) => (code = exitCode));
-  return code;
-};
+/** Run `toy`, whose one command is `command`, on `args`; how it ended. */
+const runToy = <Name extends string, Input, ContextInput, E, R>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+  args: ReadonlyArray<string>,
+) =>
+  runCliExit({
+    command: Command.make("toy").pipe(Command.withSubcommands([command])),
+    args,
+    rootMarker: ROOT_MARKER,
+  });
 
-/** What the Draft reads now, at `relative`, or `undefined` for nothing there. */
-const contentsAt = (relative: string) =>
-  Effect.flatMap(Draft.Draft, (draft) =>
-    Effect.flatMap(draft.exists(at(relative)), (exists) =>
-      exists ? draft.readFileString(at(relative)) : Effect.undefined,
+/** Run `toy <name>`, a check of `rules` that then commits, with `flags`; how it ended. */
+const runChecking = <E>(
+  name: string,
+  rules: Effect.Effect<unknown, E, Draft.Draft | Findings.Findings>,
+  flags: ReadonlyArray<string> = [],
+) => {
+  const check = Command.make(name, { fix: Check.flag }, () =>
+    Effect.andThen(
+      rules,
+      Effect.flatMap(Draft.Draft, (draft) => draft.commit),
+    ).pipe(
+      Check.failOnFindings,
+      Output.command({ result: Draft.Committed, text: Draft.outputText }),
     ),
-  );
-
-const stdoutLines = Effect.map(TestConsole.logLines, (lines) => lines.map(String));
-const stderr = Effect.map(TestConsole.errorLines, (lines) => lines.map(String).join("\n"));
+  ).pipe(Check.provide);
+  return runToy(check, [name, ...flags]);
+};
 
 const inMemory = TestDraft.layer({ files: { [at("a.txt")]: "wrong", [at("old.txt")]: "stale" } });
 
@@ -257,10 +240,7 @@ describe("a check that declares no --fix", () => {
           Output.command({ result: Draft.Committed, text: Draft.outputText }),
         ),
       );
-      const exit = yield* Command.run(
-        Command.make("toy").pipe(Command.withSubcommands([check]), CliKit.withRunMode),
-        { version: "1.0.0" },
-      ).pipe(Effect.provide(Layer.provideMerge(CliKit.layer(), platform(["check"]))), Effect.exit);
+      const exit = yield* runToy(check, ["check"]);
       expect(Exit.hasDies(exit)).toBe(true);
       expect(String(exit)).toContain(
         "toy check found something fixable, but doesn't declare --fix",
@@ -287,19 +267,7 @@ describe("a check whose Result has no file changes", () => {
         }),
       ),
     );
-    return Command.run(
-      Command.make("toy").pipe(Command.withSubcommands([lint]), CliKit.withRunMode),
-      { version: "1.0.0" },
-    ).pipe(
-      Effect.provide(
-        Layer.provideMerge(
-          CliKit.layer({ rootMarker: "package.json" }),
-          platform(["lint", ...flags]),
-        ),
-      ),
-      Effect.exit,
-      Effect.map(exitCodeOf),
-    );
+    return Effect.map(runToy(lint, ["lint", ...flags]), exitCodeOf);
   };
 
   it.effect("passes its Result on as it is when it finds nothing", () =>
@@ -337,28 +305,11 @@ describe("a check that edits JSON", () => {
     );
 
   /** `toy json`: runs `rules` in order over `config.json`, which holds `before`. */
-  const runJson = (before: Schema.Json, ...rules: ReadonlyArray<ReturnType<typeof brings>>) => {
-    const check = Command.make("json", { fix: Check.flag }, () =>
-      Effect.gen(function* () {
-        yield* Effect.all(rules);
-        return yield* (yield* Draft.Draft).commit;
-      }).pipe(
-        Check.failOnFindings,
-        Output.command({ result: Draft.Committed, text: Draft.outputText }),
-      ),
-    ).pipe(Check.provide);
-    return Command.run(
-      Command.make("toy").pipe(Command.withSubcommands([check]), CliKit.withRunMode),
-      { version: "1.0.0" },
-    ).pipe(
-      Effect.provide(
-        Layer.provideMerge(CliKit.layer({ rootMarker: "package.json" }), platform(["json"])),
-      ),
-      Effect.exit,
+  const runJson = (before: Schema.Json, ...rules: ReadonlyArray<ReturnType<typeof brings>>) =>
+    runChecking("json", Effect.all(rules)).pipe(
       Effect.map(exitCodeOf),
       Effect.provide(TestDraft.layer({ files: { [at("config.json")]: JSON.stringify(before) } })),
     );
-  };
 
   it.effect.each([
     {
@@ -456,24 +407,7 @@ describe("a check whose rules are wrong", () => {
   const runRules = (
     rules: Effect.Effect<void, PlatformError.PlatformError, Draft.Draft | Findings.Findings>,
     flags: ReadonlyArray<string>,
-  ) => {
-    const check = Command.make("rules", { fix: Check.flag }, () =>
-      Effect.andThen(
-        rules,
-        Effect.flatMap(Draft.Draft, (draft) => draft.commit),
-      ).pipe(
-        Check.failOnFindings,
-        Output.command({ result: Draft.Committed, text: Draft.outputText }),
-      ),
-    ).pipe(Check.provide);
-    return Command.run(
-      Command.make("toy").pipe(Command.withSubcommands([check]), CliKit.withRunMode),
-      { version: "1.0.0" },
-    ).pipe(
-      Effect.provide(Layer.provideMerge(CliKit.layer(), platform(["rules", ...flags]))),
-      Effect.exit,
-    );
-  };
+  ) => runChecking("rules", rules, flags);
 
   /** What was at `relative` at the last commit, with what the Draft still holds dropped. */
   const committedAt = (relative: string) =>
@@ -592,29 +526,11 @@ describe("a command that runs several checks", () => {
         fix: Findings.unknown,
       }),
     );
-    const doctor = Command.make("doctor", { fix: Check.flag }, () =>
-      Effect.gen(function* () {
-        yield* files.pipe(Check.named("files check"));
-        yield* lint.pipe(Check.named("lint"));
-        return yield* (yield* Draft.Draft).commit;
-      }).pipe(
-        Check.failOnFindings,
-        Output.command({ result: Draft.Committed, text: Draft.outputText }),
-      ),
-    ).pipe(Check.provide);
-    return Command.run(
-      Command.make("toy").pipe(Command.withSubcommands([doctor]), CliKit.withRunMode),
-      { version: "1.0.0" },
-    ).pipe(
-      Effect.provide(
-        Layer.provideMerge(
-          CliKit.layer({ rootMarker: "package.json" }),
-          platform(["doctor", ...flags]),
-        ),
-      ),
-      Effect.exit,
-      Effect.map(exitCodeOf),
-    );
+    return runChecking(
+      "doctor",
+      files.pipe(Check.named("files check"), Effect.andThen(lint.pipe(Check.named("lint")))),
+      flags,
+    ).pipe(Effect.map(exitCodeOf));
   };
 
   it.effect("names the check each Finding came from, fixable ones first", () =>
