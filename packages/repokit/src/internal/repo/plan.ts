@@ -206,6 +206,36 @@ const outsideScope = (options: {
   };
 };
 
+/**
+ * That a member's name is also another's, wherever each is: pnpm links one of
+ * them without a warning, so which one a dependency gets is left to chance.
+ */
+const sharedName = (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+  readonly members: ReadonlyArray<Members.Member>;
+  readonly root: string;
+  readonly path: Path.Path;
+}): ReadonlyArray<Findings.Reported> => {
+  const { member, manifest, members, root, path } = options;
+  const { name } = member.manifest;
+  if (name === undefined) return [];
+  const others = members
+    .filter((other) => other.dir !== member.dir && other.manifest.name === name)
+    .map(({ dir, kind }) =>
+      kind === "root" ? "the root" : BuildConfig.toPosix(path, path.relative(root, dir)),
+    );
+  return others.length === 0
+    ? []
+    : [
+        {
+          location: manifest,
+          problem: `shares the name ${name} with ${others.join(" and ")}`,
+          fix: Findings.manual("rename all but one of them"),
+        },
+      ];
+};
+
 /** Each Repo dependency a member has on an app, which nothing may depend on. */
 const dependenciesOnApps = (options: {
   readonly member: Members.Member;
@@ -322,6 +352,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
   const relinked = yield* Effect.forEach(members, (member) =>
     Effect.gen(function* () {
       const manifest = Packages.manifestPath({ path, member });
+      yield* Effect.forEach(sharedName({ member, manifest, members, root, path }), findings.report);
       yield* Effect.forEach(
         dependenciesOnApps({ member, manifest, byName, dependable }),
         findings.report,
@@ -331,7 +362,7 @@ const runRules = Effect.fnUntraced(function* (options: { readonly created?: stri
         return false;
       }
       const isManaged = Workspaces.isUnderManaged({ root, dir: member.dir, path });
-      // A package anywhere else has no rule but that it depends on no app.
+      // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
       if (isManaged || member.kind === "root") {
         yield* Effect.forEach(
           unresolvedWorkspaceDependencies({ member, byName, dependable, path }),
@@ -644,8 +675,8 @@ export interface Checked {
  * Checks the manifest and build config of every package under `packages/`,
  * templates included, against the Repo: fixes what can be derived, in the
  * Draft, and reports the rest, all through `Findings`. An app, a package under
- * `apps/`, has rules of its own, and a package elsewhere only may not depend on
- * one.
+ * `apps/`, has rules of its own. No package, wherever it is, may depend on an
+ * app or share another's name, the root's included.
  *
  * **Details**
  *
