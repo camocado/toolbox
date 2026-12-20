@@ -57,7 +57,6 @@ const inRepo = <A, E>(
   effect: Effect.Effect<A, E, Repo.Repo | Toolchain.Toolchain | Draft.Draft>,
 ) =>
   effect.pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
     Effect.provide(
       Repo.layer.pipe(
         Layer.provide(Layer.succeed(CliKit.Root, root)),

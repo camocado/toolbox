@@ -95,7 +95,6 @@ const inRepo =
   (repo: RepoFiles, settings = SETTINGS) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
       Effect.provide([
         Layer.succeed(Settings.Current, settings),
         // With the build templates, where repokit's are.

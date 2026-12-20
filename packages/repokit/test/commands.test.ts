@@ -177,7 +177,6 @@ const runIn = <
 ) => {
   const cli = Rk.make(repoLayer).pipe(Command.provide(draftOf(draft)), CliKit.withRunMode);
   const program = Command.run(cli, { version: "0.0.0" }).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as `bin.ts` does
     Effect.provide(CliKit.layer({ rootMarker: Settings.FILE })),
     interrupting(whileAsked),
   );

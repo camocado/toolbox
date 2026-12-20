@@ -7,10 +7,7 @@ import { Command } from "effect/cli";
 import { cli } from "#src/internal/cli";
 
 /** The CLI, as `bin.ts` runs it. */
-const program = Command.run(cli, { version: "0.0.0" }).pipe(
-  // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as `bin.ts` does
-  Effect.provide(CliKit.layer()),
-);
+const program = Command.run(cli, { version: "0.0.0" }).pipe(Effect.provide(CliKit.layer()));
 
 layer(NodeServices.layer)("cli", (it) => {
   it.effect("greet greets the name it is given, as JSON under --json", () =>
