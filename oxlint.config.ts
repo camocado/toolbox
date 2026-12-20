@@ -1,4 +1,4 @@
-import { recommended } from "@effect/tsgo/oxlint-presets";
+import { correctness, recommended } from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
@@ -11,7 +11,7 @@ import type { OxlintConfig } from "vite-plus/lint";
  */
 export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
-  extends: [recommended, camocado],
+  extends: [correctness, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
@@ -109,5 +109,6 @@ export default {
       },
     },
   ],
-  options: { typeAware: true, typeCheck: true },
+  // Effect's presets only warn, so a warning fails the check too: a rule that is on holds.
+  options: { typeAware: true, typeCheck: true, denyWarnings: true },
 } satisfies OxlintConfig;
