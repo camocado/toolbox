@@ -28,6 +28,14 @@ Switching from tsgo to tsrs is the same list in reverse. A missed step fails lou
 
 Put a severity in `oxlint.config.ts`. Put a project fact in the plugin block.
 
+## Presets
+
+`@effect/tsgo/oxlint-presets` exports `correctness`, `antipattern`, `style`, `effectNative` and `maintainers`, which share no rule, and `recommended`, a selection from them. A preset's rules only warn, and a warning passes the check: set `options.denyWarnings` to make every rule that is on binding.
+
+Where a rule helps in source and is noise in tests, turn it off for the test paths in `overrides`, with the reason beside it. `yield-in-call-argument` is one: it reports every `expect(yield* …)`. A rule repeated in an override replaces the base's options, so a list such as `no-restricted-properties` is written out again in full.
+
+For one sanctioned line, use `// oxlint-disable-next-line effecttsgo/<rule> -- <reason>`.
+
 ## Diagnostics off in the plugin
 
 `diagnostics: false` stops the language service reporting through the TypeScript server, so a finding appears once, from Oxlint, instead of twice (once as `typescript(TS…) effect(…)`, once as `effecttsgo(…)`). This follows upstream's guidance in `Effect-TS/tsgo/docs/README.md`. It silences only the second reporter: the Oxlint rules still run, and hovers, completions, refactors and renames each keep their own flag.

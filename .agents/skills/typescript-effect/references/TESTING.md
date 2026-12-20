@@ -35,14 +35,29 @@ it.effect("advances virtual time", () =>
 ```
 
 ```ts
-it.effect("finds a user", () =>
-  Effect.gen(function* () {
-    const users = yield* UserRepo.UserRepo
-    const result = yield* users.find(UserId.make("u1"))
-    expect(Option.isSome(result)).toBe(true)
-  }).pipe(Effect.provide(UserRepo.testLayer)),
-)
+layer(UserRepo.testLayer, { buildPerTest: true })("UserRepo", (it) => {
+  it.effect("finds a user", () =>
+    Effect.gen(function* () {
+      const users = yield* UserRepo.UserRepo
+      const result = yield* users.find(UserId.make("u1"))
+      expect(Option.isSome(result)).toBe(true)
+    }),
+  )
+})
 ```
+
+## Giving Tests Their Layers
+
+- **A layer several tests use** goes to the block, with `layer(...)` or a nested `it.layer(...)`, both from `@effect/vitest`.
+- **A layer that holds state** takes `{ buildPerTest: true }`. By default the block builds one layer and shares it, so a test sees what an earlier one wrote. A stateless layer, such as `NodeServices.layer`, is shared.
+- **A layer built from one test's data** goes through one helper that runs an Effect with it: `Effect.provide` is right there, as the Effect ends before the layer does.
+- **A service used after it is read out** comes from a layer built in the test's scope. `Effect.provide(Service, layer)` releases the layer before the service is used.
+
+  ```ts
+  const draft = Context.get(yield* Layer.build(layer), Draft.Draft)
+  ```
+
+- **A helper that needs the platform** leaves it in its requirements, and the block provides it.
 
 ## Synchronization Instead Of Sleeps
 
