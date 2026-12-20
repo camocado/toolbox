@@ -3338,6 +3338,16 @@ describe("a question that picks a package", () => {
     }),
   );
 
+  it.effect("with nobody to ask, lists a dependency no package is named by its name alone", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withGone;
+      expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <dependency>. Available: @acme/b (packages/b), @repo/gone\n",
+      );
+    }),
+  );
+
   it.effect("shows a dependency no package is named by its name alone, and can pick it", () =>
     Effect.gen(function* () {
       const { manifest, repo } = yield* withGone;
