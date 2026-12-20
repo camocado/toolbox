@@ -3,7 +3,7 @@ import { Effect, Exit, type PlatformError, Ref } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import { TestDraft } from "@camocado/clikit/testing";
+import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as Output from "@camocado/clikit/Output";
 import * as TestCli from "./TestCli.ts";
 

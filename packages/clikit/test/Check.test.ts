@@ -7,7 +7,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
-import { TestDraft } from "@camocado/clikit/testing";
+import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as TestCli from "./TestCli.ts";
 
 /**

@@ -5,7 +5,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import { ProcessExited } from "@camocado/clikit/CliKitError";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Subprocess from "@camocado/clikit/Subprocess";
 import { ChildProcess } from "effect/process";
 import type * as Model from "#src/internal/repo/model";
@@ -499,7 +499,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* exists(root, "packages/widget/src/index.ts")).toBe(true);
             expect(yield* read(root, "packages/widget/package.json")).toContain("@repo/widget");
           }),
-        { format: Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })) },
+        { format: Effect.fail(new CliKitError.ProcessExited({ command: "vp fmt", exitCode: 1 })) },
       ),
     );
 

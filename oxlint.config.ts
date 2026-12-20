@@ -34,6 +34,8 @@ export default {
     // Effect code uses Effect's FileSystem, Path and ChildProcess, so the program picks the
     // platform (ADR-0005). Node modules Effect has no counterpart for, such as node:url, pass.
     "effecttsgo/node-builtin-import": "error",
+    // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
+    "effecttsgo/prefer-namespace-import": "error",
     // One way to prompt (ADR-0001). By property alone, so it holds for Flag, Argument and Param.
     "no-restricted-properties": [
       "error",

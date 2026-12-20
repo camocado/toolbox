@@ -284,7 +284,7 @@ const cliPlugin = (): TsdownPlugin => {
  * **Example** (A CLI's Vite config)
  *
  * ```ts
- * import { Pack } from "@camocado/clikit/pack"
+ * import * as Pack from "@camocado/clikit/pack/Pack"
  *
  * export default { pack: Pack.cli }
  * ```

@@ -15,7 +15,9 @@ import {
 import { Command, TerminalCapabilities } from "effect/cli";
 import { ChildProcess } from "effect/process";
 import { TestConsole } from "effect/testing";
-import { CliKit, Output, Subprocess } from "@camocado/clikit";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Output from "@camocado/clikit/Output";
+import * as Subprocess from "@camocado/clikit/Subprocess";
 
 const record = ({
   output,

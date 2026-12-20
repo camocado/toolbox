@@ -4,7 +4,7 @@ import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import { TestDraft } from "@camocado/clikit/testing";
+import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";

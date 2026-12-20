@@ -24,8 +24,8 @@ import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import { TestDraft } from "@camocado/clikit/testing";
-import { ProcessExited } from "@camocado/clikit/CliKitError";
+import * as TestDraft from "@camocado/clikit/testing/TestDraft";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/internal/commands/rk";
 import * as RepoError from "#src/internal/repo/repo-error";
@@ -567,7 +567,9 @@ describe("init", () => {
     Effect.gen(function* () {
       const { repo } = yield* inMemory({
         overrides: {
-          scopesInUse: Effect.fail(new ProcessExited({ command: "vp pm ls", exitCode: 1 })),
+          scopesInUse: Effect.fail(
+            new CliKitError.ProcessExited({ command: "vp pm ls", exitCode: 1 }),
+          ),
         },
       });
       const { draft, settings } = yield* draftWith({});
@@ -1929,7 +1931,7 @@ describe("pkg make-public", () => {
   it.effect("a format that fails after the install fails the command, naming it", () =>
     Effect.gen(function* () {
       const { repo } = yield* inMemory({
-        format: Effect.fail(new ProcessExited({ command: "vp fmt", exitCode: 1 })),
+        format: Effect.fail(new CliKitError.ProcessExited({ command: "vp fmt", exitCode: 1 })),
       });
       expect(yield* run(repo, ["pkg", "make-public", "@repo/foo"])).toBe(1);
       expect(yield* stderr).toContain("vp fmt exited with 1");
@@ -2625,7 +2627,7 @@ describe("pkg check", () => {
           expect(yield* repo.draft.readDirectory(`${dir}/bin`)).toEqual(["bin.mjs"]);
           const config = yield* repo.draft.readFileString(`${dir}/vite.config.ts`);
           expect(config).toBe(TestRepo.buildTemplate("vite.config.ts"));
-          expect(config).toContain('from "@camocado/clikit/pack"');
+          expect(config).toContain('from "@camocado/clikit/pack/Pack"');
           expect(yield* exists(`${dir}/rk.pack.ts`)).toBe(false);
         }),
     );

@@ -36,7 +36,7 @@ import * as RepoError from "./repo-error.ts";
 import * as Plan from "./plan.ts";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
-import { Repo as LibraryRepo } from "@camocado/clikit/repo";
+import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./file-system.ts";
 import * as Fragments from "./fragments.ts";
