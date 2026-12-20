@@ -5172,6 +5172,20 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "init again at the root of a Repo set up, changes its settings rather than refusing",
+      () =>
+        Effect.gen(function* () {
+          const { run, read } = yield* folderWith({
+            ...PNPM,
+            ...ROOT_MANIFEST,
+            ".rk/settings.json": SET_UP[SETTINGS_FILE],
+          });
+          expect((yield* run(["init", "--public-scope", "@other"])).code).toBe(0);
+          expect(yield* read(".rk/settings.json")).toContain('"publicScope": "@other"');
+        }),
+    );
+
     it.effect("init sets up no folder above the one it is run in", () =>
       Effect.gen(function* () {
         const { dir, run, exists } = yield* folderWith({
