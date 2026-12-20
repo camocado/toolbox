@@ -1895,6 +1895,19 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("fails pkg check for a private package with no scope, naming the rename", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("bar", { name: "bar" }) },
+        });
+        const outcome = yield* run(repo, ["pkg", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          '[packages/bar/package.json]: private package bar has no scope, but "privateScope": "@repo" in .rk/settings.json sets one\n    rename it to @repo/bar',
+        );
+      }),
+    );
+
     const add = (kind: string) => ["pkg", "add", "--kind", kind, "--visibility", "private"];
 
     it.effect("has pkg add refuse a name given outside it, before it asks anything else", () =>
@@ -3352,16 +3365,18 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
-    it.effect("of a public package on a private one, refuses without --dev", () =>
-      Effect.gen(function* () {
-        const { commits, repo } = yield* inMemory({ files: withTooling });
-        const outcome = yield* run(repo, ["dep", "add", "@acme/a", "@repo/tooling"]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain(
-          "ERROR\n  @acme/a is public and @repo/tooling is private; make @repo/tooling public, or add it with --dev if only tests use it",
-        );
-        expect(yield* commits).toEqual([]);
-      }),
+    it.effect.each([{ flags: [] }, { flags: ["--peer"] }])(
+      "of a public package on a private one, with $flags, refuses without --dev",
+      ({ flags }) =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({ files: withTooling });
+          const outcome = yield* run(repo, ["dep", "add", "@acme/a", "@repo/tooling", ...flags]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "ERROR\n  @acme/a is public and @repo/tooling is private; make @repo/tooling public, or add it with --dev if only tests use it",
+          );
+          expect(yield* commits).toEqual([]);
+        }),
     );
 
     it.effect("of a package the target installs from npm, refuses saying how to remove it", () =>
@@ -3520,6 +3535,18 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           "ERROR\n  @acme/a installs @acme/b from npm (^1.0.0), not as a Repo dependency; remove it with your package manager",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a target that isn't a package, fails listing those it could be", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        const outcome = yield* run(repo, ["dep", "rm", "@acme/nope", "@acme/b", "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  no package in packages/ or apps/ is named @acme/nope. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)",
         );
         expect(yield* commits).toEqual([]);
       }),

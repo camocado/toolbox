@@ -1043,22 +1043,6 @@ describe("Plan.check", () => {
     ]);
   });
 
-  it("flags a private package with no scope, naming the rename to make by hand", () => {
-    const repo = repoOf({
-      "packages/bar/package.json": { name: "bar", private: true },
-      "packages/fine/package.json": { name: "@repo/fine", private: true },
-    });
-    expect(findingsOf(repo)).toEqual([
-      {
-        location: "packages/bar/package.json",
-        problem:
-          'private package bar has no scope, but "privateScope": "@repo" in .rk/settings.json sets one',
-        fix: Findings.manual("rename it to @repo/bar"),
-      },
-    ]);
-    expect(writes(repo)).toEqual([]);
-  });
-
   it("names no rename that can't be made: to a name another package has, or an invalid one", () => {
     const fixFor = (name: string) =>
       findingsOf(
@@ -1214,20 +1198,19 @@ layer(Path.layer)((it) => {
       }),
     );
 
-    it.effect("refuses a package that depends on an app, private or not", () =>
+    it.effect("refuses a package that depends on an app not yet private", () =>
       Effect.gen(function* () {
-        for (const app of [{ private: true }, {}]) {
-          const repo = repoOf({
-            "packages/foo/package.json": {
-              name: "@repo/foo",
-              private: true,
-              dependencies: { "@repo/web": "workspace:*" },
-            },
-            "apps/web/package.json": { name: "@repo/web", ...app },
-          });
-          const refused = yield* Effect.flip(makePublic(repo, "@repo/foo"));
-          expect(refused).toMatchObject({ _tag: "DependsOnApp", dependencies: ["@repo/web"] });
-        }
+        // A private one is rk's: pkg make-public › of a package that depends on an app.
+        const repo = repoOf({
+          "packages/foo/package.json": {
+            name: "@repo/foo",
+            private: true,
+            dependencies: { "@repo/web": "workspace:*" },
+          },
+          "apps/web/package.json": { name: "@repo/web" },
+        });
+        const refused = yield* Effect.flip(makePublic(repo, "@repo/foo"));
+        expect(refused).toMatchObject({ _tag: "DependsOnApp", dependencies: ["@repo/web"] });
       }),
     );
   });
@@ -1531,17 +1514,6 @@ layer(Path.layer)((it) => {
       }),
     );
 
-    it.effect(
-      "refuses a public package depending on a private one, in either field that ships",
-      () =>
-        Effect.gen(function* () {
-          for (const field of ["dependencies", "peerDependencies"] as const) {
-            const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/priv", field));
-            expect(refused).toMatchObject({ _tag: "PrivateDependency" });
-          }
-        }),
-    );
-
     it.effect("refuses a cycle through dependencies and peerDependencies, naming it", () =>
       Effect.gen(function* () {
         const repo = depsRepo({
@@ -1608,13 +1580,6 @@ layer(Path.layer)((it) => {
         expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
           "@acme/lib": "workspace:*",
         });
-      }),
-    );
-
-    it.effect("refuses a target that isn't a package", () =>
-      Effect.gen(function* () {
-        const unknown = yield* Effect.flip(removeDep(depsRepo(), "@acme/nope", "@acme/lib"));
-        expect(unknown).toMatchObject({ _tag: "UnknownPackage", packageName: "@acme/nope" });
       }),
     );
   });
