@@ -3,7 +3,7 @@
  * build in `dist/`, here and on npm alike, so nothing in `publishConfig` swaps
  * them, and repokit's defaults.
  */
-import type { Schema } from "effect";
+import { Record, type Schema } from "effect";
 import { isObject } from "./json.ts";
 
 /** Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`. */
@@ -12,7 +12,7 @@ const toDist = (target: Schema.Json): Schema.Json => {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
   }
   if (isObject(target)) {
-    return Object.fromEntries(Object.entries(target).map(([key, value]) => [key, toDist(value)]));
+    return Record.map(target, (value) => toDist(value));
   }
   return target;
 };
@@ -42,9 +42,7 @@ export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject =
   if (!isObject(publishConfig)) return json;
   return {
     ...json,
-    publishConfig: Object.fromEntries(
-      Object.entries(publishConfig).filter(([key]) => !SWAPPED.has(key)),
-    ),
+    publishConfig: Record.filter(publishConfig, (_, key) => !SWAPPED.has(key)),
   };
 };
 

@@ -1,5 +1,3 @@
-import * as NodeFs from "node:fs";
-import * as NodeOs from "node:os";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -140,15 +138,15 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
   describe("the machine", () => {
     it.effect("starts the run in cwd", () =>
       Effect.gen(function* () {
-        const cwd = NodeFs.realpathSync(NodeOs.tmpdir());
+        const fs = yield* FileSystem.FileSystem;
+        const cwd = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
         expect((yield* TestCli.run(program, { args: ["root"], cwd })).stdout).toBe(cwd);
       }),
     );
 
     it.effect("starts it in the process's own directory without one", () =>
       Effect.gen(function* () {
-        const here = NodeFs.realpathSync(process.cwd());
-        expect((yield* TestCli.run(program, { args: ["root"] })).stdout).toBe(here);
+        expect((yield* TestCli.run(program, { args: ["root"] })).stdout).toBe(process.cwd());
       }),
     );
 

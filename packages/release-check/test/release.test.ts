@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer, vi } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, String } from "effect";
 import * as Consumer from "@repo/release-check/Consumer";
 
 /**
@@ -260,11 +260,11 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
         const sections = notices.split(/^## /m).slice(1);
         const named = (name: string) => sections.find((section) => section.startsWith(`${name}@`));
         // clikit is the Repo's own: it ships under repokit's license.
-        expect(sections.map((section) => section.slice(0, section.lastIndexOf("@")))).toEqual([
-          "@effect/platform-node",
-          "@effect/platform-node-shared",
-          "effect",
-        ]);
+        expect(
+          sections.map((section) =>
+            section.slice(0, Option.getOrThrow(String.lastIndexOf(section, "@"))),
+          ),
+        ).toEqual(["@effect/platform-node", "@effect/platform-node-shared", "effect"]);
         expect(named("effect")).toContain("License: MIT");
         expect(named("effect")).toContain("Permission is hereby granted, free of charge");
       }),

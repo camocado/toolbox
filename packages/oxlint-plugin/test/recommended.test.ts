@@ -2,13 +2,14 @@ import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { expect, it } from "@effect/vitest";
+import { expect, it, onTestFinished } from "@effect/vitest";
 
 const packageDir = path.join(import.meta.dirname, "..");
 
 /** The files `recommended` reports for their names, in a Repo holding `files`. */
 const misnamed = (files: ReadonlyArray<string>) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-recommended-"));
+  onTestFinished(() => fs.rmSync(dir, { recursive: true }));
   const write = (file: string, text: string) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), text);
@@ -29,7 +30,6 @@ const misnamed = (files: ReadonlyArray<string>) => {
     cwd: dir,
     encoding: "utf8",
   });
-  fs.rmSync(dir, { recursive: true });
   // The summary shows the lint ran: without it, a run that failed to start would report nothing.
   expect(stdout + stderr).toMatch(/\d+ problems?/);
   return stdout

@@ -3,7 +3,7 @@
  * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
  * every one under `apps/`. And the folders a new package can go in.
  */
-import { Effect, type Path } from "effect";
+import { Array, Effect, type Path } from "effect";
 import * as Members from "./members.ts";
 
 /** What makes a pattern match more than the folders it spells out. */
@@ -24,10 +24,8 @@ export const trimmed = (input: string) => input.replace(/^\.\/(?=.)|\/$/g, "");
  * segments after it. The folder is empty for the root itself.
  */
 const split = (pattern: string) => {
-  const segments = trimmed(pattern).split("/");
-  const first = segments.findIndex((segment) => GLOB.test(segment));
-  const end = first === -1 ? segments.length : first;
-  return { folder: segments.slice(0, end).join("/"), rest: segments.slice(end) };
+  const [folder, rest] = Array.span(trimmed(pattern).split("/"), (segment) => !GLOB.test(segment));
+  return { folder: folder.join("/"), rest };
 };
 
 /**

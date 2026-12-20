@@ -1,4 +1,5 @@
 import { describe, expect, it, layer } from "@effect/vitest";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- tests are declared with paths, of both platforms, outside any Effect
 import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Path, type Schema } from "effect";

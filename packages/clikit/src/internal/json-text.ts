@@ -4,7 +4,7 @@
  * value; the rest takes text that is known to parse, and finds where each value
  * is in it.
  */
-import { Result, Schema } from "effect";
+import { Array, Option, Result, Schema, String } from "effect";
 import * as Jsonc from "effect/encoding/Jsonc";
 
 interface Span {
@@ -71,6 +71,7 @@ const nodeAt = (text: string, start: number): Node => {
       members.push({
         start: at,
         end: value.end,
+        // oxlint-disable-next-line no-restricted-properties -- `text` is known to parse, so its keys do
         key: JSON.parse(text.slice(at, keyEnd)),
         colon: text.slice(keyEnd, value.start),
         value,
@@ -141,8 +142,14 @@ const stringify = (value: Schema.Json, indent: string, at = ""): string => {
 };
 
 /** The whitespace that starts the line `at` is on. */
-const indentAt = (text: string, at: number) =>
-  /^[ \t]*/.exec(text.slice(text.lastIndexOf("\n", at - 1) + 1, at))?.[0] ?? "";
+const indentAt = (text: string, at: number) => {
+  const before = text.slice(0, at);
+  const line = Option.match(String.lastIndexOf(before, "\n"), {
+    onNone: () => before,
+    onSome: (newline) => before.slice(newline + 1),
+  });
+  return /^[ \t]*/.exec(line)?.[0] ?? "";
+};
 
 interface Change {
   readonly text: string;
@@ -256,14 +263,14 @@ const splicesFor = (options: Change): ReadonlyArray<Splice> => {
   /** The keys to add, under the kept member each follows; under none, those that go first. */
   const added = new Map<Member | undefined, Array<string>>();
   const keys = Object.keys(after);
-  const lastKept = keys.findLastIndex((key) => key in before);
+  const lastKept = Array.findLastIndex(keys, (key) => key in before);
   let previous: Member | undefined;
   for (const [index, key] of keys.entries()) {
     if (key in before) {
       previous = kept.find((member) => member.key === key);
     } else {
       // Past every kept key, so last in the file, wherever the object's own order has number-like keys.
-      const follows = index > lastKept ? last : previous;
+      const follows = Option.exists(lastKept, (kept) => index < kept) ? previous : last;
       added.set(follows, [...(added.get(follows) ?? []), written(key, after[key] ?? null)]);
     }
   }

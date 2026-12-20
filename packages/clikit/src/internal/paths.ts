@@ -31,8 +31,8 @@ export const isWithin = (options: { readonly dir: string; readonly path: string 
  */
 export const nameIn = (options: { readonly dir: string; readonly path: string }) => {
   const relative = options.path.slice(options.dir.length + 1);
-  const end = relative.search(/[/\\]/);
-  return end === -1 ? relative : relative.slice(0, end);
+  const [name = relative] = relative.split(/[/\\]/, 1);
+  return name;
 };
 
 /**
@@ -53,10 +53,10 @@ export const withoutTrailingSeparator = (path: string) =>
  * @internal
  */
 export const parentsOf = (path: string): ReadonlyArray<string> => {
-  const separator = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  if (separator === -1) return [];
-  if (separator === 0) return path.length > 1 ? [path.slice(0, 1)] : [];
-  const parent = path.slice(0, separator);
+  // Up to the last separator.
+  const [, parent] = /^(.*)[/\\]/s.exec(path) ?? [];
+  if (parent === undefined) return [];
+  if (parent === "") return path.length > 1 ? [path.slice(0, 1)] : [];
   return [parent, ...parentsOf(parent)];
 };
 
