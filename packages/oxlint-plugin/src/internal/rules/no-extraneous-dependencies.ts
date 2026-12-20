@@ -5,9 +5,7 @@
  *
  * REMOVE when oxlint ships `import/no-extraneous-dependencies`: turn that on
  * in `recommended` instead, and delete this module and its test. Oxlint had no
- * such rule as of 1.96.0. Its implementation, oxc-project/oxc#15703, was
- * closed unmerged on 2026-05-12 until the team settles how to read
- * `package.json` without slowing every lint run.
+ * such rule as of 1.98.0: oxc-project/oxc#26442 adds it, and is open.
  *
  * Node resolves an import by walking up through every parent `node_modules`,
  * so whatever the Repo's root lists resolves from every package, listed or
