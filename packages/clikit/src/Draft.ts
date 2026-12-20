@@ -32,9 +32,9 @@ import {
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
-import { madeLine } from "./internal/change-text.ts";
+import { madeLine } from "./internal/changeText.ts";
 import { Committed as CommittedSchema } from "./internal/committed.ts";
-import * as HeldChanges from "./internal/held-changes.ts";
+import * as HeldChanges from "./internal/heldChanges.ts";
 import * as Style from "./Style.ts";
 
 /**

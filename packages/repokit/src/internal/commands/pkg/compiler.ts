@@ -6,9 +6,9 @@
 import { Effect } from "effect";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repo-error.ts";
+import * as RepoError from "../../repo/repoError.ts";
 import * as Settings from "../../repo/settings.ts";
-import * as TsCompiler from "../../repo/ts-compiler.ts";
+import * as TsCompiler from "../../repo/tsCompiler.ts";
 
 /**
  * Fails with `RepoError.CompilerNotInstalled` when the Repo's compiler isn't

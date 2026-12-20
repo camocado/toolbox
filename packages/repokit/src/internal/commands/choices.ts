@@ -6,7 +6,7 @@ import { Effect, Path, Schema } from "effect";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";
-import * as RepoError from "../repo/repo-error.ts";
+import * as RepoError from "../repo/repoError.ts";
 import * as Workspaces from "../repo/workspaces.ts";
 
 /**

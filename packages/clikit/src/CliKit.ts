@@ -28,13 +28,13 @@
  */
 import { Context, Effect, Layer, Stdio } from "effect";
 import { Command } from "effect/cli";
-import * as BuiltIns from "./internal/built-ins.ts";
-import * as CommandToRun from "./internal/command-to-run.ts";
+import * as BuiltIns from "./internal/builtIns.ts";
+import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Formatter from "./internal/formatter.ts";
 import * as Ask from "./Ask.ts";
 import * as AskLayer from "./internal/ask.ts";
 import * as RootSearch from "./internal/root.ts";
-import * as RunMode from "./internal/run-mode.ts";
+import * as RunMode from "./internal/runMode.ts";
 import * as Spacer from "./internal/spacing.ts";
 import * as Style from "./Style.ts";
 

@@ -4,7 +4,7 @@
  */
 import { Effect, Schema } from "effect";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as RepoError from "./repo-error.ts";
+import * as RepoError from "./repoError.ts";
 
 /** @internal */
 export const Manifest = Schema.Struct({

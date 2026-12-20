@@ -2,7 +2,7 @@ import { Effect, Option, Path, Schema } from "effect";
 import { isObject } from "./json.ts";
 import * as Members from "./members.ts";
 import * as Model from "./model.ts";
-import * as RepoError from "./repo-error.ts";
+import * as RepoError from "./repoError.ts";
 import * as Settings from "./settings.ts";
 import * as Workspaces from "./workspaces.ts";
 

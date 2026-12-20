@@ -5,7 +5,7 @@
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Settings from "./settings.ts";
-import * as BuildConfig from "./build-config.ts";
+import * as BuildConfig from "./buildConfig.ts";
 
 /**
  * What is particular to the runtime a package here runs on: Node, the only one.

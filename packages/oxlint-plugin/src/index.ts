@@ -91,7 +91,7 @@ export const recommended = {
     "camocado/type-id-identity": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
-  // Public modules are PascalCase files, and internal ones kebab-case. Oxlint's own rule does
+  // Public modules are PascalCase files, and internal ones camelCase. Oxlint's own rule does
   // it, by folder: an app has no public modules, and the later override wins. The plugin is
   // named here and not above, so it is added only where the rule needs it.
   overrides: [
@@ -111,7 +111,7 @@ export const recommended = {
       files: ["**/src/**/internal/**/*.{ts,tsx}"],
       plugins: ["unicorn"],
       rules: {
-        "unicorn/filename-case": ["error", { case: "kebabCase", ignore: UNNAMED_FILES }],
+        "unicorn/filename-case": ["error", { case: "camelCase", ignore: UNNAMED_FILES }],
       },
     },
   ],

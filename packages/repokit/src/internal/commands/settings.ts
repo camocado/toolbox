@@ -7,9 +7,9 @@ import { Effect, Option, Path } from "effect";
 import { Command } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as RepoError from "../repo/repo-error.ts";
+import * as RepoError from "../repo/repoError.ts";
 import * as Settings from "../repo/settings.ts";
-import * as SettingsFile from "../repo/settings-file.ts";
+import * as SettingsFile from "../repo/settingsFile.ts";
 import { initCommand } from "./init.ts";
 
 /** The failure of a command run where no Repo is set up, naming the command that sets one up. */

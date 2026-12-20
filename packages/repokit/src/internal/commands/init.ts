@@ -12,12 +12,12 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";
-import * as RepoError from "../repo/repo-error.ts";
+import * as RepoError from "../repo/repoError.ts";
 import * as Settings from "../repo/settings.ts";
-import * as SettingsFile from "../repo/settings-file.ts";
+import * as SettingsFile from "../repo/settingsFile.ts";
 import * as Options from "./options.ts";
-import * as SettingFlags from "./setting-flags.ts";
-import * as SettingsOutput from "./settings-output.ts";
+import * as SettingFlags from "./settingFlags.ts";
+import * as SettingsOutput from "./settingsOutput.ts";
 
 const INIT = "init";
 

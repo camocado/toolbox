@@ -168,6 +168,14 @@ export default {
       },
     },
     {
+      // A lint rule's file is named for the rule's ID, which is kebab-case.
+      files: ["packages/oxlint-plugin/src/internal/rules/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: {
+        "unicorn/filename-case": ["error", { case: "kebabCase", ignore: ["^index\\.tsx?$"] }],
+      },
+    },
+    {
       // No Effect in these: a CLI's stub runs before its bundle, and so Effect, loads, and the
       // lint plugin doesn't depend on it. Last, so it also holds for the plugin's tests.
       files: ["**/*.mjs", "packages/oxlint-plugin/**/*.ts"],

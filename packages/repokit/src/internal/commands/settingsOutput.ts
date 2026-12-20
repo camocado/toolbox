@@ -6,8 +6,8 @@ import { Effect, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Repo from "../repo/repo.ts";
 import * as Settings from "../repo/settings.ts";
-import * as SettingsFile from "../repo/settings-file.ts";
-import * as PlanOutput from "./plan-output.ts";
+import * as SettingsFile from "../repo/settingsFile.ts";
+import * as PlanOutput from "./planOutput.ts";
 
 /** @internal */
 export const Result = Schema.Struct({

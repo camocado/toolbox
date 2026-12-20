@@ -4,9 +4,9 @@
  * folders beside them.
  */
 import { Command } from "effect/cli";
-import { area } from "./ai-doc/area.ts";
-import { check } from "./ai-doc/check.ts";
-import { clean } from "./ai-doc/clean.ts";
+import { area } from "./aiDoc/area.ts";
+import { check } from "./aiDoc/check.ts";
+import { clean } from "./aiDoc/clean.ts";
 import * as Options from "./options.ts";
 
 /** @internal */

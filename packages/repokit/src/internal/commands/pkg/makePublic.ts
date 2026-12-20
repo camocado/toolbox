@@ -1,11 +1,11 @@
 import { Effect, Schema } from "effect";
 import { Command } from "effect/cli";
 import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repo-error.ts";
+import * as RepoError from "../../repo/repoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as PlanOutput from "../plan-output.ts";
+import * as PlanOutput from "../planOutput.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
 import * as Compiler from "./compiler.ts";

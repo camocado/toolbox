@@ -5,7 +5,7 @@
  */
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess } from "effect/process";
-import { listedPackages } from "../internal/pnpm-packages.ts";
+import { listedPackages } from "../internal/pnpmPackages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
 import type * as PackageManager from "./PackageManager.ts";

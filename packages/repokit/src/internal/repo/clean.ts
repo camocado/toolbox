@@ -7,8 +7,8 @@
  */
 import { Array, Effect, FileSystem, Order, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import { fileSystemFailed } from "./file-system.ts";
-import type * as RepoError from "./repo-error.ts";
+import { fileSystemFailed } from "./fileSystem.ts";
+import type * as RepoError from "./repoError.ts";
 
 /**
  * The folders `ai-doc clean` empties, each by the name of the flag that chooses it.

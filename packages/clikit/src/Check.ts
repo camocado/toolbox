@@ -17,11 +17,11 @@ import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";
 import * as Findings from "./Findings.ts";
 import * as Arguments from "./internal/arguments.ts";
-import * as BuiltIns from "./internal/built-ins.ts";
-import * as CheckName from "./internal/check-name.ts";
-import { madeLine } from "./internal/change-text.ts";
-import * as CommandToRun from "./internal/command-to-run.ts";
-import * as DraftWatch from "./internal/draft-watch.ts";
+import * as BuiltIns from "./internal/builtIns.ts";
+import * as CheckName from "./internal/checkNames.ts";
+import { madeLine } from "./internal/changeText.ts";
+import * as CommandToRun from "./internal/commandToRun.ts";
+import * as DraftWatch from "./internal/draftWatch.ts";
 import * as Spacer from "./internal/spacing.ts";
 
 const FIX = "fix";

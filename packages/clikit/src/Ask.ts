@@ -27,9 +27,9 @@
 import { Context, Effect, Option } from "effect";
 import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
 import * as CliKitError from "./CliKitError.ts";
-import * as CommandToRun from "./internal/command-to-run.ts";
+import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Ansi from "./internal/ansi.ts";
-import * as DescribedSelect from "./internal/described-select.ts";
+import * as DescribedSelect from "./internal/describedSelect.ts";
 
 /**
  * The root command, with the run mode's flags, as `CliKit.withRunMode` gives

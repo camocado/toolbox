@@ -7,7 +7,7 @@ import { Effect, Path, Predicate, Record, Schema } from "effect";
 import * as Yaml from "effect/encoding/Yaml";
 import { ChildProcess } from "effect/process";
 import * as Draft from "../Draft.ts";
-import { listedPackages } from "../internal/pnpm-packages.ts";
+import { listedPackages } from "../internal/pnpmPackages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 

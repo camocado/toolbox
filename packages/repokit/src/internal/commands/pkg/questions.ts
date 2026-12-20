@@ -7,7 +7,7 @@ import { Flag } from "effect/cli";
 import * as Model from "../../repo/model.ts";
 import * as Packages from "../../repo/packages.ts";
 import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repo-error.ts";
+import * as RepoError from "../../repo/repoError.ts";
 import * as Settings from "../../repo/settings.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";

@@ -16,8 +16,8 @@
 import { Predicate, Schema } from "effect";
 import { CliError, Param } from "effect/cli";
 import * as Findings from "./Findings.ts";
-import { labels } from "./internal/check-name.ts";
-import * as CommandToRun from "./internal/command-to-run.ts";
+import { labels } from "./internal/checkNames.ts";
+import * as CommandToRun from "./internal/commandToRun.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 

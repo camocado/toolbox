@@ -13,7 +13,7 @@
  * @since 1.0.0
  */
 import { Console, Effect, Schema } from "effect";
-import * as RunMode from "./internal/run-mode.ts";
+import * as RunMode from "./internal/runMode.ts";
 import * as Spacer from "./internal/spacing.ts";
 
 /**

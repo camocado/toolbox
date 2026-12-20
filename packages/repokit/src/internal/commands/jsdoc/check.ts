@@ -6,11 +6,11 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../../repo/repo.ts";
 import * as Settings from "../../repo/settings.ts";
-import * as SettingsFile from "../../repo/settings-file.ts";
-import * as TsCompiler from "../../repo/ts-compiler.ts";
+import * as SettingsFile from "../../repo/settingsFile.ts";
+import * as TsCompiler from "../../repo/tsCompiler.ts";
 import * as Options from "../options.ts";
 import * as Passed from "../passed.ts";
-import * as PlanOutput from "../plan-output.ts";
+import * as PlanOutput from "../planOutput.ts";
 
 /** @internal */
 export const JsdocCheckResult = Schema.Struct({

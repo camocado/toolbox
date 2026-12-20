@@ -16,8 +16,8 @@
 import { Effect, Equal, Option, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Draft from "./Draft.ts";
-import * as JsonEdits from "./internal/json-edits.ts";
-import * as JsonText from "./internal/json-text.ts";
+import * as JsonEdits from "./internal/jsonEdits.ts";
+import * as JsonText from "./internal/jsonText.ts";
 import { withoutTrailingSeparator } from "./internal/paths.ts";
 
 const TypeId = "~@camocado/clikit/Json";

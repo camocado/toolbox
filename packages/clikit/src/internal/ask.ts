@@ -2,7 +2,7 @@ import { Console, Effect, type FileSystem, Layer, type Path, type Terminal } fro
 import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";
-import * as CommandToRun from "./command-to-run.ts";
+import * as CommandToRun from "./commandToRun.ts";
 import * as Spacer from "./spacing.ts";
 
 /**

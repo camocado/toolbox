@@ -10,11 +10,11 @@ import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Manifest from "./manifest.ts";
-import * as RepoError from "./repo-error.ts";
-import { BUILD_CONFIG } from "./build-config.ts";
-import { fileSystemFailed } from "./file-system.ts";
+import * as RepoError from "./repoError.ts";
+import { BUILD_CONFIG } from "./buildConfig.ts";
+import { fileSystemFailed } from "./fileSystem.ts";
 import * as Rename from "./rename.ts";
-import * as SourceFiles from "./source-files.ts";
+import * as SourceFiles from "./sourceFiles.ts";
 
 /** @internal */
 export interface Member {

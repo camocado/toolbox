@@ -7,7 +7,7 @@ Adds to `references/MODULES.md` in the `typescript` skill.
 A module's file name says whether it is public:
 
 - **Public**: PascalCase, named for its namespace. `src/Draft.ts`, imported as `Draft`.
-- **Internal**, anywhere under `internal/`: kebab-case, even when it holds a service or is imported as a namespace. `src/internal/repo/repo-error.ts`, imported as `RepoError`.
+- **Internal**, anywhere under `internal/`: camelCase, as Effect's internal modules are, even when it holds a service or is imported as a namespace. `src/internal/repo/repoError.ts`, imported as `RepoError`. A folder under `internal/` is camelCase too, which lint doesn't check.
 
 A module that moves into or out of `internal/` is renamed to match. Its test takes the module's file name: `repo.test.ts` for `internal/repo/repo.ts`.
 
