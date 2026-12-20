@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
@@ -15,6 +16,17 @@ import { SETTINGS } from "./settings.ts";
  * globs, and `vp fmt` over what a check writes. The root is reached through a
  * symlink, since macOS's /tmp is one and vp ls reports real paths.
  */
+
+// This Repo's own pnpm, for fixtures to pin: without a version, `vp` asks the registry for the latest.
+const { devEngines }: { readonly devEngines: unknown } = JSON.parse(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+);
+
+const ROOT_MANIFEST = JSON.stringify({
+  name: "monorepo",
+  private: true,
+  devEngines,
+});
 
 const realRepo = (root: string) =>
   Repo.layerAt({
@@ -48,7 +60,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const real = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-toolchain-" });
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/foo/package.json": JSON.stringify({
           name: "@acme/foo",
           exports: { ".": "./src/index.ts" },
@@ -131,7 +143,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       ].join("\n");
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/a/package.json": JSON.stringify({
           name: "@acme/a",
           type: "module",
@@ -189,7 +201,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const root = yield* docsRoot;
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/a/package.json": JSON.stringify({ name: "@acme/a", type: "module" }),
         "packages/a/tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"] }),
         "packages/a/src/A.ts": "/**\n * ```ts\n * const a = 1\n * ```\n */\nexport const a = 1;\n",

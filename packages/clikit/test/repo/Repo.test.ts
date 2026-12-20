@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Option, Path } from "effect";
@@ -15,9 +16,18 @@ import * as VitePlus from "@camocado/clikit/repo/VitePlus";
  * is faked, so a listing that stops being what pnpm gives is caught.
  */
 
+// This Repo's own pnpm, for fixtures to pin: without a version, `vp` asks the registry for the latest.
+const { devEngines }: { readonly devEngines: unknown } = JSON.parse(
+  readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
+);
+
 const PNPM = {
   "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",
-  "package.json": '{ "name": "root", "private": true }',
+  "package.json": JSON.stringify({
+    name: "root",
+    private: true,
+    devEngines,
+  }),
   "apps/web/package.json": '{ "name": "web" }',
   "libs/core/package.json": '{ "name": "@acme/core" }',
   "libs/ui/button/package.json": '{ "name": "@acme/button" }',
