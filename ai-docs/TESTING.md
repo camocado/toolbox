@@ -1,0 +1,57 @@
+# Testing
+
+Where a test sits, what it checks, and how its files are named. Adds to the `tdd` skill and the `principle-test-behavior-not-implementation` skill, and overrides them where they disagree. How a test gets its layers is in `references/TESTING.md` of the `typescript-effect` skill.
+
+## Seams
+
+A test drives the code through a seam and checks what can be seen there. Each behaviour is tested at one seam: the one a person or a caller uses.
+
+| Seam | Tests | Example |
+| --- | --- | --- |
+| A library's public API | Everything the library promises, through its exported modules | `packages/clikit/test/Draft.test.ts` imports `@camocado/clikit/Draft` |
+| A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
+| An internal module, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/model.test.ts` |
+| A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint-plugin/test/` |
+| The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
+
+**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. Its file says, at the top, why it tests below the CLI. The lint config names every test file allowed to import `#src/`, with that reason.
+
+## What a test checks
+
+- **One behaviour.** Assertions about different things are different tests.
+- **Wording, where a person reads it.** A test that runs a CLI checks each message's exact text once, in the test about that message. Other tests check the code, or the part of the text that tells them apart. Colour is checked in a test about colour, never as escape codes elsewhere.
+- **An error by its type, below a CLI.** Code that handles an error branches on its tag, not its message: `expect(error).toMatchObject({ _tag: "InvalidScope" })`.
+- **An expected value from the requirement**, written out, never worked out the way the code works it out.
+
+## Fakes and helpers
+
+Fake only what the code reaches outside itself for: the disk, the terminal, a process, the clock. Use the real code for the rest.
+
+| Need | Use |
+| --- | --- |
+| Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
+| A run of a CLI | `TestCli.run`, from the same |
+| A file system, or the part of one a test needs | `FileSystem.layerNoop({ … })`, from `effect`: what is left out is an empty disk, where every read fails as `NotFound` and making anything is a defect |
+| Part of a service of our own | `Layer.mock(Service)({ … })`, from `effect`: a member left out fails as `UnimplementedError` when called |
+| The clock, or time passing | `TestClock`, from `effect/testing` |
+| A fake one test file uses | Written in that file, at the bottom |
+| A fake or fixture several files use | A helper in `test/utils/` |
+
+A helper's file is named in camelCase for what it gives, as an internal module is (#239), such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
+
+## File names
+
+Every TypeScript file under a `test/` folder is one of two kinds:
+
+- **A test**: `<module>.test.ts`, named for the module or command it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`.
+- **A helper**: in `test/utils/`, where Vitest doesn't look for tests.
+
+Data a test reads, such as a fake package, goes in `test/fixtures/`.
+
+## Held by lint
+
+Coming with #234, which also moves today's helpers into `test/utils/`:
+
+
+- A test that imports `#src/` fails `vpr check`, unless the lint config names its file and why.
+- A file under `test/` that is neither a test nor in `test/utils/` fails `vpr check`, so no test file goes unrun for want of `.test.ts`.
