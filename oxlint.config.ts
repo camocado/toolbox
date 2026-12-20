@@ -23,7 +23,7 @@ const BANNED = [
   })),
 ];
 
-/** In a test, a `JSON.parse` that throws fails the test, as it should. */
+/** Banned in source, where what it reads can be wrong. */
 const JSON_PARSE = {
   object: "JSON",
   property: "parse",
@@ -63,12 +63,15 @@ export default {
     // Effect code uses Effect's FileSystem, Path and ChildProcess, so the program picks the
     // platform (ADR-0005). Node modules Effect has no counterpart for, such as node:url, pass.
     "effecttsgo/node-builtin-import": "error",
-    // Off: they report every native `map`, `filter` and `join`, which Effect's own source uses far
-    // more than its modules for them. The bans below cover the methods worth replacing.
+    // Off: they report every native method that has an Effect counterpart, such as `map`, `join`
+    // and `Object.entries`, which Effect's own source uses far more than the counterparts. The
+    // bans below cover the methods that return -1; the `typescript-effect` skill says when else
+    // to use Effect's.
     "effecttsgo/prefer-effect-array": "off",
-    "effecttsgo/prefer-effect-number": "off",
     "effecttsgo/prefer-effect-record": "off",
     "effecttsgo/prefer-effect-string": "off",
+    // Off: a hand-written clamp or sum on plain numbers is as clear as Effect's.
+    "effecttsgo/prefer-effect-number": "off",
     // Off: they can't tell `JSON.parse`, banned below, from `JSON.stringify` on our own data.
     "effecttsgo/global-json": "off",
     "effecttsgo/global-json-in-effect": "off",
@@ -84,6 +87,7 @@ export default {
   },
   overrides: [
     {
+      // In a test, a `JSON.parse` that throws fails the test, as it should.
       files: ["**/test/**/*.ts"],
       rules: { "no-restricted-properties": ["error", ...BANNED] },
     },
@@ -93,7 +97,8 @@ export default {
       rules: { "effecttsgo/node-builtin-import": "off" },
     },
     {
-      // A CLI's stub runs before its bundle, and so Effect, loads.
+      // A CLI's stub runs before its bundle, and so Effect, loads: it reads its package's name
+      // with Node's `fs` and `JSON.parse`.
       files: ["packages/repokit/bin/bin.mjs", "packages/repokit/templates/build/bin.mjs"],
       rules: {
         "effecttsgo/node-builtin-import": "off",

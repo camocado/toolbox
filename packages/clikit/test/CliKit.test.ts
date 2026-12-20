@@ -6,6 +6,7 @@ import {
   FileSystem,
   Layer,
   Option,
+  Path,
   Result,
   Runtime,
   Schema,
@@ -1676,28 +1677,37 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("the root", () => {
-    /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
+    /**
+     * A directory holding `marker.txt`, with `a/b` below it, as a real path; `at` gives a path
+     * inside it.
+     */
     const makeTree = Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
       const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "clikit-" }));
-      yield* fs.writeFileString(`${dir}/marker.txt`, "");
-      yield* fs.makeDirectory(`${dir}/a/b`, { recursive: true });
-      return dir;
+      const at = (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
+      yield* fs.writeFileString(at("marker.txt"), "");
+      yield* fs.makeDirectory(at("a", "b"), { recursive: true });
+      return { dir, at };
     });
 
-    /** Run the toy from `dir/a/b`, with `marker.txt` as the root marker. */
-    const runBelow = (dir: string, args: ReadonlyArray<string>) =>
+    /** Run the toy from `cwd`, with `marker.txt` as the root marker. */
+    const runFrom = (cwd: string, args: ReadonlyArray<string>) =>
       Toy.run({
         command: toy,
         args,
         rootMarker: "marker.txt",
-        machine: { cwd: `${dir}/a/b` },
+        machine: { cwd },
       });
 
     it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
       Effect.gen(function* () {
-        const dir = yield* makeTree;
-        const outcome = yield* runBelow(dir, ["lose", `${dir}/src/a.ts`, "/elsewhere/b.ts"]);
+        const { dir, at } = yield* makeTree;
+        const outcome = yield* runFrom(at("a", "b"), [
+          "lose",
+          `${dir}/src/a.ts`,
+          "/elsewhere/b.ts",
+        ]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
       }),
@@ -1705,8 +1715,8 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("without a root marker, is where the CLI ran, and shortens the paths under it", () =>
       Effect.gen(function* () {
-        const dir = yield* makeTree;
-        const here = `${dir}/a`;
+        const { at } = yield* makeTree;
+        const here = at("a");
         const runHere = (args: ReadonlyArray<string>) =>
           Toy.run({ command: toy, args, machine: { cwd: here } });
         const lost = yield* runHere(["lose", `${here}/src/a.ts`, "/elsewhere/b.ts"]);
@@ -1721,8 +1731,8 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("leaves the command to run in CliKit's own errors as given", () =>
       Effect.gen(function* () {
-        const dir = yield* makeTree;
-        const outcome = yield* runBelow(dir, ["deploy", `${dir}/x`]);
+        const { dir, at } = yield* makeTree;
+        const outcome = yield* runFrom(at("a", "b"), ["deploy", `${dir}/x`]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(`toy deploy ${dir}/x --tag <image-tag>`);
       }),
@@ -1732,27 +1742,27 @@ layer(NodeServices.layer)((it) => {
       "is found from its marker, as the nearest directory above holding it, or else where the CLI ran",
       () =>
         Effect.gen(function* () {
-          const dir = yield* makeTree;
+          const { dir, at } = yield* makeTree;
           const rootFrom = (cwd: string, rootMarker: string) =>
             Toy.run({ command: toy, args: ["root"], rootMarker, machine: { cwd } });
-          const marked = yield* rootFrom(`${dir}/a/b`, "marker.txt");
+          const marked = yield* rootFrom(at("a", "b"), "marker.txt");
           expect(marked.code).toBe(0);
           expect(marked.stdout).toBe(dir);
-          const unmarked = yield* rootFrom(`${dir}/a`, "no-such-marker.txt");
+          const unmarked = yield* rootFrom(at("a"), "no-such-marker.txt");
           expect(unmarked.code).toBe(0);
-          expect(unmarked.stdout).toBe(`${dir}/a`);
+          expect(unmarked.stdout).toBe(at("a"));
         }),
     );
 
     it.effect("is found above a directory where looking for the marker fails", () =>
       Effect.gen(function* () {
-        const dir = yield* makeTree;
+        const { dir, at } = yield* makeTree;
         const fs = yield* FileSystem.FileSystem;
-        yield* fs.makeDirectory(`${dir}/.toy`);
-        yield* fs.writeFileString(`${dir}/.toy/settings.json`, "");
+        yield* fs.makeDirectory(at(".toy"));
+        yield* fs.writeFileString(at(".toy", "settings.json"), "");
         // A file where the marker's folder would be, so the check is an error, not a no.
-        yield* fs.writeFileString(`${dir}/a/.toy`, "");
-        const machine = { cwd: `${dir}/a/b` };
+        yield* fs.writeFileString(at("a", ".toy"), "");
+        const machine = { cwd: at("a", "b") };
         const rootMarker = ".toy/settings.json";
         const outcome = yield* Toy.run({ command: toy, args: ["root"], rootMarker, machine });
         expect(outcome.code).toBe(0);

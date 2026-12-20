@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { describe, it } from "@effect/vitest";
+import { afterAll, describe, it } from "@effect/vitest";
 import { RuleTester } from "vite-plus/lint/plugins-dev";
 
 /**
@@ -25,13 +25,14 @@ export const inPackages = (...segments: ReadonlyArray<string>) =>
  * A package with `manifest` as its `package.json`, in a fresh directory, or
  * no `package.json` at all when `manifest` is `undefined`. Each of `linked` is
  * a package's manifest in its `node_modules`, where pnpm links what it lists.
- * Gives a path inside it.
+ * Gives a path inside it. The directory goes once the file's tests have run.
  */
 export const inPackage = (
   manifest: object | undefined,
   linked: Readonly<Record<string, object>> = {},
 ) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-plugin-"));
+  afterAll(() => fs.rmSync(dir, { recursive: true }));
   if (manifest !== undefined) {
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
   }
