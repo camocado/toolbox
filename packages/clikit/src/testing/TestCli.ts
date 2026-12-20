@@ -4,13 +4,12 @@
  *
  * @since 1.0.0
  */
-import { Console as NodeConsole } from "node:console";
-import { Writable } from "node:stream";
 import {
   ConfigProvider,
   Console,
   Effect,
   type Exit,
+  Formatter,
   Layer,
   Path,
   Runtime,
@@ -66,6 +65,8 @@ export interface Run<A, E> {
   readonly stdout: string;
   /** What it printed to stderr, without the last line break, unless that is all there is. */
   readonly stderr: string;
+  /** What its questions drew, frame by frame, escape codes included. */
+  readonly frames: ReadonlyArray<string>;
   /** Everything it showed, in order. */
   readonly written: ReadonlyArray<Written>;
 }
@@ -87,22 +88,22 @@ const codeOf = <A, E>(exit: Exit.Exit<A, E>) => {
   return code;
 };
 
-/** Keeps what a run shows, in order. */
-const recorder = (options: { readonly colors: boolean }) => {
+/** Keeps what a run shows, in order; `console` is the one its own methods are added to. */
+const recorder = (console: Console.Console) => {
   const written: Array<Written> = [];
   const raw = { stdout: "", stderr: "" };
   const write = (to: "stdout" | "stderr", text: string) => {
     raw[to] += text;
     written.push({ to, text: text.replace(/\n$/, "") });
   };
-  const stream = (to: "stdout" | "stderr") =>
-    new Writable({
-      decodeStrings: false,
-      write: (chunk, _encoding, done) => {
-        write(to, String(chunk));
-        done();
-      },
-    });
+  const line =
+    (to: "stdout" | "stderr") =>
+    (...values: ReadonlyArray<unknown>) => {
+      const shown = values.map((value) =>
+        typeof value === "string" ? value : Formatter.format(value),
+      );
+      write(to, `${shown.join(" ")}\n`);
+    };
   const sink = (to: "stdout" | "stderr") => () => {
     const decoder = new TextDecoder();
     return Sink.forEach((chunk: string | Uint8Array) =>
@@ -111,16 +112,25 @@ const recorder = (options: { readonly colors: boolean }) => {
       ),
     );
   };
+  const [out, err] = [line("stdout"), line("stderr")];
+  const recording: Console.Console = {
+    ...console,
+    log: out,
+    info: out,
+    debug: out,
+    dir: (item) => out(item),
+    dirxml: out,
+    table: (data) => out(data),
+    group: out,
+    groupCollapsed: out,
+    error: err,
+    warn: err,
+    trace: err,
+  };
   return {
     written,
     sink,
-    // Node's own, so what it is given is formatted as a CLI on Node prints it.
-    console: new NodeConsole({
-      stdout: stream("stdout"),
-      stderr: stream("stderr"),
-      // Left to itself, it reads the test process's environment, such as `FORCE_COLOR`.
-      colorMode: options.colors,
-    }),
+    console: recording,
     frame: (text: string) => Effect.sync(() => void written.push({ to: "terminal", text })),
     // A lone line break stays: it is a blank line, not nothing.
     all: (to: "stdout" | "stderr") => (raw[to] === "\n" ? "\n" : raw[to].replace(/\n$/, "")),
@@ -153,6 +163,10 @@ const recorder = (options: { readonly colors: boolean }) => {
  * takes the place of the terminal and arguments given here. Provide it to the
  * run instead.
  *
+ * A value printed that isn't text reads as Effect's `Formatter` shows it, on any
+ * platform, so a table isn't laid out and `%s` isn't filled in. Counts and
+ * timers go to the console around the run.
+ *
  * **Example** (Answering a question)
  *
  * ```ts
@@ -183,8 +197,9 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
   program: Effect.Effect<A, E, R>,
   options: Options,
 ) {
-  const colors = options.colors ?? false;
-  const { written, sink, console, frame, all } = recorder({ colors });
+  const { written, sink, console, frame, all } = recorder(
+    yield* Console.consoleWith(Effect.succeed),
+  );
   const atTerminal = options.terminal !== undefined;
   const terminal = yield* TestTerminal.make();
   if (options.terminal !== undefined) {
@@ -203,7 +218,7 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
     }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-      canColor: colors,
+      canColor: options.colors ?? false,
       canAnimate: false,
       canPrompt: atTerminal,
     }),
@@ -218,6 +233,7 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
     exit,
     stdout: all("stdout"),
     stderr: all("stderr"),
+    frames: written.filter(({ to }) => to === "terminal").map(({ text }) => text),
     written,
   };
   return ended;

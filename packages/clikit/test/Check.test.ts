@@ -170,9 +170,8 @@ describe("a check", () => {
     Effect.gen(function* () {
       const outcome = yield* runCheck({ fixable: false, needsDecision: true });
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain("  toy files check: 1 problem found");
-      expect(errors).not.toContain("--fix");
+      expect(outcome.stderr).toContain("  toy files check: 1 problem found");
+      expect(outcome.stderr).not.toContain("--fix");
     }).pipe(Effect.provide(inMemory)),
   );
 

@@ -140,10 +140,6 @@ const DOWN = TestTerminal.inputKey("down");
 const answer = (text: string) =>
   Effect.andThen(TestTerminal.inputKey("u", { ctrl: true }), TestTerminal.inputText(`${text}\n`));
 
-/** What the prompts showed, frame by frame. */
-const framesOf = ({ written }: { readonly written: ReadonlyArray<TestCli.Written> }) =>
-  written.filter(({ to }) => to === "terminal").map(({ text }) => text);
-
 /**
  * A disk with a Repo at `/repo`, as far as finding the root goes: the Repo in
  * memory reads nothing else from it.
@@ -1051,7 +1047,7 @@ describe("pkg rm", () => {
         terminal: TestTerminal.inputText("n"),
       });
       expect(asked.code).toBe(0);
-      expect(framesOf(asked).join("")).toContain(
+      expect(asked.frames.join("")).toContain(
         "Delete @acme/c (packages/c) and its entry in the root's devDependencies?",
       );
     }),
@@ -1601,8 +1597,8 @@ describe("pkg add", () => {
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toMatchObject({ linked });
         expect("@repo/my-cli" in (yield* manifest("")).devDependencies).toBe(linked);
-        expect(framesOf(outcome).join("")).toContain("no    leaves the root as it is");
-        expect(framesOf(outcome).join("")).toContain(
+        expect(outcome.frames.join("")).toContain("no    leaves the root as it is");
+        expect(outcome.frames.join("")).toContain(
           "yes   lists my-cli in the root's package.json, so vp exec my-cli runs it",
         );
       }),
@@ -2081,9 +2077,8 @@ describe("an app", () => {
       const { manifest, repo } = yield* inMemory({ files: withApp({ exports }) });
       const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain("[apps/web/package.json]: an app isn't private");
-      expect(errors).toContain("[apps/web/package.json]: an app has exports");
+      expect(outcome.stderr).toContain("[apps/web/package.json]: an app isn't private");
+      expect(outcome.stderr).toContain("[apps/web/package.json]: an app has exports");
       expect(yield* manifest("apps/web")).toEqual({ name: "@repo/web", exports });
     }),
   );
@@ -2168,11 +2163,10 @@ describe("pkg check", () => {
       });
       const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain(
+      expect(outcome.stderr).toContain(
         "[packages/one/package.json]: shares the name @repo/same with packages/two",
       );
-      expect(errors).toContain(
+      expect(outcome.stderr).toContain(
         "[packages/two/package.json]: shares the name @repo/same with packages/one",
       );
       expect(yield* commits).toEqual([]);
@@ -3350,7 +3344,7 @@ describe("a question that picks a package", () => {
       const { repo } = yield* inMemory();
       const asked = yield* run(repo, args, { terminal: Effect.void });
       expect(asked.code).toBe(130);
-      expect(linesShown(framesOf(asked)[0]).slice(1)).toEqual(choices);
+      expect(linesShown(asked.frames[0]).slice(1)).toEqual(choices);
     }),
   );
 
@@ -3360,7 +3354,7 @@ describe("a question that picks a package", () => {
       const keys = Effect.all([DOWN, DOWN, ENTER, TestTerminal.inputText("n")]);
       const asked = yield* run(repo, ["pkg", "rm"], { terminal: keys });
       expect(asked.code).toBe(0);
-      expect(framesOf(asked).flatMap((frame) => linesShown(frame))).toContain(
+      expect(asked.frames.flatMap((frame) => linesShown(frame))).toContain(
         "✔ Which package? …  @repo/foo",
       );
     }),
@@ -3383,7 +3377,7 @@ describe("a question that picks a package", () => {
       const keys = Effect.all([DOWN, ENTER, TestTerminal.inputText("y")]);
       const asked = yield* run(repo, ["dep", "rm", "@acme/a"], { terminal: keys });
       expect(asked.code).toBe(0);
-      expect(linesShown(framesOf(asked)[0]).slice(1)).toEqual([
+      expect(linesShown(asked.frames[0]).slice(1)).toEqual([
         "❯ @acme/b   packages/b",
         "  @repo/gone",
       ]);
@@ -3491,14 +3485,13 @@ describe("jsdoc check", () => {
         const { repo } = yield* neverRun(without("effect-tsgo"));
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
-        const errors = outcome.stderr;
-        expect(errors).toContain(
+        expect(outcome.stderr).toContain(
           [
             `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
             "    add @effect/tsgo to the root's devDependencies and run vp install, or change effectTsGo with rk config --no-effect-tsgo",
           ].join("\n"),
         );
-        expect(errors).not.toContain('"tsCompiler"');
+        expect(outcome.stderr).not.toContain('"tsCompiler"');
       }),
     );
 
@@ -3596,9 +3589,8 @@ describe("jsdoc check", () => {
       const { repo } = yield* failing([renamed, renamed]);
       const outcome = yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain("\n  rk jsdoc check: 2 problems found");
-      expect(errors).not.toContain("--fix");
+      expect(outcome.stderr).toContain("\n  rk jsdoc check: 2 problems found");
+      expect(outcome.stderr).not.toContain("--fix");
     }),
   );
 
@@ -3616,9 +3608,8 @@ describe("jsdoc check", () => {
       const { repo } = yield* inMemory();
       const outcome = yield* run(repo, ["jsdoc", "check", "--help"]);
       expect(outcome.code).toBe(0);
-      const help = outcome.stdout;
-      expect(help).toContain("Typecheck the ts examples in JSDoc comments");
-      expect(help).toContain("  rk jsdoc check\n");
+      expect(outcome.stdout).toContain("Typecheck the ts examples in JSDoc comments");
+      expect(outcome.stdout).toContain("  rk jsdoc check\n");
     }),
   );
 });
@@ -4722,12 +4713,13 @@ describe("doctor", () => {
       });
       const outcome = yield* run(repo, ["doctor"]);
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain("(pkg)    [packages/foo/package.json]: needs a decision");
-      expect(errors).toContain(
+      expect(outcome.stderr).toContain("(pkg)    [packages/foo/package.json]: needs a decision");
+      expect(outcome.stderr).toContain(
         `(jsdoc)  [.rk/settings.json]: "tsCompiler": "tsrs" runs tsrs, which isn't in node_modules/.bin`,
       );
-      expect(errors).toContain("(ai-doc) [ai-docs/A.md]: links to ./B.md, which doesn't exist");
+      expect(outcome.stderr).toContain(
+        "(ai-doc) [ai-docs/A.md]: links to ./B.md, which doesn't exist",
+      );
     }),
   );
 
@@ -4798,9 +4790,8 @@ describe("doctor", () => {
       });
       const outcome = yield* run(repo, ["doctor", "--fix"]);
       expect(outcome.code).toBe(1);
-      const errors = outcome.stderr;
-      expect(errors).toContain("effect-tsgo tsrs exited 254");
-      expect(errors).not.toContain("needs a decision");
+      expect(outcome.stderr).toContain("effect-tsgo tsrs exited 254");
+      expect(outcome.stderr).not.toContain("needs a decision");
       expect(yield* commits).toEqual([]);
     }),
   );
@@ -5151,9 +5142,8 @@ describe("--help", () => {
       const { repo } = yield* inMemory();
       const outcome = yield* run(repo, ["--help"]);
       expect(outcome.code).toBe(0);
-      const help = outcome.stdout;
-      expect(help).toContain("Manage the repo's packages");
-      expect(help).not.toContain("EXAMPLES");
+      expect(outcome.stdout).toContain("Manage the repo's packages");
+      expect(outcome.stdout).not.toContain("EXAMPLES");
     }),
   );
 

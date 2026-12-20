@@ -61,9 +61,9 @@ const toy = Command.make("toy").pipe(
     ),
     Command.make("inspect", {}, () =>
       Effect.gen(function* () {
-        yield* Console.log({ a: 1 });
-        yield* Console.log("%s is %d", "b", 2);
+        yield* Console.log("a is", { a: 1 });
         yield* Console.table([{ c: 3 }]);
+        yield* Console.warn("careful");
       }),
     ),
     Command.make("terminal", {}, () =>
@@ -191,12 +191,12 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
   describe("what a run wrote", () => {
     it.effect("is in order, marked with where it went", () =>
       Effect.gen(function* () {
-        const { written } = yield* TestCli.run(program, {
+        const { frames, written } = yield* TestCli.run(program, {
           args: ["greet"],
           terminal: TestTerminal.inputText("Ada\n"),
         });
-        const first = written.findIndex(({ to }) => to === "terminal");
-        expect(written[first]?.text).toContain("Name?");
+        expect(frames[0]).toContain("Name?");
+        expect(written).toContainEqual({ to: "terminal", text: frames[0] });
         expect(written.slice(-2)).toEqual([
           { to: "stdout", text: "Hello, Ada!" },
           { to: "stderr", text: "said hello" },
@@ -220,11 +220,11 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
       }),
     );
 
-    it.effect("reads as Node's console prints it: objects, formats and tables", () =>
+    it.effect("includes values that aren't text, and every method that prints", () =>
       Effect.gen(function* () {
-        const { stdout } = yield* TestCli.run(program, { args: ["inspect"] });
-        expect(stdout.split("\n").slice(0, 2)).toEqual(["{ a: 1 }", "b is 2"]);
-        expect(stdout).toContain("│ 0       │ 3 │");
+        const { stdout, stderr } = yield* TestCli.run(program, { args: ["inspect"] });
+        expect(stdout).toBe('a is {"a":1}\n[{"c":3}]');
+        expect(stderr).toBe("careful");
       }),
     );
 

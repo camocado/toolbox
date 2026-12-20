@@ -515,10 +515,6 @@ const defectOf = (args: ReadonlyArray<string>, machine: Machine) =>
 const press = (...names: ReadonlyArray<string>) =>
   Effect.forEach(names, (name) => TestTerminal.inputKey(name));
 
-/** What a question drew, frame by frame. */
-const framesOf = (written: ReadonlyArray<TestCli.Written>) =>
-  written.filter(({ to }) => to === "terminal").map(({ text }) => text);
-
 /**
  * Run the toy on `args` at a terminal where a person presses `keys`: how it
  * went, and the screen as they see it, with stdout and stderr in the order
@@ -646,7 +642,8 @@ describe("a result", () => {
     Effect.gen(function* () {
       const outcome = yield* run(["greet", "--json"]);
       expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({ greeting: "hello" });
+      // Exactly the Result: nothing around it, not even a blank line.
+      expect(outcome.stdout).toBe('{\n  "greeting": "hello"\n}');
     }),
   );
 });
@@ -967,8 +964,8 @@ describe("a typed confirmation", () => {
   it.effect("says to type yes after its question, unstyled so Effect erases the right rows", () =>
     Effect.gen(function* () {
       const keys = TestTerminal.inputText("no\n");
-      const { written } = yield* onScreen(["typed"], keys, { colors: true });
-      expect(framesOf(written)[0]).toContain('Drop it? Type "yes" to confirm:');
+      const { frames } = yield* onScreen(["typed"], keys, { colors: true });
+      expect(frames[0]).toContain('Drop it? Type "yes" to confirm:');
     }),
   );
 
@@ -1032,12 +1029,12 @@ describe("a Select whose choices have descriptions", () => {
         theme,
       }).pipe(Effect.map((value) => void picked.push(value))),
     );
-    const { written } = yield* Toy.run({
+    const { frames } = yield* Toy.run({
       command,
       args: [],
       machine: { terminal: press(...keys) },
     });
-    return { picked, frames: framesOf(written).slice(0, -1) };
+    return { picked, frames: frames.slice(0, -1) };
   });
   const yesNo = [
     ["yes", `runs ${code("toy go")} once`],
@@ -1273,7 +1270,7 @@ describe("a choice", () => {
       const machine = { terminal: press("return") };
       const asked = yield* Toy.run({ command, args: [], machine });
       expect(asked.code).toBe(0);
-      expect(linesShown(framesOf(asked.written)[0])).toEqual([
+      expect(linesShown(asked.frames[0])).toEqual([
         "? Which size? ›",
         "❯ small   fits one",
         "  large   fits two",
@@ -1332,7 +1329,7 @@ describe("questions", () => {
         TestTerminal.inputText("ada\nred\n"),
       );
       expect(code).toBe(0);
-      expect(JSON.parse(stdout)).toEqual({ name: "ada", colour: "red" });
+      expect(stdout).toBe('{\n  "name": "ada",\n  "colour": "red"\n}');
       expect(screen.at(-2)).toBe("stderr ---");
     }),
   );
