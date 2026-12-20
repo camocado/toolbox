@@ -9,9 +9,8 @@ import * as Arguments from "./arguments.ts";
 /**
  * Marks a flag or argument with when its command asks for it: `ifMissing`,
  * whenever it wasn't given, or `conditionally`, only when the handler decides
- * to. Set by
- * `Ask.ifMissing` and `Ask.conditionally`, read from `CommandSpec`: the
- * command to run names an `ifMissing` one as a placeholder whenever it is
+ * to. Set by `Ask.ifMissing` and `Ask.conditionally`, read from `CommandSpec`:
+ * the command to run names an `ifMissing` one as a placeholder whenever it is
  * missing, and a `conditionally` one only when it is the one asked.
  *
  * @internal

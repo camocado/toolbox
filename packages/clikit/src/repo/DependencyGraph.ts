@@ -34,17 +34,6 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
 >;
 
 /**
- * Which dependencies a graph has an edge for.
- *
- * @category models
- * @since 1.0.0
- */
-export interface Options {
-  /** Whether a dependency counts, by its field or its specifier. */
-  readonly where?: (dependency: PackageJson.Dependency) => boolean;
-}
-
-/**
  * The graph of `packages`, through the dependencies `where` keeps, or
  * through all. A dependency on a name none of them has, such as one from npm, is left out.
  *
@@ -67,11 +56,67 @@ export interface Options {
  * @since 1.0.0
  */
 export const make: {
-  (options?: Options): <P extends Node>(packages: ReadonlyArray<P>) => DependencyGraph<P>;
-  <P extends Node>(packages: ReadonlyArray<P>, options?: Options): DependencyGraph<P>;
+  /**
+   * The graph of `packages`, through the dependencies `where` keeps, or
+   * through all. A dependency on a name none of them has, such as one from npm, is left out.
+   *
+   * **Example** (Whether the packages can be built)
+   *
+   * ```ts
+   * import { Effect, Graph } from "effect"
+   * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
+   * import * as Repo from "@camocado/clikit/repo/Repo"
+   *
+   * const buildable = Effect.gen(function* () {
+   *   const packages = yield* (yield* Repo.Repo).packages
+   *   return Graph.isAcyclic(
+   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+   *   )
+   * })
+   * ```
+   *
+   * @category constructors
+   * @since 1.0.0
+   */
+  (options?: {
+    /** Whether a dependency counts, by its field or its specifier. */
+    readonly where?: (dependency: PackageJson.Dependency) => boolean;
+  }): <P extends Node>(packages: ReadonlyArray<P>) => DependencyGraph<P>;
+  /**
+   * The graph of `packages`, through the dependencies `where` keeps, or
+   * through all. A dependency on a name none of them has, such as one from npm, is left out.
+   *
+   * **Example** (Whether the packages can be built)
+   *
+   * ```ts
+   * import { Effect, Graph } from "effect"
+   * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
+   * import * as Repo from "@camocado/clikit/repo/Repo"
+   *
+   * const buildable = Effect.gen(function* () {
+   *   const packages = yield* (yield* Repo.Repo).packages
+   *   return Graph.isAcyclic(
+   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+   *   )
+   * })
+   * ```
+   *
+   * @category constructors
+   * @since 1.0.0
+   */
+  <P extends Node>(
+    packages: ReadonlyArray<P>,
+    options?: {
+      /** Whether a dependency counts, by its field or its specifier. */
+      readonly where?: (dependency: PackageJson.Dependency) => boolean;
+    },
+  ): DependencyGraph<P>;
 } = Function.dual(
   (args) => Array.isArray(args[0]),
-  <P extends Node>(packages: ReadonlyArray<P>, options: Options = {}): DependencyGraph<P> =>
+  <P extends Node>(
+    packages: ReadonlyArray<P>,
+    options: { readonly where?: (dependency: PackageJson.Dependency) => boolean } = {},
+  ): DependencyGraph<P> =>
     Graph.directed<P, PackageJson.Dependency>((graph) => {
       const nodes = packages.map((one) => ({ one, index: Graph.addNode(graph, one) }));
       const { where = () => true } = options;
@@ -107,7 +152,21 @@ export interface Dependent<P extends Node = Repo.Package> {
  * @since 1.0.0
  */
 export const dependents: {
+  /**
+   * Every package that depends on the one named `name`, once for each field that
+   * lists it.
+   *
+   * @category getters
+   * @since 1.0.0
+   */
   (name: string): <P extends Node>(graph: DependencyGraph<P>) => ReadonlyArray<Dependent<P>>;
+  /**
+   * Every package that depends on the one named `name`, once for each field that
+   * lists it.
+   *
+   * @category getters
+   * @since 1.0.0
+   */
   <P extends Node>(graph: DependencyGraph<P>, name: string): ReadonlyArray<Dependent<P>>;
 } = Function.dual(
   2,

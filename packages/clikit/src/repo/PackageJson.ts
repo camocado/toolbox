@@ -6,7 +6,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Function, Schema } from "effect";
+import { Effect, Function, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Draft from "../Draft.ts";
 import * as Json from "../Json.ts";
@@ -182,10 +182,22 @@ export interface Dependency {
  * @since 1.0.0
  */
 export const dependencies: {
+  /**
+   * Every dependency a package lists in `fields`, or in any field.
+   *
+   * @category getters
+   * @since 1.0.0
+   */
   (fields?: ReadonlyArray<DependencyField>): (manifest: PackageJson) => ReadonlyArray<Dependency>;
+  /**
+   * Every dependency a package lists in `fields`, or in any field.
+   *
+   * @category getters
+   * @since 1.0.0
+   */
   (manifest: PackageJson, fields?: ReadonlyArray<DependencyField>): ReadonlyArray<Dependency>;
 } = Function.dual(
-  (args) => args[0] !== undefined && !Array.isArray(args[0]),
+  (args) => Predicate.isObject(args[0]),
   (
     manifest: PackageJson,
     fields: ReadonlyArray<DependencyField> = DependencyField.literals,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Graph } from "effect";
+import { Graph, pipe } from "effect";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Repo from "@camocado/clikit/repo/Repo";
@@ -47,5 +47,14 @@ describe("DependencyGraph", () => {
       ["ui", "dependencies"],
     ]);
     expect(DependencyGraph.dependents(DependencyGraph.make(packages), "react")).toEqual([]);
+  });
+
+  it("can be piped, with which dependencies count and without", () => {
+    const names = (dependents: ReadonlyArray<DependencyGraph.Dependent>) =>
+      dependents.map((one) => one.package.manifest.name);
+    const where = ({ field }: PackageJson.Dependency) => field === "dependencies";
+    const ofCore = DependencyGraph.dependents("core");
+    expect(pipe(packages, DependencyGraph.make({ where }), ofCore, names)).toEqual(["ui"]);
+    expect(pipe(packages, DependencyGraph.make(), ofCore, names).sort()).toEqual(["app", "ui"]);
   });
 });

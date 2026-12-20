@@ -37,6 +37,13 @@ const JSON_PARSE = {
     "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
 };
 
+/** Every Effect rule, off, for files that don't use Effect. */
+const EFFECT_OFF = Object.fromEntries(
+  [antipattern, correctness, effectNative, style]
+    .flatMap(({ rules }) => Object.keys(rules ?? {}))
+    .map((rule) => [rule, "off" as const]),
+);
+
 /**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
  * read it directly. The Effect rules need the Effect-patched Oxlint binding,
@@ -114,22 +121,6 @@ export default {
       rules: { "effecttsgo/node-builtin-import": "off" },
     },
     {
-      // A CLI's stub runs before its bundle, and so Effect, loads: it reads its package's name
-      // with Node's `fs` and `JSON.parse`.
-      files: ["packages/repokit/bin/bin.mjs", "packages/repokit/templates/build/bin.mjs"],
-      rules: {
-        "effecttsgo/node-builtin-import": "off",
-        "no-restricted-properties": ["error", ...BANNED],
-        // The checker has no types for Node in a JavaScript file, so every condition is `any`.
-        "effecttsgo/strict-boolean-expressions": "off",
-      },
-    },
-    {
-      // The lint plugin doesn't depend on Effect, so it can't use Effect's modules.
-      files: ["packages/oxlint-plugin/**/*.ts"],
-      rules: { "effecttsgo/node-builtin-import": "off", "no-restricted-properties": "off" },
-    },
-    {
       // `rk pkg add` generates a new package's dependencies, so the manifest beside a
       // Starter lists none: its imports resolve to repokit's own.
       files: ["packages/repokit/templates/starters/**/*.ts"],
@@ -171,6 +162,12 @@ export default {
           },
         ],
       },
+    },
+    {
+      // No Effect in these: a CLI's stub runs before its bundle, and so Effect, loads, and the
+      // lint plugin doesn't depend on it. Last, so it also holds for the plugin's tests.
+      files: ["**/*.mjs", "packages/oxlint-plugin/**/*.ts"],
+      rules: { ...EFFECT_OFF, "no-restricted-properties": "off" },
     },
   ],
   // Effect's presets only warn, so a warning fails the check too: a rule that is on holds.

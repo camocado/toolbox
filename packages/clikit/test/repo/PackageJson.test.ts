@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, pipe } from "effect";
 import type * as Draft from "@camocado/clikit/Draft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as InMemory from "../InMemory.ts";
@@ -90,5 +90,10 @@ describe("PackageJson", () => {
       { field: "dependencies", name: "a", specifier: "1" },
     ]);
     expect(PackageJson.dependencies(manifest).map(({ name }) => name)).toEqual(["a", "b"]);
+    for (const fields of [["devDependencies"], [], undefined] as const) {
+      expect(pipe(manifest, PackageJson.dependencies(fields))).toEqual(
+        PackageJson.dependencies(manifest, fields),
+      );
+    }
   });
 });

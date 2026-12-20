@@ -50,7 +50,7 @@ export type ProcessFailed = ProcessNotStarted | ProcessExited;
  * ```ts
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
- * CliKitError.isCliKitError(new CliKitError.EmptyChoices({ what: "packages" })) // => true
+ * CliKitError.isCliKitError(CliKitError.EmptyChoices.make({ what: "packages" })) // => true
  * CliKitError.isCliKitError(new Error("no")) // => false
  * ```
  *
@@ -76,7 +76,7 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  * ```ts
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
- * const error = new CliKitError.MissingInput({
+ * const error = CliKitError.MissingInput.make({
  *   param: "kind",
  *   kind: "flag",
  *   usage: "rk pkg add widget --kind <kind>",
@@ -134,7 +134,7 @@ export class MissingInput extends Schema.TaggedError<MissingInput>(`${TypeId}/Mi
  * ```ts
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
- * new CliKitError.EmptyChoices({ what: "packages" }).message // => "No packages found"
+ * CliKitError.EmptyChoices.make({ what: "packages" }).message // => "No packages found"
  * ```
  *
  * @category errors
@@ -231,7 +231,7 @@ const fixLines = Findings.Fix.match({
  * ```ts
  * import * as CliKitError from "@camocado/clikit/CliKitError"
  *
- * const error = new CliKitError.CheckFailed({
+ * const error = CliKitError.CheckFailed.make({
  *   findings: [
  *     {
  *       location: "a.txt",
