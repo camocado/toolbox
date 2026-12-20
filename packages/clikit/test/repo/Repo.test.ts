@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, Path } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import { TestDraft } from "@camocado/clikit/testing";
@@ -16,10 +16,20 @@ import * as VitePlus from "@camocado/clikit/repo/VitePlus";
  * is faked, so a listing that stops being what pnpm gives is caught.
  */
 
-// This Repo's own pnpm, for fixtures to pin: without a version, `vp` asks the registry for the latest.
-const { devEngines }: { readonly devEngines: unknown } = JSON.parse(
-  readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
+const RootManifest = Schema.fromJsonString(
+  Schema.Struct({
+    devEngines: Schema.Struct({
+      packageManager: Schema.Struct({ name: Schema.Literal("pnpm"), version: Schema.String }),
+    }),
+  }),
 );
+const { packageManager } = Schema.decodeUnknownSync(RootManifest)(
+  readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
+).devEngines;
+
+// Keeps fixtures off the registry: without a version, `vp` looks up the latest pnpm there, and
+// unless `onFail` is "ignore", pnpm looks up the version it's given.
+const devEngines = { packageManager: { ...packageManager, onFail: "ignore" } };
 
 const PNPM = {
   "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",

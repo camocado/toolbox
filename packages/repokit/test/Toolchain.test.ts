@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -17,10 +17,20 @@ import { SETTINGS } from "./settings.ts";
  * symlink, since macOS's /tmp is one and vp ls reports real paths.
  */
 
-// This Repo's own pnpm, for fixtures to pin: without a version, `vp` asks the registry for the latest.
-const { devEngines }: { readonly devEngines: unknown } = JSON.parse(
-  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+const RootManifest = Schema.fromJsonString(
+  Schema.Struct({
+    devEngines: Schema.Struct({
+      packageManager: Schema.Struct({ name: Schema.Literal("pnpm"), version: Schema.String }),
+    }),
+  }),
 );
+const { packageManager } = Schema.decodeUnknownSync(RootManifest)(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+).devEngines;
+
+// Keeps fixtures off the registry: without a version, `vp` looks up the latest pnpm there, and
+// unless `onFail` is "ignore", pnpm looks up the version it's given.
+const devEngines = { packageManager: { ...packageManager, onFail: "ignore" } };
 
 const ROOT_MANIFEST = JSON.stringify({
   name: "monorepo",
