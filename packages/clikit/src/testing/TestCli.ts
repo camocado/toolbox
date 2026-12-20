@@ -113,12 +113,6 @@ const recorder = (console: Console.Console) => {
     );
   };
   const [out, err] = [line("stdout"), line("stderr")];
-  // A group without a label prints nothing.
-  const group = (...labels: ReadonlyArray<unknown>) => {
-    if (labels.length > 0) {
-      out(...labels);
-    }
-  };
   const recording: Console.Console = {
     ...console,
     log: out,
@@ -127,8 +121,8 @@ const recorder = (console: Console.Console) => {
     dir: (item) => out(item),
     dirxml: out,
     table: (data) => out(data),
-    group,
-    groupCollapsed: group,
+    group: out,
+    groupCollapsed: out,
     error: err,
     warn: err,
     trace: err,
@@ -208,9 +202,7 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
   program: Effect.Effect<A, E, R>,
   options: Options,
 ) {
-  const { written, sink, console, frame, all } = recorder(
-    yield* Console.consoleWith(Effect.succeed),
-  );
+  const { written, sink, console, frame, all } = recorder(yield* Console.Console);
   const atTerminal = options.terminal !== undefined;
   const terminal = yield* TestTerminal.make();
   if (options.terminal !== undefined) {
