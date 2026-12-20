@@ -39,6 +39,7 @@ const runCli = ({
   const program = Command.run(CliKit.withRunMode(command), { version: "1.0.0" }).pipe(
     Effect.provide(CliKit.layer({ rootMarker: "pnpm-workspace.yaml" })),
   );
+  // A test that watches the tool while it runs needs streams of its own, nearer than `TestCli`'s.
   return TestCli.run(
     stdio === undefined
       ? program

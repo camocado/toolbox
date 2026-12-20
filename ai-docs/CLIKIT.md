@@ -239,7 +239,7 @@ Tests run the CLI in-process with `TestCli.run(program, options)`, from `@camoca
 - **What it gives back**: `code`, `exit`, `stdout`, `stderr`, and `written`, everything the run showed in order, each piece marked `stdout`, `stderr` or `terminal`. It holds that run's output alone, and a run that fails doesn't fail the test: assert on `code`.
 - **What the test provides**: everything else the program needs, such as the file system and process spawner, usually with `NodeServices.layer`. Provide it to `TestCli.run`, not to the program, where it would replace the scripted terminal and arguments.
 
-`TestCli` asserts nothing and imports no platform or test package. See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
+Once a run has a terminal, `Stdio` says so too. Output reads as Node's console prints it. This replaces what `references/CLI.md` in the `typescript-effect` skill says of testing a CLI. `TestCli` asserts nothing and imports no platform or test package. See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
 
 A command runs over the real services behind it, so a test fails when it asks them for the wrong thing: repokit's run over the real `Repo` in memory (`packages/repokit/test/TestRepo.ts`). Replace a method only to force what the files can't, such as what a compiler found.
 

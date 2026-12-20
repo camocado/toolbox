@@ -4,6 +4,8 @@
  *
  * @since 1.0.0
  */
+import { Console as NodeConsole } from "node:console";
+import { Writable } from "node:stream";
 import {
   ConfigProvider,
   Console,
@@ -28,12 +30,7 @@ import { TestTerminal } from "effect/testing";
 export interface Options {
   /** The command line, after the CLI's own name. */
   readonly args: ReadonlyArray<string>;
-  /**
-   * The keys a person presses, queued with `TestTerminal` before the run
-   * starts. Once they run out, the next question ends as on Ctrl-C, so
-   * `Effect.void` cancels the first. Left out, the run has no terminal, so
-   * nobody can be asked.
-   */
+  /** The keys a person presses, queued with `TestTerminal`; nobody can be asked when left out. */
   readonly terminal?: Effect.Effect<unknown, never, Terminal.Terminal>;
   /** The directory the run starts in; the process's own when left out. */
   readonly cwd?: string;
@@ -90,34 +87,40 @@ const codeOf = <A, E>(exit: Exit.Exit<A, E>) => {
   return code;
 };
 
-/**
- * Keeps what a run writes, in order. `raw` text is what reached the stream as
- * it is; a console's line reaches it with a line break.
- */
-const recorder = () => {
+/** Keeps what a run shows, in order. */
+const recorder = (options: { readonly colors: boolean }) => {
   const written: Array<Written> = [];
   const raw = { stdout: "", stderr: "" };
-  const line =
-    (to: "stdout" | "stderr") =>
-    (...parts: ReadonlyArray<unknown>) => {
-      const text = parts.map(String).join(" ");
-      raw[to] += `${text}\n`;
-      written.push({ to, text });
-    };
+  const write = (to: "stdout" | "stderr", text: string) => {
+    raw[to] += text;
+    written.push({ to, text: text.replace(/\n$/, "") });
+  };
+  const stream = (to: "stdout" | "stderr") =>
+    new Writable({
+      decodeStrings: false,
+      write: (chunk, _encoding, done) => {
+        write(to, String(chunk));
+        done();
+      },
+    });
   const sink = (to: "stdout" | "stderr") => () => {
     const decoder = new TextDecoder();
     return Sink.forEach((chunk: string | Uint8Array) =>
-      Effect.sync(() => {
-        const text = typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true });
-        raw[to] += text;
-        written.push({ to, text });
-      }),
+      Effect.sync(() =>
+        write(to, typeof chunk === "string" ? chunk : decoder.decode(chunk, { stream: true })),
+      ),
     );
   };
   return {
     written,
-    line,
     sink,
+    // Node's own, so what it is given is formatted as a CLI on Node prints it.
+    console: new NodeConsole({
+      stdout: stream("stdout"),
+      stderr: stream("stderr"),
+      // Left to itself, it reads the test process's environment, such as `FORCE_COLOR`.
+      colorMode: options.colors,
+    }),
     frame: (text: string) => Effect.sync(() => void written.push({ to: "terminal", text })),
     // A lone line break stays: it is a blank line, not nothing.
     all: (to: "stdout" | "stderr") => (raw[to] === "\n" ? "\n" : raw[to].replace(/\n$/, "")),
@@ -131,9 +134,13 @@ const recorder = () => {
  * **When to use**
  *
  * Give it what the CLI's entry point runs, short of the platform: the program
- * `Command.run` returns, with `CliKit.layer` and the CLI's own layers.
+ * `Command.run` returns for a root command with `CliKit.withRunMode`, with
+ * `CliKit.layer` and the CLI's own layers.
  *
  * **Details**
+ *
+ * The keys in `terminal` are queued before the run starts. Once they run out,
+ * the next question ends as on Ctrl-C, so `Effect.void` cancels the first.
  *
  * It provides the arguments, the terminal, the paths, the console and an empty
  * config. The program gets everything else it needs, such as a file system,
@@ -176,22 +183,13 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
   program: Effect.Effect<A, E, R>,
   options: Options,
 ) {
-  const { written, line, sink, frame, all } = recorder();
+  const colors = options.colors ?? false;
+  const { written, sink, console, frame, all } = recorder({ colors });
+  const atTerminal = options.terminal !== undefined;
   const terminal = yield* TestTerminal.make();
   if (options.terminal !== undefined) {
     yield* Effect.provideService(options.terminal, Terminal.Terminal, terminal);
   }
-  const console = yield* Console.consoleWith(Effect.succeed);
-  const recording: Console.Console = {
-    ...console,
-    // Each to the stream Node's console writes it to.
-    log: line("stdout"),
-    info: line("stdout"),
-    debug: line("stdout"),
-    error: line("stderr"),
-    warn: line("stderr"),
-    trace: line("stderr"),
-  };
   const machine = Layer.mergeAll(
     options.cwd === undefined ? Path.layer : pathsFrom(options.cwd),
     Layer.succeed(Terminal.Terminal, Terminal.make({ ...terminal, display: frame })),
@@ -199,25 +197,28 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
       args: Effect.succeed(options.args),
       stdout: sink("stdout"),
       stderr: sink("stderr"),
+      stdinIsTerminal: Effect.succeed(atTerminal),
+      stdoutIsTerminal: Effect.succeed(atTerminal),
+      stderrIsTerminal: Effect.succeed(atTerminal),
     }),
     ConfigProvider.layer(ConfigProvider.fromUnknown({})),
     Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-      canColor: options.colors ?? false,
+      canColor: colors,
       canAnimate: false,
-      canPrompt: options.terminal !== undefined,
+      canPrompt: atTerminal,
     }),
   );
   const exit = yield* program.pipe(
     Effect.provide(machine),
-    Effect.provideService(Console.Console, recording),
+    Effect.provideService(Console.Console, console),
     Effect.exit,
   );
-  const result: Run<A, E> = {
+  const ended: Run<A, E> = {
     code: codeOf(exit),
     exit,
     stdout: all("stdout"),
     stderr: all("stderr"),
     written,
   };
-  return result;
+  return ended;
 });

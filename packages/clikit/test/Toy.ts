@@ -17,20 +17,16 @@ const root = NodeFs.realpathSync(process.cwd());
 /** `relative`, from that root. */
 export const at = (relative: string) => NodePath.join(root, relative);
 
-/** What a run sees of the machine, and the spacing its CLI sets. */
-export interface Machine extends Omit<TestCli.Options, "args"> {
-  /** The CLI's own spacing, given as `Spacing.layer` is; CliKit's defaults when left out. */
-  readonly spacing?: Partial<Spacing.Service>;
-}
-
 /** Run `command`, as a CLI starts, on `args`. */
 export const run = <Name extends string, Input, ContextInput, E, R>(options: {
   readonly command: Command.Command<Name, Input, ContextInput, E, R>;
   readonly args: ReadonlyArray<string>;
   readonly rootMarker?: string;
-  readonly machine?: Machine;
+  /** The CLI's own spacing, given as `Spacing.layer` is; CliKit's defaults when left out. */
+  readonly spacing?: Partial<Spacing.Service>;
+  readonly machine?: Omit<TestCli.Options, "args">;
 }) => {
-  const { command, args, rootMarker, machine: { spacing, ...machine } = {} } = options;
+  const { command, args, rootMarker, spacing, machine } = options;
   const program = Command.run(CliKit.withRunMode(command), { version: "1.2.3" }).pipe(
     Effect.provide(
       CliKit.layer(rootMarker === undefined ? {} : { rootMarker }).pipe(

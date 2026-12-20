@@ -54,10 +54,11 @@ export default {
   overrides: [
     {
       // Node's own modules are right here: Pack's options run only while a CLI is built, the
-      // lint plugin doesn't use Effect, a CLI's stub runs before its bundle loads, and a test
-      // sets up real files outside any Effect.
+      // lint plugin doesn't use Effect, a CLI's stub runs before its bundle loads, a test sets
+      // up real files outside any Effect, and TestCli formats what a CLI prints as Node does.
       files: [
         "packages/clikit/src/pack/**/*.ts",
+        "packages/clikit/src/testing/TestCli.ts",
         "packages/oxlint-plugin/**/*.ts",
         "packages/repokit/bin/bin.mjs",
         "packages/repokit/templates/build/bin.mjs",
