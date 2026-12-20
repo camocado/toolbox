@@ -4,6 +4,7 @@
  * changes. Only what reaches past the Draft is given: the Toolchain, and the
  * Starters read from disk.
  */
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- reads while the module loads, for the files tests are declared with
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";

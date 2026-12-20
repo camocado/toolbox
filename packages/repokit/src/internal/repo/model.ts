@@ -120,13 +120,12 @@ export const decodeNewPackageName = (
   if (!trimmed.startsWith("@")) {
     return Effect.map(decodeName(trimmed), (name) => ({ scope: undefined, name }));
   }
-  const slash = trimmed.indexOf("/");
-  const scope = slash === -1 ? trimmed : trimmed.slice(0, slash);
+  const [scope = trimmed, ...rest] = trimmed.split("/");
   return Effect.all({
     scope: Schema.decodeEffect(Settings.Scope)(scope).pipe(
       Effect.mapError(() => new RepoError.InvalidScope({ input: scope })),
     ),
-    name: decodeName(slash === -1 ? "" : trimmed.slice(slash + 1)),
+    name: decodeName(rest.join("/")),
   });
 };
 

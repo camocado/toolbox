@@ -4,7 +4,7 @@
  * its path's words are, and which flags and how many positional arguments
  * they give it.
  */
-import { Effect, Option } from "effect";
+import { Array, Effect, Option, String } from "effect";
 import { type Command, CommandSpec, Primitive } from "effect/cli";
 
 /**
@@ -15,10 +15,8 @@ import { type Command, CommandSpec, Primitive } from "effect/cli";
 export const splitAtEnd = (
   args: ReadonlyArray<string>,
 ): { readonly before: ReadonlyArray<string>; readonly after: ReadonlyArray<string> } => {
-  const end = args.indexOf("--");
-  return end === -1
-    ? { before: args, after: [] }
-    : { before: args.slice(0, end), after: args.slice(end) };
+  const [before, after] = Array.span(args, (arg) => arg !== "--");
+  return { before, after };
 };
 
 /**
@@ -62,8 +60,8 @@ const takesNext = (flag: CommandSpec.Flag, next: string | undefined) => {
 };
 
 const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
-  const equals = arg.indexOf("=");
-  const body = equals === -1 ? arg : arg.slice(0, equals);
+  const equals = String.indexOf(arg, "=");
+  const body = Option.match(equals, { onNone: () => arg, onSome: (at) => arg.slice(0, at) });
   const named = arg.startsWith("--")
     ? flags.filter(
         (flag) =>
@@ -71,10 +69,10 @@ const optionToken = (arg: string, flags: ReadonlyArray<CommandSpec.Flag>) => {
           flag.negation === body.slice(2) ||
           flag.aliases.includes(body.slice(2)),
       )
-    : Array.from(body.slice(1)).flatMap((alias) =>
+    : Array.fromIterable(body.slice(1)).flatMap((alias) =>
         flags.filter((flag) => flag.aliases.includes(alias)),
       );
-  return { named, inline: equals !== -1 };
+  return { named, inline: Option.isSome(equals) };
 };
 
 /**

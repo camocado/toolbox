@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
@@ -23,15 +22,23 @@ const RootManifest = Schema.fromJsonString(
     }),
   }),
 );
-const { packageManager } = Schema.decodeSync(RootManifest)(
-  readFileSync(new URL("../../../../package.json", import.meta.url), "utf8"),
-).devEngines;
 
-// Keeps fixtures off the registry: without a version, `vp` looks up the latest pnpm there, and
-// unless `onFail` is "ignore", pnpm looks up the version it's given.
-const devEngines = { packageManager: { ...packageManager, onFail: "ignore" } };
+/**
+ * Which pnpm a fixture's Repo is on: this Repo's. Keeps fixtures off the registry: without a
+ * version, `vp` looks up the latest pnpm there, and unless `onFail` is "ignore", pnpm looks up
+ * the version it's given.
+ */
+const devEngines = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const text = yield* fs.readFileString(
+    path.resolve(import.meta.dirname, "../../../../package.json"),
+  );
+  const { devEngines } = yield* Schema.decodeEffect(RootManifest)(text);
+  return { packageManager: { ...devEngines.packageManager, onFail: "ignore" } };
+});
 
-const PNPM = {
+const pnpmRepo = Effect.map(devEngines, (devEngines) => ({
   "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",
   "package.json": JSON.stringify({
     name: "root",
@@ -43,7 +50,7 @@ const PNPM = {
   "libs/ui/button/package.json": '{ "name": "@acme/button" }',
   "libs/old/package.json": '{ "name": "@acme/old" }',
   "elsewhere/package.json": '{ "name": "elsewhere" }',
-};
+}));
 
 const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const fs = yield* FileSystem.FileSystem;
@@ -82,7 +89,7 @@ layer(NodeServices.layer)("Repo", (it) => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const { root, packages } = yield* inRepo(
-        yield* fixture(PNPM),
+        yield* fixture(yield* pnpmRepo),
         Effect.flatMap(Repo.Repo, ({ root, packages }) =>
           Effect.map(packages, (all) => ({ root, packages: all })),
         ),
@@ -108,7 +115,7 @@ layer(NodeServices.layer)("Repo", (it) => {
   it.effect("reads each manifest as the run has left it", () =>
     Effect.gen(function* () {
       yield* inRepo(
-        yield* fixture(PNPM),
+        yield* fixture(yield* pnpmRepo),
         Effect.gen(function* () {
           const repo = yield* Repo.Repo;
           const draft = yield* Draft.Draft;
@@ -183,7 +190,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     ])("$name lists the same packages", ({ manager }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const root = yield* fs.realPath(yield* fixture(PNPM));
+        const root = yield* fs.realPath(yield* fixture(yield* pnpmRepo));
         const listed = (yield* manager.packages(root)).map((dir) => dir.slice(root.length)).sort();
         expect(listed).toEqual(["", "/apps/web", "/libs/core", "/libs/ui/button"]);
       }),
@@ -275,16 +282,16 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         const tools = Context.get(context, Toolchain.Toolchain);
         return Option.map(tools.formatter, ({ name }) => name);
       });
-      expect(yield* formatterIn(PNPM)).toEqual(Option.none());
-      expect(yield* formatterIn({ ...PNPM, "node_modules/vite-plus/package.json": "{}" })).toEqual(
-        Option.some("vp fmt"),
-      );
+      expect(yield* formatterIn(yield* pnpmRepo)).toEqual(Option.none());
+      expect(
+        yield* formatterIn({ ...(yield* pnpmRepo), "node_modules/vite-plus/package.json": "{}" }),
+      ).toEqual(Option.some("vp fmt"));
     }),
   );
 
   it.effect("runs a tool the Repo has, and gives back a failure's exit code", () =>
     Effect.gen(function* () {
-      const root = yield* fixture(PNPM);
+      const root = yield* fixture(yield* pnpmRepo);
       const ran = yield* inRepo(
         root,
         Effect.flatMap(Toolchain.Toolchain, (tools) =>

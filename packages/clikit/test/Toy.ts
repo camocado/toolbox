@@ -1,5 +1,3 @@
-import * as NodeFs from "node:fs";
-import * as NodePath from "node:path";
 import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -12,9 +10,9 @@ import * as TestCli from "@camocado/clikit/testing/TestCli";
 /** The file that marks the root of the directory the tests run in. */
 export const ROOT_MARKER = "package.json";
 /** The root CliKit finds from here with `ROOT_MARKER` as its marker: this directory. */
-const root = NodeFs.realpathSync(process.cwd());
+const root = process.cwd();
 /** `relative`, from that root. */
-export const at = (relative: string) => NodePath.join(root, relative);
+export const at = (relative: string) => `${root}/${relative}`;
 
 /** Run `command`, as a CLI starts, on `args`. */
 export const run = <Name extends string, Input, ContextInput, E, R>(options: {

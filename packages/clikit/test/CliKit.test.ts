@@ -1,9 +1,16 @@
 import { NodeServices } from "@effect/platform-node";
-import * as NodeFs from "node:fs";
-import * as NodeOs from "node:os";
-import * as NodePath from "node:path";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, Exit, Layer, Option, Result, Runtime, Schema, type Terminal } from "effect";
+import {
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Option,
+  Result,
+  Runtime,
+  Schema,
+  type Terminal,
+} from "effect";
 import { Argument, CliError, Command, Flag, GlobalFlag, Prompt as EffectPrompt } from "effect/cli";
 import { TestTerminal } from "effect/testing";
 import * as Ask from "@camocado/clikit/Ask";
@@ -1670,14 +1677,13 @@ layer(NodeServices.layer)((it) => {
 
   describe("the root", () => {
     /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
-    const makeTree = () => {
-      const dir = NodeFs.realpathSync(
-        NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")),
-      );
-      NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
-      NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
+    const makeTree = Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "clikit-" }));
+      yield* fs.writeFileString(`${dir}/marker.txt`, "");
+      yield* fs.makeDirectory(`${dir}/a/b`, { recursive: true });
       return dir;
-    };
+    });
 
     /** Run the toy from `dir/a/b`, with `marker.txt` as the root marker. */
     const runBelow = (dir: string, args: ReadonlyArray<string>) =>
@@ -1685,23 +1691,22 @@ layer(NodeServices.layer)((it) => {
         command: toy,
         args,
         rootMarker: "marker.txt",
-        machine: { cwd: NodePath.join(dir, "a", "b") },
+        machine: { cwd: `${dir}/a/b` },
       });
 
     it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
       Effect.gen(function* () {
-        const dir = makeTree();
+        const dir = yield* makeTree;
         const outcome = yield* runBelow(dir, ["lose", `${dir}/src/a.ts`, "/elsewhere/b.ts"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
-        NodeFs.rmSync(dir, { recursive: true });
       }),
     );
 
     it.effect("without a root marker, is where the CLI ran, and shortens the paths under it", () =>
       Effect.gen(function* () {
-        const dir = makeTree();
-        const here = NodePath.join(dir, "a");
+        const dir = yield* makeTree;
+        const here = `${dir}/a`;
         const runHere = (args: ReadonlyArray<string>) =>
           Toy.run({ command: toy, args, machine: { cwd: here } });
         const lost = yield* runHere(["lose", `${here}/src/a.ts`, "/elsewhere/b.ts"]);
@@ -1711,17 +1716,15 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(0);
         expect(lost.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
         expect(outcome.stdout).toBe(here);
-        NodeFs.rmSync(dir, { recursive: true });
       }),
     );
 
     it.effect("leaves the command to run in CliKit's own errors as given", () =>
       Effect.gen(function* () {
-        const dir = makeTree();
+        const dir = yield* makeTree;
         const outcome = yield* runBelow(dir, ["deploy", `${dir}/x`]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(`toy deploy ${dir}/x --tag <image-tag>`);
-        NodeFs.rmSync(dir, { recursive: true });
       }),
     );
 
@@ -1729,32 +1732,31 @@ layer(NodeServices.layer)((it) => {
       "is found from its marker, as the nearest directory above holding it, or else where the CLI ran",
       () =>
         Effect.gen(function* () {
-          const dir = makeTree();
+          const dir = yield* makeTree;
           const rootFrom = (cwd: string, rootMarker: string) =>
             Toy.run({ command: toy, args: ["root"], rootMarker, machine: { cwd } });
-          const marked = yield* rootFrom(NodePath.join(dir, "a", "b"), "marker.txt");
+          const marked = yield* rootFrom(`${dir}/a/b`, "marker.txt");
           expect(marked.code).toBe(0);
           expect(marked.stdout).toBe(dir);
-          const unmarked = yield* rootFrom(NodePath.join(dir, "a"), "no-such-marker.txt");
+          const unmarked = yield* rootFrom(`${dir}/a`, "no-such-marker.txt");
           expect(unmarked.code).toBe(0);
-          expect(unmarked.stdout).toBe(NodePath.join(dir, "a"));
-          NodeFs.rmSync(dir, { recursive: true });
+          expect(unmarked.stdout).toBe(`${dir}/a`);
         }),
     );
 
     it.effect("is found above a directory where looking for the marker fails", () =>
       Effect.gen(function* () {
-        const dir = makeTree();
-        NodeFs.mkdirSync(NodePath.join(dir, ".toy"));
-        NodeFs.writeFileSync(NodePath.join(dir, ".toy", "settings.json"), "");
+        const dir = yield* makeTree;
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.makeDirectory(`${dir}/.toy`);
+        yield* fs.writeFileString(`${dir}/.toy/settings.json`, "");
         // A file where the marker's folder would be, so the check is an error, not a no.
-        NodeFs.writeFileSync(NodePath.join(dir, "a", ".toy"), "");
-        const machine = { cwd: NodePath.join(dir, "a", "b") };
+        yield* fs.writeFileString(`${dir}/a/.toy`, "");
+        const machine = { cwd: `${dir}/a/b` };
         const rootMarker = ".toy/settings.json";
         const outcome = yield* Toy.run({ command: toy, args: ["root"], rootMarker, machine });
         expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe(dir);
-        NodeFs.rmSync(dir, { recursive: true });
       }),
     );
   });

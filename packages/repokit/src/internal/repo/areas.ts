@@ -7,7 +7,7 @@
  * What is there already is kept: a router and `.gitignore` only gain what
  * they lack. The one line replaced is a deleted area's, by a new one of its name.
  */
-import { Effect, Option, Path, Schema } from "effect";
+import { Array, Effect, Option, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as AreaFiles from "./area-files.ts";
 import * as Clean from "./clean.ts";
@@ -101,19 +101,21 @@ const withArea = (options: {
   const link = linkTo(name);
   const line = `${link}: ${purpose}`;
   const lines = router.split("\n");
-  const left = lines.findIndex((one) => one.startsWith(link));
-  if (left !== -1) {
-    return lines.with(left, line).join("\n");
+  const left = Array.findFirstIndex(lines, (one) => one.startsWith(link));
+  if (Option.isSome(left)) {
+    return lines.with(left.value, line).join("\n");
   }
-  const heading = lines.findIndex((one) => /^## Areas\s*$/.test(one));
-  if (heading === -1) {
+  const heading = Array.findFirstIndex(lines, (one) => /^## Areas\s*$/.test(one));
+  if (Option.isNone(heading)) {
     return `${router.trimEnd()}\n\n## Areas\n\n${line}\n`;
   }
-  const next = lines.findIndex((one, index) => index > heading && /^#{1,6} /.test(one));
-  const section = lines.slice(heading + 1, next === -1 ? lines.length : next);
-  const last = section.findLastIndex((one) => one.trim() !== "");
-  const added = last === -1 ? ["", line] : [line];
-  return lines.toSpliced(heading + 1 + last + 1, 0, ...added).join("\n");
+  const start = heading.value + 1;
+  const section = Array.takeWhile(lines.slice(start), (one) => !/^#{1,6} /.test(one));
+  const last = Array.findLastIndex(section, (one) => one.trim() !== "");
+  return Option.match(last, {
+    onNone: () => lines.toSpliced(start, 0, "", line),
+    onSome: (at) => lines.toSpliced(start + at + 1, 0, line),
+  }).join("\n");
 };
 
 /** `gitignore` with what keeps all but the `.gitkeep` of each area's folders out of git. */

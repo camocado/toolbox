@@ -12,7 +12,7 @@
  * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
  * held in memory.
  */
-import { type Cause, Data, Effect, Option, type PlatformError, Ref } from "effect";
+import { Array, type Cause, Data, Effect, Option, type PlatformError, Ref } from "effect";
 import * as Change from "../Change.ts";
 import type * as Draft from "../Draft.ts";
 import { DryRun } from "../DryRun.ts";
@@ -137,8 +137,13 @@ const touches = (change: HeldChange, path: string) =>
  */
 const placed = (held: ReadonlyArray<HeldChange>, change: HeldChange): ReadonlyArray<HeldChange> => {
   if (change._tag !== "Write") return [...held, change];
-  const last = held.findLastIndex((earlier) => touches(earlier, change.path));
-  return held[last]?._tag === "Write" ? held.with(last, change) : [...held, change];
+  return Array.findLastIndex(held, (earlier) => touches(earlier, change.path)).pipe(
+    Option.filter((last) => held[last]?._tag === "Write"),
+    Option.match({
+      onNone: () => [...held, change],
+      onSome: (last) => held.with(last, change),
+    }),
+  );
 };
 
 /**

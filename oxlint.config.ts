@@ -1,6 +1,35 @@
-import { antipattern, correctness, recommended } from "@effect/tsgo/oxlint-presets";
+import { antipattern, correctness, effectNative, recommended } from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
+
+/** Properties no Effect code uses, tests included. By property alone unless it says otherwise. */
+const BANNED = [
+  // One way to prompt (ADR-0001), so it holds for Flag, Argument and Param.
+  {
+    property: "withFallbackPrompt",
+    message: "Ask from the handler, through Ask in @camocado/clikit (ADR-0001).",
+  },
+  // These return -1 for nothing found, which no type makes the caller handle.
+  ...[
+    { property: "findIndex", use: "Array.findFirstIndex" },
+    { property: "findLastIndex", use: "Array.findLastIndex" },
+    { property: "indexOf", use: "String.indexOf or Array.findFirstIndex" },
+    { property: "lastIndexOf", use: "String.lastIndexOf or Array.findLastIndex" },
+    { property: "search", use: "String.search" },
+  ].map(({ property, use }) => ({
+    property,
+    allowObjects: ["Array", "String"],
+    message: `It returns -1 for nothing found. Use Effect's ${use}, which returns an Option.`,
+  })),
+];
+
+/** In a test, a `JSON.parse` that throws fails the test, as it should. */
+const JSON_PARSE = {
+  object: "JSON",
+  property: "parse",
+  message:
+    "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
+};
 
 /**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
@@ -11,7 +40,7 @@ import type { OxlintConfig } from "vite-plus/lint";
  */
 export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
-  extends: [antipattern, correctness, recommended, camocado],
+  extends: [antipattern, correctness, effectNative, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
@@ -34,16 +63,18 @@ export default {
     // Effect code uses Effect's FileSystem, Path and ChildProcess, so the program picks the
     // platform (ADR-0005). Node modules Effect has no counterpart for, such as node:url, pass.
     "effecttsgo/node-builtin-import": "error",
+    // Off: they report every native `map`, `filter` and `join`, which Effect's own source uses far
+    // more than its modules for them. The bans below cover the methods worth replacing.
+    "effecttsgo/prefer-effect-array": "off",
+    "effecttsgo/prefer-effect-number": "off",
+    "effecttsgo/prefer-effect-record": "off",
+    "effecttsgo/prefer-effect-string": "off",
+    // Off: they can't tell `JSON.parse`, banned below, from `JSON.stringify` on our own data.
+    "effecttsgo/global-json": "off",
+    "effecttsgo/global-json-in-effect": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
-    // One way to prompt (ADR-0001). By property alone, so it holds for Flag, Argument and Param.
-    "no-restricted-properties": [
-      "error",
-      {
-        property: "withFallbackPrompt",
-        message: "Ask from the handler, through Ask in @camocado/clikit (ADR-0001).",
-      },
-    ],
+    "no-restricted-properties": ["error", ...BANNED, JSON_PARSE],
     // Off: the plugin turns these on by default, and each reports code already here.
     "typescript/no-base-to-string": "off",
     "typescript/no-misused-spread": "off",
@@ -53,17 +84,26 @@ export default {
   },
   overrides: [
     {
-      // Node's own modules are right here: Pack's options run only while a CLI is built, the
-      // lint plugin doesn't use Effect, a CLI's stub runs before its bundle loads, and a test
-      // sets up real files outside any Effect.
-      files: [
-        "packages/clikit/src/pack/**/*.ts",
-        "packages/oxlint-plugin/**/*.ts",
-        "packages/repokit/bin/bin.mjs",
-        "packages/repokit/templates/build/bin.mjs",
-        "**/test/**/*.ts",
-      ],
+      files: ["**/test/**/*.ts"],
+      rules: { "no-restricted-properties": ["error", ...BANNED] },
+    },
+    {
+      // Pack's options run only while a CLI is built, outside any Effect.
+      files: ["packages/clikit/src/pack/**/*.ts"],
       rules: { "effecttsgo/node-builtin-import": "off" },
+    },
+    {
+      // A CLI's stub runs before its bundle, and so Effect, loads.
+      files: ["packages/repokit/bin/bin.mjs", "packages/repokit/templates/build/bin.mjs"],
+      rules: {
+        "effecttsgo/node-builtin-import": "off",
+        "no-restricted-properties": ["error", ...BANNED],
+      },
+    },
+    {
+      // The lint plugin doesn't depend on Effect, so it can't use Effect's modules.
+      files: ["packages/oxlint-plugin/**/*.ts"],
+      rules: { "effecttsgo/node-builtin-import": "off", "no-restricted-properties": "off" },
     },
     {
       // `rk pkg add` generates a new package's dependencies, so the manifest beside a

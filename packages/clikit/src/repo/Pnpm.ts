@@ -3,7 +3,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Path, Schema } from "effect";
+import { Effect, Path, Predicate, Record, Schema } from "effect";
 import * as Yaml from "effect/encoding/Yaml";
 import { ChildProcess } from "effect/process";
 import * as Draft from "../Draft.ts";
@@ -64,11 +64,7 @@ export const packageManager: PackageManager.PackageManager = {
     const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
     return {
       file: yield* workspaceFile(root),
-      entries: Object.fromEntries(
-        Object.entries(all).flatMap(([name, catalog]) =>
-          catalog === null ? [] : [[name, catalog]],
-        ),
-      ),
+      entries: Record.filter(all, Predicate.isNotNull),
     };
   }),
   overrides: Effect.fn("Pnpm.overrides")(function* (root) {
