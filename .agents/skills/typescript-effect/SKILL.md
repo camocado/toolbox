@@ -36,6 +36,12 @@ Check these before guessing:
 - the nearest `AGENTS.md` and any project-local Effect practices doc
 - the installed `effect` package, as above
 
+## Effect's Own First
+
+Before writing a fake, a helper or a formatter, search the installed `effect` for it, `effect/testing` included. It already has `TestTerminal`, `TestConsole`, `Stdio.layerTest` and `Formatter`.
+
+Call a service through its module's functions: `yield* Console.log("a")`. Yield the service itself, `yield* Console.Console`, only to pass it on or replace it.
+
 ## Branch Chooser
 
 Read only the branch references that match the task.
@@ -82,6 +88,17 @@ This skill is read after [[typescript]], and its rules still hold in Effect code
 - Prefer Effect HTTP client modules for outgoing HTTP in Effect applications when their typed errors, layers, and client transforms are useful.
 - Prefer Effect-aware tests, explicit layers, and deterministic synchronization over sleeps.
 - Decode unknown wire input with `Schema.decodeUnknownEffect(...)`; use `schema.makeEffect(...)` for typed constructor input with validation. Reserve throwing `schema.make(...)` for trusted construction, and never use casts to skip validation.
+
+## Plain Data
+
+Native array, string and object methods are the default, and Effect's own source uses them far more than `Array` and `Record`. Use Effect's version where it adds something:
+
+- **Position or search**: `Array.findFirstIndex`, `Array.findLastIndex`, `String.indexOf`, `String.lastIndexOf` and `String.search` return an `Option`. The native ones return `-1`, which no type makes the caller handle.
+- **First match**: `Array.findFirst` when the code goes on to use the `Option`; native `find` when `undefined` is handled on the spot.
+- **Same keys, new values, or fewer entries**: `Record.map(self, f)` and `Record.filter(self, predicate)`, rather than rebuilding the record from `Object.entries`.
+- **Keys of a record fixed in our own code**: `Record.keys`, which types them as that record's keys. For decoded data use `Object.keys`, as the value may hold others.
+- **Reading JSON**: decode with `Schema.fromJsonString(schema)`, so bad input is a typed failure. `JSON.stringify` is fine for our own plain data.
+- **Everything else** (`map`, `filter`, `join`, `split`): the native method.
 
 ## Quick Selection Guide
 
