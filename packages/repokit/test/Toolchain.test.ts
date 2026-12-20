@@ -1,11 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Schema } from "effect";
+import { Effect, FileSystem, Layer, Path } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
+import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as Repo from "#src/internal/repo/repo";
 import * as Settings from "#src/internal/repo/settings";
 import { SETTINGS } from "./settings.ts";
@@ -16,26 +17,10 @@ import { SETTINGS } from "./settings.ts";
  * symlink, since macOS's /tmp is one and vp ls reports real paths.
  */
 
-const RootManifest = Schema.fromJsonString(
-  Schema.Struct({
-    devEngines: Schema.Struct({
-      packageManager: Schema.Struct({ name: Schema.Literal("pnpm"), version: Schema.String }),
-    }),
-  }),
+/** Keeps fixtures on this Repo's pnpm. */
+const devEngines = Effect.flatMap(Path.Path, (path) =>
+  TestPnpm.devEngines(path.resolve(import.meta.dirname, "../../..")),
 );
-
-/**
- * Which pnpm a fixture's Repo is on: this Repo's. Keeps fixtures off the registry: without a
- * version, `vp` looks up the latest pnpm there, and unless `onFail` is "ignore", pnpm looks up
- * the version it's given.
- */
-const devEngines = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const text = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../package.json"));
-  const { devEngines } = yield* Schema.decodeEffect(RootManifest)(text);
-  return { packageManager: { ...devEngines.packageManager, onFail: "ignore" } };
-});
 
 const rootManifest = Effect.map(devEngines, (devEngines) =>
   JSON.stringify({

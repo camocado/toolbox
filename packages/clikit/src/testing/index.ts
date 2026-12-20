@@ -20,3 +20,11 @@ export * as TestDraft from "./TestDraft.ts";
  * @since 1.0.0
  */
 export * as TestCli from "./TestCli.ts";
+
+/**
+ * Keeps a Repo made for a test on a pnpm that is installed already, so running
+ * the real one there looks nothing up online.
+ *
+ * @since 1.0.0
+ */
+export * as TestPnpm from "./TestPnpm.ts";
