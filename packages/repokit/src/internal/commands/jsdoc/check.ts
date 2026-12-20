@@ -29,15 +29,19 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
     const none = "No examples to check";
     return [yield* Passed.line({ count: 0, none, one: none, many: none })];
   }
-  return yield* Effect.forEach(packages, ({ packageName, examples }) => {
-    const name = style.code(packageName);
-    return Passed.line({
-      count: examples,
-      none: `No examples to check in ${name}`,
-      one: `1 example in ${name} typechecks`,
-      many: `All ${examples} examples in ${name} typecheck`,
-    });
-  });
+  return yield* Effect.forEach(
+    packages,
+    ({ packageName, examples }) => {
+      const name = style.code(packageName);
+      return Passed.line({
+        count: examples,
+        none: `No examples to check in ${name}`,
+        one: `1 example in ${name} typechecks`,
+        many: `All ${examples} examples in ${name} typecheck`,
+      });
+    },
+    { concurrency: 1 },
+  );
 });
 
 /**
@@ -68,7 +72,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
             problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
             fix: Findings.manual(TsCompiler.fix({ cli: cli.name, tool })),
           }),
-        { discard: true },
+        { concurrency: 1, discard: true },
       );
       return JsdocCheckResult.make({ checked: 0, packages: [] });
     }
@@ -84,7 +88,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
         problem: `${code} ${message}`,
         fix: Findings.unknown,
       }),
-    { discard: true },
+    { concurrency: 1, discard: true },
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);
   return JsdocCheckResult.make({ checked, packages });
@@ -96,7 +100,7 @@ export const check = Command.make(
   {
     compiler: Argument.String("compiler").pipe(
       Argument.withDescription(
-        `A tsc-compatible compiler and its arguments for this run, after -- (default: the one ${Settings.asWritten("tsCompiler")} and ${Settings.asWritten("effectTsGo")} name)`,
+        `A tsc-compatible compiler and its arguments for this run, after -- (default: the one ${Settings.asWritten({ key: "tsCompiler" })} and ${Settings.asWritten({ key: "effectTsGo" })} name)`,
       ),
       Argument.variadic(),
     ),

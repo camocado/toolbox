@@ -50,7 +50,7 @@ export class InvalidJson extends Schema.TaggedError<InvalidJson>(`${TypeId}/Inva
 /** The value in `text`, which is JSON, with or without comments. */
 const parse = (path: string, text: string) =>
   Effect.fromResult(JsonText.parse(text)).pipe(
-    Effect.mapError((error) => new InvalidJson({ path, problem: error.message })),
+    Effect.mapError((error) => InvalidJson.make({ path, problem: error.message })),
   );
 
 /**
@@ -65,7 +65,8 @@ const parse = (path: string, text: string) =>
  */
 export const read = Effect.fn("Json.read")(function* (path: string) {
   const draft = yield* Draft.Draft;
-  return yield* parse(path, yield* draft.readFileString(path));
+  const text = yield* draft.readFileString(path);
+  return yield* parse(path, text);
 });
 
 /**
@@ -101,7 +102,10 @@ export const edit = Effect.fn("Json.edit")(function* (
     // Read back, so a layout this can't follow costs its formatting and never its value.
     const held = yield* Effect.option(parse(path, changed));
     const asAsked = Option.exists(held, (value) => Equal.equals(value, next));
-    yield* draft.writeFileString(path, asAsked ? changed : JsonText.replaced(text, next));
+    yield* draft.writeFileString(
+      path,
+      asAsked ? changed : JsonText.replaced({ text, after: next }),
+    );
     yield* (yield* JsonEdits.RecordEdit)(withoutTrailingSeparator(path));
   }
 });

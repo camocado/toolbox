@@ -1,4 +1,10 @@
-import { antipattern, correctness, effectNative, recommended } from "@effect/tsgo/oxlint-presets";
+import {
+  antipattern,
+  correctness,
+  effectNative,
+  recommended,
+  style,
+} from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
@@ -31,6 +37,13 @@ const JSON_PARSE = {
     "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
 };
 
+/** Every Effect rule, off, for files that don't use Effect. */
+const EFFECT_OFF = Object.fromEntries(
+  [antipattern, correctness, effectNative, style]
+    .flatMap(({ rules }) => Object.keys(rules ?? {}))
+    .map((rule) => [rule, "off" as const]),
+);
+
 /**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
  * read it directly. The Effect rules need the Effect-patched Oxlint binding,
@@ -40,7 +53,7 @@ const JSON_PARSE = {
  */
 export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
-  extends: [antipattern, correctness, effectNative, recommended, camocado],
+  extends: [antipattern, correctness, effectNative, style, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
@@ -75,6 +88,9 @@ export default {
     // Off: they can't tell `JSON.parse`, banned below, from `JSON.stringify` on our own data.
     "effecttsgo/global-json": "off",
     "effecttsgo/global-json-in-effect": "off",
+    // Off: our own `camocado/effect-ids` holds keys to another form. This one puts an internal
+    // module's path in its key, which then changes when the file moves.
+    "effecttsgo/deterministic-keys": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
     "no-restricted-properties": ["error", ...BANNED, JSON_PARSE],
@@ -87,28 +103,22 @@ export default {
   },
   overrides: [
     {
-      // In a test, a `JSON.parse` that throws fails the test, as it should.
       files: ["**/test/**/*.ts"],
-      rules: { "no-restricted-properties": ["error", ...BANNED] },
+      rules: {
+        // A `JSON.parse` that throws fails the test, as it should.
+        "no-restricted-properties": ["error", ...BANNED],
+        // `expect(yield* …)` reads well as it is.
+        "effecttsgo/yield-in-call-argument": "off",
+        // Whether a test's own steps run in parallel decides nothing.
+        "effecttsgo/missing-concurrency-option": "off",
+        // How a test's helper can be called doesn't matter.
+        "effecttsgo/missing-pipeable-signature": "off",
+      },
     },
     {
       // Pack's options run only while a CLI is built, outside any Effect.
       files: ["packages/clikit/src/pack/**/*.ts"],
       rules: { "effecttsgo/node-builtin-import": "off" },
-    },
-    {
-      // A CLI's stub runs before its bundle, and so Effect, loads: it reads its package's name
-      // with Node's `fs` and `JSON.parse`.
-      files: ["packages/repokit/bin/bin.mjs", "packages/repokit/templates/build/bin.mjs"],
-      rules: {
-        "effecttsgo/node-builtin-import": "off",
-        "no-restricted-properties": ["error", ...BANNED],
-      },
-    },
-    {
-      // The lint plugin doesn't depend on Effect, so it can't use Effect's modules.
-      files: ["packages/oxlint-plugin/**/*.ts"],
-      rules: { "effecttsgo/node-builtin-import": "off", "no-restricted-properties": "off" },
     },
     {
       // `rk pkg add` generates a new package's dependencies, so the manifest beside a
@@ -152,6 +162,12 @@ export default {
           },
         ],
       },
+    },
+    {
+      // No Effect in these: a CLI's stub runs before its bundle, and so Effect, loads, and the
+      // lint plugin doesn't depend on it. Last, so it also holds for the plugin's tests.
+      files: ["**/*.mjs", "packages/oxlint-plugin/**/*.ts"],
+      rules: { ...EFFECT_OFF, "no-restricted-properties": "off" },
     },
   ],
   // Effect's presets only warn, so a warning fails the check too: a rule that is on holds.

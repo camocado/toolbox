@@ -106,11 +106,11 @@ const advised = (handler: Effect.Effect<{ readonly word: string }, Refused>) =>
   );
 const advise = Command.make("advise", {}, () => advised(Effect.succeed({ word: "hey" })));
 const adviseFailing = Command.make("advise-failing", {}, () =>
-  advised(Effect.fail(new Refused({ what: "speak" }))),
+  Effect.fail(Refused.make({ what: "speak" })).pipe(advised),
 );
 
 const deep = Command.make("deep").pipe(
-  Command.withSubcommands([failing("down", new Plain({ message: "deep down" }))]),
+  Command.withSubcommands([failing("down", Plain.make({ message: "deep down" }))]),
 );
 
 const deployTarget = Argument.String("target").pipe(Argument.optional, Ask.ifMissing);
@@ -242,7 +242,7 @@ const survey = Command.make(
         textBefore: "The colour goes on the badge.",
       });
       if (options.fail) {
-        return yield* new Refused({ what: "paint" });
+        return yield* Refused.make({ what: "paint" });
       }
       return { name, colour };
     }).pipe(
@@ -484,11 +484,11 @@ const toy = Command.make("toy").pipe(
     pair,
     miswired,
     miswiredPick,
-    failing("refuse", new Refused({ what: "go" })),
+    failing("refuse", Refused.make({ what: "go" })),
     Command.make(
       "lose",
       { paths: Argument.String("path").pipe(Argument.variadic()) },
-      ({ paths }) => Effect.fail(new Lost({ paths })),
+      ({ paths }) => Effect.fail(Lost.make({ paths })),
     ),
     Command.make("root", {}, () =>
       Effect.gen(function* () {
@@ -500,8 +500,8 @@ const toy = Command.make("toy").pipe(
         }),
       ),
     ),
-    failing("plain", new Plain({ message: "plainly not" })),
-    failing("teapot", new Teapot({ message: "short and stout" })),
+    failing("plain", Plain.make({ message: "plainly not" })),
+    failing("teapot", Teapot.make({ message: "short and stout" })),
     Command.make("crash", {}, () => Effect.die(new Error("boom"))),
     Command.make("halt", {}, () => Effect.interrupt),
     deep,
@@ -518,7 +518,7 @@ const run = (args: ReadonlyArray<string>, machine: Machine = {}) =>
 
 /** Run the toy on `args`; the defect it died with, if it did. */
 const defectOf = (args: ReadonlyArray<string>, machine: Machine) =>
-  Effect.map(run(args, machine), ({ exit }) => Result.getSuccess(Exit.findDefect(exit)));
+  run(args, machine).pipe(Effect.map(({ exit }) => Exit.findDefect(exit).pipe(Result.getSuccess)));
 
 /** Presses each key, by its name, such as `down`. */
 const press = (...names: ReadonlyArray<string>) =>
@@ -851,7 +851,7 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const { code, exit, stdout, stderr } = yield* Toy.run({ command: toy, args: ["erase"] });
         expect(code).toBe(1);
-        const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+        const error = Exit.findErrorOption(exit).pipe(Option.getOrUndefined);
         expect(error).toBeInstanceOf(CliKitError.MissingInput);
         expect(error).toMatchObject({
           param: "auto-confirm",
@@ -874,7 +874,7 @@ layer(NodeServices.layer)((it) => {
           args: ["erase", ...given, "--no-input"],
         });
         expect(code).toBe(1);
-        const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+        const error = Exit.findErrorOption(exit).pipe(Option.getOrUndefined);
         expect(error).toBeInstanceOf(CliKitError.MissingInput);
         expect(error).toMatchObject({ usage: "toy erase --no-input --auto-confirm" });
       }),
@@ -1649,7 +1649,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("from the CLI's layer is printed as one from a command", () =>
       Effect.gen(function* () {
-        const failing = Layer.effectDiscard(Effect.fail(new Refused({ what: "start" })));
+        const failing = Effect.fail(Refused.make({ what: "start" })).pipe(Layer.effectDiscard);
         const { code, stderr } = yield* Toy.run({
           command: toy.pipe(Command.provide(failing)),
           args: ["greet"],

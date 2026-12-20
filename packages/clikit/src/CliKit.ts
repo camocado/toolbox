@@ -151,11 +151,9 @@ const base = Layer.unwrap(
 );
 
 const rooted = (options: { readonly rootMarker?: RootMarker }) =>
-  Layer.unwrap(
-    Effect.map(
-      options.rootMarker === undefined ? RootSearch.here : RootSearch.find(options.rootMarker),
-      (root) => Layer.merge(Layer.succeed(Root, root), Formatter.layer({ root })),
-    ),
+  (options.rootMarker === undefined ? RootSearch.here : RootSearch.find(options.rootMarker)).pipe(
+    Effect.map((root) => Layer.merge(Layer.succeed(Root, root), Formatter.layer({ root }))),
+    Layer.unwrap,
   );
 
 /**

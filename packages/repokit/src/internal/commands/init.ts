@@ -55,7 +55,10 @@ const ask = Effect.fnUntraced(function* <A, DE extends Error, E, R>(
     current ??
     (Option.isSome(question.provided)
       ? undefined
-      : Option.getOrUndefined(yield* Effect.orElseSucceed(found, () => Option.none())));
+      : yield* found.pipe(
+          Effect.orElseSucceed(() => Option.none<A>()),
+          Effect.map(Option.getOrUndefined),
+        ));
   const shown = start === undefined ? undefined : show(start);
   return yield* Ask.String({
     ...question,
@@ -89,7 +92,7 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
   const listed = yield* (yield* Repo.Repo).listedCompiler;
   const found = tsCompiler ?? Option.getOrUndefined(listed.tsCompiler);
   if (found === undefined) {
-    return yield* new RepoError.NoCompilerListed();
+    return yield* RepoError.NoCompilerListed.make();
   }
   return { tsCompiler: found, effectTsGo: effectTsGo ?? listed.effectTsGo };
 });
@@ -120,7 +123,7 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
       // As CliKit resolves the root: one that can't be is used as it is.
       const folder = yield* fs.realPath(cwd).pipe(Effect.orElseSucceed(() => cwd));
       if (folder !== root) {
-        return yield* new RepoError.InsideRepo({ folder, root, initCommand: yield* initCommand });
+        return yield* RepoError.InsideRepo.make({ folder, root, initCommand: yield* initCommand });
       }
     }),
   );
@@ -136,7 +139,7 @@ export const init = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       if ((yield* repo.workspacePatterns).length === 0) {
-        return yield* new RepoError.NoWorkspacePatterns({
+        return yield* RepoError.NoWorkspacePatterns.make({
           root: repo.root,
           initCommand: yield* initCommand,
         });

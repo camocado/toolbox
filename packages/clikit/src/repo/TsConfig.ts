@@ -21,11 +21,11 @@ export const TsConfig = Schema.Struct({
   /** The config, or configs, this one starts from, as written. */
   extends: Schema.optionalKey(Schema.Union([Schema.String, Schema.Array(Schema.String)])),
   /** Which files it covers. */
-  include: Schema.optionalKey(Schema.Array(Schema.String)),
+  include: Schema.String.pipe(Schema.Array, Schema.optionalKey),
   /** The compiler's options. */
   compilerOptions: Schema.optionalKey(Schema.JsonObject),
   /** The projects built before this one. */
-  references: Schema.optionalKey(Schema.Array(Schema.Struct({ path: Schema.String }))),
+  references: Schema.Struct({ path: Schema.String }).pipe(Schema.Array, Schema.optionalKey),
 });
 /**
  * The parts of a tsconfig a Repo CLI most often reads.
@@ -61,7 +61,7 @@ export class InvalidTsConfig extends Schema.TaggedError<InvalidTsConfig>(
 
 const decodeAs = <A>(file: string, schema: Schema.Decoder<A>, json: unknown) =>
   Schema.decodeUnknownEffect(schema)(json).pipe(
-    Effect.mapError((error) => new InvalidTsConfig({ path: file, issue: error.message })),
+    Effect.mapError((error) => InvalidTsConfig.make({ path: file, issue: error.message })),
   );
 
 /**
@@ -72,7 +72,8 @@ const decodeAs = <A>(file: string, schema: Schema.Decoder<A>, json: unknown) =>
  * @since 1.0.0
  */
 export const read = Effect.fn("TsConfig.read")(function* (file: string) {
-  return yield* decodeAs(file, TsConfig, yield* Json.read(file));
+  const json = yield* Json.read(file);
+  return yield* decodeAs(file, TsConfig, json);
 });
 
 /**
@@ -94,7 +95,9 @@ export const edit = Effect.fn("TsConfig.edit")(function* (
   file: string,
   f: (json: Schema.JsonObject) => Schema.JsonObject,
 ) {
-  const next = f(yield* decodeAs(file, Schema.JsonObject, yield* Json.read(file)));
+  const json = yield* Json.read(file);
+  const config = yield* decodeAs(file, Schema.JsonObject, json);
+  const next = f(config);
   yield* Json.edit(file, () => next);
 });
 

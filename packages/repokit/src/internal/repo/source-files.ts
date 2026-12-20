@@ -40,7 +40,7 @@ export const filesIn = Effect.fnUntraced(function* (options: Options) {
       ),
       { root: dir },
     )
-    .pipe(fileSystemFailed("read", dir));
+    .pipe(fileSystemFailed({ operation: "read", path: dir }));
 });
 
 /**
@@ -54,7 +54,10 @@ export const textsIn = Effect.fnUntraced(function* (options: Options) {
   const texts = new Map<string, string>();
   for (const file of yield* filesIn(options)) {
     const full = path.join(options.dir, file);
-    texts.set(file, yield* fs.readFileString(full).pipe(fileSystemFailed("read", full)));
+    const text = yield* fs
+      .readFileString(full)
+      .pipe(fileSystemFailed({ operation: "read", path: full }));
+    texts.set(file, text);
   }
   return texts;
 });

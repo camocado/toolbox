@@ -232,26 +232,29 @@ const show = Effect.gen(function* () {
  * @since 1.0.0
  */
 export const outputText = (result: Committed) =>
-  Effect.map(Effect.all([show, madeLine]), ([s, made]): ReadonlyArray<string> => {
-    if (result.changes.length === 0 && result.runs.length === 0) {
-      return [];
-    }
-    return result.dryRun
-      ? [
-          `${s.tag("dry run", s.style.caution)} nothing written. Would:`,
-          ...result.changes.map(
-            Change.Change.match({
-              Create: ({ path }) => `  ${s.label("create", s.style.addition)} ${s.path(path)}`,
-              Update: ({ path }) => `  ${s.label("update", s.style.alteration)} ${s.path(path)}`,
-              Remove: ({ path }) => `  ${s.label("remove", s.style.danger)} ${s.path(path)}`,
-            }),
-          ),
-          ...result.runs.map(
-            (label) => `  ${s.label("run", Function.identity)} ${s.style.code(label)}`,
-          ),
-        ]
-      : result.changes.map(made);
-  });
+  Effect.map(
+    Effect.all([show, madeLine], { concurrency: 1 }),
+    ([s, made]): ReadonlyArray<string> => {
+      if (result.changes.length === 0 && result.runs.length === 0) {
+        return [];
+      }
+      return result.dryRun
+        ? [
+            `${s.tag("dry run", s.style.caution)} nothing written. Would:`,
+            ...result.changes.map(
+              Change.Change.match({
+                Create: ({ path }) => `  ${s.label("create", s.style.addition)} ${s.path(path)}`,
+                Update: ({ path }) => `  ${s.label("update", s.style.alteration)} ${s.path(path)}`,
+                Remove: ({ path }) => `  ${s.label("remove", s.style.danger)} ${s.path(path)}`,
+              }),
+            ),
+            ...result.runs.map(
+              (label) => `  ${s.label("run", Function.identity)} ${s.style.code(label)}`,
+            ),
+          ]
+        : result.changes.map(made);
+    },
+  );
 
 /**
  * The advice after a Draft's Result: the after-commit actions left for the

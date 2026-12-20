@@ -163,7 +163,7 @@ export const fullName = (options: {
   return name.scope === undefined || name.scope === scope
     ? Effect.succeed(`${scope}/${name.name}`)
     : Effect.fail(
-        new RepoError.OutsideScope({ given: name.scope, scope, unscoped: name.name, visibility }),
+        RepoError.OutsideScope.make({ given: name.scope, scope, unscoped: name.name, visibility }),
       );
 };
 
@@ -198,7 +198,9 @@ export interface ScopesInUse {
 /** The scope most of `members` are named in: the first by name, of those used equally. */
 const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<Settings.Scope> => {
   const scopes = members
-    .flatMap(({ manifest: { name } }) => (name?.includes("/") ? name.split("/", 1) : []))
+    .flatMap(({ manifest: { name } }) =>
+      name !== undefined && name.includes("/") ? name.split("/", 1) : [],
+    )
     .filter(Schema.is(Settings.Scope));
   const counts = Map.groupBy(scopes.sort(), (scope) => scope);
   // The sort is stable, so equal counts stay in name order.
@@ -318,7 +320,7 @@ export const find = (
   return found !== undefined
     ? Effect.succeed({ member: found, folder: path.basename(found.dir) })
     : Effect.fail(
-        new RepoError.UnknownPackage({
+        RepoError.UnknownPackage.make({
           packageName: input,
           where: options.where,
           available: among

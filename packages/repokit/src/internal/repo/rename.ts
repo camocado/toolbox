@@ -19,9 +19,18 @@ export const REPO_EXTENSIONS: ReadonlyArray<string> = [".ts", ".tsx", ".json"];
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 /**
+ * `text` with the name `from` changed to `to`.
+ *
  * Not followed by a name character, so renaming @repo/foo leaves @repo/foo-extra alone.
  *
  * @internal
  */
-export const inText = (text: string, from: string, to: string) =>
-  text.replace(new RegExp(`${escapeRegExp(from)}(?![\\w-])`, "g"), to);
+export const inText = ({
+  text,
+  from,
+  to,
+}: {
+  readonly text: string;
+  readonly from: string;
+  readonly to: string;
+}) => text.replace(new RegExp(`${escapeRegExp(from)}(?![\\w-])`, "g"), to);

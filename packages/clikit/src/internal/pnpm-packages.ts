@@ -3,7 +3,7 @@ import { ChildProcess } from "effect/process";
 import * as PackageManager from "../repo/PackageManager.ts";
 import * as Subprocess from "../Subprocess.ts";
 
-const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
+const Projects = Schema.Struct({ path: Schema.String }).pipe(Schema.Array, Schema.fromJsonString);
 
 /**
  * The folders in the JSON `pnpm ls` prints for a Repo's packages, however it was
@@ -22,7 +22,7 @@ export const listedPackages = Effect.fnUntraced(function* (
     label,
   });
   const projects = yield* Schema.decodeEffect(Projects)(output).pipe(
-    Effect.mapError(() => new PackageManager.UnexpectedOutput({ command: label, output })),
+    Effect.mapError(() => PackageManager.UnexpectedOutput.make({ command: label, output })),
   );
   return projects.map((project) => project.path);
 });

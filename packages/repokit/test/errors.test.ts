@@ -31,7 +31,7 @@ export const unprinted: [Unprinted] extends [never] ? "none" : Unprinted = "none
 export const found: "HasDependents" extends keyof Errors ? true : false = true;
 
 it("HasDependents lists every manifest that still lists the package", () => {
-  const error = new RepoError.HasDependents({
+  const error = RepoError.HasDependents.make({
     packageName: "@repo/x",
     dependents: [
       { path: "/repo/packages/y/package.json", field: "dependencies" },

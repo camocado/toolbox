@@ -215,7 +215,8 @@ export const make = Effect.gen(function* () {
           ...watch,
           beforeChange: Effect.fnUntraced(function* (path: string, now: ReadNow) {
             if (!(yield* Ref.get(touched)).has(path)) {
-              const before = yield* DraftWatch.entryAt(yield* now, path);
+              const read = yield* now;
+              const before = yield* DraftWatch.entryAt(read, path);
               yield* Ref.update(touched, (all) => new Map([...all, [path, { before, now }]]));
             }
           }),
@@ -228,8 +229,9 @@ export const make = Effect.gen(function* () {
       );
       const jsonFiles = yield* Ref.get(editedAsJson);
       for (const [path, { before, now }] of yield* Ref.get(touched)) {
-        const after = yield* DraftWatch.entryAt(yield* now, path);
-        if (!DraftWatch.isUnchanged(before, after)) {
+        const read = yield* now;
+        const after = yield* DraftWatch.entryAt(read, path);
+        if (!DraftWatch.isUnchanged({ before, after })) {
           const lines = changeLines({ before, after, isJson: jsonFiles.has(path) });
           yield* add({ location: path, problem, fix: Fix.cases.Automatic.make({ lines }) });
         }

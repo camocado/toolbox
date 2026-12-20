@@ -23,7 +23,7 @@ export const requireInstalled = Effect.gen(function* () {
   const [missing] = yield* repo.missingTools([TsCompiler.compiler(tsCompiler)]);
   if (missing !== undefined) {
     const cli = yield* Ask.CommandTree;
-    return yield* new RepoError.CompilerNotInstalled({
+    return yield* RepoError.CompilerNotInstalled.make({
       tsCompiler,
       fix: TsCompiler.fix({ cli: cli.name, tool: missing }),
     });

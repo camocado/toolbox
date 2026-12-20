@@ -109,8 +109,10 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       kind: dir === root ? "root" : "package",
       patterns,
       json,
-      manifest: yield* Manifest.decode(json, path.join(dir, "package.json")),
-      hasBuildConfig: yield* draft.exists(buildConfig).pipe(fileSystemFailed("stat", buildConfig)),
+      manifest: yield* Manifest.decode({ json, path: path.join(dir, "package.json") }),
+      hasBuildConfig: yield* draft
+        .exists(buildConfig)
+        .pipe(fileSystemFailed({ operation: "stat", path: buildConfig })),
     } satisfies Member;
   });
 
@@ -124,7 +126,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     overrides: toolchain.overrides.pipe(RepoError.draftFailed),
     templatesDir,
     all: repo.packages.pipe(
-      Effect.flatMap((packages) => Effect.forEach(packages, memberOf)),
+      Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       RepoError.draftFailed,
       Effect.withSpan("Members.all"),
     ),
@@ -134,8 +136,9 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     }, RepoError.draftFailed),
     sources: Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      return yield* Effect.filter(yield* options.sources, (file) =>
-        draft.exists(file).pipe(fileSystemFailed("stat", file)),
+      const files = yield* options.sources;
+      return yield* Effect.filter(files, (file) =>
+        draft.exists(file).pipe(fileSystemFailed({ operation: "stat", path: file })),
       );
     }).pipe(Effect.withSpan("Members.sources")),
   });
@@ -156,7 +159,8 @@ export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const { root } = yield* LibraryRepo.Repo;
-      const resolved = (dir: string) => fs.realPath(dir).pipe(fileSystemFailed("resolve", dir));
+      const resolved = (dir: string) =>
+        fs.realPath(dir).pipe(fileSystemFailed({ operation: "resolve", path: dir }));
       return yield* make({
         templatesDir: yield* resolved(options.templatesDir),
         sources: SourceFiles.filesIn({

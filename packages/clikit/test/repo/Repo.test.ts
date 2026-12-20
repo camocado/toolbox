@@ -143,7 +143,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         const tools = Toolchain.layer({ packageManagers: [] }).pipe(
           Layer.provide(Layer.succeed(CliKit.Root, yield* fixture(files))),
         );
-        const error = yield* Effect.flip(Layer.build(tools));
+        const error = yield* Layer.build(tools).pipe(Effect.flip);
         expect(error).toMatchObject({ _tag: "UnsupportedPackageManager" });
         expect("found" in error ? error.found : undefined).toBe(found);
       }),
@@ -252,7 +252,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
     Effect.gen(function* () {
       const root = yield* fixture({ "yarn.lock": "" });
-      const error = yield* Effect.flip(Layer.build(toolsAt(root)));
+      const error = yield* Layer.build(toolsAt(root)).pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "UnsupportedPackageManager", found: "yarn" });
       expect(error.message).toContain("uses yarn, which isn't supported yet; supported: pnpm");
     }),

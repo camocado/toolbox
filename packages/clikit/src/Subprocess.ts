@@ -34,8 +34,8 @@ const start = (options: Run) =>
     stdout: "pipe",
     stderr: "pipe",
   }).pipe(
-    Effect.mapError(
-      (cause) => new CliKitError.ProcessNotStarted({ command: labelOf(options), cause }),
+    Effect.mapError((cause) =>
+      CliKitError.ProcessNotStarted.make({ command: labelOf(options), cause }),
     ),
   );
 
@@ -46,7 +46,7 @@ const checkExitCode = ({
   readonly command: string;
   readonly exitCode: number;
 }) =>
-  exitCode === 0 ? Effect.void : Effect.fail(new CliKitError.ProcessExited({ command, exitCode }));
+  exitCode === 0 ? Effect.void : Effect.fail(CliKitError.ProcessExited.make({ command, exitCode }));
 
 /**
  * Sends a tool's stdout and stderr to the CLI's stderr as the tool runs.
@@ -110,7 +110,7 @@ export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(funct
   const handle = yield* start(options);
   const [output, exitCode] = yield* Effect.all(
     [
-      Stream.mkString(Stream.decodeText(handle.stdout)),
+      handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
       handle.exitCode,
       Stream.run(handle.stderr, stdio.stderr({ endOnDone: false })),
     ],

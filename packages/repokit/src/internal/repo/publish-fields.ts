@@ -82,10 +82,13 @@ const mergeFragment = (
  *
  * @internal
  */
-export const withDefaults = (
-  json: Schema.JsonObject,
-  fragment: Schema.JsonObject,
-): Schema.JsonObject => {
+export const withDefaults = ({
+  json,
+  fragment,
+}: {
+  readonly json: Schema.JsonObject;
+  readonly fragment: Schema.JsonObject;
+}): Schema.JsonObject => {
   const merged = mergeFragment(json, fragment, true);
   return { ...merged, exports: withManifestExport(merged["exports"]) };
 };

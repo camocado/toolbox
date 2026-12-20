@@ -122,9 +122,7 @@ const make = ({ colors }: { readonly colors: boolean }): Service =>
  * @category layers
  * @since 1.0.0
  */
-export const layer = Layer.effect(
-  Style,
-  Effect.map(TerminalCapabilities.TerminalCapabilities, ({ canColor }) =>
-    make({ colors: canColor }),
-  ),
+export const layer = TerminalCapabilities.TerminalCapabilities.pipe(
+  Effect.map(({ canColor }) => make({ colors: canColor })),
+  Layer.effect(Style),
 );

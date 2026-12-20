@@ -46,7 +46,7 @@ const toy = Command.make("toy").pipe(
     Command.make("shout", {}, () =>
       Effect.flatMap(Style.Style, (style) => Console.log(style.bold("hey"))),
     ),
-    Command.make("refuse", {}, () => Effect.fail(new Refused())),
+    Command.make("refuse", {}, () => Effect.fail(Refused.make())),
     Command.make("crash", {}, () => Effect.die("boom")),
     Command.make("pipe", {}, () =>
       Effect.gen(function* () {
@@ -88,8 +88,9 @@ const toy = Command.make("toy").pipe(
       }),
     ),
     Command.make("home", {}, () =>
-      Effect.flatMap(Config.option(Config.String("HOME")), (home) =>
-        Console.log(Option.isSome(home)),
+      Config.String("HOME").pipe(
+        Config.option,
+        Effect.flatMap((home) => Console.log(Option.isSome(home))),
       ),
     ),
     Command.make("read", {}, () =>

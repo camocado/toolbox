@@ -22,8 +22,8 @@ layer(NodeServices.layer)((it) => {
       const ended = yield* Effect.all(
         {
           status: ran.exitCode,
-          stdout: Stream.mkString(Stream.decodeText(ran.stdout)),
-          stderr: Stream.mkString(Stream.decodeText(ran.stderr)),
+          stdout: ran.stdout.pipe(Stream.decodeText(), Stream.mkString),
+          stderr: ran.stderr.pipe(Stream.decodeText(), Stream.mkString),
         },
         { concurrency: "unbounded" },
       );

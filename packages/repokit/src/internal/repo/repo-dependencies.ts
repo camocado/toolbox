@@ -133,7 +133,9 @@ export const cycleThrough = (options: {
     Option.map(({ path }) => [
       target,
       ...path.flatMap((index) =>
-        Option.toArray(Graph.getNode(graph, index)).flatMap(({ manifest }) => manifest.name ?? []),
+        Graph.getNode(graph, index)
+          .pipe(Option.toArray)
+          .flatMap(({ manifest }) => manifest.name ?? []),
       ),
     ]),
     Option.getOrUndefined,

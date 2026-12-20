@@ -32,7 +32,9 @@ export interface Options<A> extends EffectPrompt.ThemeOptions {
 const size = Effect.gen(function* () {
   const terminal = yield* Terminal.Terminal;
   const known = (length: number) => (length === 0 ? Infinity : length);
-  return { columns: known(yield* terminal.columns), rows: known(yield* terminal.rows) };
+  const columns = yield* terminal.columns;
+  const rows = yield* terminal.rows;
+  return { columns: known(columns), rows: known(rows) };
 });
 
 const themeOf = (options: EffectPrompt.ThemeOptions) =>
@@ -85,16 +87,18 @@ const choiceLines = <A>(options: {
   const title = `${pointer}${paint(theme, choice.title, ...styles)}`;
   if (choice.description === undefined || disabled) return [title];
   const indent = Ansi.width(pointer) + titles + GAP;
-  return Ansi.wrap(choice.description, Math.max(1, columns - indent)).map((line, index) => {
-    const start = index === 0 ? title : "";
-    // What ends bold in a description ends dim too, so dim goes on after it.
-    const dim = paint(
-      theme,
-      line.replaceAll(Ansi.NOT_BOLD, `${Ansi.NOT_BOLD}${Ansi.DIM}`),
-      Ansi.DIM,
-    );
-    return `${start}${" ".repeat(indent - Ansi.width(start))}${dim}`;
-  });
+  return Ansi.wrap({ text: choice.description, columns: Math.max(1, columns - indent) }).map(
+    (line, index) => {
+      const start = index === 0 ? title : "";
+      // What ends bold in a description ends dim too, so dim goes on after it.
+      const dim = paint(
+        theme,
+        line.replaceAll(Ansi.NOT_BOLD, `${Ansi.NOT_BOLD}${Ansi.DIM}`),
+        Ansi.DIM,
+      );
+      return `${start}${" ".repeat(indent - Ansi.width(start))}${dim}`;
+    },
+  );
 };
 
 /**
@@ -194,12 +198,12 @@ const pressed = <A>(options: Options<A>, key: string, current: State) => {
       return Action.NextFrame({ state: (current + 1) % count });
     case "enter":
     case "return":
-      return Option.match(
-        Option.filter(
-          Option.fromUndefinedOr(options.choices[current]),
-          ({ disabled }) => disabled !== true,
-        ),
-        { onNone: () => Action.Beep(), onSome: ({ value }) => Action.Submit({ value }) },
+      return Option.fromUndefinedOr(options.choices[current]).pipe(
+        Option.filter(({ disabled }) => disabled !== true),
+        Option.match({
+          onNone: () => Action.Beep(),
+          onSome: ({ value }) => Action.Submit({ value }),
+        }),
       );
     default:
       return Action.Beep();
@@ -223,6 +227,7 @@ export const make = <A>(options: Options<A>): EffectPrompt.Prompt<A> =>
     process: ({ key }, current) => Effect.succeed(pressed(options, key.name, current)),
     clear: Effect.fnUntraced(function* (current) {
       const { columns } = yield* size;
-      return Ansi.eraseRows(rowsOf(yield* frame(options, current), columns));
+      const lines = yield* frame(options, current);
+      return Ansi.eraseRows(rowsOf(lines, columns));
     }),
   });

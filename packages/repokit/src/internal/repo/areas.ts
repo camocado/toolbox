@@ -44,7 +44,7 @@ export const decodeNew = Effect.fn("Areas.decodeNew")(function* (options: {
   const name = yield* Model.decodeAreaName(options.input);
   const dir = path.join(options.root, WORK, name);
   if (yield* draft.exists(dir)) {
-    return yield* new RepoError.AlreadyExists({ dir });
+    return yield* RepoError.AlreadyExists.make({ dir });
   }
   return { name, dir } satisfies Area;
 });
@@ -80,7 +80,7 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
   const available = yield* list(options.root);
   const name = Option.getOrUndefined(Schema.decodeOption(Model.AreaName)(options.input.trim()));
   if (name === undefined || !available.includes(name)) {
-    return yield* new RepoError.UnknownArea({ areaName: options.input, available });
+    return yield* RepoError.UnknownArea.make({ areaName: options.input, available });
   }
   return { name, dir: path.join(options.root, WORK, name) } satisfies Area;
 });

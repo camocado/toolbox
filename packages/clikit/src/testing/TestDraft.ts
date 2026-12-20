@@ -37,23 +37,27 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
   });
   return yield* HeldChanges.make({
     readFileString: (path) =>
-      Effect.flatMap(Ref.get(memory), ({ files }) => {
-        const contents = files.get(path);
-        return contents === undefined
-          ? Paths.notFound({ method: "readFileString", path })
-          : Effect.succeed(contents);
-      }),
+      Ref.get(memory).pipe(
+        Effect.flatMap(({ files }) => {
+          const contents = files.get(path);
+          return contents === undefined
+            ? Paths.notFound({ method: "readFileString", path })
+            : Effect.succeed(contents);
+        }),
+      ),
     exists: (path) =>
-      Effect.map(Ref.get(memory), ({ files, dirs }) => files.has(path) || dirs.has(path)),
+      Ref.get(memory).pipe(Effect.map(({ files, dirs }) => files.has(path) || dirs.has(path))),
     readDirectory: (path) =>
-      Effect.flatMap(Ref.get(memory), ({ files, dirs }) =>
-        dirs.has(path)
-          ? Effect.succeed(
-              [...files.keys(), ...dirs]
-                .filter((entry) => Paths.isChild({ dir: path, path: entry }))
-                .map((entry) => Paths.nameIn({ dir: path, path: entry })),
-            )
-          : Paths.notFound({ method: "readDirectory", path }),
+      Ref.get(memory).pipe(
+        Effect.flatMap(({ files, dirs }) =>
+          dirs.has(path)
+            ? Effect.succeed(
+                [...files.keys(), ...dirs]
+                  .filter((entry) => Paths.isChild({ dir: path, path: entry }))
+                  .map((entry) => Paths.nameIn({ dir: path, path: entry })),
+              )
+            : Paths.notFound({ method: "readDirectory", path }),
+        ),
       ),
     apply: (change) => Ref.update(memory, (now) => applyTo(now, change)),
   });

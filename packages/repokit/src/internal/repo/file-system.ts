@@ -12,8 +12,8 @@ import * as RepoError from "./repo-error.ts";
  * @internal
  */
 export const fileSystemFailed =
-  (operation: string, path: string) =>
+  ({ operation, path }: { readonly operation: string; readonly path: string }) =>
   <A, R>(
     effect: Effect.Effect<A, PlatformError.PlatformError, R>,
   ): Effect.Effect<A, RepoError.FileSystemFailed, R> =>
-    Effect.mapError(effect, (cause) => new RepoError.FileSystemFailed({ operation, path, cause }));
+    Effect.mapError(effect, (cause) => RepoError.FileSystemFailed.make({ operation, path, cause }));

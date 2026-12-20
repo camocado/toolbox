@@ -60,7 +60,7 @@ export const planText = Effect.fnUntraced(function* (
   result: Draft.Committed,
   done: (show: Show) => ReadonlyArray<string>,
 ) {
-  return result.dryRun ? yield* Draft.outputText(result) : done(yield* show);
+  return yield* result.dryRun ? Draft.outputText(result) : Effect.map(show, done);
 });
 
 /** Why the operator runs each tool. */

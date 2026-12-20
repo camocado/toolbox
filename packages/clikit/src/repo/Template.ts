@@ -49,12 +49,13 @@ export const read = Effect.fn("Template.read")(function* (options: {
         const inside = at === "" ? entry : `${at}/${entry}`;
         const full = path.join(dir, inside);
         if ((yield* fs.stat(full)).type !== "Directory") {
-          files.set(inside, yield* fs.readFileString(full));
+          const text = yield* fs.readFileString(full);
+          files.set(inside, text);
         } else if (!skip.includes(entry)) {
           folders.push(inside);
         }
       }
-      yield* Effect.forEach(folders, readInto, { discard: true });
+      yield* Effect.forEach(folders, readInto, { concurrency: 1, discard: true });
     });
   yield* readInto("");
   const read: ReadonlyMap<string, string> = files;

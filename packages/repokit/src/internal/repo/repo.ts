@@ -373,18 +373,20 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     const src = path.join(dir, "src");
     const config = path.join(dir, "tsconfig.json");
     const checkable =
-      (yield* fs.exists(src).pipe(fileSystemFailed("stat", src))) &&
-      (yield* fs.exists(config).pipe(fileSystemFailed("stat", config)));
+      (yield* fs.exists(src).pipe(fileSystemFailed({ operation: "stat", path: src }))) &&
+      (yield* fs.exists(config).pipe(fileSystemFailed({ operation: "stat", path: config })));
     if (!checkable) {
       return { examples: 0, failures: [] };
     }
     // A run killed outright never removed its directory: this one does.
-    for (const entry of yield* fs.readDirectory(dir).pipe(fileSystemFailed("read", dir))) {
+    for (const entry of yield* fs
+      .readDirectory(dir)
+      .pipe(fileSystemFailed({ operation: "read", path: dir }))) {
       if (entry.startsWith(EXAMPLES_DIR_PREFIX)) {
         const left = path.join(dir, entry);
         yield* fs
           .remove(left, { recursive: true, force: true })
-          .pipe(fileSystemFailed("remove", left));
+          .pipe(fileSystemFailed({ operation: "remove", path: left }));
       }
     }
     const sources = yield* SourceFiles.textsIn({
@@ -405,11 +407,13 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.gen(function* () {
         const tmp = yield* fs
           .makeTempDirectoryScoped({ directory: dir, prefix: EXAMPLES_DIR_PREFIX })
-          .pipe(fileSystemFailed("write", dir));
+          .pipe(fileSystemFailed({ operation: "write", path: dir }));
         const written = new Map<string, DocExamples.Written>();
         for (const [index, one] of examples.entries()) {
           const file = path.join(tmp, `example-${index + 1}.ts`);
-          yield* fs.writeFileString(file, one.example.code).pipe(fileSystemFailed("write", file));
+          yield* fs
+            .writeFileString(file, one.example.code)
+            .pipe(fileSystemFailed({ operation: "write", path: file }));
           written.set(file, one);
         }
         const project = path.join(tmp, "tsconfig.json");
@@ -421,7 +425,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         };
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
-          .pipe(fileSystemFailed("write", project));
+          .pipe(fileSystemFailed({ operation: "write", path: project }));
         const { output, exitCode } = yield* toolchain.exec([
           ...compiler,
           "-p",
@@ -437,7 +441,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode });
+          return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode });
         }
         return { examples: examples.length, failures };
       }),
@@ -447,8 +451,9 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
     readonly compiler: TsCompiler.CompilerCommand;
   }) {
+    const all = yield* members.all;
     const checked = yield* Effect.forEach(
-      yield* members.all,
+      all,
       (member) =>
         Effect.map(checkPackageExamples(member.dir, options.compiler), (result) => ({
           member,
@@ -569,6 +574,8 @@ export const toolchain = Toolchain.layer({
  * @internal
  */
 export const layer = (options: Options) =>
-  Layer.unwrap(Effect.map(CliKit.Root, (root) => layerAt({ ...options, root }))).pipe(
+  CliKit.Root.pipe(
+    Effect.map((root) => layerAt({ ...options, root })),
+    Layer.unwrap,
     Layer.provide(toolchain),
   );

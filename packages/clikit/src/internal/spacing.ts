@@ -55,17 +55,17 @@ export const make = Effect.gen(function* () {
   return Spacer.of({
     spaced: Effect.fn("Spacer.spaced")(function* <A, E, R>(question: Effect.Effect<A, E, R>) {
       const spacing = yield* Spacing.Spacing;
+      const before = yield* Ref.get(block);
       yield* blankLines(
-        Block.$is("NotBegun")(yield* Ref.get(block))
-          ? spacing.questionTopPadding
-          : spacing.questionGap,
+        Block.$is("NotBegun")(before) ? spacing.questionTopPadding : spacing.questionGap,
       );
       const answer = yield* question;
       yield* Ref.set(block, Block.Open());
       return answer;
     }),
     close: Effect.gen(function* () {
-      if (!Block.$is("Open")(yield* Ref.getAndSet(block, Block.Closed()))) {
+      const before = yield* Ref.getAndSet(block, Block.Closed());
+      if (!Block.$is("Open")(before)) {
         return;
       }
       const spacing = yield* Spacing.Spacing;

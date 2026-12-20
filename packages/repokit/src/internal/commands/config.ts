@@ -18,7 +18,7 @@ import * as SettingsOutput from "./settings-output.ts";
 const decodeGiven = <A, E>(
   given: Option.Option<string>,
   decode: (input: string) => Effect.Effect<A, E>,
-) => Effect.transposeOption(Option.map(given, decode));
+) => given.pipe(Option.map(decode), Effect.transposeOption);
 
 /** @internal */
 export const config = Command.make(
@@ -30,10 +30,13 @@ export const config = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const scopes = yield* Effect.all({
-        privateScope: decodeGiven(options.privateScope, Model.decodeScope),
-        publicScope: decodeGiven(options.publicScope, Model.decodeScope),
-      });
+      const scopes = yield* Effect.all(
+        {
+          privateScope: decodeGiven(options.privateScope, Model.decodeScope),
+          publicScope: decodeGiven(options.publicScope, Model.decodeScope),
+        },
+        { concurrency: 1 },
+      );
       const settings = yield* RepoSettings.read({
         ...Record.getSomes(scopes),
         ...Record.getSomes({ tsCompiler: options.tsCompiler }),

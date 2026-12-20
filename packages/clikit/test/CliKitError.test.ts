@@ -4,19 +4,19 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 
 /** CliKit's own errors are part of its contract, shaped like Effect's `CliError`s. */
 
-const missingInput = new CliKitError.MissingInput({
+const missingInput = CliKitError.MissingInput.make({
   param: "template",
   kind: "flag",
   usage: "tool add x --template <template>",
   available: ["a", "b"],
 });
-const emptyChoices = new CliKitError.EmptyChoices({ what: "templates" });
-const processNotStarted = new CliKitError.ProcessNotStarted({
+const emptyChoices = CliKitError.EmptyChoices.make({ what: "templates" });
+const processNotStarted = CliKitError.ProcessNotStarted.make({
   command: "vp install",
   cause: new Error("ENOENT"),
 });
-const processExited = new CliKitError.ProcessExited({ command: "vp install", exitCode: 1 });
-const checkFailed = new CliKitError.CheckFailed({
+const processExited = CliKitError.ProcessExited.make({ command: "vp install", exitCode: 1 });
+const checkFailed = CliKitError.CheckFailed.make({
   findings: [
     {
       location: "a.txt",

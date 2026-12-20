@@ -78,7 +78,9 @@ const byName = Order.mapInput(Order.String, (entry: Entry) => entry.name);
 const entriesIn = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const entries = yield* fs.readDirectoryEntries(dir).pipe(fileSystemFailed("read", dir));
+  const entries = yield* fs
+    .readDirectoryEntries(dir)
+    .pipe(fileSystemFailed({ operation: "read", path: dir }));
   return Array.sort(
     entries.map(({ name, type }): Entry => ({
       name,
@@ -99,7 +101,7 @@ const contentsOf = (
     ? Effect.flatMap(entriesIn(entry.path), (entries) =>
         entries.length === 0
           ? Effect.succeed({ files: [], emptyFolders: [entry.path] })
-          : Effect.map(Effect.forEach(entries, contentsOf), merged),
+          : Effect.map(Effect.forEach(entries, contentsOf, { concurrency: 1 }), merged),
       )
     : Effect.succeed({ files: [entry.path], emptyFolders: [] });
 
@@ -117,16 +119,25 @@ export const plan = Effect.fn("Clean.plan")(function* (options: {
   const chosen: ReadonlySet<string> = new Set(options.folders);
   const atRoot = yield* directoriesIn(options.root);
   const named = (name: string) => atRoot.filter((entry) => entry.name === name);
-  const areas = yield* Effect.forEach(named(AREAS_FOLDER), (work) => directoriesIn(work.path));
+  const areas = yield* Effect.forEach(named(AREAS_FOLDER), (work) => directoriesIn(work.path), {
+    concurrency: 1,
+  });
   const holders = [...named(AI_DOCS_FOLDER), ...areas.flat()];
 
-  const inHolders = yield* Effect.forEach(holders, (holder) => directoriesIn(holder.path));
+  const inHolders = yield* Effect.forEach(holders, (holder) => directoriesIn(holder.path), {
+    concurrency: 1,
+  });
   const folders = inHolders.flat().filter((entry) => chosen.has(entry.name));
-  const inFolders = yield* Effect.forEach(folders, (folder) => entriesIn(folder.path));
+  const inFolders = yield* Effect.forEach(folders, (folder) => entriesIn(folder.path), {
+    concurrency: 1,
+  });
   const going = inFolders.flat().filter((entry) => entry.name !== KEPT);
 
-  const contents = yield* Effect.forEach(going, contentsOf);
+  const contents = yield* Effect.forEach(going, contentsOf, { concurrency: 1 });
   // Whole subfolders, not each file: every read of the Draft goes through all it holds.
-  yield* Effect.forEach(going, (entry) => draft.remove(entry.path), { discard: true });
+  yield* Effect.forEach(going, (entry) => draft.remove(entry.path), {
+    concurrency: 1,
+    discard: true,
+  });
   return merged(contents);
 });

@@ -73,7 +73,7 @@ const advice = Effect.fnUntraced(function* (result: DepAddResult) {
 /** The field `--dev` and `--peer` choose, refusing both. */
 const fieldOf = (options: { readonly dev: boolean; readonly peer: boolean }) => {
   if (options.dev && options.peer) {
-    return Effect.fail(new Errors.ConflictingFlags({ flags: ["--dev", "--peer"] }));
+    return Effect.fail(Errors.ConflictingFlags.make({ flags: ["--dev", "--peer"] }));
   }
   const field: Plan.AddableField = options.dev
     ? "devDependencies"

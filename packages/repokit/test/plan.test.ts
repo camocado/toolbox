@@ -94,17 +94,15 @@ const inRepo =
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.succeed(Settings.Current, settings),
-          // With the build templates, where repokit's are.
-          TestDraft.layer({ files: { ...TestRepo.BUILD, ...repo.files } }),
-          Members.layer({
-            templatesDir: at("packages/repokit/templates"),
-            sources: Effect.succeed(Object.keys(repo.files)),
-          }).pipe(Layer.provide(libraryRepo(repo))),
-        ),
-      ),
+      Effect.provide([
+        Layer.succeed(Settings.Current, settings),
+        // With the build templates, where repokit's are.
+        TestDraft.layer({ files: { ...TestRepo.BUILD, ...repo.files } }),
+        Members.layer({
+          templatesDir: at("packages/repokit/templates"),
+          sources: Effect.succeed(Object.keys(repo.files)),
+        }).pipe(Layer.provide(libraryRepo(repo))),
+      ]),
     );
 
 /** What the Draft holds, applied: its changes, and the text of each file it wrote. */

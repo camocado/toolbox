@@ -36,7 +36,8 @@ const runCli = ({
     ),
   );
   const args = ["--json"];
-  const program = Command.run(CliKit.withRunMode(command), { version: "1.0.0" }).pipe(
+  const program = CliKit.withRunMode(command).pipe(
+    Command.run({ version: "1.0.0" }),
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as a `bin.ts` does
     Effect.provide(CliKit.layer({ rootMarker: "pnpm-workspace.yaml" })),
   );
@@ -57,8 +58,9 @@ layer(NodeServices.layer)("Subprocess", (it) => {
       const stderr = yield* Ref.make("");
       const stdout = yield* Ref.make("");
       // The child can finish only once its progress reaches the parent's stderr.
-      const stdin = Stream.fromEffect(
-        Deferred.await(progress).pipe(Effect.as(new TextEncoder().encode("continue"))),
+      const stdin = Deferred.await(progress).pipe(
+        Effect.as(new TextEncoder().encode("continue")),
+        Stream.fromEffect,
       );
       const command = ChildProcess.make(
         process.execPath,
