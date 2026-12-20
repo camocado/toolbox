@@ -1,6 +1,6 @@
 import * as NoRelativePackageImports from "#src/internal/rules/no-relative-package-imports";
 import * as path from "node:path";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 const appFile = Tester.inPackages("app", "src", "index.ts");
 

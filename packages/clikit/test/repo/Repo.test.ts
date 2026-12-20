@@ -9,7 +9,7 @@ import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
-import * as InMemory from "../InMemory.ts";
+import * as InMemory from "../utils/inMemory.ts";
 
 /**
  * The Repo and its tools over a real folder and the real `vp ls`: nothing here

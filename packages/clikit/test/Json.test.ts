@@ -1,7 +1,7 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Json from "@camocado/clikit/Json";
-import * as InMemory from "./InMemory.ts";
+import * as InMemory from "./utils/inMemory.ts";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, type Schema } from "effect";
 

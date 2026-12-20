@@ -5,7 +5,9 @@
  * when declared, and a public package never through a private one. Two more
  * keep public modules public: a module's file name says whether it is public,
  * and a public one's exported declarations name no internal type. One has a
- * file import its own package's modules as namespaces. The rest hold Effect
+ * file import its own package's modules as namespaces. One keeps tests
+ * running: every file in a `test/` folder is a test or a helper, and tests
+ * and helpers are named for what they test or give. The rest hold Effect
  * code to the form Effect's own library modules use: tagged errors, type IDs
  * and context keys.
  *
@@ -20,6 +22,7 @@ import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-depend
 import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
+import * as TestFiles from "./internal/rules/test-files.ts";
 import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
 
 /** Files not named for a module: entry points and ambient declarations. */
@@ -34,6 +37,7 @@ const rules = {
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
   "tagged-errors": TaggedErrors.rule,
+  "test-files": TestFiles.rule,
   "type-id-identity": TypeIdIdentity.rule,
 };
 
@@ -89,10 +93,12 @@ export const recommended = {
     "camocado/tagged-errors": "error",
     "camocado/effect-ids": "error",
     "camocado/type-id-identity": "error",
+    // Every file in a package's test/ is a test or a helper, so none goes unrun.
+    "camocado/test-files": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
-  // Public modules are PascalCase files, and internal ones camelCase. Oxlint's own rule does
-  // it, by folder: an app has no public modules, and the later override wins. The plugin is
+  // Public modules are PascalCase files, internal ones camelCase, and tests and helpers named
+  // to match. Oxlint's own rule does it, by folder: the later override wins. The plugin is
   // named here and not above, so it is added only where the rule needs it.
   overrides: [
     {
@@ -113,6 +119,33 @@ export const recommended = {
       rules: {
         "unicorn/filename-case": ["error", { case: "camelCase", ignore: UNNAMED_FILES }],
       },
+    },
+    // A test takes its module's name and case, so either; one of no one module, such as a
+    // test of a CLI's commands, is camelCase. A helper in test/utils/ is camelCase, as an
+    // internal module is.
+    {
+      files: ["**/test/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: {
+        "unicorn/filename-case": [
+          "error",
+          { cases: { camelCase: true, pascalCase: true }, ignore: UNNAMED_FILES },
+        ],
+      },
+    },
+    {
+      files: ["**/test/utils/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: {
+        "unicorn/filename-case": ["error", { case: "camelCase", ignore: UNNAMED_FILES }],
+      },
+    },
+    // An app's modules, and so its tests, are named as it likes, and data a test reads is
+    // named for what it fakes, modules in its src/ included.
+    {
+      files: ["apps/**/test/**/*.{ts,tsx}", "**/test/fixtures/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: { "unicorn/filename-case": "off" },
     },
   ],
 } satisfies OxlintConfig;

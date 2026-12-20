@@ -12,9 +12,9 @@ import type * as Model from "#src/internal/repo/model";
 import type * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
 import * as TsCompiler from "#src/internal/repo/tsCompiler";
-import { SETTINGS } from "./settings.ts";
-import * as TestRepo from "./TestRepo.ts";
-import * as TestToolchain from "./TestToolchain.ts";
+import { SETTINGS } from "./utils/testSettings.ts";
+import * as TestRepo from "./utils/testRepo.ts";
+import * as TestToolchain from "./utils/testToolchain.ts";
 import * as Repo from "#src/internal/repo/repo";
 
 /**

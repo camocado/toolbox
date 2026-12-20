@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as EffectIds from "#src/internal/rules/effect-ids";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 /** A package's files on disk, since the rule reads which public modules it has. */
 const withFiles = (

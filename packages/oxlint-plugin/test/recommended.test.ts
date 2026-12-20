@@ -54,7 +54,6 @@ it("recommended names public modules in PascalCase and internal ones in camelCas
     "packages/lib/src/internal/repo/repoError.ts",
     "packages/lib/src/testing/internal/runMode.ts",
     // Only src/ holds modules.
-    "packages/lib/test/TestToolchain.ts",
     "packages/lib/vite.config.ts",
     // An app has no public modules.
     "apps/site/src/main.ts",
@@ -70,4 +69,28 @@ it("recommended names public modules in PascalCase and internal ones in camelCas
     "packages/lib/src/testing/draft.ts",
   ];
   expect(misnamed([...right, ...wrong])).toEqual(wrong);
+});
+
+it("recommended names a test in its module's case and a helper in camelCase", () => {
+  const right = [
+    "packages/lib/test/Draft.test.ts",
+    "packages/lib/test/repo/PackageJson.test.ts",
+    "packages/lib/test/model.test.ts",
+    "packages/lib/test/commands.test.ts",
+    "packages/lib/test/Button.test.tsx",
+    "packages/lib/test/utils/testRepo.ts",
+    "packages/lib/test/utils/inMemory.ts",
+    // Data a test reads is named for what it fakes.
+    "packages/lib/test/fixtures/my-package/src/run-mode.ts",
+    "packages/lib/test/fixtures/my-package/vite-env.d.ts",
+    // An app's modules are named as it likes, so its tests are too.
+    "apps/site/test/route-tree.test.ts",
+  ];
+  const wrong = [
+    "packages/lib/test/draft-file.test.ts",
+    "packages/lib/test/repo/package_json.test.ts",
+    "packages/lib/test/utils/TestRepo.ts",
+    "packages/lib/test/utils/test-repo.ts",
+  ];
+  expect(misnamed([...right, ...wrong])).toEqual(wrong.toSorted());
 });

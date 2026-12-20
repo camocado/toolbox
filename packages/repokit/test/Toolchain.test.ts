@@ -9,7 +9,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as Repo from "#src/internal/repo/repo";
 import * as Settings from "#src/internal/repo/settings";
-import { SETTINGS } from "./settings.ts";
+import { SETTINGS } from "./utils/testSettings.ts";
 
 /**
  * The one test on the real toolchain: `vp ls` resolving the repo
