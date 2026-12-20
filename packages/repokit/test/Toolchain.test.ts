@@ -24,7 +24,7 @@ const RootManifest = Schema.fromJsonString(
     }),
   }),
 );
-const { packageManager } = Schema.decodeUnknownSync(RootManifest)(
+const { packageManager } = Schema.decodeSync(RootManifest)(
   readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
 ).devEngines;
 
