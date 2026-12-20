@@ -92,6 +92,7 @@ const inRepo =
   (repo: RepoFiles, settings = SETTINGS) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
+      // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
       Effect.provide(
         Layer.mergeAll(
           Layer.succeed(Settings.Current, settings),
@@ -579,49 +580,51 @@ describe("Plan.check", () => {
       expect(decisionsIn(repo)).toEqual([hasExports]);
     });
 
-    it.effect("has a dependency of its own taken out", () =>
-      Effect.gen(function* () {
-        const repo = repoOf({
-          [manifest]: {
-            name: "@repo/web",
-            private: true,
-            dependencies: { "@repo/a": "workspace:*" },
-          },
-          "packages/a/package.json": { name: "@repo/a", private: true, exports: EXPORTS },
-        });
-        const plan = yield* planned(
-          repo,
-          Plan.removeDependency({
-            target: TestRepo.ref("@repo/web"),
-            dependency: TestRepo.ref("@repo/a"),
-          }),
-        );
-        expect(writtenJson(plan, manifest)).toEqual({ name: "@repo/web", private: true });
-      }).pipe(Effect.provide(Path.layer)),
-    );
+    it.layer(Path.layer)((it) => {
+      it.effect("has a dependency of its own taken out", () =>
+        Effect.gen(function* () {
+          const repo = repoOf({
+            [manifest]: {
+              name: "@repo/web",
+              private: true,
+              dependencies: { "@repo/a": "workspace:*" },
+            },
+            "packages/a/package.json": { name: "@repo/a", private: true, exports: EXPORTS },
+          });
+          const plan = yield* planned(
+            repo,
+            Plan.removeDependency({
+              target: TestRepo.ref("@repo/web"),
+              dependency: TestRepo.ref("@repo/a"),
+            }),
+          );
+          expect(writtenJson(plan, manifest)).toEqual({ name: "@repo/web", private: true });
+        }),
+      );
 
-    it.effect("can be taken out as a dependency, and is fixed by what a planner ends with", () =>
-      Effect.gen(function* () {
-        const repo = repoOf({
-          [manifest]: { name: "@repo/web", private: true },
-          "apps/web/src/main.ts": "export {};\n",
-          "packages/a/package.json": {
-            name: "@repo/a",
-            private: true,
-            dependencies: { "@repo/web": "workspace:*" },
-          },
-        });
-        const plan = yield* planned(
-          repo,
-          Plan.removeDependency({
-            target: TestRepo.ref("@repo/a"),
-            dependency: TestRepo.ref("@repo/web"),
-          }),
-        );
-        expect(writtenJson(plan, "packages/a/package.json")).not.toHaveProperty("dependencies");
-        expect(writtenJson(plan, manifest).imports).toEqual({ "#src/*": "./src/*.ts" });
-      }).pipe(Effect.provide(Path.layer)),
-    );
+      it.effect("can be taken out as a dependency, and is fixed by what a planner ends with", () =>
+        Effect.gen(function* () {
+          const repo = repoOf({
+            [manifest]: { name: "@repo/web", private: true },
+            "apps/web/src/main.ts": "export {};\n",
+            "packages/a/package.json": {
+              name: "@repo/a",
+              private: true,
+              dependencies: { "@repo/web": "workspace:*" },
+            },
+          });
+          const plan = yield* planned(
+            repo,
+            Plan.removeDependency({
+              target: TestRepo.ref("@repo/a"),
+              dependency: TestRepo.ref("@repo/web"),
+            }),
+          );
+          expect(writtenJson(plan, "packages/a/package.json")).not.toHaveProperty("dependencies");
+          expect(writtenJson(plan, manifest).imports).toEqual({ "#src/*": "./src/*.ts" });
+        }),
+      );
+    });
 
     it("gains the #src/* import its tests use when it has a src/ folder, beside its others", () => {
       const own = { "#fixtures/*": "./test/fixtures/*.ts" };

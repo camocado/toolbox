@@ -1,7 +1,8 @@
+import { NodeServices } from "@effect/platform-node";
 import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
-import { describe, expect, it } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Option, Result, Runtime, Schema, type Terminal } from "effect";
 import { Argument, CliError, Command, Flag, GlobalFlag, Prompt as EffectPrompt } from "effect/cli";
 import { TestTerminal } from "effect/testing";
@@ -629,7 +630,7 @@ export const refusesUnmarked: [
   prompt: Takes<PromptParam, Flag.Flag<number>>,
 ] = [false, false, false, false, false, false, false, false];
 
-describe("a result", () => {
+layer(NodeServices.layer)("a result", (it) => {
   it.effect("prints as text on stdout, exiting 0", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["greet"]);
@@ -648,7 +649,7 @@ describe("a result", () => {
   );
 });
 
-describe("advice", () => {
+layer(NodeServices.layer)("advice", (it) => {
   it.effect("prints on stderr after the Result's text", () =>
     Effect.gen(function* () {
       const { code, written } = yield* run(["advise"]);
@@ -681,7 +682,7 @@ describe("advice", () => {
   );
 });
 
-describe("a Result's text, styled", () => {
+layer(NodeServices.layer)("a Result's text, styled", (it) => {
   it.effect("is plain when the terminal can't colour", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["shout"]);
@@ -707,7 +708,7 @@ describe("a Result's text, styled", () => {
   );
 });
 
-describe("a suggested parameter", () => {
+layer(NodeServices.layer)("a suggested parameter", (it) => {
   it.effect("given, is not asked for", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["deploy", "staging", "--tag", "v1", "--json"]);
@@ -812,7 +813,7 @@ describe("a suggested parameter", () => {
   );
 });
 
-describe("any prompt", () => {
+layer(NodeServices.layer)("any prompt", (it) => {
   it.effect("with nobody to answer, fails naming the flag that answers it", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["wipe"]);
@@ -830,7 +831,7 @@ describe("any prompt", () => {
   );
 });
 
-describe("a confirmation", () => {
+layer(NodeServices.layer)("a confirmation", (it) => {
   it.effect("with nobody to answer, fails with MissingInput for --auto-confirm", () =>
     Effect.gen(function* () {
       const { code, exit, stdout, stderr } = yield* Toy.run({ command: toy, args: ["erase"] });
@@ -889,7 +890,7 @@ describe("a confirmation", () => {
   );
 });
 
-describe("a dry run", () => {
+layer(NodeServices.layer)("a dry run", (it) => {
   it.effect.each([
     { flags: [], dryRun: false },
     { flags: ["--dry-run"], dryRun: true },
@@ -918,7 +919,7 @@ describe("a dry run", () => {
   );
 });
 
-describe("a confirmation toggle", () => {
+layer(NodeServices.layer)("a confirmation toggle", (it) => {
   it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["flip", "--auto-confirm"]);
@@ -941,7 +942,7 @@ describe("a confirmation toggle", () => {
   );
 });
 
-describe("a typed confirmation", () => {
+layer(NodeServices.layer)("a typed confirmation", (it) => {
   it.effect("given its flag, is yes without asking", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["typed", "--auto-confirm"]);
@@ -1001,7 +1002,7 @@ const linesShown = (frame = "") =>
     .split("\n")
     .map((line) => line.trimEnd());
 
-describe("a Select whose choices have descriptions", () => {
+layer(NodeServices.layer)("a Select whose choices have descriptions", (it) => {
   const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
   const numberFlag = Flag.Int("number").pipe(Flag.optional, Ask.ifMissing);
   const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
@@ -1161,7 +1162,7 @@ describe("a Select whose choices have descriptions", () => {
   );
 });
 
-describe("a setting toggle", () => {
+layer(NodeServices.layer)("a setting toggle", (it) => {
   it.effect.each([
     { given: "--watch", answer: "true" },
     { given: "--no-watch", answer: "false" },
@@ -1193,7 +1194,7 @@ describe("a setting toggle", () => {
   );
 });
 
-describe("a question's parameter", () => {
+layer(NodeServices.layer)("a question's parameter", (it) => {
   it.effect.each([{ terminal: false }, { terminal: true }])(
     "the command lacks is a defect naming it (terminal: $terminal)",
     ({ terminal }) =>
@@ -1225,7 +1226,7 @@ describe("a question's parameter", () => {
   );
 });
 
-describe("a choice", () => {
+layer(NodeServices.layer)("a choice", (it) => {
   it.effect("missing with nobody to answer, lists the values to choose from", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["pick"]);
@@ -1291,7 +1292,7 @@ describe("a choice", () => {
   );
 });
 
-describe("questions", () => {
+layer(NodeServices.layer)("questions", (it) => {
   it.effect(
     "stand after a blank line, with none between them, and --- follows the last answer",
     () =>
@@ -1424,7 +1425,7 @@ describe("questions", () => {
   );
 });
 
-describe("several choices", () => {
+layer(NodeServices.layer)("several choices", (it) => {
   /** Down to the `n`th choice from the top of the prompt, past its select-all and inverse lines. */
   const toChoice = (n: number) => Array.from({ length: n + 2 }, () => "down");
 
@@ -1547,7 +1548,7 @@ describe("several choices", () => {
   );
 });
 
-describe("several choices given on the command line", () => {
+layer(NodeServices.layer)("several choices given on the command line", (it) => {
   it.effect("within min and max, are taken without asking", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["pair", "--size", "small", "--size", "large"]);
@@ -1577,7 +1578,7 @@ describe("several choices given on the command line", () => {
   );
 });
 
-describe("a failure", () => {
+layer(NodeServices.layer)("a failure", (it) => {
   it.effect("meant for people prints its message under Effect's ERROR heading, exiting 1", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["refuse"]);
@@ -1650,7 +1651,7 @@ describe("a failure", () => {
   );
 });
 
-describe("the root", () => {
+layer(NodeServices.layer)("the root", (it) => {
   /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
   const makeTree = () => {
     const dir = NodeFs.realpathSync(NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")));
@@ -1739,7 +1740,7 @@ describe("the root", () => {
   );
 });
 
-describe("a group without a subcommand", () => {
+layer(NodeServices.layer)("a group without a subcommand", (it) => {
   it.effect.each([
     { args: [], path: "toy" },
     { args: ["deep"], path: "toy deep" },
@@ -1765,7 +1766,7 @@ describe("a group without a subcommand", () => {
   );
 });
 
-describe("a command line that doesn't parse", () => {
+layer(NodeServices.layer)("a command line that doesn't parse", (it) => {
   it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
     "with $extra, prints its help on stdout and its errors on stderr, exiting 1, as Effect does",
     ({ extra }) =>
@@ -1778,7 +1779,7 @@ describe("a command line that doesn't parse", () => {
   );
 });
 
-describe("--version", () => {
+layer(NodeServices.layer)("--version", (it) => {
   it.effect("prints the version given to run", () =>
     Effect.gen(function* () {
       const outcome = yield* run(["--version"]);

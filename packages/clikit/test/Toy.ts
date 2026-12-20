@@ -1,6 +1,5 @@
 import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
-import { NodeServices } from "@effect/platform-node";
 import { Effect, Layer } from "effect";
 import { Command } from "effect/cli";
 import * as CliKit from "@camocado/clikit/CliKit";
@@ -28,13 +27,14 @@ export const run = <Name extends string, Input, ContextInput, E, R>(options: {
 }) => {
   const { command, args, rootMarker, spacing, machine } = options;
   const program = Command.run(CliKit.withRunMode(command), { version: "1.2.3" }).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as a `bin.ts` does
     Effect.provide(
       CliKit.layer(rootMarker === undefined ? {} : { rootMarker }).pipe(
         Layer.provideMerge(spacing === undefined ? Layer.empty : Spacing.layer(spacing)),
       ),
     ),
   );
-  return TestCli.run(program, { args, ...machine }).pipe(Effect.provide(NodeServices.layer));
+  return TestCli.run(program, { args, ...machine });
 };
 
 /** What the Draft reads now, at `relative`, or `undefined` for nothing there. */

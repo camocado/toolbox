@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as TsConfig from "@camocado/clikit/repo/TsConfig";
+import * as InMemory from "../InMemory.ts";
 
 const FILE = "/repo/tsconfig.json";
 const config = `{
@@ -19,14 +19,12 @@ const edited = <E>(edit: Effect.Effect<void, E, Draft.Draft>, text = config) =>
   Effect.gen(function* () {
     yield* edit;
     return yield* (yield* Draft.Draft).readFileString(FILE);
-  }).pipe(Effect.provide(TestDraft.layer({ files: { [FILE]: text } })));
+  }).pipe(InMemory.withFiles({ [FILE]: text }));
 
 describe("TsConfig", () => {
   it.effect("reads a config with comments", () =>
     Effect.gen(function* () {
-      const read = yield* TsConfig.read(FILE).pipe(
-        Effect.provide(TestDraft.layer({ files: { [FILE]: config } })),
-      );
+      const read = yield* TsConfig.read(FILE).pipe(InMemory.withFiles({ [FILE]: config }));
       expect(read).toEqual({
         extends: "./base.json",
         compilerOptions: { strict: true },
@@ -72,7 +70,7 @@ describe("TsConfig", () => {
     Effect.gen(function* () {
       const error = yield* TsConfig.read(FILE).pipe(
         Effect.flip,
-        Effect.provide(TestDraft.layer({ files: { [FILE]: text } })),
+        InMemory.withFiles({ [FILE]: text }),
       );
       expect(error).toMatchObject({ _tag: "InvalidTsConfig", path: FILE });
     }),

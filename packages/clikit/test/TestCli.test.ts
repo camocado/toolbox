@@ -103,7 +103,10 @@ const toy = Command.make("toy").pipe(
   CliKit.withRunMode,
 );
 
-const program = Command.run(toy, { version: "1.2.3" }).pipe(Effect.provide(CliKit.layer()));
+const program = Command.run(toy, { version: "1.2.3" }).pipe(
+  // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as a `bin.ts` does
+  Effect.provide(CliKit.layer()),
+);
 
 it.layer(NodeServices.layer)("TestCli.run", (it) => {
   describe("a question", () => {
@@ -178,6 +181,7 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
     it.effect("has the file system the test provides", () =>
       Effect.gen(function* () {
         const outcome = yield* TestCli.run(program, { args: ["read"] }).pipe(
+          // oxlint-disable-next-line effecttsgo/strict-effect-provide -- what the test is about: a file system of its own
           Effect.provide(FileSystem.layerNoop({ readFileString: () => Effect.succeed("held") })),
         );
         expect(outcome.stdout).toBe("held");

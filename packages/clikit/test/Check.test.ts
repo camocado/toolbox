@@ -1,5 +1,6 @@
-import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, type PlatformError, Ref, Schema } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { describe, expect, layer } from "@effect/vitest";
+import { Effect, Exit, Layer, type PlatformError, Ref, Schema } from "effect";
 import { Argument, Command } from "effect/cli";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
@@ -8,6 +9,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
+import * as InMemory from "./InMemory.ts";
 import * as Toy from "./Toy.ts";
 
 /**
@@ -99,13 +101,14 @@ const runChecking = <E>(
   return runToy(check, [name, ...flags]);
 };
 
-const inMemory = TestDraft.layer({
-  files: { [Toy.at("a.txt")]: "wrong", [Toy.at("old.txt")]: "stale" },
-});
+const inMemory = Layer.merge(
+  TestDraft.layer({ files: { [Toy.at("a.txt")]: "wrong", [Toy.at("old.txt")]: "stale" } }),
+  NodeServices.layer,
+);
 
 const nothing: Wrong = { fixable: false, needsDecision: false };
 
-describe("a check", () => {
+layer(inMemory, { buildPerTest: true })("a check", (it) => {
   it.effect("that finds nothing exits 0 and prints its Result", () =>
     Effect.gen(function* () {
       const outcome = yield* runCheck(nothing, ["--json"]);
@@ -117,7 +120,7 @@ describe("a check", () => {
         userRuns: [],
       });
       expect(outcome.stderr).toBe("");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("that finds nothing prints nothing as text, with --fix or without", () =>
@@ -127,7 +130,7 @@ describe("a check", () => {
         expect(code).toBe(0);
         expect(stdout).toBe("");
       }
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("keeps a path given to it as typed in the command that fixes", () =>
@@ -137,7 +140,7 @@ describe("a check", () => {
       ]);
       expect(errors).toContain("[a.txt]: isn't tidy");
       expect(errors).toContain(`3 fixable with toy files check ${Toy.at("docs")} --fix`);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("fails listing every Finding, fixable ones first, and changes nothing", () =>
@@ -163,7 +166,7 @@ describe("a check", () => {
       expect(yield* Toy.contentsAt("a.txt")).toBe("wrong");
       expect(yield* Toy.contentsAt("new.txt")).toBeUndefined();
       expect(yield* Toy.contentsAt("old.txt")).toBe("stale");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("suggests no --fix when none of its Findings is fixable", () =>
@@ -172,7 +175,7 @@ describe("a check", () => {
       expect(outcome.code).toBe(1);
       expect(outcome.stderr).toContain("  toy files check: 1 problem found");
       expect(outcome.stderr).not.toContain("--fix");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("under --json leaves stdout empty and suggests --fix beside the flags given", () =>
@@ -182,11 +185,11 @@ describe("a check", () => {
       expect(outcome.code).toBe(1);
       expect(outcome.stdout).toBe("");
       expect(outcome.stderr).toContain("3 fixable with toy files check --json --fix");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a check with --fix", () => {
+layer(inMemory, { buildPerTest: true })("a check with --fix", (it) => {
   it.effect("commits, runs the after-commit actions, and exits 0 when nothing is left", () =>
     Effect.gen(function* () {
       const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
@@ -200,7 +203,7 @@ describe("a check with --fix", () => {
       expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
       expect(yield* Toy.contentsAt("new.txt")).toBe("made");
       expect(yield* Toy.contentsAt("old.txt")).toBeUndefined();
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("fixes what it can, then fails saying what it changed and what needs a decision", () =>
@@ -222,11 +225,11 @@ describe("a check with --fix", () => {
           "  toy files check: 1 problem found",
         ].join("\n"),
       );
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a check that declares no --fix", () => {
+layer(inMemory, { buildPerTest: true })("a check that declares no --fix", (it) => {
   it.effect("is a defect when it finds something fixable, since nothing could fix it", () =>
     Effect.gen(function* () {
       const check = Command.make("check", {}, () =>
@@ -246,11 +249,11 @@ describe("a check that declares no --fix", () => {
       expect(String(exit)).toContain(
         "toy check found something fixable, but doesn't declare --fix",
       );
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a check whose Result has no file changes", () => {
+layer(NodeServices.layer)("a check whose Result has no file changes", (it) => {
   /** `toy lint`, which reads no Draft and takes no --fix: reports `problems`, or counts what it read. */
   const runLint = (problems: ReadonlyArray<string>, flags: ReadonlyArray<string> = []) => {
     const lint = Command.make("lint", {}, () =>
@@ -301,7 +304,7 @@ describe("a check whose Result has no file changes", () => {
   );
 });
 
-describe("a check that edits JSON", () => {
+layer(NodeServices.layer)("a check that edits JSON", (it) => {
   /** A rule whose fix brings `config.json` to each of `after` in turn. */
   const brings = (problem: string, ...after: ReadonlyArray<Schema.Json>) =>
     Effect.flatMap(Findings.Findings, (findings) =>
@@ -314,9 +317,7 @@ describe("a check that edits JSON", () => {
   /** `toy json`: runs `rules` in order over `config.json`, which holds `before`. */
   const runJson = (before: Schema.Json, ...rules: ReadonlyArray<ReturnType<typeof brings>>) =>
     runChecking("json", Effect.all(rules)).pipe(
-      Effect.provide(
-        TestDraft.layer({ files: { [Toy.at("config.json")]: JSON.stringify(before) } }),
-      ),
+      InMemory.withFiles({ [Toy.at("config.json")]: JSON.stringify(before) }),
     );
 
   it.effect.each([
@@ -413,7 +414,7 @@ describe("a check that edits JSON", () => {
   );
 });
 
-describe("a check whose rules are wrong", () => {
+layer(inMemory, { buildPerTest: true })("a check whose rules are wrong", (it) => {
   /** `toy rules`, whose check is `rules`, run with `flags`. */
   const runRules = (
     rules: Effect.Effect<void, PlatformError.PlatformError, Draft.Draft | Findings.Findings>,
@@ -444,7 +445,7 @@ describe("a check whose rules are wrong", () => {
         expect(Exit.hasDies(exit)).toBe(true);
         expect(String(exit)).toContain(`${Toy.at("a.txt")} outside a fix`);
         expect(yield* committedAt("a.txt")).toBe("wrong");
-      }).pipe(Effect.provide(inMemory)),
+      }),
     );
 
     it.effect("is a defect naming a file one rule fixed and another put back", () =>
@@ -454,7 +455,7 @@ describe("a check whose rules are wrong", () => {
         expect(Exit.hasDies(exit)).toBe(true);
         expect(String(exit)).toContain(`${Toy.at("a.txt")} ends up as it was`);
         expect(yield* committedAt("a.txt")).toBe("wrong");
-      }).pipe(Effect.provide(inMemory)),
+      }),
     );
 
     it.effect("allows a file put back, then changed again", () =>
@@ -462,7 +463,7 @@ describe("a check whose rules are wrong", () => {
         const rules = Effect.all([fixes("1", "fixed"), fixes("2", "wrong"), fixes("3", "right")]);
         const { exit } = yield* runRules(Effect.asVoid(rules), flags);
         expect(Exit.hasDies(exit)).toBe(false);
-      }).pipe(Effect.provide(inMemory)),
+      }),
     );
   });
 
@@ -476,7 +477,7 @@ describe("a check whose rules are wrong", () => {
       const outcome = yield* runRules(rules, []);
       expect(outcome.code).toBe(1);
       expect(outcome.stderr).toContain("a.txt]: is wrong\n    --fix rewrites it");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect.each([
@@ -497,7 +498,7 @@ describe("a check whose rules are wrong", () => {
         expect(Exit.hasDies(exit)).toBe(false);
         expect(code).toBe(exitCode);
         expect(yield* Toy.contentsAt("a.txt")).toBe(dryRun ? "wrong" : "fixed");
-      }).pipe(Effect.provide(inMemory)),
+      }),
   );
 
   it.effect("lists no file that a fix wrote and put back", () =>
@@ -508,17 +509,17 @@ describe("a check whose rules are wrong", () => {
       const outcome = yield* runRules(rules, ["--fix"]);
       expect(outcome.code).toBe(0);
       expect(outcome.stdout).toBe("");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("allows a write outside a fix of what the file already holds", () =>
     Effect.gen(function* () {
       expect((yield* runRules(writes("wrong"), [])).code).toBe(0);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a command that runs several checks", () => {
+layer(inMemory, { buildPerTest: true })("a command that runs several checks", (it) => {
   /** `toy doctor`: a check that fixes a file and reports another, then one that only reports. */
   const runDoctor = (flags: ReadonlyArray<string> = []) => {
     const files = Effect.gen(function* () {
@@ -567,7 +568,7 @@ describe("a command that runs several checks", () => {
         ].join("\n"),
       );
       expect(yield* Toy.contentsAt("a.txt")).toBe("wrong");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("with --fix names the check of each Finding left", () =>
@@ -588,7 +589,7 @@ describe("a command that runs several checks", () => {
         ].join("\n"),
       );
       expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 

@@ -227,6 +227,7 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
     }),
   );
   const exit = yield* program.pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- the run's entry point: the machine is the test's
     Effect.provide(machine),
     Effect.provideService(Console.Console, console),
     Effect.exit,

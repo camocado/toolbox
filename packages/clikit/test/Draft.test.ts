@@ -1,10 +1,12 @@
-import { describe, expect, it } from "@effect/vitest";
-import { Effect, type PlatformError, Ref } from "effect";
+import { NodeServices } from "@effect/platform-node";
+import { expect, layer } from "@effect/vitest";
+import { Effect, Layer, type PlatformError, Ref } from "effect";
 import { Command, Flag } from "effect/cli";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as Output from "@camocado/clikit/Output";
+import * as InMemory from "./InMemory.ts";
 import * as Toy from "./Toy.ts";
 
 /**
@@ -69,16 +71,16 @@ const runScaffold = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return { ...run, ran: yield* Ref.get(ran) };
 });
 
-const inMemory = TestDraft.layer({ files: disk });
+const inMemory = Layer.merge(TestDraft.layer({ files: disk }), NodeServices.layer);
 
-describe("a command's Draft", () => {
+layer(inMemory, { buildPerTest: true })("a command's Draft", (it) => {
   it.effect("reads back its own earlier writes before committing, and commits them", () =>
     Effect.gen(function* () {
       const { code } = yield* runScaffold([]);
       expect(code).toBe(0);
       expect(yield* Toy.contentsAt("README.md")).toBe("# Toy\n\n- widget");
       expect(yield* Toy.contentsAt("widget/package.json")).toBe("{}\n");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
@@ -90,7 +92,7 @@ const scaffoldChanges = [
   { _tag: "Remove", path: Toy.at("old.txt") },
 ];
 
-describe("committing", () => {
+layer(inMemory, { buildPerTest: true })("committing", (it) => {
   it.effect("applies the changes in order, then runs the after-commit actions in order", () =>
     Effect.gen(function* () {
       const { ran, stdout } = yield* runScaffold(["--json"]);
@@ -102,7 +104,7 @@ describe("committing", () => {
       });
       expect(ran).toEqual(["vp install", "vp fmt"]);
       expect(yield* Toy.contentsAt("old.txt")).toBeUndefined();
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("a later change to a file applies after an earlier one", () =>
@@ -123,7 +125,7 @@ describe("committing", () => {
       ]);
       expect(yield* Toy.contentsAt("a.txt")).toBe("back");
       expect(yield* Toy.contentsAt("README.md")).toBe("# Again");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("a Draft with no changes still runs its after-commit actions", () =>
@@ -143,7 +145,7 @@ describe("committing", () => {
         userRuns: ["vp fmt"],
       });
       expect(yield* Ref.get(ran)).toBe(1);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect(
@@ -155,11 +157,11 @@ describe("committing", () => {
         yield* draft.writeFileString(Toy.at("README.md"), "# Toy");
         const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, true));
         expect(committed.changes).toEqual([]);
-      }).pipe(Effect.provide(inMemory)),
+      }),
   );
 });
 
-describe("a dry run", () => {
+layer(inMemory, { buildPerTest: true })("a dry run", (it) => {
   it.effect("changes nothing and runs nothing", () =>
     Effect.gen(function* () {
       const { code, ran } = yield* runScaffold(["--dry-run"]);
@@ -169,7 +171,7 @@ describe("a dry run", () => {
       expect(yield* Toy.contentsAt("old.txt")).toBe("stale");
       expect(yield* Toy.contentsAt("notes.md")).toBeUndefined();
       expect(yield* Toy.contentsAt("widget/package.json")).toBeUndefined();
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("reports what it would have done in a real run's shape", () =>
@@ -181,11 +183,11 @@ describe("a dry run", () => {
         runs: ["vp install", "vp fmt"],
         userRuns: [],
       });
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a Draft's Result as text", () => {
+layer(inMemory, { buildPerTest: true })("a Draft's Result as text", (it) => {
   it.effect("lists what a dry run would change and run", () =>
     Effect.gen(function* () {
       const { stdout, stderr } = yield* runScaffold(["--dry-run"]);
@@ -199,7 +201,7 @@ describe("a Draft's Result as text", () => {
         "  run    vp fmt",
       ]);
       expect(stderr).toBe("");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("has a line per file a real run wrote or removed", () =>
@@ -212,18 +214,18 @@ describe("a Draft's Result as text", () => {
         "[removed] old.txt",
       ]);
       expect(stderr).toBe("");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("an after-commit action left for the person", () => {
+layer(inMemory, { buildPerTest: true })("an after-commit action left for the person", (it) => {
   it.effect("is named in the Result and advised on stderr, and doesn't run", () =>
     Effect.gen(function* () {
       const { ran, stdout, stderr } = yield* runScaffold(["--no-install", "--json"]);
       expect(JSON.parse(stdout)).toMatchObject({ runs: ["vp fmt"], userRuns: ["vp install"] });
       expect(ran).toEqual(["vp fmt"]);
       expect(stderr).toBe("[next] run vp install");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("is advised under a dry run too", () =>
@@ -231,11 +233,11 @@ describe("an after-commit action left for the person", () => {
       const { stdout, stderr } = yield* runScaffold(["--no-install", "--dry-run"]);
       expect(stdout.split("\n")).not.toContain("  run    vp install");
       expect(stderr).toBe("[next] run vp install");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("a read", () => {
+layer(inMemory, { buildPerTest: true })("a read", (it) => {
   it.effect("sees the run's writes and removals in listings and existence checks", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
@@ -246,7 +248,7 @@ describe("a read", () => {
       expect(yield* draft.readDirectory(Toy.at("widget"))).toEqual(["README.md", "package.json"]);
       expect(yield* draft.exists(Toy.at("widget/src/index.ts"))).toBe(false);
       expect(yield* draft.exists(Toy.at("templates/basic/src/index.ts"))).toBe(true);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("of a file that isn't there fails as Effect's FileSystem does", () =>
@@ -256,7 +258,7 @@ describe("a read", () => {
       yield* draft.remove(Toy.at("gone.txt"));
       const error = yield* Effect.flip(draft.readFileString(Toy.at("gone.txt")));
       expect(error.reason._tag).toBe("NotFound");
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("a write that puts a file back as it was leaves no change to it", () =>
@@ -269,7 +271,7 @@ describe("a read", () => {
       const { changes } = yield* draft.commit;
       expect(changes).toEqual([{ _tag: "Update", path: Toy.at("old.txt") }]);
       expect(yield* Toy.contentsAt("README.md")).toBe("# Toy");
-    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+    }).pipe(Effect.provideService(DryRun.DryRun, false)),
   );
 
   it.effect("a write that puts a file back is kept when the run removed it between", () =>
@@ -280,7 +282,7 @@ describe("a read", () => {
       yield* draft.writeFileString(Toy.at("README.md"), "# Toy");
       yield* draft.commit;
       expect(yield* Toy.contentsAt("README.md")).toBe("# Toy");
-    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+    }).pipe(Effect.provideService(DryRun.DryRun, false)),
   );
 
   it.effect("a file can take the place of a directory the run removed", () =>
@@ -290,7 +292,7 @@ describe("a read", () => {
       yield* draft.writeFileString(Toy.at("templates"), "none");
       yield* draft.commit;
       expect(yield* Toy.contentsAt("templates")).toBe("none");
-    }).pipe(Effect.provideService(DryRun.DryRun, false), Effect.provide(inMemory)),
+    }).pipe(Effect.provideService(DryRun.DryRun, false)),
   );
 
   it.effect("a rewrite of a file is one change, with the last contents", () =>
@@ -305,11 +307,11 @@ describe("a read", () => {
         { _tag: "Create", path: Toy.at("notes.md") },
         { _tag: "Create", path: Toy.at("other.md") },
       ]);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 });
 
-describe("the in-memory Draft", () => {
+layer(inMemory, { buildPerTest: true })("the in-memory Draft", (it) => {
   it.effect("keeps a directory when what it held is removed, as a disk does", () =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
@@ -317,7 +319,7 @@ describe("the in-memory Draft", () => {
       yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
       expect(yield* draft.exists(Toy.at("templates/basic/src"))).toBe(true);
       expect(yield* draft.readDirectory(Toy.at("templates/basic/src"))).toEqual([]);
-    }).pipe(Effect.provide(inMemory)),
+    }),
   );
 
   it.effect("takes paths with backslashes between names", () =>
@@ -326,7 +328,7 @@ describe("the in-memory Draft", () => {
       yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
       expect(yield* draft.exists("C:\\repo\\docs")).toBe(true);
       expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
-    }).pipe(Effect.provide(TestDraft.layer({ files: { "C:\\repo\\README.md": "# Repo" } }))),
+    }).pipe(InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" })),
   );
 });
 
