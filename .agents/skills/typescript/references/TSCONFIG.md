@@ -25,7 +25,7 @@ A package published to npm builds, because Node refuses to strip types under `no
 
 ## Tests import public modules by name, internal ones as `#src/<path>`
 
-A test imports a package's public modules the way a consumer does, by its name (`@repo/pkg`, `@repo/pkg/Plan`), so the `exports` map holds for tests too. It imports the package's own internal modules as `#src/<path>`, such as `#src/internal/build-config` or `#src/http/internal/parser`. Test behaviour through public modules first, and internal code directly when it has a contract of its own: a parser, a text splice, path handling.
+A test imports a package's public modules the way a consumer does, by its name (`@repo/pkg`, `@repo/pkg/Plan`), so the `exports` map holds for tests too. It imports the package's own internal modules as `#src/<path>`, such as `#src/internal/buildConfig` or `#src/http/internal/parser`. Test behaviour through public modules first, and internal code directly when it has a contract of its own: a parser, a text splice, path handling.
 
 `#src/*` comes from each package's `imports` field:
 
