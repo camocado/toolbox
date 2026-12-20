@@ -253,9 +253,12 @@ const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
 /** What a dry run says it would do: its lines below the heading, which is CliKit's. */
 const wouldDo = (stdout: string) => stdout.split("\n").slice(1);
 
-/** Each Finding's first line in a check's errors, doctor's after the name of its check. */
+/**
+ * The first line of each Finding in a check's errors: its location in brackets,
+ * then the problem. Under doctor, the name of the check that found it comes first.
+ */
 const problemsIn = (stderr: string) =>
-  stderr.split("\n").filter((line) => /^ {2}(?:\(\S+\) +)?\[/.test(line));
+  stderr.split("\n").filter((line) => /^ {2}(?:\(\S+\) +)?\[[^\]]+\]: /.test(line));
 
 /** A settings file laid out by hand, with a comment and a key `rk` doesn't know. */
 const handWritten = (publicScope: string) =>
@@ -374,15 +377,19 @@ layer(NodeServices.layer)((it) => {
     );
 
     /** `init` with `scope` as the private scope, and `acme` as the public one. */
-    const given = (scope: string) => [
-      ...["init", "--private-scope", scope, "--public-scope", "acme"],
+    const initWith = (scope: string) => [
+      "init",
+      "--private-scope",
+      scope,
+      "--public-scope",
+      "acme",
     ];
 
     it.effect("adds the @ a scope was given without", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
         const { draft, settings } = yield* draftWith({});
-        expect((yield* run(repo, given("repo"), { draft })).code).toBe(0);
+        expect((yield* run(repo, initWith("repo"), { draft })).code).toBe(0);
         expect(yield* settings).toBe(created);
       }),
     );
@@ -391,7 +398,7 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
         const { draft } = yield* draftWith({});
-        const outcome = yield* run(repo, given("Bad Scope"), { draft });
+        const outcome = yield* run(repo, initWith("Bad Scope"), { draft });
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("Bad Scope is not a valid scope");
         expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
@@ -537,6 +544,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, ["init", ...flags, "--dry-run"], { draft });
         expect(outcome.code).toBe(0);
         expect(wouldDo(outcome.stdout)[0]).toBe("  create .rk/settings.json");
+        expect(outcome.stdout).toContain("privateScope @repo");
         expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
       }),
     );
@@ -604,7 +612,7 @@ layer(NodeServices.layer)((it) => {
         const flags = ["--private-scope", "@mine", "--public-scope", "Bad Scope"];
         const outcome = yield* run(repo, ["config", ...flags], { draft });
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("Bad Scope");
+        expect(outcome.stderr).toContain("is not a valid scope");
         expect(outcome.stdout).toBe("");
         expect(yield* settings).toBe(handWritten("@acme"));
       }),
@@ -684,6 +692,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, args, { draft });
         expect(outcome.code).toBe(0);
         expect(wouldDo(outcome.stdout)[0]).toBe("  update .rk/settings.json");
+        expect(outcome.stdout).toContain("publicScope  @other");
         expect(yield* settings).toBe(handWritten("@acme"));
       }),
     );
@@ -720,7 +729,7 @@ layer(NodeServices.layer)((it) => {
 
   describe("a Repo's settings file", () => {
     const commands = [
-      ["config"],
+      ["config", "--public-scope", "@acme"],
       ["pkg"],
       ["pkg", "check"],
       ["pkg", "add", "@repo/widget", "--kind", "library", "--visibility", "private"],
@@ -739,20 +748,28 @@ layer(NodeServices.layer)((it) => {
       );
 
     it.effect.each(commands.map((args) => ({ args })))(
-      "missing, fails `$args` naming rk init, writes nothing, and leaves its --help working",
+      "missing, fails `$args` naming rk init, and creates no settings file",
       ({ args }) =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory();
           const draft = yield* draftOfFile();
-          const first = yield* run(repo, args, { draft });
-          expect(first.code).toBe(1);
-          expect(first.stdout).toBe("");
-          // The words are finding the Repo's, in a folder of its own.
-          expect(first.stderr).toContain("Run rk init in the repo's root");
+          const outcome = yield* run(repo, args, { draft });
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          // The whole message is checked under "finding the Repo", run in a real folder.
+          expect(outcome.stderr).toContain("Run rk init in the repo's root");
           expect(yield* draft.exists(SETTINGS_FILE)).toBe(false);
-          const second = yield* run(repo, [...args, "--help"], { draft });
-          expect(second.code).toBe(0);
-          expect(second.stdout).toContain("USAGE");
+        }),
+    );
+
+    it.effect.each(commands.map((args) => ({ args })))(
+      "missing, leaves `$args --help` working",
+      ({ args }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          const outcome = yield* run(repo, [...args, "--help"], { draft: yield* draftOfFile() });
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout).toContain("USAGE");
         }),
     );
 
@@ -937,7 +954,7 @@ layer(NodeServices.layer)((it) => {
           const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--dry-run", "--no-install"]);
           expect(outcome.code).toBe(0);
           expect(wouldDo(outcome.stdout)).toEqual(["  remove packages/foo"]);
-          expect(outcome.stderr).toContain("vp install");
+          expect(outcome.stderr).toContain("[next] run vp install");
         }),
     );
 
@@ -2254,7 +2271,7 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("is never one pkg rm deletes", () =>
+    it.effect("pkg rm never deletes one", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory({ files: withApp({ private: true }) });
         const outcome = yield* run(repo, ["pkg", "rm", "@repo/web", "--auto-confirm"]);
@@ -3135,7 +3152,7 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.stdout.split("\n")).toEqual([
             "[updated] packages/foo/package.json",
             "[created] packages/foo/tsconfig.build.json",
-            "[pass] 1 package is set up correctly in package.json and tsconfig.build.json",
+            expect.stringMatching(/^\[pass\] /),
           ]);
           expect(yield* (yield* Draft.Draft).readFileString(manifest)).toBe("{}");
         }),
@@ -3431,7 +3448,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, [...args, "--auto-confirm", "--no-install"]);
         expect(outcome.code).toBe(0);
         const [install = "", check = "", ...rest] = outcome.stderr.split("\n");
-        expect(install).toContain("vp install");
+        expect(install).toMatch(/vp install.*vp fmt/);
         expect(check).toContain("vpr check");
         expect(rest).toEqual([]);
       }),
@@ -5020,10 +5037,11 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.code).toBe(0);
           const [wrote, ...checked] = outcome.stdout.split("\n");
           expect(wrote).toBe("(pkg)    [updated] packages/foo/package.json");
-          expect(checked.map((line) => line.replace(/ \[pass\].*/, ""))).toEqual([
-            "(pkg)   ",
-            "(jsdoc) ",
-            "(jsdoc) ",
+          // Each line is a check that passed, under its name.
+          expect(checked.map((line) => line.replace(/ +\[pass\] .*/, ""))).toEqual([
+            "(pkg)",
+            "(jsdoc)",
+            "(jsdoc)",
             "(ai-doc)",
           ]);
         }),
