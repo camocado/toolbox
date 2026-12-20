@@ -89,7 +89,7 @@ it("recommended names a test in its module's case and a helper in camelCase", ()
   const wrong = [
     "packages/lib/test/draft-file.test.ts",
     "packages/lib/test/repo/package_json.test.ts",
-    "packages/lib/test/utils/TestRepo.ts",
+    "packages/lib/test/utils/FakeClock.ts",
     "packages/lib/test/utils/test-repo.ts",
   ];
   expect(misnamed([...right, ...wrong])).toEqual(wrong.toSorted());
