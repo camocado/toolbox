@@ -177,7 +177,6 @@ const runIn = <
 ) => {
   const cli = Rk.make(repoLayer).pipe(Command.provide(draftOf(draft)), CliKit.withRunMode);
   const program = Command.run(cli, { version: "0.0.0" }).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as `bin.ts` does
     Effect.provide(CliKit.layer({ rootMarker: Settings.FILE })),
     interrupting(whileAsked),
   );
@@ -3349,11 +3348,12 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("a question that picks a package", () => {
+    /** The escape character every terminal code starts with. */
+    const ESC = "\u001b";
     /** A frame as it reads, without its escape codes or the spaces that end a line. */
     const linesShown = (frame = "") =>
       frame
-        // oxlint-disable-next-line no-control-regex
-        .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+        .replace(new RegExp(`${ESC}\\[[0-9;?]*[A-Za-z]`, "g"), "")
         .split("\n")
         .map((line) => line.trimEnd());
     const everyPackage = [

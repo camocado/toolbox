@@ -117,6 +117,9 @@ export default {
         "effecttsgo/missing-concurrency-option": "off",
         // How a test's helper can be called doesn't matter.
         "effecttsgo/missing-pipeable-signature": "off",
+        // Each test is its own entry point, so a layer it gives an Effect, its own or the CLI's
+        // it starts, is given at one. Effect's own tests provide layers per test too.
+        "effecttsgo/strict-effect-provide": "off",
       },
     },
     {

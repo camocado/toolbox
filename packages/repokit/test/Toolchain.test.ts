@@ -40,7 +40,6 @@ const realRepo = (root: string) =>
 const inRealRepo =
   (root: string) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
     Effect.provide(effect, Layer.merge(realRepo(root), Draft.layerFileSystem));
 
 /** Writes `files` under `root`, each text by its path from there. */

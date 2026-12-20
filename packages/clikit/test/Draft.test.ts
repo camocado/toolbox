@@ -339,7 +339,11 @@ layer(NodeServices.layer)((it) => {
 
 /**
  * Type-level: a program that uses the Draft doesn't compile until a layer gives
- * it one. If that stops holding, this fails `vpr check`.
+ * it one. If that stops holding, this fails `vpr check`. *
+ * Each `@ts-expect-error` is the assertion: it says what is wrong, and fails
+ * the check if the line ever compiles. An `@effect-diagnostics-next-line` turns
+ * off the Effect language service's own report of the same mistake, which would
+ * otherwise fail the check a second time.
  */
 const needsDraft = Effect.flatMap(Draft.Draft, (draft) => draft.exists(Toy.at("README.md")));
 // @ts-expect-error: the Draft is missing from the program's context

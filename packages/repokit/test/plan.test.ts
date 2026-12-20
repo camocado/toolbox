@@ -1,6 +1,4 @@
 import { describe, expect, it, layer } from "@effect/vitest";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- tests are declared with paths, of both platforms, outside any Effect
-import * as path from "node:path";
 import { NodePath } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Path, type Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
@@ -24,9 +22,13 @@ import type * as Starters from "#src/internal/repo/starters";
  * hand results back relative so the assertions read like the repo. Planners get
  * Effect's POSIX path service, so the paths are the same on every platform.
  */
+/** Effect's paths of each platform, read once, as the tests are declared outside any Effect. */
+const posix = Path.Path.pipe(Effect.provide(NodePath.layerPosix), Effect.runSync);
+const win32 = Path.Path.pipe(Effect.provide(NodePath.layerWin32), Effect.runSync);
+
 const ROOT = "/repo";
-const at = (relative: string) => (relative === "" ? ROOT : path.posix.join(ROOT, relative));
-const fromRoot = (absolute: string) => path.posix.relative(ROOT, absolute);
+const at = (relative: string) => (relative === "" ? ROOT : posix.join(ROOT, relative));
+const fromRoot = (absolute: string) => posix.relative(ROOT, absolute);
 
 const run = <A>(effect: Effect.Effect<A, never, Path.Path>) =>
   Effect.runSync(effect.pipe(Effect.provide(Path.layer)));
@@ -66,10 +68,10 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
     files: {
       ...Object.fromEntries(
         all.flatMap(({ dir, json, buildConfig }) => [
-          [path.posix.join(at(dir), "package.json"), JSON.stringify(json)],
+          [posix.join(at(dir), "package.json"), JSON.stringify(json)],
           ...(buildConfig === undefined
             ? []
-            : [[path.posix.join(at(dir), "tsconfig.build.json"), buildConfig]]),
+            : [[posix.join(at(dir), "tsconfig.build.json"), buildConfig]]),
         ]),
       ),
     },
@@ -78,7 +80,7 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
 
 /** The library's Repo over `repo`, whose root is already a real path. */
 const libraryRepo = ({ root, listed }: RepoFiles) => {
-  const { relative } = root.startsWith("/") ? path.posix : path.win32;
+  const { relative } = root.startsWith("/") ? posix : win32;
   return Repo.layer.pipe(
     Layer.provideMerge(
       TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) }),
@@ -93,7 +95,6 @@ const inRepo =
   (repo: RepoFiles, settings = SETTINGS) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
       Effect.provide([
         Layer.succeed(Settings.Current, settings),
         // With the build templates, where repokit's are.
@@ -123,7 +124,7 @@ const commit = Effect.gen(function* () {
 
 const publicPackage = (dir: string, json: Schema.JsonObject = {}): Package => ({
   dir,
-  json: { name: `@acme/${path.basename(dir)}`, version: "0.0.0", ...json },
+  json: { name: `@acme/${posix.basename(dir)}`, version: "0.0.0", ...json },
   buildConfig: ownBuildConfig,
 });
 
@@ -655,7 +656,7 @@ describe("Plan.check", () => {
   });
 
   it("writes references with / even under Windows paths", () => {
-    const win = path.win32;
+    const win = win32;
     const root = "C:\\repo";
     const manifests: Record<string, Schema.JsonObject> = {
       [root]: ROOT_MANIFEST,
@@ -874,7 +875,7 @@ describe("Plan.check", () => {
     buildConfig?: string,
   ): Package => ({
     dir,
-    json: { name: `@repo/${path.basename(dir)}`, private: true, ...json },
+    json: { name: `@repo/${posix.basename(dir)}`, private: true, ...json },
     buildConfig,
   });
 
@@ -1152,8 +1153,8 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
   return {
     root: ROOT,
     listed: Object.keys(all)
-      .filter((file) => path.posix.basename(file) === "package.json")
-      .map((file) => path.posix.dirname(at(file))),
+      .filter((file) => posix.basename(file) === "package.json")
+      .map((file) => posix.dirname(at(file))),
     files: Object.fromEntries(
       Object.entries(all).map(([file, contents]) => [
         at(file),

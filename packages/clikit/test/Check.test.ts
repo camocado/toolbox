@@ -606,7 +606,11 @@ layer(NodeServices.layer)((it) => {
 
 /**
  * Type-level: what must not compile. If any starts to, its line fails
- * `vpr check`.
+ * `vpr check`. *
+ * Each `@ts-expect-error` is the assertion: it says what is wrong, and fails
+ * the check if the line ever compiles. An `@effect-diagnostics-next-line` turns
+ * off the Effect language service's own report of the same mistake, which would
+ * otherwise fail the check a second time.
  */
 const changesAlone = Effect.succeed({ changes: [] });
 // @ts-expect-error: dryRun is missing, so nothing says whether the changes were made

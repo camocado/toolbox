@@ -71,7 +71,7 @@ const nodeAt = (text: string, start: number): Node => {
       members.push({
         start: at,
         end: value.end,
-        // oxlint-disable-next-line no-restricted-properties -- `text` is known to parse, so its keys do
+        // oxlint-disable-next-line no-restricted-properties -- `text` has already parsed, so a key in it can't fail to, and decoding would add an error that can't happen
         key: JSON.parse(text.slice(at, keyEnd)),
         colon: text.slice(keyEnd, value.start),
         value,
