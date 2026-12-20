@@ -75,14 +75,6 @@ export * as DryRun from "./DryRun.ts";
 export * as Findings from "./Findings.ts";
 
 /**
- * A run's held changes, which every Draft layer shares: a layer supplies how
- * it reads and changes its files.
- *
- * @since 1.0.0
- */
-export * as HeldChanges from "./HeldChanges.ts";
-
-/**
  * Editing a JSON file through the Draft, keeping its key order and layout.
  *
  * @since 1.0.0

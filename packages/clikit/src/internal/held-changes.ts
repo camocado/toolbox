@@ -11,22 +11,19 @@
  * `Draft.layerFileSystem` is the layer over Effect's `FileSystem`, and
  * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
  * held in memory.
- *
- * @since 1.0.0
  */
 import { type Cause, Data, Effect, Option, type PlatformError, Ref } from "effect";
-import * as Change from "./Change.ts";
-import type * as Draft from "./Draft.ts";
-import { DryRun } from "./DryRun.ts";
-import { Committed } from "./internal/committed.ts";
-import * as DraftWatch from "./internal/draft-watch.ts";
-import * as Paths from "./internal/paths.ts";
+import * as Change from "../Change.ts";
+import type * as Draft from "../Draft.ts";
+import { DryRun } from "../DryRun.ts";
+import { Committed } from "./committed.ts";
+import * as DraftWatch from "./draft-watch.ts";
+import * as Paths from "./paths.ts";
 
 /**
  * One change a Draft holds, as a layer applies it. Every path is absolute.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export type HeldChange = Data.TaggedEnum<{
   /** Write `contents` to the file at `path`, making the directories it needs. */
@@ -43,8 +40,7 @@ export type HeldChange = Data.TaggedEnum<{
 /**
  * Constructors and matching for `HeldChange`.
  *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const HeldChange = Data.taggedEnum<HeldChange>();
 
@@ -54,8 +50,7 @@ export const HeldChange = Data.taggedEnum<HeldChange>();
  * `FileSystem` does, with a `NotFound` reason for nothing there; a directory
  * stays when what it held is removed, as on a disk.
  *
- * @category models
- * @since 1.0.0
+ * @internal
  */
 export interface Files {
   /** A file's text. */
@@ -183,20 +178,7 @@ const empty: State = { held: [], actions: [] };
  * A Draft over `files`: its reads see the run's held changes, falling through
  * to `files`, and its commit applies them through `files.apply`.
  *
- * **Example** (A Draft layer over a store of one's own)
- *
- * ```ts
- * import { Effect, Layer } from "effect"
- * import * as Draft from "@camocado/clikit/Draft"
- * import * as HeldChanges from "@camocado/clikit/HeldChanges"
- *
- * declare const files: HeldChanges.Files
- *
- * const layer = Layer.effect(Draft.Draft, HeldChanges.make(files))
- * ```
- *
- * @category constructors
- * @since 1.0.0
+ * @internal
  */
 export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return<Draft.Service> {
   const state = yield* Ref.make<State>(empty);

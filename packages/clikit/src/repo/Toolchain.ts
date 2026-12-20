@@ -19,9 +19,10 @@ import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";
+import * as PackageManagerSearch from "../internal/package-manager-search.ts";
 import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
-import * as PackageManager from "./PackageManager.ts";
+import type * as PackageManager from "./PackageManager.ts";
 
 const TypeId = "~@camocado/clikit/repo/Toolchain";
 
@@ -144,19 +145,13 @@ export interface Options {
 const labelOf = (command: ChildProcess.StandardCommand) =>
   [command.command, ...command.args].join(" ");
 
-/**
- * Finds the tools the Repo at CliKit's `Root` uses, of those in `options`.
- *
- * @category constructors
- * @since 1.0.0
- */
-export const make = Effect.fnUntraced(function* (options: Options) {
+const make = Effect.fnUntraced(function* (options: Options) {
   const root = yield* CliKit.Root;
   const context = yield* Effect.context<
     ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | FileSystem.FileSystem | Path.Path
   >();
   const path = yield* Path.Path;
-  const found = yield* PackageManager.detect(root, options.packageManagers);
+  const found = yield* PackageManagerSearch.detect(root, options.packageManagers);
   const packageManager = options.packageManagers.find(({ name }) => Option.contains(found, name));
   if (packageManager === undefined) {
     return yield* new UnsupportedPackageManager({

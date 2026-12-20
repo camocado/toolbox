@@ -29,7 +29,7 @@ export * as Formatter from "./Formatter.ts";
 export * as PackageJson from "./PackageJson.ts";
 
 /**
- * What a package manager is to a Repo CLI, and finding which one a Repo uses.
+ * What a package manager is to a Repo CLI: one shape for each.
  *
  * @since 1.0.0
  */

@@ -5,7 +5,7 @@ import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
-import * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
@@ -96,26 +96,6 @@ layer(NodeServices.layer)("Repo", (it) => {
     }),
   );
 
-  it.effect("finds a package by its name, and by a path inside it", () =>
-    Effect.gen(function* () {
-      const root = yield* fixture(PNPM);
-      const path = yield* Path.Path;
-      yield* inRepo(
-        root,
-        Effect.gen(function* () {
-          const repo = yield* Repo.Repo;
-          const core = yield* repo.find("@acme/core");
-          expect(core.dir).toBe(path.join(repo.root, "libs/core"));
-          expect(yield* repo.containing(path.join(core.dir, "src/a.ts"))).toEqual(
-            Option.some(core),
-          );
-          const error = yield* Effect.flip(repo.find("@acme/gone"));
-          expect(error).toMatchObject({ _tag: "UnknownPackage", packageName: "@acme/gone" });
-        }),
-      );
-    }),
-  );
-
   it.effect("reads each manifest as the run has left it", () =>
     Effect.gen(function* () {
       yield* inRepo(
@@ -123,9 +103,8 @@ layer(NodeServices.layer)("Repo", (it) => {
         Effect.gen(function* () {
           const repo = yield* Repo.Repo;
           const draft = yield* Draft.Draft;
-          const web = yield* repo.find("web");
-          yield* draft.writeFileString(`${web.dir}/package.json`, '{ "name": "site" }');
-          yield* draft.remove((yield* repo.find("@acme/core")).dir);
+          yield* draft.writeFileString(`${repo.root}/apps/web/package.json`, '{ "name": "site" }');
+          yield* draft.remove(`${repo.root}/libs/core`);
           const names = (yield* repo.packages).map(({ manifest }) => manifest.name);
           expect(names.sort()).toEqual(["@acme/button", "root", "site"]);
         }),
@@ -161,8 +140,13 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       { files: {}, found: undefined },
     ])("$files: $found", ({ files, found }) =>
       Effect.gen(function* () {
-        const detected = yield* PackageManager.detect(yield* fixture(files));
-        expect(Option.getOrUndefined(detected)).toBe(found);
+        // Supporting none, so every Repo is refused, with the one it was found to use.
+        const tools = Toolchain.layer({ packageManagers: [] }).pipe(
+          Layer.provide(Layer.succeed(CliKit.Root, yield* fixture(files))),
+        );
+        const error = yield* Effect.flip(Effect.provide(Toolchain.Toolchain, tools));
+        expect(error).toMatchObject({ _tag: "UnsupportedPackageManager" });
+        expect("found" in error ? error.found : undefined).toBe(found);
       }),
     );
   });

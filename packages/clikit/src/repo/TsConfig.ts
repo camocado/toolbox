@@ -117,17 +117,3 @@ export const setReferences = Effect.fn("TsConfig.setReferences")(function* (
     return { ...json, references };
   });
 });
-
-/**
- * Sets each of `options`, leaving the compiler's other options as they are.
- *
- * @category transforming
- * @since 1.0.0
- */
-export const setCompilerOptions = Effect.fn("TsConfig.setCompilerOptions")(function* (
-  file: string,
-  options: Schema.JsonObject,
-) {
-  const { compilerOptions = {} } = yield* read(file);
-  yield* edit(file, (json) => ({ ...json, compilerOptions: { ...compilerOptions, ...options } }));
-});
