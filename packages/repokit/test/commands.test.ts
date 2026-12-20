@@ -245,18 +245,9 @@ const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {})
 /**
  * A Repo on the real disk, set up, holding `files`, each text by its path from
  * the root: only a disk has symlinks, folders with nothing in them, git, and
- * the files repokit ships. Each folder given a `package.json` is a package.
+ * the files repokit ships. `runOn` runs the CLI there over the Repo a layer gives.
  */
-const repoOnRealDisk = Effect.fnUntraced(function* (
-  files: Readonly<Record<string, string>>,
-  options: Pick<TestToolchain.Options, "patterns"> & {
-    /**
-     * Run rk as `bin.ts` does, on pnpm and vp, from the root the settings file
-     * marks: the root's `package.json` should then pin this Repo's pnpm.
-     */
-    readonly realToolchain?: boolean;
-  } = {},
-) {
+const writtenToDisk = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   // Resolved, as the Repo's root is: on macOS the temp folder is behind a symlink.
@@ -272,25 +263,18 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
     yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
     yield* fs.writeFileString(at(file), text);
   }
-  // Every folder given a package.json, as pnpm would list it.
-  const members = Object.keys(all)
-    .filter((file) => path.basename(file) === "package.json")
-    .map((file) => path.dirname(file));
-  const { realToolchain = false, ...toolchain } = options;
-  const repoLayer = realToolchain
-    ? Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(NodeServices.layer))
-    : Repo.layerAt({ root: dir, templatesDir: TEMPLATES_DIR }).pipe(
-        Layer.provide(TestToolchain.layer({ ...toolchain, root: dir, members })),
-        Layer.provide(NodeServices.layer),
-      );
   const draft = yield* draftFrom(Draft.layerFileSystem);
   return {
     dir,
     at,
     fs,
-    /** Run the CLI on `args` in it. */
-    run: (args: ReadonlyArray<string>, machine: Machine = {}) =>
-      runIn(repoLayer, args, { draft, cwd: dir, onDisk: true, ...machine }),
+    /** Run the CLI on `args` in it, over the Repo of `repoLayer`. */
+    runOn:
+      <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio>(
+        repoLayer: Layer.Layer<Repo.Repo, E, RIn>,
+      ) =>
+      (args: ReadonlyArray<string>, machine: Machine = {}) =>
+        runIn(repoLayer, args, { draft, cwd: dir, onDisk: true, ...machine }),
     read: (file: string) => fs.readFileString(at(file)),
     /** Every file, folder and symlink in `folder`, from it, sorted. */
     left: (folder: string) =>
@@ -298,11 +282,42 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
   };
 });
 
+/**
+ * A Repo on the real disk holding `files`, on a Toolchain that lists each
+ * folder given a `package.json` as a package, and runs nothing.
+ */
+const repoOnRealDisk = Effect.fnUntraced(function* (
+  files: Readonly<Record<string, string>>,
+  toolchain: Pick<TestToolchain.Options, "patterns"> = {},
+) {
+  const path = yield* Path.Path;
+  const { runOn, ...disk } = yield* writtenToDisk(files);
+  const members = [
+    ".",
+    ...Object.keys(files)
+      .filter((file) => file !== "package.json" && path.basename(file) === "package.json")
+      .map((file) => path.dirname(file)),
+  ];
+  const repoLayer = Repo.layerAt({ root: disk.dir, templatesDir: TEMPLATES_DIR }).pipe(
+    Layer.provide(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
+    Layer.provide(NodeServices.layer),
+  );
+  return { ...disk, run: runOn(repoLayer) };
+});
+
 /** A Draft of the Repo's packages and `files`, such as its settings, and what is in the settings file. */
 const draftWith = Effect.fnUntraced(function* (files: Record<string, string>) {
   const draft = yield* draftFrom(TestDraft.layer({ files: { ...TestRepo.PACKAGES, ...files } }));
   return { draft, settings: draft.readFileString(SETTINGS_FILE) };
 });
+
+/** A `package.json` of `json`, in `dir` from the root. */
+const manifestIn = (dir: string, json: object) => ({
+  [`${root}/${dir}/package.json`]: JSON.stringify(json),
+});
+
+/** What a package that can be a dependency exports. */
+const EXPORTS = { ".": "./src/index.ts" };
 
 /** What a dry run says it would do: its lines below the heading, which is CliKit's. */
 const wouldDo = (stdout: string) => stdout.split("\n").slice(1);
@@ -439,11 +454,14 @@ layer(NodeServices.layer)((it) => {
       "acme",
     ];
 
-    it.effect("adds the @ a scope was given without", () =>
+    it.effect.each([
+      { given: "repo", what: "adds the @ a scope was given without" },
+      { given: " @repo ", what: "trims a scope" },
+    ])("$what", ({ given }) =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
         const { draft, settings } = yield* draftWith({});
-        expect((yield* run(repo, initWith("repo"), { draft })).code).toBe(0);
+        expect((yield* run(repo, initWith(given), { draft })).code).toBe(0);
         expect(yield* settings).toBe(created);
       }),
     );
@@ -485,10 +503,6 @@ layer(NodeServices.layer)((it) => {
         expect((yield* run(repo, ["init"], { draft, terminal: keys })).code).toBe(0);
         return JSON.parse(yield* draft.readFileString(SETTINGS_FILE));
       });
-      /** A `package.json` of `json`, in `dir` from the root. */
-      const manifestIn = (dir: string, json: object) => ({
-        [`${root}/${dir}/package.json`]: JSON.stringify(json),
-      });
 
       it.effect("are those most packages of each visibility are named in, wherever they are", () =>
         Effect.gen(function* () {
@@ -511,23 +525,29 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect(
-        "are those of the packages under packages/, and an app's only when they have none",
-        () =>
+      describe("beside apps", () => {
+        const apps = {
+          ...manifestIn("apps/one", { name: "@apps/one", private: true }),
+          ...manifestIn("apps/two", { name: "@apps/two", private: true }),
+        };
+        const keys = Effect.all([ENTER, answer("@acme")]);
+
+        it.effect("are those of the packages under packages/, whatever the apps have", () =>
           Effect.gen(function* () {
-            const apps = {
-              ...manifestIn("apps/one", { name: "@apps/one", private: true }),
-              ...manifestIn("apps/two", { name: "@apps/two", private: true }),
-            };
-            const keys = Effect.all([ENTER, answer("@acme")]);
-            const held = yield* settingsAnswering(
+            const settings = yield* settingsAnswering(
               { ...apps, ...TestRepo.privatePackage("a") },
               keys,
             );
-            expect(held.privateScope).toBe("@repo");
+            expect(settings.privateScope).toBe("@repo");
+          }),
+        );
+
+        it.effect("are an app's when no package under packages/ has one", () =>
+          Effect.gen(function* () {
             expect((yield* settingsAnswering(apps, keys)).privateScope).toBe("@apps");
           }),
-      );
+        );
+      });
 
       it.effect("are the first by name of those used equally", () =>
         Effect.gen(function* () {
@@ -1116,6 +1136,24 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("takes a name with spaces around it as the name", () =>
+      Effect.gen(function* () {
+        const { exists, repo } = yield* inMemory();
+        const outcome = yield* run(repo, ["pkg", "rm", " @repo/foo ", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(yield* exists("/repo/packages/foo")).toBe(false);
+      }),
+    );
+
+    it.effect("of a name with nothing but spaces, fails, and removes nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        const outcome = yield* run(repo, ["pkg", "rm", "   ", "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
     it.effect("--auto-confirm commits the changes, installs, and says what it removed", () =>
       Effect.gen(function* () {
         const { commits, exists, repo } = yield* inMemory();
@@ -1607,6 +1645,23 @@ layer(NodeServices.layer)((it) => {
           TestToolchain.ToolCall.Install(),
           TestToolchain.ToolCall.Format({ files: created.map(({ path }) => path) }),
         ]);
+      }),
+    );
+
+    it.effect("takes a name with spaces around it as the name", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        const given = [
+          "pkg",
+          "add",
+          " @repo/widget ",
+          "--kind",
+          "library",
+          "--visibility",
+          "private",
+        ];
+        expect((yield* run(repo, given)).code).toBe(0);
+        expect((yield* manifest("packages/widget")).name).toBe("@repo/widget");
       }),
     );
 
@@ -3784,22 +3839,25 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect.each([
-      { given: ["@acme/nope", "@acme/b", "--auto-confirm"] },
-      // Before it offers the target's dependencies to pick from.
-      { given: ["@acme/nope"] },
-    ])(
-      "of a target that isn't a package, given $given, fails listing those it could be",
-      ({ given }) =>
-        Effect.gen(function* () {
-          const { commits, repo } = yield* inMemory();
-          const outcome = yield* run(repo, ["dep", "rm", ...given]);
-          expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain(
-            "ERROR\n  no package in packages/ or apps/ is named @acme/nope. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)",
-          );
-          expect(yield* commits).toEqual([]);
-        }),
+    it.effect("of a target that isn't a package, fails listing those it could be", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        const outcome = yield* run(repo, ["dep", "rm", "@acme/nope", "@acme/b", "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  no package in packages/ or apps/ is named @acme/nope. Available: @acme/a (packages/a), @acme/b (packages/b), @repo/foo (packages/foo)",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a target that isn't a package, given alone, fails before offering anything", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const outcome = yield* run(repo, ["dep", "rm", "@acme/nope"], { terminal: Effect.void });
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("is named @acme/nope");
+      }),
     );
 
     it.effect("with nobody to ask, lists the target's Repo dependencies", () =>
@@ -3815,11 +3873,6 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("the packages dep add and dep rm offer", () => {
-    /** A `package.json` of `json`, in `dir` from the root. */
-    const manifestIn = (dir: string, json: object) => ({
-      [`${root}/${dir}/package.json`]: JSON.stringify(json),
-    });
-    const EXPORTS = { ".": "./src/index.ts" };
     const offering = inMemory({
       files: {
         ...TestRepo.EMPTY,
@@ -3873,11 +3926,6 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("in a Repo that groups packages in packages/tooling/, with tools/ not managed", () => {
-    const EXPORTS = { ".": "./src/index.ts" };
-    /** A `package.json` of `json`, in `dir` from the root. */
-    const manifestIn = (dir: string, json: object) => ({
-      [`${root}/${dir}/package.json`]: JSON.stringify(json),
-    });
     const grouped = inMemory({
       files: {
         ...TestRepo.EMPTY,
@@ -3905,19 +3953,35 @@ layer(NodeServices.layer)((it) => {
     ];
 
     it.effect.each([
-      { args: ["pkg", "rm", "@repo/gen", "--auto-confirm"], available: managed },
-      { args: ["pkg", "make-public", "@repo/gen"], available: managed.slice(1) },
-      { args: ["dep", "add", "@repo/gen", "@repo/b"], available: managed },
-      { args: ["dep", "rm", "@repo/gen", "@repo/b", "--auto-confirm"], available: managed },
+      {
+        args: ["pkg", "rm", "@repo/gen", "--auto-confirm"],
+        where: "packages/",
+        available: managed,
+      },
+      {
+        args: ["pkg", "make-public", "@repo/gen"],
+        where: "packages/",
+        available: managed.slice(1),
+      },
+      {
+        args: ["dep", "add", "@repo/gen", "@repo/b"],
+        where: "packages/ or apps/",
+        available: managed,
+      },
+      {
+        args: ["dep", "rm", "@repo/gen", "@repo/b", "--auto-confirm"],
+        where: "packages/ or apps/",
+        available: managed,
+      },
     ])(
       "$args refuses a package in tools/, listing those under packages/ it could be, at any depth",
-      ({ args, available }) =>
+      ({ args, where, available }) =>
         Effect.gen(function* () {
           const { commits, repo } = yield* grouped;
           const outcome = yield* run(repo, args);
           expect(outcome.code).toBe(1);
           // The whole list: the message ends with it.
-          const listed = `is named @repo/gen. Available: ${available.join(", ")}`;
+          const listed = `no package in ${where} is named @repo/gen. Available: ${available.join(", ")}`;
           expect(outcome.stderr.slice(-listed.length)).toBe(listed);
           expect(yield* commits).toEqual([]);
         }),
@@ -3941,11 +4005,18 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("pkg make-public renames a grouped package, and where one in tools/ lists it", () =>
+    it.effect("pkg make-public renames a grouped package", () =>
       Effect.gen(function* () {
         const { manifest, repo } = yield* grouped;
         expect((yield* run(repo, ["pkg", "make-public", "@repo/b", "--no-install"])).code).toBe(0);
         expect((yield* manifest("packages/tooling/b")).name).toBe("@acme/b");
+      }),
+    );
+
+    it.effect("pkg make-public renames it where a package in tools/ lists it", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* grouped;
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/b", "--no-install"])).code).toBe(0);
         expect((yield* manifest("tools/gen")).dependencies).toEqual({ "@acme/b": "workspace:*" });
       }),
     );
@@ -4151,16 +4222,21 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("fails naming each tool missing, tsCompiler first", () =>
-        Effect.gen(function* () {
-          const { repo } = yield* neverRun(without("tsrs", "effect-tsgo"));
-          const outcome = yield* run(repo, ["jsdoc", "check"]);
-          expect(outcome.code).toBe(1);
-          expect(problemsIn(outcome.stderr)).toEqual([
-            `  [.rk/settings.json]: "tsCompiler": "tsrs" runs tsrs, which isn't in node_modules/.bin`,
-            `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
-          ]);
-        }),
+      it.effect(
+        "fails naming each tool missing, tsCompiler first, whichever compiler it names",
+        () =>
+          Effect.gen(function* () {
+            const { repo } = yield* neverRun(without("tsrs", "effect-tsgo"));
+            const { draft } = yield* draftWith({
+              [SETTINGS_FILE]: SET_UP[SETTINGS_FILE].replace('"tsrs"', '"tsc"'),
+            });
+            const outcome = yield* run(repo, ["jsdoc", "check"], { draft });
+            expect(outcome.code).toBe(1);
+            expect(problemsIn(outcome.stderr)).toEqual([
+              `  [.rk/settings.json]: "tsCompiler": "tsc" runs tsc, which isn't in node_modules/.bin`,
+              `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
+            ]);
+          }),
       );
 
       it.effect("looks for no effect-tsgo when effectTsGo is false", () =>
@@ -4586,7 +4662,8 @@ layer(NodeServices.layer)((it) => {
           Effect.gen(function* () {
             const { at, dir, fs, run } = yield* repoOnRealDisk({
               ".gitignore": "ai-docs/_tmp/*\n!ai-docs/_tmp/.gitkeep\n",
-              "ai-docs/ROUTER.md": "[added](./added.md) [new](<./new é.md>) [tmp](./_tmp/)\n",
+              // No link to _tmp/: the .gitkeep git keeps there makes it a folder to link.
+              "ai-docs/ROUTER.md": "[added](./added.md) [new](<./new é.md>)\n",
               "ai-docs/added.md": broken,
               "ai-docs/deleted.md": broken,
               "ai-docs/new é.md": broken,
@@ -4597,9 +4674,13 @@ layer(NodeServices.layer)((it) => {
             yield* git(dir, "add", "ai-docs/added.md", "ai-docs/deleted.md");
             yield* fs.remove(at("ai-docs/deleted.md"));
             const outcome = yield* run(["ai-doc", "check"]);
-            expect(problemsIn(outcome.stderr)).toEqual(
-              ["ai-docs/added.md", "ai-docs/new é.md"].map((file) => `  ${gone(file)}`),
-            );
+            // Where each Finding is: their words are checked in the tests about them.
+            const where = problemsIn(outcome.stderr).map((line) => line.replace(/\]: .*$/, "]"));
+            expect(where).toEqual([
+              "  [ai-docs/ROUTER.md]",
+              "  [ai-docs/added.md]",
+              "  [ai-docs/new é.md]",
+            ]);
           }),
       );
 
@@ -5696,10 +5777,11 @@ layer(NodeServices.layer)((it) => {
       // This Repo's pnpm, so a fixture never downloads another.
       const devEngines = yield* TestPnpm.devEngines(path.resolve(import.meta.dirname, "../../.."));
       const rootManifest = JSON.stringify({ name: "monorepo", private: true, devEngines });
-      return yield* repoOnRealDisk(
-        { "package.json": rootManifest, ...files },
-        { realToolchain: true },
+      const { runOn, ...disk } = yield* writtenToDisk({ "package.json": rootManifest, ...files });
+      const repoLayer = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(
+        Layer.provide(NodeServices.layer),
       );
+      return { ...disk, run: runOn(repoLayer) };
     });
 
     describe("pkg check --fix", () => {

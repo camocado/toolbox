@@ -67,7 +67,7 @@ const SRC_IMPORTERS: Readonly<Record<string, string>> = {
   "packages/repokit/test/plan.test.ts":
     "The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply.",
   "packages/repokit/test/model.test.ts":
-    "The package name and scope decoders over a table of inputs.",
+    "The new package name decoder's refusals, over a table of inputs.",
   "packages/repokit/test/docExamples.test.ts":
     "Finding doc examples and mapping compiler errors back to them, over a table of source texts.",
   "packages/repokit/test/settingsSchema.test.ts":
