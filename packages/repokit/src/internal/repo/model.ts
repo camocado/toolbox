@@ -266,8 +266,8 @@ const relativePath = ({ path, root, listed }: ShowOptions) =>
     : path.relative(root, listed.packagePath).split(path.sep).join("/");
 
 /**
- * What a prompt shows beside a package's name: its path from the root, then
- * its visibility when `listed` gives it. None when no package has the name.
+ * What a prompt shows beside a package's name: its visibility when `listed`
+ * gives it, then its path from the root. None when no package has the name.
  *
  * @internal
  */
@@ -276,7 +276,7 @@ export const describeListed = (options: ShowOptions) => {
   const { visibility } = options.listed;
   return relative === undefined || visibility === undefined
     ? relative
-    : `${relative}, ${visibility}`;
+    : `${visibility}, ${relative}`;
 };
 
 /**

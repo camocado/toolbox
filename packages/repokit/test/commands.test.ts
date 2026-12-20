@@ -3312,9 +3312,9 @@ describe("a question that picks a package", () => {
     {
       args: ["pkg", "rm"],
       choices: [
-        "❯ @acme/a     packages/a, public",
-        "  @acme/b     packages/b, public",
-        "  @repo/foo   packages/foo, private",
+        "❯ @acme/a     public, packages/a",
+        "  @acme/b     public, packages/b",
+        "  @repo/foo   private, packages/foo",
       ],
     },
   ])("$args shows where each is, beside its name", ({ args, choices }) =>
