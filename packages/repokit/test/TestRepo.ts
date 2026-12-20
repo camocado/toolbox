@@ -4,8 +4,7 @@
  * changes. Only what reaches past the Draft is given: the Toolchain, and the
  * Starters read from disk.
  */
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- reads while the module loads, for the files tests are declared with
-import { readFileSync } from "node:fs";
+/// <reference types="vite-plus/client" />
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
@@ -20,9 +19,19 @@ export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
+/** The build templates repokit ships, as they are on the real disk: Vite reads them in. */
+const BUILD_TEMPLATES_TEXT = import.meta.glob<string>("../templates/build/*", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+
 /** A file of the build templates repokit ships, as it is on the real disk. */
-export const buildTemplate = (file: "bin.mjs" | "vite.config.ts") =>
-  readFileSync(new URL(`../templates/build/${file}`, import.meta.url), "utf8");
+export const buildTemplate = (file: "bin.mjs" | "vite.config.ts") => {
+  const text = BUILD_TEMPLATES_TEXT[`../templates/build/${file}`];
+  if (text === undefined) throw new Error(`repokit ships no build template ${file}`);
+  return text;
+};
 
 /** The build templates, where the Repo in memory has repokit's templates. */
 export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
