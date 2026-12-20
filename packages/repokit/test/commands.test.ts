@@ -2,11 +2,11 @@ import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import {
-  Cause,
+  type Cause,
   ConfigProvider,
   Console,
   Effect,
-  Exit,
+  type Exit,
   FileSystem,
   Layer,
   Option,

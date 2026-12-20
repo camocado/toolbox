@@ -3,7 +3,7 @@
  * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
  */
 import { Effect, Path, Schema } from "effect";
-import { Prompt as EffectPrompt } from "effect/cli";
+import type { Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";

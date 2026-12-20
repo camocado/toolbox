@@ -27,7 +27,7 @@ import {
   Layer,
   Path,
   type PlatformError,
-  Schema,
+  type Schema,
 } from "effect";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";

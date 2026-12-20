@@ -12,10 +12,10 @@ import {
   Path,
   type PlatformError,
   Schema,
-  Stdio,
+  type Stdio,
 } from "effect";
 import { CliError } from "effect/cli";
-import { type ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";

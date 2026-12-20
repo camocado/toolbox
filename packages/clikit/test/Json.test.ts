@@ -3,7 +3,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Json from "@camocado/clikit/Json";
 import { TestDraft } from "@camocado/clikit/testing";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Schema } from "effect";
+import { Effect, type Schema } from "effect";
 
 /**
  * JSON editing on its own, over CliKit's in-memory Draft: the text an edit

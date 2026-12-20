@@ -1,4 +1,4 @@
-import { Console, Effect, FileSystem, Layer, Path, Terminal } from "effect";
+import { Console, Effect, type FileSystem, Layer, type Path, type Terminal } from "effect";
 import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";

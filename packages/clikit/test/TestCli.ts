@@ -7,7 +7,7 @@ import {
   ConfigProvider,
   Console,
   Effect,
-  Exit,
+  type Exit,
   Layer,
   Option,
   Path,
