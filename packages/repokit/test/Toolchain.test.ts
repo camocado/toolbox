@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -15,6 +16,27 @@ import { SETTINGS } from "./settings.ts";
  * globs, and `vp fmt` over what a check writes. The root is reached through a
  * symlink, since macOS's /tmp is one and vp ls reports real paths.
  */
+
+const RootManifest = Schema.fromJsonString(
+  Schema.Struct({
+    devEngines: Schema.Struct({
+      packageManager: Schema.Struct({ name: Schema.Literal("pnpm"), version: Schema.String }),
+    }),
+  }),
+);
+const { packageManager } = Schema.decodeUnknownSync(RootManifest)(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+).devEngines;
+
+// Keeps fixtures off the registry: without a version, `vp` looks up the latest pnpm there, and
+// unless `onFail` is "ignore", pnpm looks up the version it's given.
+const devEngines = { packageManager: { ...packageManager, onFail: "ignore" } };
+
+const ROOT_MANIFEST = JSON.stringify({
+  name: "monorepo",
+  private: true,
+  devEngines,
+});
 
 const realRepo = (root: string) =>
   Repo.layerAt({
@@ -48,7 +70,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const real = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-toolchain-" });
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/foo/package.json": JSON.stringify({
           name: "@acme/foo",
           exports: { ".": "./src/index.ts" },
@@ -131,7 +153,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       ].join("\n");
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/a/package.json": JSON.stringify({
           name: "@acme/a",
           type: "module",
@@ -189,7 +211,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const root = yield* docsRoot;
       const files: Record<string, string> = {
         "pnpm-workspace.yaml": "packages:\n  - packages/*\n",
-        "package.json": JSON.stringify({ name: "monorepo", private: true }),
+        "package.json": ROOT_MANIFEST,
         "packages/a/package.json": JSON.stringify({ name: "@acme/a", type: "module" }),
         "packages/a/tsconfig.json": JSON.stringify({ include: ["src/**/*.ts"] }),
         "packages/a/src/A.ts": "/**\n * ```ts\n * const a = 1\n * ```\n */\nexport const a = 1;\n",
