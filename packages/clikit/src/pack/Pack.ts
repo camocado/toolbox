@@ -3,10 +3,12 @@
  * that holds only what the CLI's devDependencies reach, with the notices of
  * the third-party code inside it written beside the CLI's manifest.
  *
- * A CLI's Vite config imports them, and nothing else does: they run at build
- * time and read the disk with `node:fs`, so no CLI's bundle holds them
- * (ADR-0006). They find the CLI from the folder Pack runs in, the one `entry`
- * and `outDir` resolve against, so every option agrees on one package.
+ * A CLI's Vite config imports them, and nothing else does. They are a submodule
+ * so that boundary shows: the root holds what runs in a CLI, and `pack` runs
+ * only while one is built. So it alone in CliKit may read the disk with
+ * `node:fs`, and no CLI's bundle holds it. The options find the CLI from the
+ * folder Pack runs in, the one `entry` and `outDir` resolve against, so every
+ * option agrees on one package.
  *
  * @since 1.0.0
  */
@@ -282,7 +284,7 @@ const cliPlugin = (): TsdownPlugin => {
  * **Example** (A CLI's Vite config)
  *
  * ```ts
- * import { Pack } from "@camocado/clikit/pack"
+ * import * as Pack from "@camocado/clikit/pack/Pack"
  *
  * export default { pack: Pack.cli }
  * ```

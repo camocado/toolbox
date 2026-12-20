@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import * as CliKit from "@camocado/clikit/CliKit";
-import { Repo as LibraryRepo } from "@camocado/clikit/repo";
+import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";

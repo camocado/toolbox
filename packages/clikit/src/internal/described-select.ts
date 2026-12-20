@@ -1,6 +1,6 @@
 /**
  * A Select that shows every choice's description, in a column beside the
- * titles, where Effect's shows the current one's alone (ADR-0005). It draws as
+ * titles, where Effect's shows the current one's alone (ADR-0004). It draws as
  * Effect's does otherwise: the same theme, keys and paging.
  *
  * One layout gives both what is drawn and how many rows to erase, measured

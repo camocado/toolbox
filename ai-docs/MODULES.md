@@ -13,7 +13,7 @@ A module that moves into or out of `internal/` is renamed to match. Its test tak
 
 Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
-`camocado/module-file-names` in `@camocado/oxlint` enforces the two cases, not the test names.
+`unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`, enforces the two cases, not the test names.
 
 ## Imports
 

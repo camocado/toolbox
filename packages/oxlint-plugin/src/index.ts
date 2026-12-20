@@ -14,7 +14,6 @@
 import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
 import * as EffectIds from "./internal/rules/effect-ids.ts";
-import * as ModuleFileNames from "./internal/rules/module-file-names.ts";
 import * as NamespaceImports from "./internal/rules/namespace-imports.ts";
 import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
@@ -23,10 +22,12 @@ import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
 import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
 
+/** Files not named for a module: entry points and ambient declarations. */
+const UNNAMED_FILES = ["^(index|bin)\\.tsx?$", "\\.d\\.ts$"];
+
 /** Every rule, under its name. */
 const rules = {
   "effect-ids": EffectIds.rule,
-  "module-file-names": ModuleFileNames.rule,
   "namespace-imports": NamespaceImports.rule,
   "no-extraneous-dependencies": NoExtraneousDependencies.rule,
   "no-internal-in-public-types": NoInternalInPublicTypes.rule,
@@ -78,8 +79,6 @@ export const recommended = {
     "camocado/no-extraneous-dependencies": "error",
     // A public package's src/ imports no private package: consumers can't install it.
     "camocado/no-private-imports": "error",
-    // Public modules are PascalCase files, and internal ones kebab-case.
-    "camocado/module-file-names": "error",
     // A file that takes more than one export from a module of its own package imports it as
     // a namespace.
     "camocado/namespace-imports": "error",
@@ -92,4 +91,28 @@ export const recommended = {
     "camocado/type-id-identity": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
+  // Public modules are PascalCase files, and internal ones kebab-case. Oxlint's own rule does
+  // it, by folder: an app has no public modules, and the later override wins. The plugin is
+  // named here and not above, so it is added only where the rule needs it.
+  overrides: [
+    {
+      files: ["**/src/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: {
+        "unicorn/filename-case": ["error", { case: "pascalCase", ignore: UNNAMED_FILES }],
+      },
+    },
+    {
+      files: ["apps/**/src/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: { "unicorn/filename-case": "off" },
+    },
+    {
+      files: ["**/src/**/internal/**/*.{ts,tsx}"],
+      plugins: ["unicorn"],
+      rules: {
+        "unicorn/filename-case": ["error", { case: "kebabCase", ignore: UNNAMED_FILES }],
+      },
+    },
+  ],
 } satisfies OxlintConfig;

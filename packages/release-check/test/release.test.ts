@@ -287,7 +287,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
           );
           const config = yield* fs.readFileString(path.join(dir, "vite.config.ts"));
           expect(config).toBe(yield* shipped("vite.config.ts"));
-          expect(config).toContain('from "@camocado/clikit/pack"');
+          expect(config).toContain('from "@camocado/clikit/pack/Pack"');
           expect(yield* fs.exists(path.join(dir, "rk.pack.ts"))).toBe(false);
           expect(yield* rk(["pkg", "check", "--no-input"])).toMatchObject({ exitCode: 0 });
 

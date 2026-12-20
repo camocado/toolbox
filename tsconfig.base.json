@@ -44,7 +44,9 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "effectFn": ["untraced"]
+        "effectFn": ["untraced"],
+        // Exact names: a glob matches nothing. Read by effecttsgo/prefer-namespace-import.
+        "namespaceImportPackages": ["@camocado/clikit"]
       }
     ]
   }

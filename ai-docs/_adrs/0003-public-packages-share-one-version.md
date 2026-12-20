@@ -1,8 +1,8 @@
-# Public packages release together on one version
+# Public packages share one version
 
-Every public package carries the same version, as Effect's packages do, and a release bumps them all, even one that didn't change. Changesets' `fixed` mode does it. We chose this over versioning each package on its own so that one number names a set known to work together: repokit, clikit and the oxlint package are installed side by side in every Repo, and nobody has to work out which versions match.
+Every Public package has the same version, as Effect's packages do, and a Release moves them all, even one that didn't change. The alternative, a version for each package, avoids Releases with no change in them, but then somebody has to work out which versions work together. `rk` relies on the shared version too: `rk pkg check --fix` adds CliKit to a CLI at `rk`'s own version.
 
 ## Consequences
 
-- Until 1.0, a breaking change is a `minor` changeset and anything else a `patch`: a `major` on `0.x` jumps to `1.0.0`.
-- Private packages get no version and no changelog.
+- Until 1.0, a breaking change is a `minor` and anything else a `patch`, since a `major` on `0.x` jumps to `1.0.0`.
+- Private packages aren't versioned and have no changelog.

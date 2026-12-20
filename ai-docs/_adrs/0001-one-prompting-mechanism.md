@@ -1,9 +1,10 @@
-# Commands prompt through CliKit's Ask, not Effect's fallback prompts
+# Commands ask questions through CliKit's Ask, not Effect's fallback prompts
 
-Commands built on CliKit ask for missing input through CliKit's `Ask` questions and mark each parameter they ask for with when: `Ask.ifMissing` or `Ask.conditionally`. When nobody can answer, CliKit builds the command to run instead from Effect's `CommandSpec`. Effect has its own prompting (`Flag.withFallbackPrompt`, `Argument.withFallbackPrompt`), which would be less of our own code. We didn't use it because it can't do what real commands need: offer choices read at run time (`pkg rm`'s packages come from the Repo), ask a question only when an earlier answer calls for it (the public scope, only for public packages), or reject an invalid answer before the next question (Effect runs every fallback while parsing, before the handler). Mixing the two would mean two ways to prompt, so CliKit keeps one.
+A command on CliKit asks for missing input from its handler, through `Ask`. Effect's `Flag.withFallbackPrompt` and `Argument.withFallbackPrompt` would be less code of our own, but they run while Effect parses the command line, before the handler starts. So they can't ask a question that depends on an earlier answer, such as whether to install a new package in the Repo, asked only for a CLI, and they can't use the CLI's own services, such as `Repo`. Using both would give two ways to prompt, so CliKit keeps one.
 
 ## Consequences
 
-- The questions are named for what they do, `Ask`, not `Fallback`: that is Effect's word for the mechanism this decision passes over.
-- Effect reports a missing fallback-prompted parameter as a parse error; CliKit reports an unanswerable question as `MissingInput` with the whole command to run. A command that uses Effect's fallback prompts anyway gets the former.
-- Revisit if Effect's prompts gain run-time choices and handler-time ordering.
+- When nobody can answer, the command fails with `MissingInput`, which gives the whole command to run with every missing parameter in it. Effect reports a missing parameter as a parse error, one at a time.
+- `Ask` decides when to ask. Effect still draws the question, except where ADR-0004 allows a prompt of our own.
+- Effect's `--wizard` is off, since it is a second way to prompt.
+- Revisit if Effect's prompts can run from a handler's answers and services.
