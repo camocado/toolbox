@@ -171,6 +171,9 @@ const editedManifest = (repo: RepoFiles, dir: string) => {
   return edit === undefined ? undefined : JSON.parse(edit.contents);
 };
 
+/** What a package that can be a dependency exports. */
+const EXPORTS = { ".": "./src/index.ts" };
+
 describe("Plan.check", () => {
   it("reports nothing about a dependency on a package with neither exports nor bin", () => {
     const repo = repoOf({
@@ -1213,878 +1216,888 @@ const writtenJson = (plan: Committed, file: string) => {
 const makePublic = (repo: RepoFiles, name: string) =>
   planned(repo, Plan.makePublic({ name: TestRepo.ref(name) }));
 
-layer(Path.layer)("Plan.makePublic", (it) => {
-  it.effect("renames into the scope across sources and manifests, drops private, and syncs", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/foo/package.json": { name: "@repo/foo", private: true },
-        "packages/foo/test/index.test.ts": 'import { x } from "@repo/foo";\n',
-        "packages/foo-extra/package.json": { name: "@repo/foo-extra", private: true },
-        "packages/app/package.json": {
-          name: "@repo/app",
-          private: true,
-          dependencies: { "@repo/foo": "workspace:*", "@repo/foo-extra": "workspace:*" },
-        },
-        "packages/app/src/main.ts": 'import "@repo/foo/Thing";\nimport "@repo/foo-extra";\n',
-      });
-
-      const plan = yield* makePublic(repo, "@repo/foo");
-
-      expect(plan).toMatchObject({ from: "@repo/foo", to: "@acme/foo" });
-      const manifest = writtenJson(plan, "packages/foo/package.json");
-      expect(manifest.name).toBe("@acme/foo");
-      expect(manifest.private).toBeUndefined();
-      expect(manifest.publishConfig.access).toBe("public");
-      expect(manifest.engines).toEqual({ node: ">=26" });
-      expect(written(plan, "packages/foo/tsconfig.build.json")).toBeDefined();
-      expect(written(plan, "packages/foo/test/index.test.ts")).toContain('from "@acme/foo"');
-      expect(Object.keys(writtenJson(plan, "packages/app/package.json").dependencies)).toEqual([
-        "@acme/foo",
-        "@repo/foo-extra",
-      ]);
-      expect(written(plan, "packages/app/src/main.ts")).toBe(
-        'import "@acme/foo/Thing";\nimport "@repo/foo-extra";\n',
-      );
-      // What it read it updates; the build config the package lacked it creates.
-      expect(writeKind(plan, "packages/foo/test/index.test.ts")).toBe("Update");
-      expect(writeKind(plan, "packages/app/src/main.ts")).toBe("Update");
-      expect(writeKind(plan, "packages/foo/package.json")).toBe("Update");
-      expect(writeKind(plan, "packages/app/package.json")).toBe("Update");
-      expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBe("Create");
-      // One write per file, even where the rename and the check both touched it.
-      expect(plan.contents.size).toBe(plan.changes.length);
-    }),
-  );
-
-  it.effect("points a CLI's bin at its stub, and a later check keeps it and extra files", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/foo/package.json": {
-          name: "@repo/foo",
-          private: true,
-          bin: { foo: "./src/bin.ts" },
-          exports: { "./package.json": "./package.json" },
-          files: ["AGENTS.md"],
-        },
-      });
-
-      const plan = yield* makePublic(repo, "@repo/foo");
-
-      const manifest = writtenJson(plan, "packages/foo/package.json");
-      expect(manifest.bin).toEqual({ foo: "./bin/bin.mjs" });
-      expect(manifest.publishConfig).toEqual({ access: "public" });
-      expect(manifest.files).toContain("AGENTS.md");
-      expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
-      const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
-      const files = Object.fromEntries(
-        ["packages/foo/bin/bin.mjs", "packages/foo/vite.config.ts"].map((file) => [
-          at(file),
-          written(plan, file) ?? "",
-        ]),
-      );
-      expect(run(check({ ...after, files: { ...after.files, ...files } }))).toEqual(NOTHING);
-    }),
-  );
-
-  it.effect("refuses one already public, or with private deps listed", () =>
-    Effect.gen(function* () {
-      const published = repoOf({ "packages/foo/package.json": { name: "@acme/foo" } });
-      const already = yield* Effect.flip(makePublic(published, "@acme/foo"));
-      expect(already).toMatchObject({ _tag: "RefusedAlreadyPublic", dir: at("packages/foo") });
-
-      const withPrivateDeps = repoOf({
-        "packages/foo/package.json": {
-          name: "@repo/foo",
-          private: true,
-          dependencies: { "@repo/a": "workspace:*" },
-          peerDependencies: { "@repo/b": "workspace:*" },
-        },
-        "packages/a/package.json": { name: "@repo/a", private: true },
-        "packages/b/package.json": { name: "@repo/b", private: true },
-      });
-      const blocked = yield* Effect.flip(makePublic(withPrivateDeps, "@repo/foo"));
-      expect(blocked).toMatchObject({
-        _tag: "DependsOnPrivate",
-        dependencies: ["@repo/a", "@repo/b"],
-      });
-    }),
-  );
-
-  it.effect(
-    "refuses a package that depends on an app, private or not, without advising to publish it",
-    () =>
+layer(Path.layer)((it) => {
+  describe("Plan.makePublic", () => {
+    it.effect("renames into the scope across sources and manifests, drops private, and syncs", () =>
       Effect.gen(function* () {
-        for (const app of [{ private: true }, {}]) {
-          const repo = repoOf({
-            "packages/foo/package.json": {
-              name: "@repo/foo",
-              private: true,
-              dependencies: { "@repo/web": "workspace:*" },
-            },
-            "apps/web/package.json": { name: "@repo/web", ...app },
-          });
-          const refused = yield* Effect.flip(makePublic(repo, "@repo/foo"));
-          expect(refused).toMatchObject({ _tag: "DependsOnApp", dependencies: ["@repo/web"] });
-          expect(refused.message).toContain(
-            "packages/foo depends on apps, which nothing may depend on: @repo/web; move what it uses into a package under packages/, and depend on that",
-          );
-        }
+        const repo = repoOf({
+          "packages/foo/package.json": { name: "@repo/foo", private: true },
+          "packages/foo/test/index.test.ts": 'import { x } from "@repo/foo";\n',
+          "packages/foo-extra/package.json": { name: "@repo/foo-extra", private: true },
+          "packages/app/package.json": {
+            name: "@repo/app",
+            private: true,
+            dependencies: { "@repo/foo": "workspace:*", "@repo/foo-extra": "workspace:*" },
+          },
+          "packages/app/src/main.ts": 'import "@repo/foo/Thing";\nimport "@repo/foo-extra";\n',
+        });
+
+        const plan = yield* makePublic(repo, "@repo/foo");
+
+        expect(plan).toMatchObject({ from: "@repo/foo", to: "@acme/foo" });
+        const manifest = writtenJson(plan, "packages/foo/package.json");
+        expect(manifest.name).toBe("@acme/foo");
+        expect(manifest.private).toBeUndefined();
+        expect(manifest.publishConfig.access).toBe("public");
+        expect(manifest.engines).toEqual({ node: ">=26" });
+        expect(written(plan, "packages/foo/tsconfig.build.json")).toBeDefined();
+        expect(written(plan, "packages/foo/test/index.test.ts")).toContain('from "@acme/foo"');
+        expect(Object.keys(writtenJson(plan, "packages/app/package.json").dependencies)).toEqual([
+          "@acme/foo",
+          "@repo/foo-extra",
+        ]);
+        expect(written(plan, "packages/app/src/main.ts")).toBe(
+          'import "@acme/foo/Thing";\nimport "@repo/foo-extra";\n',
+        );
+        // What it read it updates; the build config the package lacked it creates.
+        expect(writeKind(plan, "packages/foo/test/index.test.ts")).toBe("Update");
+        expect(writeKind(plan, "packages/app/src/main.ts")).toBe("Update");
+        expect(writeKind(plan, "packages/foo/package.json")).toBe("Update");
+        expect(writeKind(plan, "packages/app/package.json")).toBe("Update");
+        expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBe("Create");
+        // One write per file, even where the rename and the check both touched it.
+        expect(plan.contents.size).toBe(plan.changes.length);
       }),
-  );
-});
+    );
 
-layer(Path.layer)("Plan.create", (it) => {
-  it.effect("private: writes each file, its name in place of the placeholder", () =>
-    Effect.gen(function* () {
-      const plan = yield* planned(
-        repoOf({}),
-        createLibrary({ name: "@repo/widget", visibility: "private" }),
-      );
-      expect(plan).toMatchObject({
-        packageName: "@repo/widget",
-        packagePath: at("packages/widget"),
-      });
-      expect(plan.changes).toEqual(
-        ["package.json", "tsconfig.json", "src/index.ts", "test/index.test.ts"].map((file) => ({
-          _tag: "Create",
-          path: at(`packages/widget/${file}`),
-        })),
-      );
-      expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@repo/widget"');
-    }),
-  );
+    it.effect("points a CLI's bin at its stub, and a later check keeps it and extra files", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          "packages/foo/package.json": {
+            name: "@repo/foo",
+            private: true,
+            bin: { foo: "./src/bin.ts" },
+            exports: { "./package.json": "./package.json" },
+            files: ["AGENTS.md"],
+          },
+        });
 
-  it.effect("extends the root's shared rules from any depth", () =>
-    Effect.gen(function* () {
-      const plan = yield* planned(
-        repoOf({}),
-        createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
-      );
-      expect(writtenJson(plan, "packages/tooling/widget/tsconfig.json").extends).toBe(
-        "../../../tsconfig.base.json",
-      );
-    }),
-  );
+        const plan = yield* makePublic(repo, "@repo/foo");
 
-  it.effect("public: names it into the scope and gives it a build config", () =>
-    Effect.gen(function* () {
-      const plan = yield* planned(
-        repoOf({}),
-        createLibrary({ name: "@acme/widget", visibility: "public" }),
-      );
-      expect(plan.packageName).toBe("@acme/widget");
-      const manifest = writtenJson(plan, "packages/widget/package.json");
-      expect(manifest.private).toBeUndefined();
-      expect(manifest.publishConfig.access).toBe("public");
-      expect(written(plan, "packages/widget/tsconfig.build.json")).toBeDefined();
-      expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@acme/widget"');
-      expect(new Set(plan.changes.map((change) => change._tag))).toEqual(new Set(["Create"]));
-    }),
-  );
+        const manifest = writtenJson(plan, "packages/foo/package.json");
+        expect(manifest.bin).toEqual({ foo: "./bin/bin.mjs" });
+        expect(manifest.publishConfig).toEqual({ access: "public" });
+        expect(manifest.files).toContain("AGENTS.md");
+        expect(writeKind(plan, "packages/foo/tsconfig.build.json")).toBeUndefined();
+        const after = withPackages({ dir: "packages/foo", json: manifest, buildConfig: undefined });
+        const files = Object.fromEntries(
+          ["packages/foo/bin/bin.mjs", "packages/foo/vite.config.ts"].map((file) => [
+            at(file),
+            written(plan, file) ?? "",
+          ]),
+        );
+        expect(run(check({ ...after, files: { ...after.files, ...files } }))).toEqual(NOTHING);
+      }),
+    );
 
-  it.effect("names it into the scope of its visibility, never twice, and refuses any other", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({});
-      const create = (full: string, visibility: Model.Visibility) =>
-        planned(repo, createLibrary({ name: full, visibility }));
-      // A bare name is named into the scope its visibility gives.
-      expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
-      expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
-      const repoPkg = yield* create("@repo/pkg-a", "private");
-      expect(repoPkg).toMatchObject({
-        packageName: "@repo/pkg-a",
-        packagePath: at("packages/pkg-a"),
-      });
-      expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
-      expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
+    it.effect("refuses one already public, or with private deps listed", () =>
+      Effect.gen(function* () {
+        const published = repoOf({ "packages/foo/package.json": { name: "@acme/foo" } });
+        const already = yield* Effect.flip(makePublic(published, "@acme/foo"));
+        expect(already).toMatchObject({ _tag: "RefusedAlreadyPublic", dir: at("packages/foo") });
 
-      // Outside it: refused, since a check would report it.
-      expect((yield* Effect.flip(create("@something/pkg-a", "private"))).message).toBe(
-        '@something/pkg-a is outside the private scope @repo, which every private package under packages/ is named in, as pkg check checks; name it @repo/pkg-a, or change "privateScope" in .rk/settings.json',
-      );
-      expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
-        '@repo/pkg-a is outside the public scope @acme, which every public package under packages/ is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
-      );
-    }),
-  );
+        const withPrivateDeps = repoOf({
+          "packages/foo/package.json": {
+            name: "@repo/foo",
+            private: true,
+            dependencies: { "@repo/a": "workspace:*" },
+            peerDependencies: { "@repo/b": "workspace:*" },
+          },
+          "packages/a/package.json": { name: "@repo/a", private: true },
+          "packages/b/package.json": { name: "@repo/b", private: true },
+        });
+        const blocked = yield* Effect.flip(makePublic(withPrivateDeps, "@repo/foo"));
+        expect(blocked).toMatchObject({
+          _tag: "DependsOnPrivate",
+          dependencies: ["@repo/a", "@repo/b"],
+        });
+      }),
+    );
 
-  it.effect("refuses a taken directory", () =>
-    Effect.gen(function* () {
-      const taken = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
-      const exists = yield* Effect.flip(
-        planned(taken, createLibrary({ name: "@repo/widget", visibility: "private" })),
-      );
-      expect(exists._tag).toBe("AlreadyExists");
-    }),
-  );
-});
+    it.effect(
+      "refuses a package that depends on an app, private or not, without advising to publish it",
+      () =>
+        Effect.gen(function* () {
+          for (const app of [{ private: true }, {}]) {
+            const repo = repoOf({
+              "packages/foo/package.json": {
+                name: "@repo/foo",
+                private: true,
+                dependencies: { "@repo/web": "workspace:*" },
+              },
+              "apps/web/package.json": { name: "@repo/web", ...app },
+            });
+            const refused = yield* Effect.flip(makePublic(repo, "@repo/foo"));
+            expect(refused).toMatchObject({ _tag: "DependsOnApp", dependencies: ["@repo/web"] });
+            expect(refused.message).toContain(
+              "packages/foo depends on apps, which nothing may depend on: @repo/web; move what it uses into a package under packages/, and depend on that",
+            );
+          }
+        }),
+    );
+  });
 
-layer(Path.layer)("Plan.create, of a name another package has", (it) => {
-  it.effect("refuses it in another folder, naming the package that has it, and holds nothing", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
-      const { error, changes } = yield* Effect.gen(function* () {
-        const error = yield* Effect.flip(
+  describe("Plan.create", () => {
+    it.effect("private: writes each file, its name in place of the placeholder", () =>
+      Effect.gen(function* () {
+        const plan = yield* planned(
+          repoOf({}),
+          createLibrary({ name: "@repo/widget", visibility: "private" }),
+        );
+        expect(plan).toMatchObject({
+          packageName: "@repo/widget",
+          packagePath: at("packages/widget"),
+        });
+        expect(plan.changes).toEqual(
+          ["package.json", "tsconfig.json", "src/index.ts", "test/index.test.ts"].map((file) => ({
+            _tag: "Create",
+            path: at(`packages/widget/${file}`),
+          })),
+        );
+        expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@repo/widget"');
+      }),
+    );
+
+    it.effect("extends the root's shared rules from any depth", () =>
+      Effect.gen(function* () {
+        const plan = yield* planned(
+          repoOf({}),
           createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
         );
-        return { error, changes: (yield* commit).changes };
-      }).pipe(inRepo(repo));
-      expect(error).toMatchObject({
-        _tag: "NameTaken",
-        packageName: "@repo/widget",
-        dir: at("packages/widget"),
-      });
-      expect(changes).toEqual([]);
-    }),
-  );
-});
-
-layer(Path.layer)("Plan.remove", (it) => {
-  it.effect("refuses while any member depends on it, listing each field", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/foo/package.json": { name: "@acme/foo" },
-        "packages/app/package.json": {
-          name: "@repo/app",
-          private: true,
-          devDependencies: { "@acme/foo": "workspace:*" },
-        },
-        "packages/lib/package.json": {
-          name: "@acme/lib",
-          peerDependencies: { "@acme/foo": "workspace:*" },
-        },
-        "packages/opt/package.json": {
-          name: "@acme/opt",
-          optionalDependencies: { "@acme/foo": "workspace:*" },
-        },
-      });
-      const refused = yield* Effect.flip(
-        planned(repo, Plan.remove({ name: TestRepo.ref("@acme/foo") })),
-      );
-      expect(refused).toMatchObject({
-        _tag: "HasDependents",
-        packageName: "@acme/foo",
-        dependents: [
-          { path: at("packages/app/package.json"), field: "devDependencies" },
-          { path: at("packages/lib/package.json"), field: "peerDependencies" },
-          { path: at("packages/opt/package.json"), field: "optionalDependencies" },
-        ],
-      });
-
-      const plan = yield* planned(repo, Plan.remove({ name: TestRepo.ref("@repo/app") }));
-      expect(plan).toMatchObject({ packageName: "@repo/app", wasPublic: false });
-      expect(plan.changes[0]).toEqual({ _tag: "Remove", path: at("packages/app") });
-    }),
-  );
-
-  it.effect("refuses when two packages have the name and one of them is depended on", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/one/package.json": { name: "@repo/b", private: true },
-        "packages/two/package.json": { name: "@repo/b", private: true },
-        "packages/a/package.json": {
-          name: "@repo/a",
-          private: true,
-          dependencies: { "@repo/b": "workspace:*" },
-        },
-      });
-      const refused = yield* Effect.flip(
-        planned(repo, Plan.remove({ name: TestRepo.ref("@repo/b") })),
-      );
-      expect(refused).toMatchObject({ _tag: "HasDependents" });
-    }),
-  );
-
-  it.effect("refuses a name no package has, folders included", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/kit/package.json": { name: "@repo/kit", private: true },
-      });
-      // Named by its package.json name, never its folder.
-      const byFolder = yield* Effect.flip(
-        planned(repo, Plan.remove({ name: TestRepo.ref("kit") })),
-      );
-      expect(byFolder.message).toBe(
-        "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
-      );
-    }),
-  );
-});
-
-layer(Path.layer)("the scopes in the settings", (it) => {
-  const settings = Settings.Settings.make({
-    ...SETTINGS,
-    privateScope: Settings.Scope.make("@internal"),
-    publicScope: Settings.Scope.make("@given"),
-  });
-
-  it.effect("name a new package by its visibility, writing nothing to the root", () =>
-    Effect.gen(function* () {
-      const create = (visibility: Model.Visibility) =>
-        planned(repoOf({}), createLibrary({ name: "widget", visibility }), settings);
-      const internal = yield* create("private");
-      expect(internal.packageName).toBe("@internal/widget");
-      expect(written(internal, "package.json")).toBeUndefined();
-      const published = yield* create("public");
-      expect(published.packageName).toBe("@given/widget");
-      expect(written(published, "package.json")).toBeUndefined();
-    }),
-  );
-
-  it.effect("name a package made public into the public one", () =>
-    Effect.gen(function* () {
-      const repo = repoOf({
-        "packages/foo/package.json": { name: "@internal/foo", private: true },
-      });
-      const plan = yield* planned(
-        repo,
-        Plan.makePublic({ name: TestRepo.ref("@internal/foo") }),
-        settings,
-      );
-      expect(plan.to).toBe("@given/foo");
-    }),
-  );
-});
-
-/** What a package that can be a dependency exports. */
-const EXPORTS = { ".": "./src/index.ts" };
-
-/**
- * A Repo for dependency plans: `@acme/pub` and `@acme/lib` public, `@repo/priv`
- * private, all in `packages/` with `exports`, and `@repo/web` an app with
- * nothing to import or run.
- */
-const depsRepo = (manifests: Record<string, Schema.JsonObject> = {}) =>
-  repoOf({
-    "packages/pub/package.json": { name: "@acme/pub", exports: EXPORTS },
-    "packages/lib/package.json": { name: "@acme/lib", exports: EXPORTS },
-    "packages/priv/package.json": { name: "@repo/priv", private: true, exports: EXPORTS },
-    "apps/web/package.json": { name: "@repo/web", private: true },
-    ...manifests,
-  });
-
-const add = (
-  repo: RepoFiles,
-  target: string,
-  dependency: string,
-  field: Plan.AddableField = "dependencies",
-) =>
-  planned(
-    repo,
-    Plan.addDependency({
-      target: TestRepo.ref(target),
-      dependency: TestRepo.ref(dependency),
-      field,
-    }),
-  );
-
-/** The build references a plan leaves `dir` with, as written into its build config. */
-const referencesOf = (plan: Committed, dir: string) => {
-  const contents = written(plan, `${dir}/tsconfig.build.json`) ?? "";
-  return [...contents.matchAll(/"path": "([^"]+)"/g)].map((match) => match[1]);
-};
-
-layer(Path.layer)("Plan.addDependency", (it) => {
-  it.effect("lists it in dependencies with workspace:*, and references its build config", () =>
-    Effect.gen(function* () {
-      const plan = yield* add(depsRepo(), "@acme/pub", "@acme/lib");
-      expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
-        "@acme/lib": "workspace:*",
-      });
-      expect(referencesOf(plan, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
-      expect(plan).toMatchObject({
-        target: { packageName: "@acme/pub", packagePath: at("packages/pub") },
-        targetVisibility: "public",
-        dependency: "@acme/lib",
-        dependencyVisibility: "public",
-        change: { _tag: "Added", field: "dependencies" },
-      });
-    }),
-  );
-
-  it.effect(
-    "--dev lists it in devDependencies, with no build reference; --peer references it, at workspace:^",
-    () =>
-      Effect.gen(function* () {
-        const dev = yield* add(depsRepo(), "@acme/pub", "@acme/lib", "devDependencies");
-        expect(writtenJson(dev, "packages/pub/package.json").devDependencies).toEqual({
-          "@acme/lib": "workspace:*",
-        });
-        expect(referencesOf(dev, "packages/pub")).toEqual([]);
-
-        const peer = yield* add(depsRepo(), "@acme/pub", "@acme/lib", "peerDependencies");
-        expect(writtenJson(peer, "packages/pub/package.json").peerDependencies).toEqual({
-          "@acme/lib": "workspace:^",
-        });
-        expect(referencesOf(peer, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
-      }),
-  );
-
-  it.effect("keeps the field's other entries, sorted by name", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          dependencies: { zod: "^4.0.0", effect: "catalog:" },
-        },
-      });
-      const plan = yield* add(repo, "@acme/pub", "@acme/lib");
-      expect(Object.keys(writtenJson(plan, "packages/pub/package.json").dependencies)).toEqual([
-        "@acme/lib",
-        "effect",
-        "zod",
-      ]);
-    }),
-  );
-
-  it.effect("moves it from another field, dropping a field left empty", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          devDependencies: { "@acme/lib": "workspace:*" },
-        },
-      });
-      const plan = yield* add(repo, "@acme/pub", "@acme/lib");
-      const manifest = writtenJson(plan, "packages/pub/package.json");
-      expect(manifest.dependencies).toEqual({ "@acme/lib": "workspace:*" });
-      expect(manifest).not.toHaveProperty("devDependencies");
-      expect(plan.change).toEqual({ _tag: "Moved", from: ["devDependencies"], to: "dependencies" });
-      expect(referencesOf(plan, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
-    }),
-  );
-
-  it.effect("changes nothing when it is already in that field", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          dependencies: { "@acme/lib": "workspace:^" },
-        },
-      });
-      const plan = yield* add(repo, "@acme/pub", "@acme/lib");
-      expect(plan).toMatchObject({
-        changes: [],
-        change: { _tag: "Unchanged" },
-      });
-    }),
-  );
-
-  it.effect("a name no package has fails, listing what can be a dependency", () =>
-    Effect.gen(function* () {
-      const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
-      expect(unknown).toMatchObject({
-        _tag: "UnknownPackage",
-        packageName: "@repo/nope",
-        where: "the Repo",
-        available: [
-          "@acme/lib (packages/lib)",
-          "@acme/pub (packages/pub)",
-          "@repo/priv (packages/priv)",
-        ],
-      });
-    }),
-  );
-
-  it.effect.each([
-    { has: "exports", dir: "packages/ui", json: { exports: { ".": "./src/index.ts" } } },
-    { has: "bin", dir: "packages/tooling/cli", json: { bin: { cli: "./src/bin.ts" } } },
-    { has: "bin", dir: "packages/cli", json: { bin: "./src/bin.ts" } },
-    { has: "exports", dir: "libs/ui/button", json: { exports: "./src/index.ts" } },
-  ])("takes a dependency in $dir with $has alone", ({ dir, json }) =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        [`${dir}/package.json`]: { name: "@repo/used", private: true, ...json },
-      });
-      const plan = yield* add(repo, "@repo/priv", "@repo/used");
-      expect(writtenJson(plan, "packages/priv/package.json").dependencies).toEqual({
-        "@repo/used": "workspace:*",
-      });
-    }),
-  );
-
-  it.effect(
-    "takes an app as the target, private or not yet, and tells it of no one to publish",
-    () =>
-      Effect.gen(function* () {
-        for (const json of [{ private: true }, {}]) {
-          const repo = depsRepo({ "apps/web/package.json": { name: "@repo/web", ...json } });
-          const plan = yield* add(repo, "@repo/web", "@repo/priv");
-          expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
-            "@repo/priv": "workspace:*",
-          });
-          expect(plan).toMatchObject({
-            target: { packageName: "@repo/web", packagePath: at("apps/web") },
-            targetVisibility: "private",
-            change: { _tag: "Added", field: "dependencies" },
-          });
-        }
-      }),
-  );
-
-  it.effect(
-    "refuses an app as the dependency, whatever it has, in any field, holding nothing",
-    () =>
-      Effect.gen(function* () {
-        for (const json of [{}, { exports: EXPORTS }, { bin: { web: "./src/bin.ts" } }]) {
-          for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
-            const refused = yield* Effect.gen(function* () {
-              const error = yield* Effect.flip(
-                Plan.addDependency({
-                  target: TestRepo.ref("@repo/priv"),
-                  dependency: TestRepo.ref("@repo/web"),
-                  field,
-                }),
-              );
-              return { error, changes: (yield* commit).changes };
-            }).pipe(
-              inRepo(
-                depsRepo({
-                  "apps/web/package.json": { name: "@repo/web", private: true, ...json },
-                }),
-              ),
-            );
-            expect(refused.error).toMatchObject({
-              _tag: "AppDependency",
-              packageName: "@repo/web",
-            });
-            expect(refused.error.message).toBe(
-              "@repo/web can't be a dependency: it is an app, under apps/, and nothing may depend on one; move what others need into a package under packages/, and name that",
-            );
-            expect(refused.changes).toEqual([]);
-          }
-        }
-      }),
-  );
-
-  it.effect("refuses the root as the dependency, even with exports", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "package.json": { ...ROOT_MANIFEST, exports: EXPORTS },
-      });
-      const refused = yield* Effect.flip(add(repo, "@repo/priv", "monorepo"));
-      expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "monorepo" });
-    }),
-  );
-
-  it.effect(
-    "refuses a dependency with neither exports nor bin, in any field, holding nothing",
-    () =>
-      Effect.gen(function* () {
-        for (const name of ["@repo/notes", "@repo/docs"]) {
-          for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
-            const refused = yield* Effect.gen(function* () {
-              const error = yield* Effect.flip(
-                Plan.addDependency({
-                  target: TestRepo.ref("@repo/priv"),
-                  dependency: TestRepo.ref(name),
-                  field,
-                }),
-              );
-              return { error, changes: (yield* commit).changes };
-            }).pipe(
-              inRepo(
-                depsRepo({
-                  "packages/docs/package.json": { name: "@repo/docs", private: true },
-                  "libs/notes/package.json": { name: "@repo/notes", private: true },
-                }),
-              ),
-            );
-            expect(refused.error).toMatchObject({ _tag: "NothingToUse", packageName: name });
-            expect(refused.error.message).toBe(
-              `${name} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`,
-            );
-            expect(refused.changes).toEqual([]);
-          }
-        }
-      }),
-  );
-
-  it.effect("refuses a target that isn't a package under packages/ or apps/", () =>
-    Effect.gen(function* () {
-      const refused = yield* Effect.flip(add(depsRepo(), "monorepo", "@acme/lib"));
-      expect(refused).toMatchObject({
-        _tag: "UnknownPackage",
-        packageName: "monorepo",
-        where: "packages/ or apps/",
-        available: [
-          "@acme/lib (packages/lib)",
-          "@acme/pub (packages/pub)",
-          "@repo/priv (packages/priv)",
-          "@repo/web (apps/web)",
-        ],
-      });
-    }),
-  );
-
-  it.effect("names packages by their package.json names, never their folders", () =>
-    Effect.gen(function* () {
-      const byFolder = yield* Effect.flip(add(depsRepo(), "web", "@acme/lib"));
-      expect(byFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "web" });
-      const depByFolder = yield* Effect.flip(add(depsRepo(), "@acme/pub", "pub"));
-      expect(depByFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "pub" });
-    }),
-  );
-  it.effect("refuses a package depending on itself", () =>
-    Effect.gen(function* () {
-      const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@acme/pub"));
-      expect(refused.message).toBe(
-        "@acme/pub can't depend on itself; name another package as the dependency",
-      );
-    }),
-  );
-
-  it.effect("refuses a public package depending on a private one, unless with --dev", () =>
-    Effect.gen(function* () {
-      for (const field of ["dependencies", "peerDependencies"] as const) {
-        const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/priv", field));
-        expect(refused.message).toBe(
-          "@acme/pub is public and @repo/priv is private; make @repo/priv public, or add it with --dev if only tests use it",
+        expect(writtenJson(plan, "packages/tooling/widget/tsconfig.json").extends).toBe(
+          "../../../tsconfig.base.json",
         );
-      }
-      const dev = yield* add(depsRepo(), "@acme/pub", "@repo/priv", "devDependencies");
-      expect(dev).toMatchObject({
-        change: { _tag: "Added", field: "devDependencies" },
-        targetVisibility: "public",
-        dependencyVisibility: "private",
-      });
-    }),
-  );
+      }),
+    );
 
-  it.effect("refuses a cycle through dependencies and peerDependencies, naming it", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/lib/package.json": {
-          name: "@acme/lib",
-          exports: EXPORTS,
-          dependencies: { "@acme/mid": "workspace:*" },
-        },
-        "packages/mid/package.json": {
-          name: "@acme/mid",
-          peerDependencies: { "@acme/pub": "workspace:*" },
-        },
-      });
-      const refused = yield* Effect.flip(add(repo, "@acme/pub", "@acme/lib"));
-      expect(refused).toMatchObject({
-        _tag: "DependencyCycle",
-        cycle: ["@acme/pub", "@acme/lib", "@acme/mid", "@acme/pub"],
-      });
-      // A dev dependency is no edge for the build, either way round.
-      const dev = yield* add(repo, "@acme/pub", "@acme/lib", "devDependencies");
-      expect(dev.change._tag).toBe("Added");
-      const viaDev = depsRepo({
-        "packages/lib/package.json": {
-          name: "@acme/lib",
-          exports: EXPORTS,
-          devDependencies: { "@acme/pub": "workspace:*" },
-        },
-      });
-      expect((yield* add(viaDev, "@acme/pub", "@acme/lib")).change._tag).toBe("Added");
-    }),
-  );
+    it.effect("public: names it into the scope and gives it a build config", () =>
+      Effect.gen(function* () {
+        const plan = yield* planned(
+          repoOf({}),
+          createLibrary({ name: "@acme/widget", visibility: "public" }),
+        );
+        expect(plan.packageName).toBe("@acme/widget");
+        const manifest = writtenJson(plan, "packages/widget/package.json");
+        expect(manifest.private).toBeUndefined();
+        expect(manifest.publishConfig.access).toBe("public");
+        expect(written(plan, "packages/widget/tsconfig.build.json")).toBeDefined();
+        expect(written(plan, "packages/widget/test/index.test.ts")).toContain('"@acme/widget"');
+        expect(new Set(plan.changes.map((change) => change._tag))).toEqual(new Set(["Create"]));
+      }),
+    );
 
-  it.effect("refuses a dependency the target installs from npm", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": { name: "@acme/pub", dependencies: { "@acme/lib": "^1.0.0" } },
-      });
-      const refused = yield* Effect.flip(add(repo, "@acme/pub", "@acme/lib"));
-      expect(refused.message).toBe(
-        "@acme/pub installs @acme/lib from npm (^1.0.0); remove it with your package manager first",
-      );
-    }),
-  );
-});
+    it.effect("names it into the scope of its visibility, never twice, and refuses any other", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({});
+        const create = (full: string, visibility: Model.Visibility) =>
+          planned(repo, createLibrary({ name: full, visibility }));
+        // A bare name is named into the scope its visibility gives.
+        expect((yield* create("pkg-a", "private")).packageName).toBe("@repo/pkg-a");
+        expect((yield* create("pkg-a", "public")).packageName).toBe("@acme/pkg-a");
+        const repoPkg = yield* create("@repo/pkg-a", "private");
+        expect(repoPkg).toMatchObject({
+          packageName: "@repo/pkg-a",
+          packagePath: at("packages/pkg-a"),
+        });
+        expect(writtenJson(repoPkg, "packages/pkg-a/package.json").name).toBe("@repo/pkg-a");
+        expect((yield* create("@acme/pkg-a", "public")).packageName).toBe("@acme/pkg-a");
 
-const removeDep = (repo: RepoFiles, target: string, dependency: string) =>
-  planned(
-    repo,
-    Plan.removeDependency({ target: TestRepo.ref(target), dependency: TestRepo.ref(dependency) }),
-  );
+        // Outside it: refused, since a check would report it.
+        expect((yield* Effect.flip(create("@something/pkg-a", "private"))).message).toBe(
+          '@something/pkg-a is outside the private scope @repo, which every private package under packages/ is named in, as pkg check checks; name it @repo/pkg-a, or change "privateScope" in .rk/settings.json',
+        );
+        expect((yield* Effect.flip(create("@repo/pkg-a", "public"))).message).toBe(
+          '@repo/pkg-a is outside the public scope @acme, which every public package under packages/ is named in, as pkg check checks; name it @acme/pkg-a, or change "publicScope" in .rk/settings.json',
+        );
+      }),
+    );
 
-layer(Path.layer)("Plan.removeDependency", (it) => {
-  it.effect("removes the entry and the build reference", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          dependencies: { "@acme/lib": "workspace:*", effect: "catalog:" },
-        },
-      });
-      const plan = yield* removeDep(repo, "@acme/pub", "@acme/lib");
-      expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
-        effect: "catalog:",
-      });
-      expect(referencesOf(plan, "packages/pub")).toEqual([]);
-      expect(plan).toMatchObject({
-        change: { _tag: "Removed", fields: ["dependencies"] },
-      });
-    }),
-  );
+    it.effect("refuses a taken directory", () =>
+      Effect.gen(function* () {
+        const taken = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
+        const exists = yield* Effect.flip(
+          planned(taken, createLibrary({ name: "@repo/widget", visibility: "private" })),
+        );
+        expect(exists._tag).toBe("AlreadyExists");
+      }),
+    );
+  });
 
-  it.effect("removes a name no package in the Repo has, so a check no longer reports it", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/web/package.json": {
-          name: "@repo/web",
-          private: true,
-          devDependencies: { "@repo/gone": "workspace:*" },
-        },
-      });
-      const plan = yield* removeDep(repo, "@repo/web", "@repo/gone");
-      expect(writtenJson(plan, "packages/web/package.json")).toEqual({
-        name: "@repo/web",
-        private: true,
-      });
-      expect(plan.change).toEqual({ _tag: "Removed", fields: ["devDependencies"] });
-    }),
-  );
+  describe("Plan.create, of a name another package has", () => {
+    it.effect(
+      "refuses it in another folder, naming the package that has it, and holds nothing",
+      () =>
+        Effect.gen(function* () {
+          const repo = repoOf({ "packages/widget/package.json": { name: "@repo/widget" } });
+          const { error, changes } = yield* Effect.gen(function* () {
+            const error = yield* Effect.flip(
+              createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
+            );
+            return { error, changes: (yield* commit).changes };
+          }).pipe(inRepo(repo));
+          expect(error).toMatchObject({
+            _tag: "NameTaken",
+            packageName: "@repo/widget",
+            dir: at("packages/widget"),
+          });
+          expect(changes).toEqual([]);
+        }),
+    );
+  });
 
-  it.effect("takes the dependency's name as given, so a folder name is not resolved", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          dependencies: { "@acme/lib": "workspace:*" },
-        },
-      });
-      const plan = yield* removeDep(repo, "@acme/pub", "lib");
-      expect(plan).toMatchObject({ dependency: "lib", change: { _tag: "Unchanged" } });
-    }),
-  );
-  it.effect("an entry the target lists by exactly the name given is the one removed", () =>
-    Effect.gen(function* () {
-      // `lib` is a raw entry, and also the folder of `@acme/lib`: only the entry goes.
-      const repo = depsRepo({
-        "packages/pub/package.json": {
-          name: "@acme/pub",
-          dependencies: { "@acme/lib": "workspace:*", lib: "workspace:*" },
-        },
-      });
-      const plan = yield* removeDep(repo, "@acme/pub", "lib");
-      expect(plan.dependency).toBe("lib");
-      expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
-        "@acme/lib": "workspace:*",
-      });
-    }),
-  );
+  describe("Plan.remove", () => {
+    it.effect("refuses while any member depends on it, listing each field", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          "packages/foo/package.json": { name: "@acme/foo" },
+          "packages/app/package.json": {
+            name: "@repo/app",
+            private: true,
+            devDependencies: { "@acme/foo": "workspace:*" },
+          },
+          "packages/lib/package.json": {
+            name: "@acme/lib",
+            peerDependencies: { "@acme/foo": "workspace:*" },
+          },
+          "packages/opt/package.json": {
+            name: "@acme/opt",
+            optionalDependencies: { "@acme/foo": "workspace:*" },
+          },
+        });
+        const refused = yield* Effect.flip(
+          planned(repo, Plan.remove({ name: TestRepo.ref("@acme/foo") })),
+        );
+        expect(refused).toMatchObject({
+          _tag: "HasDependents",
+          packageName: "@acme/foo",
+          dependents: [
+            { path: at("packages/app/package.json"), field: "devDependencies" },
+            { path: at("packages/lib/package.json"), field: "peerDependencies" },
+            { path: at("packages/opt/package.json"), field: "optionalDependencies" },
+          ],
+        });
 
-  it.effect("changes nothing when the target doesn't list it", () =>
-    Effect.gen(function* () {
-      const plan = yield* removeDep(depsRepo(), "@acme/pub", "@acme/lib");
-      expect(plan).toMatchObject({ changes: [], change: { _tag: "Unchanged" } });
-    }),
-  );
+        const plan = yield* planned(repo, Plan.remove({ name: TestRepo.ref("@repo/app") }));
+        expect(plan).toMatchObject({ packageName: "@repo/app", wasPublic: false });
+        expect(plan.changes[0]).toEqual({ _tag: "Remove", path: at("packages/app") });
+      }),
+    );
 
-  it.effect("refuses an entry installed from npm, and a target that isn't a package", () =>
-    Effect.gen(function* () {
-      const repo = depsRepo({
-        "packages/pub/package.json": { name: "@acme/pub", dependencies: { "@acme/x": "^1.0.0" } },
-      });
-      const npm = yield* Effect.flip(removeDep(repo, "@acme/pub", "@acme/x"));
-      expect(npm.message).toBe(
-        "@acme/pub installs @acme/x from npm (^1.0.0), not as a Repo dependency; remove it with your package manager",
-      );
-      const unknown = yield* Effect.flip(removeDep(repo, "@acme/nope", "@acme/x"));
-      expect(unknown._tag).toBe("UnknownPackage");
-    }),
-  );
-});
-
-layer(Path.layer)("what a person wrote by hand", (it) => {
-  it.effect("is no cycle when the way back is a version from npm", () =>
-    Effect.gen(function* () {
-      yield* Plan.addDependency({
-        target: TestRepo.ref("@repo/b"),
-        dependency: TestRepo.ref("@repo/a"),
-        field: "dependencies",
-      });
-      expect(writtenJson(yield* commit, "packages/b/package.json").dependencies).toEqual({
-        "@repo/a": "workspace:*",
-      });
-    }).pipe(
-      inRepo(
-        repoOf({
+    it.effect("refuses when two packages have the name and one of them is depended on", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          "packages/one/package.json": { name: "@repo/b", private: true },
+          "packages/two/package.json": { name: "@repo/b", private: true },
           "packages/a/package.json": {
             name: "@repo/a",
             private: true,
-            exports: EXPORTS,
-            dependencies: { "@repo/b": "^1.0.0" },
+            dependencies: { "@repo/b": "workspace:*" },
           },
-          "packages/b/package.json": { name: "@repo/b", private: true },
-        }),
-      ),
-    ),
-  );
-
-  const withBuildConfig = (buildConfig: string) =>
-    withPackages(publicPackage("packages/bar"), {
-      dir: "packages/foo",
-      json: { name: "@acme/foo", dependencies: { "@acme/bar": "workspace:*" } },
-      buildConfig,
-    });
-  const buildConfigWrites = (buildConfig: string) =>
-    Effect.map(check(withBuildConfig(buildConfig)), ({ writes }) =>
-      writes.filter(({ path }) => path === at("packages/foo/tsconfig.build.json")),
+        });
+        const refused = yield* Effect.flip(
+          planned(repo, Plan.remove({ name: TestRepo.ref("@repo/b") })),
+        );
+        expect(refused).toMatchObject({ _tag: "HasDependents" });
+      }),
     );
 
-  it.effect.each([
-    `{\n  "compilerOptions": ${JSON.stringify(TestRepo.libraryCompilerOptions)},\n  "references": [{ "path": "../bar/tsconfig.build.json" },],\n}\n`,
-    `{ "compilerOptions": ${JSON.stringify(TestRepo.libraryCompilerOptions)}, "references": [{ "path": "../bar/tsconfig.build.json", "circular": true }] }\n`,
-  ])("is a build config already in line: %s", (buildConfig) =>
-    Effect.gen(function* () {
-      expect(yield* buildConfigWrites(buildConfig)).toEqual([]);
-    }),
-  );
-
-  it.effect("is a finding when a build config can't be read, beside the others", () =>
-    Effect.gen(function* () {
-      const { findings } = yield* check(withBuildConfig('{ "references": [] "a": 1 }'));
-      expect(findings).toContainEqual(
-        expect.objectContaining({ location: at("packages/foo/tsconfig.build.json") }),
-      );
-    }),
-  );
-});
-
-layer(Path.layer)("the steps of one run", (it) => {
-  it.effect("stop seeing a package an earlier one removed", () =>
-    Effect.gen(function* () {
-      yield* Plan.remove({ name: TestRepo.ref("@repo/web") });
-      const refused = yield* Effect.flip(Plan.remove({ name: TestRepo.ref("@repo/web") }));
-      expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/web" });
-    }).pipe(inRepo(repoOf({ "packages/web/package.json": { name: "@repo/web", private: true } }))),
-  );
-
-  it.effect("rename nothing in a package an earlier one removed", () => {
-    const repo = repoOf({
-      "packages/foo/package.json": { name: "@repo/foo", private: true },
-      "packages/old/package.json": { name: "@repo/old", private: true },
-      "packages/old/src/index.ts": 'import "@repo/foo";\n',
-    });
-    return Effect.gen(function* () {
-      yield* Plan.remove({ name: TestRepo.ref("@repo/old") });
-      yield* Plan.makePublic({
-        name: TestRepo.ref("@repo/foo"),
-      });
-      const { contents } = yield* commit;
-      expect([...contents.keys()].filter((file) => file.includes("packages/old"))).toEqual([]);
-    }).pipe(inRepo(repo));
+    it.effect("refuses a name no package has, folders included", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          "packages/kit/package.json": { name: "@repo/kit", private: true },
+        });
+        // Named by its package.json name, never its folder.
+        const byFolder = yield* Effect.flip(
+          planned(repo, Plan.remove({ name: TestRepo.ref("kit") })),
+        );
+        expect(byFolder.message).toBe(
+          "no package in packages/ is named kit. Available: @repo/kit (packages/kit)",
+        );
+      }),
+    );
   });
 
-  it.effect("hold nothing when refused", () => {
-    const repo = repoOf({
-      "packages/foo/package.json": {
-        name: "@repo/foo",
-        private: true,
-        dependencies: { "@repo/bar": "workspace:*" },
-      },
-      "packages/bar/package.json": { name: "@repo/bar", private: true },
+  describe("the scopes in the settings", () => {
+    const settings = Settings.Settings.make({
+      ...SETTINGS,
+      privateScope: Settings.Scope.make("@internal"),
+      publicScope: Settings.Scope.make("@given"),
     });
-    return Effect.gen(function* () {
-      const refused = yield* Effect.flip(Plan.makePublic({ name: TestRepo.ref("@repo/foo") }));
-      expect(refused).toMatchObject({ _tag: "DependsOnPrivate" });
-      expect((yield* commit).changes).toEqual([]);
-    }).pipe(inRepo(repo));
+
+    it.effect("name a new package by its visibility, writing nothing to the root", () =>
+      Effect.gen(function* () {
+        const create = (visibility: Model.Visibility) =>
+          planned(repoOf({}), createLibrary({ name: "widget", visibility }), settings);
+        const internal = yield* create("private");
+        expect(internal.packageName).toBe("@internal/widget");
+        expect(written(internal, "package.json")).toBeUndefined();
+        const published = yield* create("public");
+        expect(published.packageName).toBe("@given/widget");
+        expect(written(published, "package.json")).toBeUndefined();
+      }),
+    );
+
+    it.effect("name a package made public into the public one", () =>
+      Effect.gen(function* () {
+        const repo = repoOf({
+          "packages/foo/package.json": { name: "@internal/foo", private: true },
+        });
+        const plan = yield* planned(
+          repo,
+          Plan.makePublic({ name: TestRepo.ref("@internal/foo") }),
+          settings,
+        );
+        expect(plan.to).toBe("@given/foo");
+      }),
+    );
+  });
+
+  /**
+   * A Repo for dependency plans: `@acme/pub` and `@acme/lib` public, `@repo/priv`
+   * private, all in `packages/` with `exports`, and `@repo/web` an app with
+   * nothing to import or run.
+   */
+  const depsRepo = (manifests: Record<string, Schema.JsonObject> = {}) =>
+    repoOf({
+      "packages/pub/package.json": { name: "@acme/pub", exports: EXPORTS },
+      "packages/lib/package.json": { name: "@acme/lib", exports: EXPORTS },
+      "packages/priv/package.json": { name: "@repo/priv", private: true, exports: EXPORTS },
+      "apps/web/package.json": { name: "@repo/web", private: true },
+      ...manifests,
+    });
+
+  const add = (
+    repo: RepoFiles,
+    target: string,
+    dependency: string,
+    field: Plan.AddableField = "dependencies",
+  ) =>
+    planned(
+      repo,
+      Plan.addDependency({
+        target: TestRepo.ref(target),
+        dependency: TestRepo.ref(dependency),
+        field,
+      }),
+    );
+
+  /** The build references a plan leaves `dir` with, as written into its build config. */
+  const referencesOf = (plan: Committed, dir: string) => {
+    const contents = written(plan, `${dir}/tsconfig.build.json`) ?? "";
+    return [...contents.matchAll(/"path": "([^"]+)"/g)].map((match) => match[1]);
+  };
+
+  describe("Plan.addDependency", () => {
+    it.effect("lists it in dependencies with workspace:*, and references its build config", () =>
+      Effect.gen(function* () {
+        const plan = yield* add(depsRepo(), "@acme/pub", "@acme/lib");
+        expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
+          "@acme/lib": "workspace:*",
+        });
+        expect(referencesOf(plan, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
+        expect(plan).toMatchObject({
+          target: { packageName: "@acme/pub", packagePath: at("packages/pub") },
+          targetVisibility: "public",
+          dependency: "@acme/lib",
+          dependencyVisibility: "public",
+          change: { _tag: "Added", field: "dependencies" },
+        });
+      }),
+    );
+
+    it.effect(
+      "--dev lists it in devDependencies, with no build reference; --peer references it, at workspace:^",
+      () =>
+        Effect.gen(function* () {
+          const dev = yield* add(depsRepo(), "@acme/pub", "@acme/lib", "devDependencies");
+          expect(writtenJson(dev, "packages/pub/package.json").devDependencies).toEqual({
+            "@acme/lib": "workspace:*",
+          });
+          expect(referencesOf(dev, "packages/pub")).toEqual([]);
+
+          const peer = yield* add(depsRepo(), "@acme/pub", "@acme/lib", "peerDependencies");
+          expect(writtenJson(peer, "packages/pub/package.json").peerDependencies).toEqual({
+            "@acme/lib": "workspace:^",
+          });
+          expect(referencesOf(peer, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
+        }),
+    );
+
+    it.effect("keeps the field's other entries, sorted by name", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { zod: "^4.0.0", effect: "catalog:" },
+          },
+        });
+        const plan = yield* add(repo, "@acme/pub", "@acme/lib");
+        expect(Object.keys(writtenJson(plan, "packages/pub/package.json").dependencies)).toEqual([
+          "@acme/lib",
+          "effect",
+          "zod",
+        ]);
+      }),
+    );
+
+    it.effect("moves it from another field, dropping a field left empty", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            devDependencies: { "@acme/lib": "workspace:*" },
+          },
+        });
+        const plan = yield* add(repo, "@acme/pub", "@acme/lib");
+        const manifest = writtenJson(plan, "packages/pub/package.json");
+        expect(manifest.dependencies).toEqual({ "@acme/lib": "workspace:*" });
+        expect(manifest).not.toHaveProperty("devDependencies");
+        expect(plan.change).toEqual({
+          _tag: "Moved",
+          from: ["devDependencies"],
+          to: "dependencies",
+        });
+        expect(referencesOf(plan, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
+      }),
+    );
+
+    it.effect("changes nothing when it is already in that field", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { "@acme/lib": "workspace:^" },
+          },
+        });
+        const plan = yield* add(repo, "@acme/pub", "@acme/lib");
+        expect(plan).toMatchObject({
+          changes: [],
+          change: { _tag: "Unchanged" },
+        });
+      }),
+    );
+
+    it.effect("a name no package has fails, listing what can be a dependency", () =>
+      Effect.gen(function* () {
+        const unknown = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/nope"));
+        expect(unknown).toMatchObject({
+          _tag: "UnknownPackage",
+          packageName: "@repo/nope",
+          where: "the Repo",
+          available: [
+            "@acme/lib (packages/lib)",
+            "@acme/pub (packages/pub)",
+            "@repo/priv (packages/priv)",
+          ],
+        });
+      }),
+    );
+
+    it.effect.each([
+      { has: "exports", dir: "packages/ui", json: { exports: { ".": "./src/index.ts" } } },
+      { has: "bin", dir: "packages/tooling/cli", json: { bin: { cli: "./src/bin.ts" } } },
+      { has: "bin", dir: "packages/cli", json: { bin: "./src/bin.ts" } },
+      { has: "exports", dir: "libs/ui/button", json: { exports: "./src/index.ts" } },
+    ])("takes a dependency in $dir with $has alone", ({ dir, json }) =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          [`${dir}/package.json`]: { name: "@repo/used", private: true, ...json },
+        });
+        const plan = yield* add(repo, "@repo/priv", "@repo/used");
+        expect(writtenJson(plan, "packages/priv/package.json").dependencies).toEqual({
+          "@repo/used": "workspace:*",
+        });
+      }),
+    );
+
+    it.effect(
+      "takes an app as the target, private or not yet, and tells it of no one to publish",
+      () =>
+        Effect.gen(function* () {
+          for (const json of [{ private: true }, {}]) {
+            const repo = depsRepo({ "apps/web/package.json": { name: "@repo/web", ...json } });
+            const plan = yield* add(repo, "@repo/web", "@repo/priv");
+            expect(writtenJson(plan, "apps/web/package.json").dependencies).toEqual({
+              "@repo/priv": "workspace:*",
+            });
+            expect(plan).toMatchObject({
+              target: { packageName: "@repo/web", packagePath: at("apps/web") },
+              targetVisibility: "private",
+              change: { _tag: "Added", field: "dependencies" },
+            });
+          }
+        }),
+    );
+
+    it.effect(
+      "refuses an app as the dependency, whatever it has, in any field, holding nothing",
+      () =>
+        Effect.gen(function* () {
+          for (const json of [{}, { exports: EXPORTS }, { bin: { web: "./src/bin.ts" } }]) {
+            for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
+              const refused = yield* Effect.gen(function* () {
+                const error = yield* Effect.flip(
+                  Plan.addDependency({
+                    target: TestRepo.ref("@repo/priv"),
+                    dependency: TestRepo.ref("@repo/web"),
+                    field,
+                  }),
+                );
+                return { error, changes: (yield* commit).changes };
+              }).pipe(
+                inRepo(
+                  depsRepo({
+                    "apps/web/package.json": { name: "@repo/web", private: true, ...json },
+                  }),
+                ),
+              );
+              expect(refused.error).toMatchObject({
+                _tag: "AppDependency",
+                packageName: "@repo/web",
+              });
+              expect(refused.error.message).toBe(
+                "@repo/web can't be a dependency: it is an app, under apps/, and nothing may depend on one; move what others need into a package under packages/, and name that",
+              );
+              expect(refused.changes).toEqual([]);
+            }
+          }
+        }),
+    );
+
+    it.effect("refuses the root as the dependency, even with exports", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "package.json": { ...ROOT_MANIFEST, exports: EXPORTS },
+        });
+        const refused = yield* Effect.flip(add(repo, "@repo/priv", "monorepo"));
+        expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "monorepo" });
+      }),
+    );
+
+    it.effect(
+      "refuses a dependency with neither exports nor bin, in any field, holding nothing",
+      () =>
+        Effect.gen(function* () {
+          for (const name of ["@repo/notes", "@repo/docs"]) {
+            for (const field of ["dependencies", "devDependencies", "peerDependencies"] as const) {
+              const refused = yield* Effect.gen(function* () {
+                const error = yield* Effect.flip(
+                  Plan.addDependency({
+                    target: TestRepo.ref("@repo/priv"),
+                    dependency: TestRepo.ref(name),
+                    field,
+                  }),
+                );
+                return { error, changes: (yield* commit).changes };
+              }).pipe(
+                inRepo(
+                  depsRepo({
+                    "packages/docs/package.json": { name: "@repo/docs", private: true },
+                    "libs/notes/package.json": { name: "@repo/notes", private: true },
+                  }),
+                ),
+              );
+              expect(refused.error).toMatchObject({ _tag: "NothingToUse", packageName: name });
+              expect(refused.error.message).toBe(
+                `${name} can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one`,
+              );
+              expect(refused.changes).toEqual([]);
+            }
+          }
+        }),
+    );
+
+    it.effect("refuses a target that isn't a package under packages/ or apps/", () =>
+      Effect.gen(function* () {
+        const refused = yield* Effect.flip(add(depsRepo(), "monorepo", "@acme/lib"));
+        expect(refused).toMatchObject({
+          _tag: "UnknownPackage",
+          packageName: "monorepo",
+          where: "packages/ or apps/",
+          available: [
+            "@acme/lib (packages/lib)",
+            "@acme/pub (packages/pub)",
+            "@repo/priv (packages/priv)",
+            "@repo/web (apps/web)",
+          ],
+        });
+      }),
+    );
+
+    it.effect("names packages by their package.json names, never their folders", () =>
+      Effect.gen(function* () {
+        const byFolder = yield* Effect.flip(add(depsRepo(), "web", "@acme/lib"));
+        expect(byFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "web" });
+        const depByFolder = yield* Effect.flip(add(depsRepo(), "@acme/pub", "pub"));
+        expect(depByFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "pub" });
+      }),
+    );
+    it.effect("refuses a package depending on itself", () =>
+      Effect.gen(function* () {
+        const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@acme/pub"));
+        expect(refused.message).toBe(
+          "@acme/pub can't depend on itself; name another package as the dependency",
+        );
+      }),
+    );
+
+    it.effect("refuses a public package depending on a private one, unless with --dev", () =>
+      Effect.gen(function* () {
+        for (const field of ["dependencies", "peerDependencies"] as const) {
+          const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/priv", field));
+          expect(refused.message).toBe(
+            "@acme/pub is public and @repo/priv is private; make @repo/priv public, or add it with --dev if only tests use it",
+          );
+        }
+        const dev = yield* add(depsRepo(), "@acme/pub", "@repo/priv", "devDependencies");
+        expect(dev).toMatchObject({
+          change: { _tag: "Added", field: "devDependencies" },
+          targetVisibility: "public",
+          dependencyVisibility: "private",
+        });
+      }),
+    );
+
+    it.effect("refuses a cycle through dependencies and peerDependencies, naming it", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/lib/package.json": {
+            name: "@acme/lib",
+            exports: EXPORTS,
+            dependencies: { "@acme/mid": "workspace:*" },
+          },
+          "packages/mid/package.json": {
+            name: "@acme/mid",
+            peerDependencies: { "@acme/pub": "workspace:*" },
+          },
+        });
+        const refused = yield* Effect.flip(add(repo, "@acme/pub", "@acme/lib"));
+        expect(refused).toMatchObject({
+          _tag: "DependencyCycle",
+          cycle: ["@acme/pub", "@acme/lib", "@acme/mid", "@acme/pub"],
+        });
+        // A dev dependency is no edge for the build, either way round.
+        const dev = yield* add(repo, "@acme/pub", "@acme/lib", "devDependencies");
+        expect(dev.change._tag).toBe("Added");
+        const viaDev = depsRepo({
+          "packages/lib/package.json": {
+            name: "@acme/lib",
+            exports: EXPORTS,
+            devDependencies: { "@acme/pub": "workspace:*" },
+          },
+        });
+        expect((yield* add(viaDev, "@acme/pub", "@acme/lib")).change._tag).toBe("Added");
+      }),
+    );
+
+    it.effect("refuses a dependency the target installs from npm", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { "@acme/lib": "^1.0.0" },
+          },
+        });
+        const refused = yield* Effect.flip(add(repo, "@acme/pub", "@acme/lib"));
+        expect(refused.message).toBe(
+          "@acme/pub installs @acme/lib from npm (^1.0.0); remove it with your package manager first",
+        );
+      }),
+    );
+  });
+
+  const removeDep = (repo: RepoFiles, target: string, dependency: string) =>
+    planned(
+      repo,
+      Plan.removeDependency({ target: TestRepo.ref(target), dependency: TestRepo.ref(dependency) }),
+    );
+
+  describe("Plan.removeDependency", () => {
+    it.effect("removes the entry and the build reference", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { "@acme/lib": "workspace:*", effect: "catalog:" },
+          },
+        });
+        const plan = yield* removeDep(repo, "@acme/pub", "@acme/lib");
+        expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
+          effect: "catalog:",
+        });
+        expect(referencesOf(plan, "packages/pub")).toEqual([]);
+        expect(plan).toMatchObject({
+          change: { _tag: "Removed", fields: ["dependencies"] },
+        });
+      }),
+    );
+
+    it.effect("removes a name no package in the Repo has, so a check no longer reports it", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/web/package.json": {
+            name: "@repo/web",
+            private: true,
+            devDependencies: { "@repo/gone": "workspace:*" },
+          },
+        });
+        const plan = yield* removeDep(repo, "@repo/web", "@repo/gone");
+        expect(writtenJson(plan, "packages/web/package.json")).toEqual({
+          name: "@repo/web",
+          private: true,
+        });
+        expect(plan.change).toEqual({ _tag: "Removed", fields: ["devDependencies"] });
+      }),
+    );
+
+    it.effect("takes the dependency's name as given, so a folder name is not resolved", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { "@acme/lib": "workspace:*" },
+          },
+        });
+        const plan = yield* removeDep(repo, "@acme/pub", "lib");
+        expect(plan).toMatchObject({ dependency: "lib", change: { _tag: "Unchanged" } });
+      }),
+    );
+    it.effect("an entry the target lists by exactly the name given is the one removed", () =>
+      Effect.gen(function* () {
+        // `lib` is a raw entry, and also the folder of `@acme/lib`: only the entry goes.
+        const repo = depsRepo({
+          "packages/pub/package.json": {
+            name: "@acme/pub",
+            dependencies: { "@acme/lib": "workspace:*", lib: "workspace:*" },
+          },
+        });
+        const plan = yield* removeDep(repo, "@acme/pub", "lib");
+        expect(plan.dependency).toBe("lib");
+        expect(writtenJson(plan, "packages/pub/package.json").dependencies).toEqual({
+          "@acme/lib": "workspace:*",
+        });
+      }),
+    );
+
+    it.effect("changes nothing when the target doesn't list it", () =>
+      Effect.gen(function* () {
+        const plan = yield* removeDep(depsRepo(), "@acme/pub", "@acme/lib");
+        expect(plan).toMatchObject({ changes: [], change: { _tag: "Unchanged" } });
+      }),
+    );
+
+    it.effect("refuses an entry installed from npm, and a target that isn't a package", () =>
+      Effect.gen(function* () {
+        const repo = depsRepo({
+          "packages/pub/package.json": { name: "@acme/pub", dependencies: { "@acme/x": "^1.0.0" } },
+        });
+        const npm = yield* Effect.flip(removeDep(repo, "@acme/pub", "@acme/x"));
+        expect(npm.message).toBe(
+          "@acme/pub installs @acme/x from npm (^1.0.0), not as a Repo dependency; remove it with your package manager",
+        );
+        const unknown = yield* Effect.flip(removeDep(repo, "@acme/nope", "@acme/x"));
+        expect(unknown._tag).toBe("UnknownPackage");
+      }),
+    );
+  });
+
+  describe("what a person wrote by hand", () => {
+    it.effect("is no cycle when the way back is a version from npm", () =>
+      Effect.gen(function* () {
+        yield* Plan.addDependency({
+          target: TestRepo.ref("@repo/b"),
+          dependency: TestRepo.ref("@repo/a"),
+          field: "dependencies",
+        });
+        expect(writtenJson(yield* commit, "packages/b/package.json").dependencies).toEqual({
+          "@repo/a": "workspace:*",
+        });
+      }).pipe(
+        inRepo(
+          repoOf({
+            "packages/a/package.json": {
+              name: "@repo/a",
+              private: true,
+              exports: EXPORTS,
+              dependencies: { "@repo/b": "^1.0.0" },
+            },
+            "packages/b/package.json": { name: "@repo/b", private: true },
+          }),
+        ),
+      ),
+    );
+
+    const withBuildConfig = (buildConfig: string) =>
+      withPackages(publicPackage("packages/bar"), {
+        dir: "packages/foo",
+        json: { name: "@acme/foo", dependencies: { "@acme/bar": "workspace:*" } },
+        buildConfig,
+      });
+    const buildConfigWrites = (buildConfig: string) =>
+      Effect.map(check(withBuildConfig(buildConfig)), ({ writes }) =>
+        writes.filter(({ path }) => path === at("packages/foo/tsconfig.build.json")),
+      );
+
+    it.effect.each([
+      `{\n  "compilerOptions": ${JSON.stringify(TestRepo.libraryCompilerOptions)},\n  "references": [{ "path": "../bar/tsconfig.build.json" },],\n}\n`,
+      `{ "compilerOptions": ${JSON.stringify(TestRepo.libraryCompilerOptions)}, "references": [{ "path": "../bar/tsconfig.build.json", "circular": true }] }\n`,
+    ])("is a build config already in line: %s", (buildConfig) =>
+      Effect.gen(function* () {
+        expect(yield* buildConfigWrites(buildConfig)).toEqual([]);
+      }),
+    );
+
+    it.effect("is a finding when a build config can't be read, beside the others", () =>
+      Effect.gen(function* () {
+        const { findings } = yield* check(withBuildConfig('{ "references": [] "a": 1 }'));
+        expect(findings).toContainEqual(
+          expect.objectContaining({ location: at("packages/foo/tsconfig.build.json") }),
+        );
+      }),
+    );
+  });
+
+  describe("the steps of one run", () => {
+    it.effect("stop seeing a package an earlier one removed", () =>
+      Effect.gen(function* () {
+        yield* Plan.remove({ name: TestRepo.ref("@repo/web") });
+        const refused = yield* Effect.flip(Plan.remove({ name: TestRepo.ref("@repo/web") }));
+        expect(refused).toMatchObject({ _tag: "UnknownPackage", packageName: "@repo/web" });
+      }).pipe(
+        inRepo(repoOf({ "packages/web/package.json": { name: "@repo/web", private: true } })),
+      ),
+    );
+
+    it.effect("rename nothing in a package an earlier one removed", () => {
+      const repo = repoOf({
+        "packages/foo/package.json": { name: "@repo/foo", private: true },
+        "packages/old/package.json": { name: "@repo/old", private: true },
+        "packages/old/src/index.ts": 'import "@repo/foo";\n',
+      });
+      return Effect.gen(function* () {
+        yield* Plan.remove({ name: TestRepo.ref("@repo/old") });
+        yield* Plan.makePublic({
+          name: TestRepo.ref("@repo/foo"),
+        });
+        const { contents } = yield* commit;
+        expect([...contents.keys()].filter((file) => file.includes("packages/old"))).toEqual([]);
+      }).pipe(inRepo(repo));
+    });
+
+    it.effect("hold nothing when refused", () => {
+      const repo = repoOf({
+        "packages/foo/package.json": {
+          name: "@repo/foo",
+          private: true,
+          dependencies: { "@repo/bar": "workspace:*" },
+        },
+        "packages/bar/package.json": { name: "@repo/bar", private: true },
+      });
+      return Effect.gen(function* () {
+        const refused = yield* Effect.flip(Plan.makePublic({ name: TestRepo.ref("@repo/foo") }));
+        expect(refused).toMatchObject({ _tag: "DependsOnPrivate" });
+        expect((yield* commit).changes).toEqual([]);
+      }).pipe(inRepo(repo));
+    });
   });
 });

@@ -2,7 +2,7 @@ import { NodeServices } from "@effect/platform-node";
 import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
-import { expect, layer } from "@effect/vitest";
+import { describe, expect, layer } from "@effect/vitest";
 import { Effect, Exit, Layer, Option, Result, Runtime, Schema, type Terminal } from "effect";
 import { Argument, CliError, Command, Flag, GlobalFlag, Prompt as EffectPrompt } from "effect/cli";
 import { TestTerminal } from "effect/testing";
@@ -630,1161 +630,1181 @@ export const refusesUnmarked: [
   prompt: Takes<PromptParam, Flag.Flag<number>>,
 ] = [false, false, false, false, false, false, false, false];
 
-layer(NodeServices.layer)("a result", (it) => {
-  it.effect("prints as text on stdout, exiting 0", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["greet"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("hello");
-    }),
-  );
-
-  it.effect("under --json is the result alone", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["greet", "--json"]);
-      expect(outcome.code).toBe(0);
-      // Exactly the Result: nothing around it, not even a blank line.
-      expect(outcome.stdout).toBe('{\n  "greeting": "hello"\n}');
-    }),
-  );
-});
-
-layer(NodeServices.layer)("advice", (it) => {
-  it.effect("prints on stderr after the Result's text", () =>
-    Effect.gen(function* () {
-      const { code, written } = yield* run(["advise"]);
-      expect(code).toBe(0);
-      expect(written).toEqual([
-        { to: "stdout", text: "said hey" },
-        { to: "stderr", text: "now say hey again" },
-      ]);
-    }),
-  );
-
-  it.effect("under --json follows the Result on stderr, leaving stdout the Result alone", () =>
-    Effect.gen(function* () {
-      const { code, stdout, stderr, written } = yield* run(["advise", "--json"]);
-      expect(code).toBe(0);
-      expect(written.map(({ to }) => to)).toEqual(["stdout", "stderr"]);
-      expect(JSON.parse(stdout)).toEqual({ word: "hey" });
-      expect(stderr).toBe("now say hey again");
-    }),
-  );
-
-  it.effect("never follows a failure", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["advise-failing"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stdout).toBe("");
-      // The failure alone: Effect's error, and no advice after it.
-      expect(outcome.stderr.trim()).toBe("ERROR\n  the toy won't speak");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a Result's text, styled", (it) => {
-  it.effect("is plain when the terminal can't colour", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["shout"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("hey x");
-    }),
-  );
-
-  it.effect("is coloured by meaning when it can", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["shout"], { colors: true });
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("\x1b[1m\x1b[32mhey\x1b[39m\x1b[22m \x1b[36mx\x1b[39m");
-    }),
-  );
-
-  it.effect("under --json is the Result, with no escape code", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["shout", "--json"], { colors: true });
-      expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({ word: "hey" });
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a suggested parameter", (it) => {
-  it.effect("given, is not asked for", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["deploy", "staging", "--tag", "v1", "--json"]);
-      expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({ target: "staging", tag: "v1", region: "local" });
-    }),
-  );
-
-  it.effect("missing, is asked for when someone can answer, and quitting there exits 130", () =>
-    Effect.gen(function* () {
-      // Asking meets an ended input: the person quit at the prompt.
-      const outcome = yield* run(["deploy"], { terminal: Effect.void });
-      expect(outcome.code).toBe(130);
-      expect(outcome.stdout).toBe("");
-    }),
-  );
-
-  it.effect("missing with nobody to answer, fails naming every one missing in one command", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["deploy"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stdout).toBe("");
-      expect(outcome.stderr).toContain(
-        "ERROR\n  no prompt can be answered here, so pass <target>\n  toy deploy <target> --tag <image-tag>",
-      );
-    }),
-  );
-
-  it.effect("keeps a global flag's value spelled like the subcommand after it", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["--profile", "deploy", "deploy", "--tag", "v1"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("toy deploy --profile deploy --tag v1 <target>");
-    }),
-  );
-
-  it.effect("under --no-input at a terminal, fails the same way, keeping the flags given", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["--no-input", "deploy", "--verbose"], { terminal: Effect.void });
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(
-        "toy deploy --no-input --verbose <target> --tag <image-tag>",
-      );
-    }),
-  );
-
-  it.effect.each([
-    { flag: "--no-input", asks: false },
-    { flag: "--no-input=yes", asks: false },
-    { flag: "--no-input=1", asks: false },
-    { flag: "--no-input=on", asks: false },
-    { flag: "--no-input=y", asks: false },
-    { flag: "--no-input=false", asks: true },
-  ])("given $flag at a terminal: asks is $asks", ({ flag, asks }) =>
-    Effect.gen(function* () {
-      // Asking meets an ended input, so a question interrupts the run (130).
-      const { code } = yield* run(["deploy", flag], { terminal: Effect.void });
-      expect(code).toBe(asks ? 130 : 1);
-    }),
-  );
-
-  it.effect.each([
-    { args: ["deploy", "--tag", "v1"], usage: "toy deploy --tag v1 <target>" },
-    { args: ["deploy", "--tag=v1"], usage: "toy deploy --tag=v1 <target>" },
-    { args: ["deploy", "-t", "v1"], usage: "toy deploy -t v1 <target>" },
-    {
-      // A boolean flag takes a true or false that follows it as its value.
-      args: ["deploy", "--verbose", "true"],
-      usage: "toy deploy --verbose true <target> --tag <image-tag>",
-    },
-    {
-      args: ["deploy", "staging", "--verbose"],
-      usage: "toy deploy staging --verbose --tag <image-tag>",
-    },
-    { args: ["deploy", "--", "staging"], usage: "toy deploy --tag <image-tag> -- staging" },
-  ])("$args leaves out what was given", ({ args, usage }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(args);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(`\n  ${usage}`);
-    }),
-  );
-
-  it.effect("asked only sometimes, is named only when it is the one asked", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["deploy", "production", "--tag", "v1"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(
-        "so pass --region\n  toy deploy production --tag v1 --region <region>",
-      );
-    }),
-  );
-
-  it.effect("quotes a given value the shell would split or expand in the command to run", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["deploy", "production", "--tag", "it's v1 $HOME"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(
-        "toy deploy production --tag 'it'\\''s v1 $HOME' --region <region>",
-      );
-    }),
-  );
-});
-
-layer(NodeServices.layer)("any prompt", (it) => {
-  it.effect("with nobody to answer, fails naming the flag that answers it", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["wipe"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("so pass --auto-confirm\n  toy wipe --auto-confirm");
-    }),
-  );
-
-  it.effect("given its flag, is not asked", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["wipe", "--auto-confirm"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("true");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a confirmation", (it) => {
-  it.effect("with nobody to answer, fails with MissingInput for --auto-confirm", () =>
-    Effect.gen(function* () {
-      const { code, exit, stdout, stderr } = yield* Toy.run({ command: toy, args: ["erase"] });
-      expect(code).toBe(1);
-      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
-      expect(error).toBeInstanceOf(CliKitError.MissingInput);
-      expect(error).toMatchObject({
-        param: "auto-confirm",
-        kind: "flag",
-        usage: "toy erase --auto-confirm",
-      });
-      expect(stderr).toContain("so pass --auto-confirm\n  toy erase --auto-confirm");
-      expect(stdout).toBe("");
-    }),
-  );
-
-  it.effect.each([
-    { given: ["--auto-confirm=false"] },
-    { given: ["--auto-confirm", "false"] },
-    { given: ["--no-auto-confirm"] },
-  ])("given $given, suggests the flag that confirms", ({ given }) =>
-    Effect.gen(function* () {
-      const { code, exit } = yield* Toy.run({
-        command: toy,
-        args: ["erase", ...given, "--no-input"],
-      });
-      expect(code).toBe(1);
-      const error = Option.getOrUndefined(Exit.findErrorOption(exit));
-      expect(error).toBeInstanceOf(CliKitError.MissingInput);
-      expect(error).toMatchObject({ usage: "toy erase --no-input --auto-confirm" });
-    }),
-  );
-
-  it.effect("given its flag, is yes without asking", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["erase", "--auto-confirm"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("true");
-    }),
-  );
-
-  it.effect("answered with Enter alone, is no", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["erase"], press("return"));
-      expect(code).toBe(0);
-      expect(stdout).toBe("false");
-    }),
-  );
-
-  it.effect("answered y, is yes", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["erase"], TestTerminal.inputText("y\n"));
-      expect(code).toBe(0);
-      expect(stdout).toBe("true");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a dry run", (it) => {
-  it.effect.each([
-    { flags: [], dryRun: false },
-    { flags: ["--dry-run"], dryRun: true },
-    { flags: ["--dry-run=false"], dryRun: false },
-  ])("with $flags, reports the mode in the same Result shape", ({ flags, dryRun }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["erase", "--auto-confirm", "--json", ...flags]);
-      expect(outcome.code).toBe(0);
-      expect(yield* Schema.decodeUnknownEffect(EraseResult)(JSON.parse(outcome.stdout))).toEqual({
-        confirmed: true,
-        dryRun,
-      });
-    }),
-  );
-
-  it.effect("skips confirmation with nobody to answer", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["erase", "--dry-run", "--no-input", "--json"]);
-      expect(outcome.code).toBe(0);
-      expect(yield* Schema.decodeUnknownEffect(EraseResult)(JSON.parse(outcome.stdout))).toEqual({
-        confirmed: true,
-        dryRun: true,
-      });
-      expect(outcome.stderr).toBe("");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a confirmation toggle", (it) => {
-  it.effect("given its flag, is yes without asking", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["flip", "--auto-confirm"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("true");
-    }),
-  );
-
-  it.effect.each([
-    { keys: "Enter alone", pressed: ["return"], answer: "false" },
-    { keys: "y, then Enter", pressed: ["y", "return"], answer: "false" },
-    { keys: "left, then Enter", pressed: ["left", "return"], answer: "true" },
-    { keys: "tab, then Enter", pressed: ["tab", "return"], answer: "true" },
-  ])("answered with $keys, is $answer", ({ pressed, answer }) =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["flip"], press(...pressed));
-      expect(code).toBe(0);
-      expect(stdout).toBe(answer);
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a typed confirmation", (it) => {
-  it.effect("given its flag, is yes without asking", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["typed", "--auto-confirm"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("true");
-    }),
-  );
-
-  it.effect.each([
-    { typed: "yes", answer: "true" },
-    { typed: "no", answer: "false" },
-  ])("answered $typed, is $answer", ({ typed: text, answer }) =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["typed"], TestTerminal.inputText(`${text}\n`));
-      expect(code).toBe(0);
-      expect(stdout).toBe(answer);
-    }),
-  );
-
-  it.effect("says to type yes after its question, unstyled so Effect erases the right rows", () =>
-    Effect.gen(function* () {
-      const keys = TestTerminal.inputText("no\n");
-      const { frames } = yield* onScreen(["typed"], keys, { colors: true });
-      expect(frames[0]).toContain('Drop it? Type "yes" to confirm:');
-    }),
-  );
-
-  it.effect("won't take Enter alone, even with a default given, and asks again", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["typed"], TestTerminal.inputText("\nno\n"));
-      expect(code).toBe(0);
-      expect(stdout).toBe("false");
-    }),
-  );
-
-  it.effect("won't take y, and asks again", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(
-        ["typed"],
-        Effect.all([
-          TestTerminal.inputText("y\n"),
-          TestTerminal.inputKey("backspace"),
-          TestTerminal.inputText("yes\n"),
-        ]),
-      );
-      expect(code).toBe(0);
-      expect(stdout).toBe("true");
-    }),
-  );
-});
-
-/** A frame as it reads, without its escape codes or the spaces that end a line. */
-const linesShown = (frame = "") =>
-  frame
-    // oxlint-disable-next-line no-control-regex
-    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
-    .split("\n")
-    .map((line) => line.trimEnd());
-
-layer(NodeServices.layer)("a Select whose choices have descriptions", (it) => {
-  const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
-  const numberFlag = Flag.Int("number").pipe(Flag.optional, Ask.ifMissing);
-  const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
-  const coloured = { theme: EffectPrompt.makeTheme({ colors: true }) };
-  const rowsErased = (frame = "") => frame.split("\u001b[2K").length - 1;
-
-  /** What is picked by pressing `keys`, and each frame drawn, the cursor's last aside. */
-  const picking = Effect.fnUntraced(function* (options: {
-    /** Each choice's title and description; its value is its place. */
-    readonly choices: ReadonlyArray<readonly [title: string, description: string]>;
-    readonly keys: ReadonlyArray<string>;
-    readonly theme?: EffectPrompt.Theme;
-  }) {
-    const { choices, keys, theme = EffectPrompt.makeTheme({ colors: false }) } = options;
-    const picked: Array<number> = [];
-    const command = Command.make("toy", { flag: numberFlag }, () =>
-      Ask.Select({
-        param: numberFlag,
-        provided: Option.none(),
-        message: "Which?",
-        choices: Effect.succeed(
-          choices.map(([title, description], value) => ({ title, description, value })),
-        ),
-        what: "numbers",
-        theme,
-      }).pipe(Effect.map((value) => void picked.push(value))),
+layer(NodeServices.layer)((it) => {
+  describe("a result", () => {
+    it.effect("prints as text on stdout, exiting 0", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["greet"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("hello");
+      }),
     );
-    const { frames } = yield* Toy.run({
-      command,
-      args: [],
-      machine: { terminal: press(...keys) },
-    });
-    return { picked, frames: frames.slice(0, -1) };
+
+    it.effect("under --json is the result alone", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["greet", "--json"]);
+        expect(outcome.code).toBe(0);
+        // Exactly the Result: nothing around it, not even a blank line.
+        expect(outcome.stdout).toBe('{\n  "greeting": "hello"\n}');
+      }),
+    );
   });
-  const yesNo = [
-    ["yes", `runs ${code("toy go")} once`],
-    ["no", "leaves it"],
-  ] as const;
 
-  it.effect("shows them all, whichever is current, and only the title picked", () =>
-    Effect.gen(function* () {
-      const { picked, frames } = yield* picking({ choices: yesNo, keys: ["down", "return"] });
-      expect(frames.map(linesShown)).toEqual([
-        ["? Which? ›", "❯ yes   runs toy go once", "  no    leaves it"],
-        ["? Which? ›", "  yes   runs toy go once", "❯ no    leaves it"],
-        ["✔ Which? …  no", ""],
-      ]);
-      expect(picked).toEqual([1]);
-    }),
-  );
-
-  it.effect("draws titles bold and descriptions dim, with their own styles", () =>
-    Effect.gen(function* () {
-      const { frames } = yield* picking({ choices: yesNo, keys: ["down"], ...coloured });
-      expect(frames).toHaveLength(2);
-      for (const frame of frames) {
-        expect(frame).toContain(`\u001b[2mruns ${code("toy go")} once\u001b[0m`);
-        expect(frame).toContain("\u001b[2mleaves it\u001b[0m");
-      }
-      expect(frames[0]).toContain("\u001b[1mno\u001b[0m");
-      expect(frames[1]).toContain("\u001b[1myes\u001b[0m");
-    }),
-  );
-
-  it.effect("stays dim after bold text in a description", () =>
-    Effect.gen(function* () {
-      const choices = [["yes", "a \u001b[1mbold\u001b[22m word"]] as const;
-      const { frames } = yield* picking({ choices, keys: [], ...coloured });
-      expect(frames[0]).toContain("\u001b[1mbold\u001b[22m\u001b[2m word");
-    }),
-  );
-
-  it.effect("has no styles in a theme without colours", () =>
-    Effect.gen(function* () {
-      const { frames } = yield* picking({ choices: yesNo, keys: [] });
-      expect(frames[0]).not.toContain("\u001b[36m");
-      expect(frames[0]).not.toContain("\u001b[1m");
-    }),
-  );
-
-  it.effect.each([
-    { what: "wraps between words", description: `${"word ".repeat(14)}end`, second: "end" },
-    { what: "breaks at a line break", description: "one\ntwo", second: "two" },
-  ])("$what, under its own start, and erases what it drew", ({ description, second }) =>
-    Effect.gen(function* () {
-      const styled = code(description);
-      const { frames } = yield* picking({
-        choices: [
-          ["yes", styled],
-          ["no", "leaves it"],
-        ],
-        keys: ["down"],
-        ...coloured,
-      });
-      expect(linesShown(frames[0])[2]).toBe(`        ${second}`);
-      // The style the break fell in goes on after it.
-      expect(frames[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
-      expect(rowsErased(frames[1])).toBe(4);
-    }),
-  );
-
-  it.effect("lines descriptions up after a title of wide characters", () =>
-    Effect.gen(function* () {
-      const choices = [
-        ["日本", "one"],
-        ["four", "two"],
-      ] as const;
-      const { frames } = yield* picking({ choices, keys: [] });
-      expect(linesShown(frames[0]).slice(1)).toEqual(["❯ 日本   one", "  four   two"]);
-    }),
-  );
-
-  it.effect("shows the title picked when another choice has the same one", () =>
-    Effect.gen(function* () {
-      const choices = [
-        ["a", "same"],
-        ["a", "same but more"],
-      ] as const;
-      const { picked, frames } = yield* picking({ choices, keys: ["down", "return"] });
-      expect(linesShown(frames.at(-1))).toEqual(["✔ Which? …  a", ""]);
-      expect(picked).toEqual([1]);
-    }),
-  );
-
-  it.effect("with more than the terminal's 24 rows, shows those around the current one", () =>
-    Effect.gen(function* () {
-      const choices = Array.from(
-        { length: 14 },
-        (_, index) => [`choice-${index}`, "word ".repeat(40).trim()] as const,
-      );
-      const keys = Array.from({ length: 13 }, () => "down");
-      const { frames } = yield* picking({ choices, keys });
-      expect(frames).toHaveLength(14);
-      frames.forEach((frame, index) => {
-        const lines = linesShown(frame);
-        expect(lines.length).toBeLessThan(24);
-        expect(lines.filter((line) => line.startsWith("❯")).join()).toContain(`choice-${index} `);
-        expect(rowsErased(frames[index + 1])).toBe(index === 13 ? 0 : lines.length);
-      });
-    }),
-  );
-
-  it.effect("for a boolean flag, a refusal names both ways to give it", () =>
-    Effect.gen(function* () {
-      const ask = Ask.Select({
-        param: onFlag,
-        provided: Option.none(),
-        message: "Sure?",
-        choices: Effect.succeed([{ title: "yes", value: true }]),
-        what: "answers",
-      });
-      const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
-      const outcome = yield* Toy.run({ command, args: [] });
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("so pass --on or --no-on\n  toy <--on|--no-on>");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a setting toggle", (it) => {
-  it.effect.each([
-    { given: "--watch", answer: "true" },
-    { given: "--no-watch", answer: "false" },
-  ])("given as $given, is $answer without asking", ({ given, answer }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["watch", given]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe(answer);
-    }),
-  );
-
-  it.effect.each([
-    { start: "off", args: [], answer: "false" },
-    { start: "on", args: ["--on"], answer: "true" },
-  ])("not given, answered with Enter alone, is where it starts ($start)", ({ args, answer }) =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["watch", ...args], press("return"));
-      expect(code).toBe(0);
-      expect(stdout).toBe(answer);
-    }),
-  );
-
-  it.effect("not given, with nobody to answer, fails naming the flag", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["watch"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("so pass --watch or --no-watch");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a question's parameter", (it) => {
-  it.effect.each([{ terminal: false }, { terminal: true }])(
-    "the command lacks is a defect naming it (terminal: $terminal)",
-    ({ terminal }) =>
+  describe("advice", () => {
+    it.effect("prints on stderr after the Result's text", () =>
       Effect.gen(function* () {
-        expect(yield* defectOf(["miswired"], terminal ? { terminal: Effect.void } : {})).toEqual(
-          Option.some(new Error("asked for --stray, which the command lacks")),
-        );
+        const { code, written } = yield* run(["advise"]);
+        expect(code).toBe(0);
+        expect(written).toEqual([
+          { to: "stdout", text: "said hey" },
+          { to: "stderr", text: "now say hey again" },
+        ]);
       }),
-  );
+    );
 
-  it.effect.each([{ terminal: false }, { terminal: true }])(
-    "the command lacks is a defect for a choice too, before its choices are read (terminal: $terminal)",
-    ({ terminal }) =>
+    it.effect("under --json follows the Result on stderr, leaving stdout the Result alone", () =>
       Effect.gen(function* () {
-        expect(
-          yield* defectOf(["miswired-pick"], terminal ? { terminal: Effect.void } : {}),
-        ).toEqual(Option.some(new Error("asked for --stray, which the command lacks")));
+        const { code, stdout, stderr, written } = yield* run(["advise", "--json"]);
+        expect(code).toBe(0);
+        expect(written.map(({ to }) => to)).toEqual(["stdout", "stderr"]);
+        expect(JSON.parse(stdout)).toEqual({ word: "hey" });
+        expect(stderr).toBe("now say hey again");
       }),
-  );
+    );
 
-  it.effect.each([{ terminal: false }, { terminal: true }])(
-    "with more than one name is a defect naming them all (terminal: $terminal)",
-    ({ terminal }) =>
+    it.effect("never follows a failure", () =>
       Effect.gen(function* () {
-        expect(
-          yield* defectOf(["miswired", "--ambiguous"], terminal ? { terminal: Effect.void } : {}),
-        ).toEqual(Option.some(new Error("asked for --this or --that, one parameter with 2 names")));
-      }),
-  );
-});
-
-layer(NodeServices.layer)("a choice", (it) => {
-  it.effect("missing with nobody to answer, lists the values to choose from", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["pick"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(
-        "so pass --size. Available: small, large\n  toy pick --size <size>",
-      );
-    }),
-  );
-
-  it.effect("with titles, lists each as its title, which the prompt shows too", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["pick", "--titled"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(
-        "so pass --size. Available: small (fits one), large (fits two)\n  toy pick --titled --size <size>",
-      );
-    }),
-  );
-
-  it.effect("listed as something else, is listed as that only when nobody can answer", () =>
-    Effect.gen(function* () {
-      const sizeFlag = Flag.String("size").pipe(Flag.optional, Ask.ifMissing);
-      const command = Command.make("toy", { size: sizeFlag }, ({ size }) =>
-        Effect.asVoid(
-          Ask.Select({
-            param: sizeFlag,
-            provided: size,
-            message: "Which size?",
-            choices: Effect.succeed([
-              { title: "small", value: "small", description: "fits one", listedAs: "small (one)" },
-              { title: "large", value: "large", description: "fits two" },
-            ]),
-            what: "sizes",
-          }),
-        ),
-      );
-      const outcome = yield* Toy.run({ command, args: [] });
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("so pass --size. Available: small (one), large\n");
-
-      const machine = { terminal: press("return") };
-      const asked = yield* Toy.run({ command, args: [], machine });
-      expect(asked.code).toBe(0);
-      expect(linesShown(asked.frames[0])).toEqual([
-        "? Which size? ›",
-        "❯ small   fits one",
-        "  large   fits two",
-      ]);
-    }),
-  );
-
-  it.effect.each([{ terminal: false }, { terminal: true }])(
-    "built empty, fails with EmptyChoices naming what was looked for (terminal: $terminal)",
-    ({ terminal }) =>
-      Effect.gen(function* () {
-        const machine = terminal ? { terminal: Effect.void } : {};
-        const outcome = yield* run(["pick", "--none"], machine);
+        const outcome = yield* run(["advise-failing"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain("ERROR\n  No sizes found");
+        // The failure alone: Effect's error, and no advice after it.
+        expect(outcome.stderr.trim()).toBe("ERROR\n  the toy won't speak");
       }),
-  );
-});
+    );
+  });
 
-layer(NodeServices.layer)("questions", (it) => {
-  it.effect(
-    "stand after a blank line, with none between them, and --- follows the last answer",
-    () =>
+  describe("a Result's text, styled", () => {
+    it.effect("is plain when the terminal can't colour", () =>
       Effect.gen(function* () {
-        const { code, screen } = yield* onScreen(["survey"], TestTerminal.inputText("ada\nred\n"));
+        const outcome = yield* run(["shout"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("hey x");
+      }),
+    );
+
+    it.effect("is coloured by meaning when it can", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["shout"], { colors: true });
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("\x1b[1m\x1b[32mhey\x1b[39m\x1b[22m \x1b[36mx\x1b[39m");
+      }),
+    );
+
+    it.effect("under --json is the Result, with no escape code", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["shout", "--json"], { colors: true });
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({ word: "hey" });
+      }),
+    );
+  });
+
+  describe("a suggested parameter", () => {
+    it.effect("given, is not asked for", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["deploy", "staging", "--tag", "v1", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({
+          target: "staging",
+          tag: "v1",
+          region: "local",
+        });
+      }),
+    );
+
+    it.effect("missing, is asked for when someone can answer, and quitting there exits 130", () =>
+      Effect.gen(function* () {
+        // Asking meets an ended input: the person quit at the prompt.
+        const outcome = yield* run(["deploy"], { terminal: Effect.void });
+        expect(outcome.code).toBe(130);
+        expect(outcome.stdout).toBe("");
+      }),
+    );
+
+    it.effect("missing with nobody to answer, fails naming every one missing in one command", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["deploy"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stdout).toBe("");
+        expect(outcome.stderr).toContain(
+          "ERROR\n  no prompt can be answered here, so pass <target>\n  toy deploy <target> --tag <image-tag>",
+        );
+      }),
+    );
+
+    it.effect("keeps a global flag's value spelled like the subcommand after it", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["--profile", "deploy", "deploy", "--tag", "v1"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("toy deploy --profile deploy --tag v1 <target>");
+      }),
+    );
+
+    it.effect("under --no-input at a terminal, fails the same way, keeping the flags given", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["--no-input", "deploy", "--verbose"], {
+          terminal: Effect.void,
+        });
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "toy deploy --no-input --verbose <target> --tag <image-tag>",
+        );
+      }),
+    );
+
+    it.effect.each([
+      { flag: "--no-input", asks: false },
+      { flag: "--no-input=yes", asks: false },
+      { flag: "--no-input=1", asks: false },
+      { flag: "--no-input=on", asks: false },
+      { flag: "--no-input=y", asks: false },
+      { flag: "--no-input=false", asks: true },
+    ])("given $flag at a terminal: asks is $asks", ({ flag, asks }) =>
+      Effect.gen(function* () {
+        // Asking meets an ended input, so a question interrupts the run (130).
+        const { code } = yield* run(["deploy", flag], { terminal: Effect.void });
+        expect(code).toBe(asks ? 130 : 1);
+      }),
+    );
+
+    it.effect.each([
+      { args: ["deploy", "--tag", "v1"], usage: "toy deploy --tag v1 <target>" },
+      { args: ["deploy", "--tag=v1"], usage: "toy deploy --tag=v1 <target>" },
+      { args: ["deploy", "-t", "v1"], usage: "toy deploy -t v1 <target>" },
+      {
+        // A boolean flag takes a true or false that follows it as its value.
+        args: ["deploy", "--verbose", "true"],
+        usage: "toy deploy --verbose true <target> --tag <image-tag>",
+      },
+      {
+        args: ["deploy", "staging", "--verbose"],
+        usage: "toy deploy staging --verbose --tag <image-tag>",
+      },
+      { args: ["deploy", "--", "staging"], usage: "toy deploy --tag <image-tag> -- staging" },
+    ])("$args leaves out what was given", ({ args, usage }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`\n  ${usage}`);
+      }),
+    );
+
+    it.effect("asked only sometimes, is named only when it is the one asked", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["deploy", "production", "--tag", "v1"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "so pass --region\n  toy deploy production --tag v1 --region <region>",
+        );
+      }),
+    );
+
+    it.effect("quotes a given value the shell would split or expand in the command to run", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["deploy", "production", "--tag", "it's v1 $HOME"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "toy deploy production --tag 'it'\\''s v1 $HOME' --region <region>",
+        );
+      }),
+    );
+  });
+
+  describe("any prompt", () => {
+    it.effect("with nobody to answer, fails naming the flag that answers it", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["wipe"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("so pass --auto-confirm\n  toy wipe --auto-confirm");
+      }),
+    );
+
+    it.effect("given its flag, is not asked", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["wipe", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("true");
+      }),
+    );
+  });
+
+  describe("a confirmation", () => {
+    it.effect("with nobody to answer, fails with MissingInput for --auto-confirm", () =>
+      Effect.gen(function* () {
+        const { code, exit, stdout, stderr } = yield* Toy.run({ command: toy, args: ["erase"] });
+        expect(code).toBe(1);
+        const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+        expect(error).toBeInstanceOf(CliKitError.MissingInput);
+        expect(error).toMatchObject({
+          param: "auto-confirm",
+          kind: "flag",
+          usage: "toy erase --auto-confirm",
+        });
+        expect(stderr).toContain("so pass --auto-confirm\n  toy erase --auto-confirm");
+        expect(stdout).toBe("");
+      }),
+    );
+
+    it.effect.each([
+      { given: ["--auto-confirm=false"] },
+      { given: ["--auto-confirm", "false"] },
+      { given: ["--no-auto-confirm"] },
+    ])("given $given, suggests the flag that confirms", ({ given }) =>
+      Effect.gen(function* () {
+        const { code, exit } = yield* Toy.run({
+          command: toy,
+          args: ["erase", ...given, "--no-input"],
+        });
+        expect(code).toBe(1);
+        const error = Option.getOrUndefined(Exit.findErrorOption(exit));
+        expect(error).toBeInstanceOf(CliKitError.MissingInput);
+        expect(error).toMatchObject({ usage: "toy erase --no-input --auto-confirm" });
+      }),
+    );
+
+    it.effect("given its flag, is yes without asking", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["erase", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("true");
+      }),
+    );
+
+    it.effect("answered with Enter alone, is no", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["erase"], press("return"));
+        expect(code).toBe(0);
+        expect(stdout).toBe("false");
+      }),
+    );
+
+    it.effect("answered y, is yes", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["erase"], TestTerminal.inputText("y\n"));
+        expect(code).toBe(0);
+        expect(stdout).toBe("true");
+      }),
+    );
+  });
+
+  describe("a dry run", () => {
+    it.effect.each([
+      { flags: [], dryRun: false },
+      { flags: ["--dry-run"], dryRun: true },
+      { flags: ["--dry-run=false"], dryRun: false },
+    ])("with $flags, reports the mode in the same Result shape", ({ flags, dryRun }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["erase", "--auto-confirm", "--json", ...flags]);
+        expect(outcome.code).toBe(0);
+        expect(yield* Schema.decodeUnknownEffect(EraseResult)(JSON.parse(outcome.stdout))).toEqual({
+          confirmed: true,
+          dryRun,
+        });
+      }),
+    );
+
+    it.effect("skips confirmation with nobody to answer", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["erase", "--dry-run", "--no-input", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(yield* Schema.decodeUnknownEffect(EraseResult)(JSON.parse(outcome.stdout))).toEqual({
+          confirmed: true,
+          dryRun: true,
+        });
+        expect(outcome.stderr).toBe("");
+      }),
+    );
+  });
+
+  describe("a confirmation toggle", () => {
+    it.effect("given its flag, is yes without asking", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["flip", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("true");
+      }),
+    );
+
+    it.effect.each([
+      { keys: "Enter alone", pressed: ["return"], answer: "false" },
+      { keys: "y, then Enter", pressed: ["y", "return"], answer: "false" },
+      { keys: "left, then Enter", pressed: ["left", "return"], answer: "true" },
+      { keys: "tab, then Enter", pressed: ["tab", "return"], answer: "true" },
+    ])("answered with $keys, is $answer", ({ pressed, answer }) =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["flip"], press(...pressed));
+        expect(code).toBe(0);
+        expect(stdout).toBe(answer);
+      }),
+    );
+  });
+
+  describe("a typed confirmation", () => {
+    it.effect("given its flag, is yes without asking", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["typed", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("true");
+      }),
+    );
+
+    it.effect.each([
+      { typed: "yes", answer: "true" },
+      { typed: "no", answer: "false" },
+    ])("answered $typed, is $answer", ({ typed: text, answer }) =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["typed"], TestTerminal.inputText(`${text}\n`));
+        expect(code).toBe(0);
+        expect(stdout).toBe(answer);
+      }),
+    );
+
+    it.effect("says to type yes after its question, unstyled so Effect erases the right rows", () =>
+      Effect.gen(function* () {
+        const keys = TestTerminal.inputText("no\n");
+        const { frames } = yield* onScreen(["typed"], keys, { colors: true });
+        expect(frames[0]).toContain('Drop it? Type "yes" to confirm:');
+      }),
+    );
+
+    it.effect("won't take Enter alone, even with a default given, and asks again", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["typed"], TestTerminal.inputText("\nno\n"));
+        expect(code).toBe(0);
+        expect(stdout).toBe("false");
+      }),
+    );
+
+    it.effect("won't take y, and asks again", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(
+          ["typed"],
+          Effect.all([
+            TestTerminal.inputText("y\n"),
+            TestTerminal.inputKey("backspace"),
+            TestTerminal.inputText("yes\n"),
+          ]),
+        );
+        expect(code).toBe(0);
+        expect(stdout).toBe("true");
+      }),
+    );
+  });
+
+  /** A frame as it reads, without its escape codes or the spaces that end a line. */
+  const linesShown = (frame = "") =>
+    frame
+      // oxlint-disable-next-line no-control-regex
+      .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+      .split("\n")
+      .map((line) => line.trimEnd());
+
+  describe("a Select whose choices have descriptions", () => {
+    const onFlag = Flag.Boolean("on").pipe(Flag.optional, Ask.ifMissing);
+    const numberFlag = Flag.Int("number").pipe(Flag.optional, Ask.ifMissing);
+    const code = (text: string) => `\u001b[36m${text}\u001b[39m`;
+    const coloured = { theme: EffectPrompt.makeTheme({ colors: true }) };
+    const rowsErased = (frame = "") => frame.split("\u001b[2K").length - 1;
+
+    /** What is picked by pressing `keys`, and each frame drawn, the cursor's last aside. */
+    const picking = Effect.fnUntraced(function* (options: {
+      /** Each choice's title and description; its value is its place. */
+      readonly choices: ReadonlyArray<readonly [title: string, description: string]>;
+      readonly keys: ReadonlyArray<string>;
+      readonly theme?: EffectPrompt.Theme;
+    }) {
+      const { choices, keys, theme = EffectPrompt.makeTheme({ colors: false }) } = options;
+      const picked: Array<number> = [];
+      const command = Command.make("toy", { flag: numberFlag }, () =>
+        Ask.Select({
+          param: numberFlag,
+          provided: Option.none(),
+          message: "Which?",
+          choices: Effect.succeed(
+            choices.map(([title, description], value) => ({ title, description, value })),
+          ),
+          what: "numbers",
+          theme,
+        }).pipe(Effect.map((value) => void picked.push(value))),
+      );
+      const { frames } = yield* Toy.run({
+        command,
+        args: [],
+        machine: { terminal: press(...keys) },
+      });
+      return { picked, frames: frames.slice(0, -1) };
+    });
+    const yesNo = [
+      ["yes", `runs ${code("toy go")} once`],
+      ["no", "leaves it"],
+    ] as const;
+
+    it.effect("shows them all, whichever is current, and only the title picked", () =>
+      Effect.gen(function* () {
+        const { picked, frames } = yield* picking({ choices: yesNo, keys: ["down", "return"] });
+        expect(frames.map(linesShown)).toEqual([
+          ["? Which? ›", "❯ yes   runs toy go once", "  no    leaves it"],
+          ["? Which? ›", "  yes   runs toy go once", "❯ no    leaves it"],
+          ["✔ Which? …  no", ""],
+        ]);
+        expect(picked).toEqual([1]);
+      }),
+    );
+
+    it.effect("draws titles bold and descriptions dim, with their own styles", () =>
+      Effect.gen(function* () {
+        const { frames } = yield* picking({ choices: yesNo, keys: ["down"], ...coloured });
+        expect(frames).toHaveLength(2);
+        for (const frame of frames) {
+          expect(frame).toContain(`\u001b[2mruns ${code("toy go")} once\u001b[0m`);
+          expect(frame).toContain("\u001b[2mleaves it\u001b[0m");
+        }
+        expect(frames[0]).toContain("\u001b[1mno\u001b[0m");
+        expect(frames[1]).toContain("\u001b[1myes\u001b[0m");
+      }),
+    );
+
+    it.effect("stays dim after bold text in a description", () =>
+      Effect.gen(function* () {
+        const choices = [["yes", "a \u001b[1mbold\u001b[22m word"]] as const;
+        const { frames } = yield* picking({ choices, keys: [], ...coloured });
+        expect(frames[0]).toContain("\u001b[1mbold\u001b[22m\u001b[2m word");
+      }),
+    );
+
+    it.effect("has no styles in a theme without colours", () =>
+      Effect.gen(function* () {
+        const { frames } = yield* picking({ choices: yesNo, keys: [] });
+        expect(frames[0]).not.toContain("\u001b[36m");
+        expect(frames[0]).not.toContain("\u001b[1m");
+      }),
+    );
+
+    it.effect.each([
+      { what: "wraps between words", description: `${"word ".repeat(14)}end`, second: "end" },
+      { what: "breaks at a line break", description: "one\ntwo", second: "two" },
+    ])("$what, under its own start, and erases what it drew", ({ description, second }) =>
+      Effect.gen(function* () {
+        const styled = code(description);
+        const { frames } = yield* picking({
+          choices: [
+            ["yes", styled],
+            ["no", "leaves it"],
+          ],
+          keys: ["down"],
+          ...coloured,
+        });
+        expect(linesShown(frames[0])[2]).toBe(`        ${second}`);
+        // The style the break fell in goes on after it.
+        expect(frames[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
+        expect(rowsErased(frames[1])).toBe(4);
+      }),
+    );
+
+    it.effect("lines descriptions up after a title of wide characters", () =>
+      Effect.gen(function* () {
+        const choices = [
+          ["日本", "one"],
+          ["four", "two"],
+        ] as const;
+        const { frames } = yield* picking({ choices, keys: [] });
+        expect(linesShown(frames[0]).slice(1)).toEqual(["❯ 日本   one", "  four   two"]);
+      }),
+    );
+
+    it.effect("shows the title picked when another choice has the same one", () =>
+      Effect.gen(function* () {
+        const choices = [
+          ["a", "same"],
+          ["a", "same but more"],
+        ] as const;
+        const { picked, frames } = yield* picking({ choices, keys: ["down", "return"] });
+        expect(linesShown(frames.at(-1))).toEqual(["✔ Which? …  a", ""]);
+        expect(picked).toEqual([1]);
+      }),
+    );
+
+    it.effect("with more than the terminal's 24 rows, shows those around the current one", () =>
+      Effect.gen(function* () {
+        const choices = Array.from(
+          { length: 14 },
+          (_, index) => [`choice-${index}`, "word ".repeat(40).trim()] as const,
+        );
+        const keys = Array.from({ length: 13 }, () => "down");
+        const { frames } = yield* picking({ choices, keys });
+        expect(frames).toHaveLength(14);
+        frames.forEach((frame, index) => {
+          const lines = linesShown(frame);
+          expect(lines.length).toBeLessThan(24);
+          expect(lines.filter((line) => line.startsWith("❯")).join()).toContain(`choice-${index} `);
+          expect(rowsErased(frames[index + 1])).toBe(index === 13 ? 0 : lines.length);
+        });
+      }),
+    );
+
+    it.effect("for a boolean flag, a refusal names both ways to give it", () =>
+      Effect.gen(function* () {
+        const ask = Ask.Select({
+          param: onFlag,
+          provided: Option.none(),
+          message: "Sure?",
+          choices: Effect.succeed([{ title: "yes", value: true }]),
+          what: "answers",
+        });
+        const command = Command.make("toy", { flag: onFlag }, () => Effect.asVoid(ask));
+        const outcome = yield* Toy.run({ command, args: [] });
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("so pass --on or --no-on\n  toy <--on|--no-on>");
+      }),
+    );
+  });
+
+  describe("a setting toggle", () => {
+    it.effect.each([
+      { given: "--watch", answer: "true" },
+      { given: "--no-watch", answer: "false" },
+    ])("given as $given, is $answer without asking", ({ given, answer }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["watch", given]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe(answer);
+      }),
+    );
+
+    it.effect.each([
+      { start: "off", args: [], answer: "false" },
+      { start: "on", args: ["--on"], answer: "true" },
+    ])("not given, answered with Enter alone, is where it starts ($start)", ({ args, answer }) =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["watch", ...args], press("return"));
+        expect(code).toBe(0);
+        expect(stdout).toBe(answer);
+      }),
+    );
+
+    it.effect("not given, with nobody to answer, fails naming the flag", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["watch"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("so pass --watch or --no-watch");
+      }),
+    );
+  });
+
+  describe("a question's parameter", () => {
+    it.effect.each([{ terminal: false }, { terminal: true }])(
+      "the command lacks is a defect naming it (terminal: $terminal)",
+      ({ terminal }) =>
+        Effect.gen(function* () {
+          expect(yield* defectOf(["miswired"], terminal ? { terminal: Effect.void } : {})).toEqual(
+            Option.some(new Error("asked for --stray, which the command lacks")),
+          );
+        }),
+    );
+
+    it.effect.each([{ terminal: false }, { terminal: true }])(
+      "the command lacks is a defect for a choice too, before its choices are read (terminal: $terminal)",
+      ({ terminal }) =>
+        Effect.gen(function* () {
+          expect(
+            yield* defectOf(["miswired-pick"], terminal ? { terminal: Effect.void } : {}),
+          ).toEqual(Option.some(new Error("asked for --stray, which the command lacks")));
+        }),
+    );
+
+    it.effect.each([{ terminal: false }, { terminal: true }])(
+      "with more than one name is a defect naming them all (terminal: $terminal)",
+      ({ terminal }) =>
+        Effect.gen(function* () {
+          expect(
+            yield* defectOf(["miswired", "--ambiguous"], terminal ? { terminal: Effect.void } : {}),
+          ).toEqual(
+            Option.some(new Error("asked for --this or --that, one parameter with 2 names")),
+          );
+        }),
+    );
+  });
+
+  describe("a choice", () => {
+    it.effect("missing with nobody to answer, lists the values to choose from", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["pick"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "so pass --size. Available: small, large\n  toy pick --size <size>",
+        );
+      }),
+    );
+
+    it.effect("with titles, lists each as its title, which the prompt shows too", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["pick", "--titled"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "so pass --size. Available: small (fits one), large (fits two)\n  toy pick --titled --size <size>",
+        );
+      }),
+    );
+
+    it.effect("listed as something else, is listed as that only when nobody can answer", () =>
+      Effect.gen(function* () {
+        const sizeFlag = Flag.String("size").pipe(Flag.optional, Ask.ifMissing);
+        const command = Command.make("toy", { size: sizeFlag }, ({ size }) =>
+          Effect.asVoid(
+            Ask.Select({
+              param: sizeFlag,
+              provided: size,
+              message: "Which size?",
+              choices: Effect.succeed([
+                {
+                  title: "small",
+                  value: "small",
+                  description: "fits one",
+                  listedAs: "small (one)",
+                },
+                { title: "large", value: "large", description: "fits two" },
+              ]),
+              what: "sizes",
+            }),
+          ),
+        );
+        const outcome = yield* Toy.run({ command, args: [] });
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("so pass --size. Available: small (one), large\n");
+
+        const machine = { terminal: press("return") };
+        const asked = yield* Toy.run({ command, args: [], machine });
+        expect(asked.code).toBe(0);
+        expect(linesShown(asked.frames[0])).toEqual([
+          "? Which size? ›",
+          "❯ small   fits one",
+          "  large   fits two",
+        ]);
+      }),
+    );
+
+    it.effect.each([{ terminal: false }, { terminal: true }])(
+      "built empty, fails with EmptyChoices naming what was looked for (terminal: $terminal)",
+      ({ terminal }) =>
+        Effect.gen(function* () {
+          const machine = terminal ? { terminal: Effect.void } : {};
+          const outcome = yield* run(["pick", "--none"], machine);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          expect(outcome.stderr).toContain("ERROR\n  No sizes found");
+        }),
+    );
+  });
+
+  describe("questions", () => {
+    it.effect(
+      "stand after a blank line, with none between them, and --- follows the last answer",
+      () =>
+        Effect.gen(function* () {
+          const { code, screen } = yield* onScreen(
+            ["survey"],
+            TestTerminal.inputText("ada\nred\n"),
+          );
+          expect(code).toBe(0);
+          expect(screen).toEqual([
+            "stderr ",
+            "prompt",
+            "stderr The colour goes on the badge.",
+            "prompt",
+            "stderr ---",
+            "stdout ada red",
+          ]);
+        }),
+    );
+
+    it.effect("are followed by --- before the ERROR of a failure", () =>
+      Effect.gen(function* () {
+        const { code, screen, stdout } = yield* onScreen(
+          ["survey", "--fail", "--name", "ada"],
+          TestTerminal.inputText("red\n"),
+        );
+        expect(code).toBe(1);
+        // Effect's own formatter starts an error with a blank line, question or not.
+        expect(screen.slice(-2)).toEqual(["stderr ---", "stderr \nERROR\n  the toy won't paint"]);
+        expect(stdout).toBe("");
+      }),
+    );
+
+    it.effect("under --json leave stdout exactly the Result", () =>
+      Effect.gen(function* () {
+        const { code, screen, stdout } = yield* onScreen(
+          ["survey", "--json"],
+          TestTerminal.inputText("ada\nred\n"),
+        );
+        expect(code).toBe(0);
+        expect(stdout).toBe('{\n  "name": "ada",\n  "colour": "red"\n}');
+        expect(screen.at(-2)).toBe("stderr ---");
+      }),
+    );
+
+    it.effect.each([
+      { args: ["survey", "--name", "ada", "--colour", "red"], code: 0 },
+      { args: ["survey", "--name", "ada", "--colour", "red", "--fail"], code: 1 },
+    ])("not asked leave the output as it was ($args)", ({ args, code }) =>
+      Effect.gen(function* () {
+        const { code: exitCode, screen } = yield* onScreen(args, Effect.void);
+        expect(exitCode).toBe(code);
+        expect(screen).toEqual(
+          code === 0 ? ["stdout ada red"] : ["stderr \nERROR\n  the toy won't paint"],
+        );
+      }),
+    );
+
+    it.effect("are spaced as the CLI sets: above, between, below, and around its separator", () =>
+      Effect.gen(function* () {
+        const { code, screen } = yield* onScreen(["survey"], TestTerminal.inputText("ada\nred\n"), {
+          spacing: {
+            questionTopPadding: 2,
+            questionGap: 1,
+            questionBottomPadding: 1,
+            resultSeparator: Option.some("==="),
+            resultSeparatorBottomPadding: 1,
+          },
+        });
         expect(code).toBe(0);
         expect(screen).toEqual([
           "stderr ",
+          "stderr ",
           "prompt",
+          "stderr ",
           "stderr The colour goes on the badge.",
           "prompt",
-          "stderr ---",
+          "stderr ",
+          "stderr ===",
+          "stderr ",
           "stdout ada red",
         ]);
       }),
-  );
+    );
 
-  it.effect("are followed by --- before the ERROR of a failure", () =>
-    Effect.gen(function* () {
-      const { code, screen, stdout } = yield* onScreen(
-        ["survey", "--fail", "--name", "ada"],
-        TestTerminal.inputText("red\n"),
-      );
-      expect(code).toBe(1);
-      // Effect's own formatter starts an error with a blank line, question or not.
-      expect(screen.slice(-2)).toEqual(["stderr ---", "stderr \nERROR\n  the toy won't paint"]);
-      expect(stdout).toBe("");
-    }),
-  );
-
-  it.effect("under --json leave stdout exactly the Result", () =>
-    Effect.gen(function* () {
-      const { code, screen, stdout } = yield* onScreen(
-        ["survey", "--json"],
-        TestTerminal.inputText("ada\nred\n"),
-      );
-      expect(code).toBe(0);
-      expect(stdout).toBe('{\n  "name": "ada",\n  "colour": "red"\n}');
-      expect(screen.at(-2)).toBe("stderr ---");
-    }),
-  );
-
-  it.effect.each([
-    { args: ["survey", "--name", "ada", "--colour", "red"], code: 0 },
-    { args: ["survey", "--name", "ada", "--colour", "red", "--fail"], code: 1 },
-  ])("not asked leave the output as it was ($args)", ({ args, code }) =>
-    Effect.gen(function* () {
-      const { code: exitCode, screen } = yield* onScreen(args, Effect.void);
-      expect(exitCode).toBe(code);
-      expect(screen).toEqual(
-        code === 0 ? ["stdout ada red"] : ["stderr \nERROR\n  the toy won't paint"],
-      );
-    }),
-  );
-
-  it.effect("are spaced as the CLI sets: above, between, below, and around its separator", () =>
-    Effect.gen(function* () {
-      const { code, screen } = yield* onScreen(["survey"], TestTerminal.inputText("ada\nred\n"), {
-        spacing: {
-          questionTopPadding: 2,
-          questionGap: 1,
-          questionBottomPadding: 1,
-          resultSeparator: Option.some("==="),
-          resultSeparatorBottomPadding: 1,
-        },
-      });
-      expect(code).toBe(0);
-      expect(screen).toEqual([
-        "stderr ",
-        "stderr ",
-        "prompt",
-        "stderr ",
-        "stderr The colour goes on the badge.",
-        "prompt",
-        "stderr ",
-        "stderr ===",
-        "stderr ",
-        "stdout ada red",
-      ]);
-    }),
-  );
-
-  it.effect("without a separator, leave out the padding below it", () =>
-    Effect.gen(function* () {
-      const { screen } = yield* onScreen(
-        ["survey", "--name", "ada"],
-        TestTerminal.inputText("red\n"),
-        {
-          spacing: {
-            questionBottomPadding: 1,
-            resultSeparator: Option.none(),
-            resultSeparatorBottomPadding: 2,
+    it.effect("without a separator, leave out the padding below it", () =>
+      Effect.gen(function* () {
+        const { screen } = yield* onScreen(
+          ["survey", "--name", "ada"],
+          TestTerminal.inputText("red\n"),
+          {
+            spacing: {
+              questionBottomPadding: 1,
+              resultSeparator: Option.none(),
+              resultSeparatorBottomPadding: 2,
+            },
           },
-        },
-      );
-      expect(screen.slice(-3)).toEqual(["prompt", "stderr ", "stdout ada red"]);
-    }),
-  );
+        );
+        expect(screen.slice(-3)).toEqual(["prompt", "stderr ", "stdout ada red"]);
+      }),
+    );
 
-  it.effect("with spacing and the separator turned off, print around nothing", () =>
-    Effect.gen(function* () {
-      const spacing = { questionTopPadding: 0, resultSeparator: Option.none() };
-      const answered = yield* onScreen(["survey"], TestTerminal.inputText("ada\nred\n"), {
-        spacing,
-      });
-      expect(answered.screen).toEqual([
-        "prompt",
-        "stderr The colour goes on the badge.",
-        "prompt",
-        "stdout ada red",
-      ]);
-      const failed = yield* onScreen(
-        ["survey", "--fail", "--name", "ada"],
-        TestTerminal.inputText("red\n"),
-        {
+    it.effect("with spacing and the separator turned off, print around nothing", () =>
+      Effect.gen(function* () {
+        const spacing = { questionTopPadding: 0, resultSeparator: Option.none() };
+        const answered = yield* onScreen(["survey"], TestTerminal.inputText("ada\nred\n"), {
           spacing,
-        },
-      );
-      expect(failed.screen.at(-1)).toBe("stderr \nERROR\n  the toy won't paint");
-      expect(failed.screen.at(-2)).toBe("prompt");
-    }),
-  );
-
-  it.effect("quit at, after an earlier answer, leave no ---", () =>
-    Effect.gen(function* () {
-      const { code, screen } = yield* onScreen(["survey"], TestTerminal.inputText("ada\n"));
-      expect(code).toBe(130);
-      expect(screen).not.toContain("stderr ---");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("several choices", (it) => {
-  /** Down to the `n`th choice from the top of the prompt, past its select-all and inverse lines. */
-  const toChoice = (n: number) => Array.from({ length: n + 2 }, () => "down");
-
-  it.effect("given, are returned without asking", () =>
-    Effect.gen(function* () {
-      const { code, screen } = yield* onScreen(
-        ["many", "--size", "small", "--size", "large"],
-        Effect.void,
-      );
-      expect(code).toBe(0);
-      expect(screen).toEqual(["stdout small,large"]);
-    }),
-  );
-
-  it.effect("missing, are picked at a multi-select", () =>
-    Effect.gen(function* () {
-      const { code, screen } = yield* onScreen(
-        ["many"],
-        press(...toChoice(0), "space", "down", "down", "space", "return"),
-      );
-      expect(code).toBe(0);
-      expect(screen).toEqual(["stderr ", "prompt", "stderr ---", "stdout small,large"]);
-    }),
-  );
-
-  it.effect("with a min of 1, won't take nothing picked", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(
-        ["many"],
-        press("return", ...toChoice(1), "space", "return"),
-      );
-      expect(code).toBe(0);
-      expect(stdout).toBe("medium");
-    }),
-  );
-
-  it.effect(
-    "with a min of 1 and nobody to answer, fails naming the flag and listing the choices",
-    () =>
-      Effect.gen(function* () {
-        const outcome = yield* run(["many"]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain(
-          "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
+        });
+        expect(answered.screen).toEqual([
+          "prompt",
+          "stderr The colour goes on the badge.",
+          "prompt",
+          "stdout ada red",
+        ]);
+        const failed = yield* onScreen(
+          ["survey", "--fail", "--name", "ada"],
+          TestTerminal.inputText("red\n"),
+          {
+            spacing,
+          },
         );
+        expect(failed.screen.at(-1)).toBe("stderr \nERROR\n  the toy won't paint");
+        expect(failed.screen.at(-2)).toBe("prompt");
       }),
-  );
+    );
 
-  it.effect("from a variadic argument, given, are returned without asking", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["label", "a.ts", "b.ts", "--tag", "new"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("a.ts,b.ts new");
-    }),
-  );
-
-  it.effect("from a variadic argument, missing, are picked at a multi-select", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(
-        ["label", "--tag", "old"],
-        press(...toChoice(1), "space", "return"),
-      );
-      expect(code).toBe(0);
-      expect(stdout).toBe("b.ts old");
-    }),
-  );
-
-  it.effect("from a variadic argument and a repeatable flag, mix in any order", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["label", "a.ts", "--tag", "new", "b.ts", "--tag", "old"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("a.ts,b.ts new,old");
-    }),
-  );
-
-  it.effect.each([
-    {
-      args: ["label"],
-      message: "so pass <file>. Available: a.ts, b.ts\n  toy label <file...> --tag <tag>...",
-    },
-    {
-      args: ["label", "a.ts"],
-      message: "so pass --tag. Available: new, old\n  toy label a.ts --tag <tag>...",
-    },
-  ])("with nobody to answer, $args names each still missing as repeatable", ({ args, message }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(args);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(message);
-    }),
-  );
-
-  it.effect("with a min of 0, take nothing picked as none", () =>
-    Effect.gen(function* () {
-      const { code, stdout } = yield* onScreen(["many", "--optional", "--json"], press("return"));
-      expect(code).toBe(0);
-      expect(JSON.parse(stdout)).toEqual({ sizes: [] });
-    }),
-  );
-
-  it.effect("with a min of 0 and nobody to answer, are none", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["many", "--optional", "--json"]);
-      expect(outcome.code).toBe(0);
-      expect(JSON.parse(outcome.stdout)).toEqual({ sizes: [] });
-      expect(outcome.stderr).toBe("");
-    }),
-  );
-
-  it.effect.each([{ terminal: false }, { terminal: true }])(
-    "built empty, fail with EmptyChoices (terminal: $terminal)",
-    ({ terminal }) =>
+    it.effect("quit at, after an earlier answer, leave no ---", () =>
       Effect.gen(function* () {
-        const machine = terminal ? { terminal: Effect.void } : {};
-        const outcome = yield* run(["many", "--none"], machine);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("ERROR\n  No sizes found");
+        const { code, screen } = yield* onScreen(["survey"], TestTerminal.inputText("ada\n"));
+        expect(code).toBe(130);
+        expect(screen).not.toContain("stderr ---");
       }),
-  );
-});
+    );
+  });
 
-layer(NodeServices.layer)("several choices given on the command line", (it) => {
-  it.effect("within min and max, are taken without asking", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["pair", "--size", "small", "--size", "large"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe("small,large");
-    }),
-  );
+  describe("several choices", () => {
+    /** Down to the `n`th choice from the top of the prompt, past its select-all and inverse lines. */
+    const toChoice = (n: number) => Array.from({ length: n + 2 }, () => "down");
 
-  it.effect.each([
-    { given: ["--size", "small"], expected: "at least 2 values", count: 1 },
-    {
-      given: ["--size", "small", "--size", "medium", "--size", "large"],
-      expected: "at most 2 values",
-      count: 3,
-    },
-  ])(
-    "outside min or max, fail as Effect's parser would ($expected)",
-    ({ given, expected, count }) =>
+    it.effect("given, are returned without asking", () =>
       Effect.gen(function* () {
-        const outcome = yield* run(["pair", ...given]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain(
-          `Invalid value for flag --size: "${count} occurrences". Expected: ${expected}`,
+        const { code, screen } = yield* onScreen(
+          ["many", "--size", "small", "--size", "large"],
+          Effect.void,
         );
+        expect(code).toBe(0);
+        expect(screen).toEqual(["stdout small,large"]);
       }),
-  );
-});
+    );
 
-layer(NodeServices.layer)("a failure", (it) => {
-  it.effect("meant for people prints its message under Effect's ERROR heading, exiting 1", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["refuse"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stdout).toBe("");
-      expect(outcome.stderr).toContain("ERROR\n  the toy won't go");
-    }),
-  );
-
-  it.effect.each(["refuse", "deploy", "pick --none"])(
-    "%s under --json leaves stdout empty and prints its message on stderr",
-    (command) =>
+    it.effect("missing, are picked at a multi-select", () =>
       Effect.gen(function* () {
-        const outcome = yield* run([...command.split(" "), "--json"]);
+        const { code, screen } = yield* onScreen(
+          ["many"],
+          press(...toChoice(0), "space", "down", "down", "space", "return"),
+        );
+        expect(code).toBe(0);
+        expect(screen).toEqual(["stderr ", "prompt", "stderr ---", "stdout small,large"]);
+      }),
+    );
+
+    it.effect("with a min of 1, won't take nothing picked", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(
+          ["many"],
+          press("return", ...toChoice(1), "space", "return"),
+        );
+        expect(code).toBe(0);
+        expect(stdout).toBe("medium");
+      }),
+    );
+
+    it.effect(
+      "with a min of 1 and nobody to answer, fails naming the flag and listing the choices",
+      () =>
+        Effect.gen(function* () {
+          const outcome = yield* run(["many"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          expect(outcome.stderr).toContain(
+            "so pass --size. Available: small, medium, large\n  toy many --size <size>...",
+          );
+        }),
+    );
+
+    it.effect("from a variadic argument, given, are returned without asking", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["label", "a.ts", "b.ts", "--tag", "new"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("a.ts,b.ts new");
+      }),
+    );
+
+    it.effect("from a variadic argument, missing, are picked at a multi-select", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(
+          ["label", "--tag", "old"],
+          press(...toChoice(1), "space", "return"),
+        );
+        expect(code).toBe(0);
+        expect(stdout).toBe("b.ts old");
+      }),
+    );
+
+    it.effect("from a variadic argument and a repeatable flag, mix in any order", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["label", "a.ts", "--tag", "new", "b.ts", "--tag", "old"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("a.ts,b.ts new,old");
+      }),
+    );
+
+    it.effect.each([
+      {
+        args: ["label"],
+        message: "so pass <file>. Available: a.ts, b.ts\n  toy label <file...> --tag <tag>...",
+      },
+      {
+        args: ["label", "a.ts"],
+        message: "so pass --tag. Available: new, old\n  toy label a.ts --tag <tag>...",
+      },
+    ])("with nobody to answer, $args names each still missing as repeatable", ({ args, message }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(message);
+      }),
+    );
+
+    it.effect("with a min of 0, take nothing picked as none", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* onScreen(["many", "--optional", "--json"], press("return"));
+        expect(code).toBe(0);
+        expect(JSON.parse(stdout)).toEqual({ sizes: [] });
+      }),
+    );
+
+    it.effect("with a min of 0 and nobody to answer, are none", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["many", "--optional", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({ sizes: [] });
+        expect(outcome.stderr).toBe("");
+      }),
+    );
+
+    it.effect.each([{ terminal: false }, { terminal: true }])(
+      "built empty, fail with EmptyChoices (terminal: $terminal)",
+      ({ terminal }) =>
+        Effect.gen(function* () {
+          const machine = terminal ? { terminal: Effect.void } : {};
+          const outcome = yield* run(["many", "--none"], machine);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("ERROR\n  No sizes found");
+        }),
+    );
+  });
+
+  describe("several choices given on the command line", () => {
+    it.effect("within min and max, are taken without asking", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["pair", "--size", "small", "--size", "large"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("small,large");
+      }),
+    );
+
+    it.effect.each([
+      { given: ["--size", "small"], expected: "at least 2 values", count: 1 },
+      {
+        given: ["--size", "small", "--size", "medium", "--size", "large"],
+        expected: "at most 2 values",
+        count: 3,
+      },
+    ])(
+      "outside min or max, fail as Effect's parser would ($expected)",
+      ({ given, expected, count }) =>
+        Effect.gen(function* () {
+          const outcome = yield* run(["pair", ...given]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          expect(outcome.stderr).toContain(
+            `Invalid value for flag --size: "${count} occurrences". Expected: ${expected}`,
+          );
+        }),
+    );
+  });
+
+  describe("a failure", () => {
+    it.effect("meant for people prints its message under Effect's ERROR heading, exiting 1", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["refuse"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain("ERROR\n  ");
+        expect(outcome.stderr).toContain("ERROR\n  the toy won't go");
       }),
-  );
+    );
 
-  it.effect("without userMessage exits 1, left to the runtime to report", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["plain"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stdout).toBe("");
-      expect(outcome.stderr).toBe("");
-    }),
-  );
+    it.effect.each(["refuse", "deploy", "pick --none"])(
+      "%s under --json leaves stdout empty and prints its message on stderr",
+      (command) =>
+        Effect.gen(function* () {
+          const outcome = yield* run([...command.split(" "), "--json"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          expect(outcome.stderr).toContain("ERROR\n  ");
+        }),
+    );
 
-  it.effect("from a nested group exits 1", () =>
-    Effect.gen(function* () {
-      expect((yield* run(["deep", "down"])).code).toBe(1);
-    }),
-  );
+    it.effect("without userMessage exits 1, left to the runtime to report", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["plain"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stdout).toBe("");
+        expect(outcome.stderr).toBe("");
+      }),
+    );
 
-  it.effect("declaring its own code exits with it", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["teapot"]);
-      expect(outcome.code).toBe(42);
-      expect(outcome.stderr).toContain("short and stout");
-    }),
-  );
+    it.effect("from a nested group exits 1", () =>
+      Effect.gen(function* () {
+        expect((yield* run(["deep", "down"])).code).toBe(1);
+      }),
+    );
 
-  it.effect("from the CLI's layer is printed as one from a command", () =>
-    Effect.gen(function* () {
-      const failing = Layer.effectDiscard(Effect.fail(new Refused({ what: "start" })));
-      const { code, stderr } = yield* Toy.run({
-        command: toy.pipe(Command.provide(failing)),
-        args: ["greet"],
+    it.effect("declaring its own code exits with it", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["teapot"]);
+        expect(outcome.code).toBe(42);
+        expect(outcome.stderr).toContain("short and stout");
+      }),
+    );
+
+    it.effect("from the CLI's layer is printed as one from a command", () =>
+      Effect.gen(function* () {
+        const failing = Layer.effectDiscard(Effect.fail(new Refused({ what: "start" })));
+        const { code, stderr } = yield* Toy.run({
+          command: toy.pipe(Command.provide(failing)),
+          args: ["greet"],
+        });
+        expect(code).toBe(1);
+        expect(stderr).toContain("ERROR\n  the toy won't start");
+      }),
+    );
+
+    it.effect("a defect exits 1", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["crash"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stdout).toBe("");
+      }),
+    );
+
+    it.effect("an interruption exits 130", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["halt"]);
+        expect(outcome.code).toBe(130);
+        expect(outcome.stdout).toBe("");
+      }),
+    );
+  });
+
+  describe("the root", () => {
+    /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
+    const makeTree = () => {
+      const dir = NodeFs.realpathSync(
+        NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")),
+      );
+      NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
+      NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
+      return dir;
+    };
+
+    /** Run the toy from `dir/a/b`, with `marker.txt` as the root marker. */
+    const runBelow = (dir: string, args: ReadonlyArray<string>) =>
+      Toy.run({
+        command: toy,
+        args,
+        rootMarker: "marker.txt",
+        machine: { cwd: NodePath.join(dir, "a", "b") },
       });
-      expect(code).toBe(1);
-      expect(stderr).toContain("ERROR\n  the toy won't start");
-    }),
-  );
 
-  it.effect("a defect exits 1", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["crash"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stdout).toBe("");
-    }),
-  );
-
-  it.effect("an interruption exits 130", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["halt"]);
-      expect(outcome.code).toBe(130);
-      expect(outcome.stdout).toBe("");
-    }),
-  );
-});
-
-layer(NodeServices.layer)("the root", (it) => {
-  /** A directory holding `marker.txt`, with `a/b` below it, as a real path. */
-  const makeTree = () => {
-    const dir = NodeFs.realpathSync(NodeFs.mkdtempSync(NodePath.join(NodeOs.tmpdir(), "clikit-")));
-    NodeFs.writeFileSync(NodePath.join(dir, "marker.txt"), "");
-    NodeFs.mkdirSync(NodePath.join(dir, "a", "b"), { recursive: true });
-    return dir;
-  };
-
-  /** Run the toy from `dir/a/b`, with `marker.txt` as the root marker. */
-  const runBelow = (dir: string, args: ReadonlyArray<string>) =>
-    Toy.run({
-      command: toy,
-      args,
-      rootMarker: "marker.txt",
-      machine: { cwd: NodePath.join(dir, "a", "b") },
-    });
-
-  it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
-    Effect.gen(function* () {
-      const dir = makeTree();
-      const outcome = yield* runBelow(dir, ["lose", `${dir}/src/a.ts`, "/elsewhere/b.ts"]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
-      NodeFs.rmSync(dir, { recursive: true });
-    }),
-  );
-
-  it.effect("without a root marker, is where the CLI ran, and shortens the paths under it", () =>
-    Effect.gen(function* () {
-      const dir = makeTree();
-      const here = NodePath.join(dir, "a");
-      const runHere = (args: ReadonlyArray<string>) =>
-        Toy.run({ command: toy, args, machine: { cwd: here } });
-      const lost = yield* runHere(["lose", `${here}/src/a.ts`, "/elsewhere/b.ts"]);
-      expect(lost.code).toBe(1);
-      expect(lost.stdout).toBe("");
-      const outcome = yield* runHere(["root"]);
-      expect(outcome.code).toBe(0);
-      expect(lost.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
-      expect(outcome.stdout).toBe(here);
-      NodeFs.rmSync(dir, { recursive: true });
-    }),
-  );
-
-  it.effect("leaves the command to run in CliKit's own errors as given", () =>
-    Effect.gen(function* () {
-      const dir = makeTree();
-      const outcome = yield* runBelow(dir, ["deploy", `${dir}/x`]);
-      expect(outcome.code).toBe(1);
-      expect(outcome.stderr).toContain(`toy deploy ${dir}/x --tag <image-tag>`);
-      NodeFs.rmSync(dir, { recursive: true });
-    }),
-  );
-
-  it.effect(
-    "is found from its marker, as the nearest directory above holding it, or else where the CLI ran",
-    () =>
+    it.effect("shortens the paths under it in an error's message, keeping others absolute", () =>
       Effect.gen(function* () {
         const dir = makeTree();
-        const rootFrom = (cwd: string, rootMarker: string) =>
-          Toy.run({ command: toy, args: ["root"], rootMarker, machine: { cwd } });
-        const marked = yield* rootFrom(NodePath.join(dir, "a", "b"), "marker.txt");
-        expect(marked.code).toBe(0);
-        expect(marked.stdout).toBe(dir);
-        const unmarked = yield* rootFrom(NodePath.join(dir, "a"), "no-such-marker.txt");
-        expect(unmarked.code).toBe(0);
-        expect(unmarked.stdout).toBe(NodePath.join(dir, "a"));
+        const outcome = yield* runBelow(dir, ["lose", `${dir}/src/a.ts`, "/elsewhere/b.ts"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
         NodeFs.rmSync(dir, { recursive: true });
       }),
-  );
+    );
 
-  it.effect("is found above a directory where looking for the marker fails", () =>
-    Effect.gen(function* () {
-      const dir = makeTree();
-      NodeFs.mkdirSync(NodePath.join(dir, ".toy"));
-      NodeFs.writeFileSync(NodePath.join(dir, ".toy", "settings.json"), "");
-      // A file where the marker's folder would be, so the check is an error, not a no.
-      NodeFs.writeFileSync(NodePath.join(dir, "a", ".toy"), "");
-      const machine = { cwd: NodePath.join(dir, "a", "b") };
-      const rootMarker = ".toy/settings.json";
-      const outcome = yield* Toy.run({ command: toy, args: ["root"], rootMarker, machine });
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toBe(dir);
-      NodeFs.rmSync(dir, { recursive: true });
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a group without a subcommand", (it) => {
-  it.effect.each([
-    { args: [], path: "toy" },
-    { args: ["deep"], path: "toy deep" },
-  ])("$args shows its help on stdout and exits 0", ({ args, path }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(args);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toContain(`${path} <subcommand>`);
-    }),
-  );
-
-  it.effect.each([
-    { args: ["--help"], path: "toy" },
-    { args: ["--help", "--json"], path: "toy" },
-    { args: ["deep", "--help"], path: "toy deep" },
-    { args: ["deep", "--help", "--json"], path: "toy deep" },
-  ])("$args prints help on stdout and exits 0", ({ args, path }) =>
-    Effect.gen(function* () {
-      const outcome = yield* run(args);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toContain(`${path} <subcommand>`);
-    }),
-  );
-});
-
-layer(NodeServices.layer)("a command line that doesn't parse", (it) => {
-  it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
-    "with $extra, prints its help on stdout and its errors on stderr, exiting 1, as Effect does",
-    ({ extra }) =>
+    it.effect("without a root marker, is where the CLI ran, and shortens the paths under it", () =>
       Effect.gen(function* () {
-        const outcome = yield* run(["greet", "--bogus", ...extra]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stdout).toContain("USAGE");
-        expect(outcome.stderr).toContain("--bogus");
+        const dir = makeTree();
+        const here = NodePath.join(dir, "a");
+        const runHere = (args: ReadonlyArray<string>) =>
+          Toy.run({ command: toy, args, machine: { cwd: here } });
+        const lost = yield* runHere(["lose", `${here}/src/a.ts`, "/elsewhere/b.ts"]);
+        expect(lost.code).toBe(1);
+        expect(lost.stdout).toBe("");
+        const outcome = yield* runHere(["root"]);
+        expect(outcome.code).toBe(0);
+        expect(lost.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
+        expect(outcome.stdout).toBe(here);
+        NodeFs.rmSync(dir, { recursive: true });
       }),
-  );
-});
+    );
 
-layer(NodeServices.layer)("--version", (it) => {
-  it.effect("prints the version given to run", () =>
-    Effect.gen(function* () {
-      const outcome = yield* run(["--version"]);
-      expect(outcome.code).toBe(0);
-      expect(outcome.stdout).toContain("1.2.3");
-    }),
-  );
+    it.effect("leaves the command to run in CliKit's own errors as given", () =>
+      Effect.gen(function* () {
+        const dir = makeTree();
+        const outcome = yield* runBelow(dir, ["deploy", `${dir}/x`]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`toy deploy ${dir}/x --tag <image-tag>`);
+        NodeFs.rmSync(dir, { recursive: true });
+      }),
+    );
+
+    it.effect(
+      "is found from its marker, as the nearest directory above holding it, or else where the CLI ran",
+      () =>
+        Effect.gen(function* () {
+          const dir = makeTree();
+          const rootFrom = (cwd: string, rootMarker: string) =>
+            Toy.run({ command: toy, args: ["root"], rootMarker, machine: { cwd } });
+          const marked = yield* rootFrom(NodePath.join(dir, "a", "b"), "marker.txt");
+          expect(marked.code).toBe(0);
+          expect(marked.stdout).toBe(dir);
+          const unmarked = yield* rootFrom(NodePath.join(dir, "a"), "no-such-marker.txt");
+          expect(unmarked.code).toBe(0);
+          expect(unmarked.stdout).toBe(NodePath.join(dir, "a"));
+          NodeFs.rmSync(dir, { recursive: true });
+        }),
+    );
+
+    it.effect("is found above a directory where looking for the marker fails", () =>
+      Effect.gen(function* () {
+        const dir = makeTree();
+        NodeFs.mkdirSync(NodePath.join(dir, ".toy"));
+        NodeFs.writeFileSync(NodePath.join(dir, ".toy", "settings.json"), "");
+        // A file where the marker's folder would be, so the check is an error, not a no.
+        NodeFs.writeFileSync(NodePath.join(dir, "a", ".toy"), "");
+        const machine = { cwd: NodePath.join(dir, "a", "b") };
+        const rootMarker = ".toy/settings.json";
+        const outcome = yield* Toy.run({ command: toy, args: ["root"], rootMarker, machine });
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe(dir);
+        NodeFs.rmSync(dir, { recursive: true });
+      }),
+    );
+  });
+
+  describe("a group without a subcommand", () => {
+    it.effect.each([
+      { args: [], path: "toy" },
+      { args: ["deep"], path: "toy deep" },
+    ])("$args shows its help on stdout and exits 0", ({ args, path }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(args);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toContain(`${path} <subcommand>`);
+      }),
+    );
+
+    it.effect.each([
+      { args: ["--help"], path: "toy" },
+      { args: ["--help", "--json"], path: "toy" },
+      { args: ["deep", "--help"], path: "toy deep" },
+      { args: ["deep", "--help", "--json"], path: "toy deep" },
+    ])("$args prints help on stdout and exits 0", ({ args, path }) =>
+      Effect.gen(function* () {
+        const outcome = yield* run(args);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toContain(`${path} <subcommand>`);
+      }),
+    );
+  });
+
+  describe("a command line that doesn't parse", () => {
+    it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
+      "with $extra, prints its help on stdout and its errors on stderr, exiting 1, as Effect does",
+      ({ extra }) =>
+        Effect.gen(function* () {
+          const outcome = yield* run(["greet", "--bogus", ...extra]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toContain("USAGE");
+          expect(outcome.stderr).toContain("--bogus");
+        }),
+    );
+  });
+
+  describe("--version", () => {
+    it.effect("prints the version given to run", () =>
+      Effect.gen(function* () {
+        const outcome = yield* run(["--version"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toContain("1.2.3");
+      }),
+    );
+  });
 });
