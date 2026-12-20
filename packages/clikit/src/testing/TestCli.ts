@@ -46,7 +46,7 @@ export interface Options {
 export interface Written {
   /** Where it went: `terminal` is what a question draws. */
   readonly to: "stdout" | "stderr" | "terminal";
-  /** The text: a line without its line break, or one frame of a question, escape codes included. */
+  /** The text of one print, without its last line break, or one frame of a question, escape codes included. */
   readonly text: string;
 }
 
@@ -113,6 +113,12 @@ const recorder = (console: Console.Console) => {
     );
   };
   const [out, err] = [line("stdout"), line("stderr")];
+  // A group without a label prints nothing.
+  const group = (...labels: ReadonlyArray<unknown>) => {
+    if (labels.length > 0) {
+      out(...labels);
+    }
+  };
   const recording: Console.Console = {
     ...console,
     log: out,
@@ -121,11 +127,16 @@ const recorder = (console: Console.Console) => {
     dir: (item) => out(item),
     dirxml: out,
     table: (data) => out(data),
-    group: out,
-    groupCollapsed: out,
+    group,
+    groupCollapsed: group,
     error: err,
     warn: err,
     trace: err,
+    assert: (condition, ...values) => {
+      if (!condition) {
+        err(values.length === 0 ? "Assertion failed" : "Assertion failed:", ...values);
+      }
+    },
   };
   return {
     written,
@@ -164,8 +175,8 @@ const recorder = (console: Console.Console) => {
  * run instead.
  *
  * A value printed that isn't text reads as Effect's `Formatter` shows it, on any
- * platform, so a table isn't laid out and `%s` isn't filled in. Counts and
- * timers go to the console around the run.
+ * platform, so a table isn't laid out, a group isn't indented and `%s` isn't
+ * filled in. Counts and timers go to the console around the run.
  *
  * **Example** (Answering a question)
  *

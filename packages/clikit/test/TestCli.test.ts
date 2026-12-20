@@ -63,8 +63,27 @@ const toy = Command.make("toy").pipe(
       Effect.gen(function* () {
         yield* Console.log("a is", { a: 1 });
         yield* Console.table([{ c: 3 }]);
-        yield* Console.warn("careful");
       }),
+    ),
+    Command.make("methods", {}, () =>
+      Console.consoleWith((console) =>
+        Effect.sync(() => {
+          console.log("log");
+          console.info("info");
+          console.debug("debug");
+          console.dir("dir");
+          console.dirxml("dirxml");
+          console.table("table");
+          console.group("group");
+          console.group();
+          console.groupCollapsed("groupCollapsed");
+          console.error("error");
+          console.warn("warn");
+          console.trace("trace");
+          console.assert(true, "held");
+          console.assert(false, "broke");
+        }),
+      ),
     ),
     Command.make("terminal", {}, () =>
       Effect.gen(function* () {
@@ -220,11 +239,19 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
       }),
     );
 
-    it.effect("includes values that aren't text, and every method that prints", () =>
+    it.effect("shows a value that isn't text as Effect's Formatter does", () =>
       Effect.gen(function* () {
-        const { stdout, stderr } = yield* TestCli.run(program, { args: ["inspect"] });
+        const { stdout } = yield* TestCli.run(program, { args: ["inspect"] });
         expect(stdout).toBe('a is {"a":1}\n[{"c":3}]');
-        expect(stderr).toBe("careful");
+      }),
+    );
+
+    it.effect("includes each console method that prints, on the stream it prints to", () =>
+      Effect.gen(function* () {
+        const { stdout, stderr } = yield* TestCli.run(program, { args: ["methods"] });
+        const out = ["log", "info", "debug", "dir", "dirxml", "table", "group", "groupCollapsed"];
+        expect(stdout.split("\n")).toEqual(out);
+        expect(stderr.split("\n")).toEqual(["error", "warn", "trace", "Assertion failed: broke"]);
       }),
     );
 
