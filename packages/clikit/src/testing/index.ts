@@ -12,3 +12,11 @@
  * @since 1.0.0
  */
 export * as TestDraft from "./TestDraft.ts";
+
+/**
+ * Runs a CLI in-process, as its entry point does, on a terminal a test
+ * scripts, and gives back its exit code and what it showed.
+ *
+ * @since 1.0.0
+ */
+export * as TestCli from "./TestCli.ts";

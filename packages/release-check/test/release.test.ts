@@ -856,12 +856,17 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true })("release ch
             'const root = await import("@camocado/clikit");',
             "console.log(JSON.stringify({",
             "  testDraft: typeof testing.TestDraft.layer,",
-            '  inRoot: "TestDraft" in root,',
+            "  testCli: typeof testing.TestCli.run,",
+            '  inRoot: "TestDraft" in root || "TestCli" in root,',
             "}));",
           ].join("\n"),
         ]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(JSON.parse(result.stdout)).toEqual({ testDraft: "function", inRoot: false });
+        expect(JSON.parse(result.stdout)).toEqual({
+          testDraft: "function",
+          testCli: "function",
+          inRoot: false,
+        });
       }),
     );
   });

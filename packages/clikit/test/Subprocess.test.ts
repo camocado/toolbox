@@ -1,23 +1,12 @@
 import { NodeServices } from "@effect/platform-node";
 import { expect, layer } from "@effect/vitest";
-import {
-  Deferred,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  Ref,
-  Schema,
-  Sink,
-  Stdio,
-  Stream,
-} from "effect";
-import { Command, TerminalCapabilities } from "effect/cli";
+import { Deferred, Effect, FileSystem, Path, Ref, Schema, Sink, Stdio, Stream } from "effect";
+import { Command } from "effect/cli";
 import { ChildProcess } from "effect/process";
-import { TestConsole } from "effect/testing";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Output from "@camocado/clikit/Output";
 import * as Subprocess from "@camocado/clikit/Subprocess";
+import * as TestCli from "@camocado/clikit/testing/TestCli";
 
 const record = ({
   output,
@@ -46,26 +35,17 @@ const runCli = ({
       }),
     ),
   );
-  const terminal = Layer.merge(
-    Stdio.layerTest({ args: Effect.succeed(["--json"]), ...stdio }),
-    Layer.succeed(TerminalCapabilities.TerminalCapabilities, {
-      canColor: false,
-      canAnimate: false,
-      canPrompt: false,
-    }),
+  const args = ["--json"];
+  const program = Command.run(CliKit.withRunMode(command), { version: "1.0.0" }).pipe(
+    Effect.provide(CliKit.layer({ rootMarker: "pnpm-workspace.yaml" })),
   );
-  const environment = CliKit.layer({ rootMarker: "pnpm-workspace.yaml" }).pipe(
-    Layer.provideMerge(terminal),
-    Layer.merge(Layer.fresh(TestConsole.layer)),
+  // A test that watches the tool while it runs needs streams of its own, nearer than `TestCli`'s.
+  return TestCli.run(
+    stdio === undefined
+      ? program
+      : Effect.provide(program, Stdio.layerTest({ args: Effect.succeed(args), ...stdio })),
+    { args },
   );
-  return Effect.gen(function* () {
-    const result = yield* Effect.result(
-      Command.run(CliKit.withRunMode(command), { version: "1.0.0" }),
-    );
-    const stdout = (yield* TestConsole.logLines).map(String).join("\n");
-    const stderr = (yield* TestConsole.errorLines).map(String).join("\n");
-    return { result, stdout, stderr };
-  }).pipe(Effect.provide(environment));
 };
 
 layer(NodeServices.layer)("Subprocess", (it) => {
@@ -100,7 +80,7 @@ layer(NodeServices.layer)("Subprocess", (it) => {
             ),
         },
       });
-      yield* Effect.fromResult(cli.result);
+      yield* cli.exit;
       expect(yield* Ref.get(stderr)).toBe("installing\ninstalled\n");
       expect(yield* Ref.get(stdout)).toBe("");
       expect(JSON.parse(cli.stdout)).toEqual({ completed: true });
@@ -115,7 +95,7 @@ layer(NodeServices.layer)("Subprocess", (it) => {
       const tool = "clikit-test-no-such-executable";
       const executable = path.join(root, tool);
       const cli = yield* runCli({ tool: { command: ChildProcess.make(executable) } });
-      const error = yield* Effect.fromResult(cli.result).pipe(Effect.flip);
+      const error = yield* cli.exit.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "ProcessNotStarted", command: executable });
       expect(cli.stdout).toBe("");
       expect(cli.stderr).toContain(`ERROR\n  Failed to run ${tool}`);
@@ -126,7 +106,7 @@ layer(NodeServices.layer)("Subprocess", (it) => {
     Effect.gen(function* () {
       const command = ChildProcess.make(process.execPath, ["-e", "process.exit(7)"]);
       const cli = yield* runCli({ tool: { command, label: "test tool" } });
-      const error = yield* Effect.fromResult(cli.result).pipe(Effect.flip);
+      const error = yield* cli.exit.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "ProcessExited", command: "test tool", exitCode: 7 });
       expect(cli.stdout).toBe("");
       expect(cli.stderr).toContain("ERROR\n  test tool exited with 7");

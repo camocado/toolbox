@@ -129,7 +129,11 @@ Verified against Effect 4.2.1; confirm in the installed package's `src/` per the
   - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` don't meet [Fail fast with actionable errors](#fail-fast-with-actionable-errors): they run while the command line is parsed, before the handler, are skipped when `canPrompt` is false, and then fail with Effect's `MissingOption`, which carries no corrected invocation. Running before the handler also fixes their order: every fallback question comes before any handler question, so choices can't be read at run time and a question can't depend on an earlier answer.
 - **Styling**: a service of synchronous semantic functions, built once from `TerminalCapabilities.canColor`, each returning its input when colour is off. Escape codes stay inside it.
 - **Subprocess output**: spawn with `stdout: "pipe"` and run its stdout into stderr, `Stream.run(handle.stdout, stdio.stderr({ endOnDone: false }))`, alongside `handle.exitCode`. `"inherit"` would write into the CLI's stdout.
-- **Testing**: run the CLI in-process through `Command.run` with its arguments, describe the terminal with a `TerminalCapabilities` layer, and read Effect's `TestConsole` and the exit code.
+- **Testing**: run the CLI in-process, as the program its entry point runs, short of the platform: `Command.run` with the CLI's own layers.
+  - Give the arguments with `Stdio.layerTest`, and say whether anyone can answer with a `TerminalCapabilities` layer, where `canPrompt` is false unless the test is about a prompt.
+  - Answer prompts with `TestTerminal`, from `effect/testing`, rather than a hand-written `Terminal`: queue keys with `TestTerminal.inputText("Ada\n")` and `TestTerminal.inputKey("down")`, and read what the prompts drew from `TestTerminal.output`. By default input ends when the keys run out, so one more question quits as on Ctrl-C instead of hanging.
+  - Read what it printed from `TestConsole`, which adds up every run that shares it: give each run its own, or assert after each. Get the exit code from the run's `Exit` with `Runtime.defaultTeardown`.
+  - A project with a helper that does this, such as a `TestCli`, uses that instead.
 
 ## When reviewing an existing CLI
 
