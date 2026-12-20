@@ -165,8 +165,8 @@ const recorder = (console: Console.Console) => {
  * **Gotchas**
  *
  * A platform layer provided to the program itself, as an entry point does,
- * takes the place of the terminal and arguments given here. Provide it to the
- * run instead.
+ * takes the place of the terminal and arguments given here. Give it to the block
+ * of tests instead, or to the run.
  *
  * A value printed that isn't text reads as Effect's `Formatter` shows it, on any
  * platform, so a table isn't laid out, a group isn't indented and `%s` isn't
@@ -178,6 +178,7 @@ const recorder = (console: Console.Console) => {
  * import { NodeServices } from "@effect/platform-node"
  * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as TestCli from "@camocado/clikit/testing/TestCli"
+ * import { expect, layer } from "@effect/vitest"
  * import { Effect } from "effect"
  * import { Command } from "effect/cli"
  * import { TestTerminal } from "effect/testing"
@@ -186,13 +187,18 @@ const recorder = (console: Console.Console) => {
  *
  * const program = Command.run(cli, { version: "1.0.0" }).pipe(Effect.provide(CliKit.layer()))
  *
- * const greeting = Effect.gen(function* () {
- *   const { code, stdout } = yield* TestCli.run(program, {
- *     args: ["greet"],
- *     terminal: TestTerminal.inputText("Ada\n")
- *   })
- *   return { code, stdout } // => { code: 0, stdout: "Hello, Ada!" }
- * }).pipe(Effect.provide(NodeServices.layer))
+ * layer(NodeServices.layer)("toy", (it) => {
+ *   it.effect("greets by the name it is given", () =>
+ *     Effect.gen(function* () {
+ *       const { code, stdout } = yield* TestCli.run(program, {
+ *         args: ["greet"],
+ *         terminal: TestTerminal.inputText("Ada\n")
+ *       })
+ *       expect(code).toBe(0)
+ *       expect(stdout).toBe("Hello, Ada!")
+ *     })
+ *   )
+ * })
  * ```
  *
  * @category running

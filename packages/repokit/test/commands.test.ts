@@ -74,9 +74,9 @@ interface InMemory {
   readonly draft: Draft.Service;
 }
 
-/** The Draft of `layer`, there until the test ends. */
-const draftFrom = <R>(layer: Layer.Layer<Draft.Draft, never, R>) =>
-  Effect.map(Layer.build(layer), Context.get(Draft.Draft));
+/** The Draft `draftLayer` builds, there until the test ends. */
+const draftFrom = <R>(draftLayer: Layer.Layer<Draft.Draft, never, R>) =>
+  Effect.map(Layer.build(draftLayer), Context.get(Draft.Draft));
 
 /**
  * A Repo of `files`, set up, that records what its commands committed: each
@@ -166,16 +166,16 @@ const interrupting =
 const draftOf = (draft: Draft.Service | undefined) =>
   draft === undefined ? TestDraft.layer({ files: SET_UP }) : Layer.succeed(Draft.Draft, draft);
 
-/** Run the CLI on `args` over `layer`, started as `bin.ts` starts it. */
+/** Run the CLI on `args` over the Repo of `repoLayer`, started as `bin.ts` starts it. */
 const runIn = <
   E,
   RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio = never,
 >(
-  layer: Layer.Layer<Repo.Repo, E, RIn>,
+  repoLayer: Layer.Layer<Repo.Repo, E, RIn>,
   args: ReadonlyArray<string>,
   { draft, onDisk = false, whileAsked = Effect.void, ...machine }: Machine = {},
 ) => {
-  const cli = Rk.make(layer).pipe(Command.provide(draftOf(draft)), CliKit.withRunMode);
+  const cli = Rk.make(repoLayer).pipe(Command.provide(draftOf(draft)), CliKit.withRunMode);
   const program = Command.run(cli, { version: "0.0.0" }).pipe(
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as `bin.ts` does
     Effect.provide(CliKit.layer({ rootMarker: Settings.FILE })),
@@ -220,18 +220,18 @@ const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<strin
     yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
     yield* fs.writeFileString(at(file), text);
   }
-  const layer = Repo.layerAt({ root: dir, templatesDir: TEMPLATES_DIR }).pipe(
+  const repoLayer = Repo.layerAt({ root: dir, templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provide(TestToolchain.layer({ root: dir })),
     Layer.provide(NodeServices.layer),
   );
-  const draft = yield* draftFrom(Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)));
+  const draft = yield* draftFrom(Draft.layerFileSystem);
   return {
     dir,
     at,
     fs,
     /** Run the CLI on `args` in it. */
     run: (args: ReadonlyArray<string>, machine: Machine = {}) =>
-      runIn(layer, args, { draft, cwd: dir, onDisk: true, ...machine }),
+      runIn(repoLayer, args, { draft, cwd: dir, onDisk: true, ...machine }),
     read: (file: string) => fs.readFileString(at(file)),
     /** Every file, folder and symlink in `folder`, from it, sorted. */
     left: (folder: string) =>
@@ -4828,7 +4828,7 @@ layer(NodeServices.layer)("finding the Repo", (it) => {
       yield* fs.makeDirectory(path.dirname(at(file)), { recursive: true });
       yield* fs.writeFileString(at(file), text);
     }
-    const draft = yield* draftFrom(Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer)));
+    const draft = yield* draftFrom(Draft.layerFileSystem);
     const spawner = Layer.effect(
       ChildProcessSpawner.ChildProcessSpawner,
       ChildProcessSpawner.ChildProcessSpawner,

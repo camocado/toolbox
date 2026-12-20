@@ -184,6 +184,23 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const members = Object.keys(files)
     .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
+  // Built in the test's scope: the Repo given back goes on using these services.
+  const services = yield* Members.layer({
+    templatesDir: TEMPLATES,
+    sources: Effect.succeed(Object.keys(files)),
+  }).pipe(
+    Layer.provide(LibraryRepo.layer),
+    Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
+    Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
+    Layer.provideMerge(
+      FileSystem.layerNoop({
+        realPath: Effect.succeed,
+        exists: (file) => Effect.succeed(file in files),
+      }),
+    ),
+    Layer.provideMerge(Path.layer),
+    Layer.build,
+  );
   return yield* Repo.make({
     starter: (kind) => Effect.provideContext(starter(kind), disk),
     keptFiles: Effect.succeed(
@@ -191,26 +208,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
         .filter((file) => !ignored.includes(file))
         .map((file) => file.slice(ROOT.length + 1)),
     ),
-  }).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each Repo holds a test's own files, and nothing outlives the Effect
-    Effect.provide(
-      Members.layer({
-        templatesDir: TEMPLATES,
-        sources: Effect.succeed(Object.keys(files)),
-      }).pipe(
-        Layer.provide(LibraryRepo.layer),
-        Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
-        Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
-        Layer.provideMerge(
-          FileSystem.layerNoop({
-            realPath: Effect.succeed,
-            exists: (file) => Effect.succeed(file in files),
-          }),
-        ),
-        Layer.provideMerge(Path.layer),
-      ),
-    ),
-  );
+  }).pipe(Effect.provideContext(services));
 });
 
 /** An existing package as a person names it: its package.json name. */
