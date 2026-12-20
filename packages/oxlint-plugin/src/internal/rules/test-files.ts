@@ -18,7 +18,7 @@ import * as Packages from "../packages.ts";
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 
 /** Folders of `test/` that hold no tests. */
-const UNTESTED = new Set(["utils", "fixtures"]);
+const NON_TEST_FOLDERS = new Set(["utils", "fixtures"]);
 
 /**
  * The rule, for a plugin's `rules`.
@@ -42,7 +42,7 @@ export const rule = defineRule({
         const file = path.relative(owner, context.filename).split(path.sep).join("/");
         const [folder, inTest] = file.split("/");
         if (folder !== "test" || inTest === undefined) return;
-        if (UNTESTED.has(inTest) || TEST.test(file)) return;
+        if (NON_TEST_FOLDERS.has(inTest) || TEST.test(file)) return;
         context.report({ node, messageId: "neither", data: { file } });
       },
     };

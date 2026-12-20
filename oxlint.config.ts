@@ -188,7 +188,8 @@ export default {
       rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC, SRC_IMPORT] }] },
     },
     {
-      // The lint plugin exports rules, not their modules, and a rule is what its tester runs.
+      // The files allowed #src/: the lint plugin's tests, as it exports rules, not their
+      // modules, and a rule is what its tester runs; and SRC_IMPORTERS, each with its reason.
       files: ["packages/oxlint-plugin/test/**/*.ts", ...Object.keys(SRC_IMPORTERS)],
       rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC] }] },
     },

@@ -6,8 +6,8 @@
  * keep public modules public: a module's file name says whether it is public,
  * and a public one's exported declarations name no internal type. One has a
  * file import its own package's modules as namespaces. One keeps tests
- * running: every file in a `test/` folder is a test or a helper, and tests
- * and helpers are named for what they test or give. The rest hold Effect
+ * running: every file in a `test/` folder is a test, a helper or data. The
+ * rest hold Effect
  * code to the form Effect's own library modules use: tagged errors, type IDs
  * and context keys.
  *
