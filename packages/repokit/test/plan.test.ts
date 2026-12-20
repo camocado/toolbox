@@ -1297,18 +1297,6 @@ layer(Path.layer)((it) => {
         expect(refused).toMatchObject({ _tag: "HasDependents" });
       }),
     );
-
-    it.effect("names a package by its package.json name, never its folder", () =>
-      Effect.gen(function* () {
-        const repo = repoOf({
-          "packages/kit/package.json": { name: "@repo/kit", private: true },
-        });
-        const byFolder = yield* Effect.flip(
-          planned(repo, Plan.remove({ name: TestRepo.ref("kit") })),
-        );
-        expect(byFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "kit" });
-      }),
-    );
   });
 
   /**
@@ -1352,7 +1340,7 @@ layer(Path.layer)((it) => {
       { field: "peerDependencies", references: ["../lib/tsconfig.build.json"] },
       { field: "devDependencies", references: [] },
     ] as const)(
-      "references the build config of one in $field: $references",
+      "gives a dependency in $field the build references $references",
       ({ field, references }) =>
         Effect.gen(function* () {
           const plan = yield* add(depsRepo(), "@acme/pub", "@acme/lib", field);
@@ -1377,7 +1365,7 @@ layer(Path.layer)((it) => {
       }),
     );
 
-    it.effect("drops the field a move leaves empty", () =>
+    it.effect("moves it from another field, dropping a field left empty, and references it", () =>
       Effect.gen(function* () {
         const repo = depsRepo({
           "packages/pub/package.json": {
@@ -1386,9 +1374,10 @@ layer(Path.layer)((it) => {
           },
         });
         const plan = yield* add(repo, "@acme/pub", "@acme/lib");
-        expect(writtenJson(plan, "packages/pub/package.json")).not.toHaveProperty(
-          "devDependencies",
-        );
+        const manifest = writtenJson(plan, "packages/pub/package.json");
+        expect(manifest.dependencies).toEqual({ "@acme/lib": "workspace:*" });
+        expect(manifest).not.toHaveProperty("devDependencies");
+        expect(referencesOf(plan, "packages/pub")).toEqual(["../lib/tsconfig.build.json"]);
       }),
     );
 
@@ -1542,19 +1531,15 @@ layer(Path.layer)((it) => {
       }),
     );
 
-    it.effect("refuses a public package depending on a private one, unless with --dev", () =>
-      Effect.gen(function* () {
-        for (const field of ["dependencies", "peerDependencies"] as const) {
-          const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/priv", field));
-          expect(refused).toMatchObject({ _tag: "PrivateDependency" });
-        }
-        const dev = yield* add(depsRepo(), "@acme/pub", "@repo/priv", "devDependencies");
-        expect(dev).toMatchObject({
-          change: { _tag: "Added", field: "devDependencies" },
-          targetVisibility: "public",
-          dependencyVisibility: "private",
-        });
-      }),
+    it.effect(
+      "refuses a public package depending on a private one, in either field that ships",
+      () =>
+        Effect.gen(function* () {
+          for (const field of ["dependencies", "peerDependencies"] as const) {
+            const refused = yield* Effect.flip(add(depsRepo(), "@acme/pub", "@repo/priv", field));
+            expect(refused).toMatchObject({ _tag: "PrivateDependency" });
+          }
+        }),
     );
 
     it.effect("refuses a cycle through dependencies and peerDependencies, naming it", () =>
