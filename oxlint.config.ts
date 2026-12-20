@@ -69,7 +69,7 @@ const SRC_IMPORTERS: Readonly<Record<string, string>> = {
   "packages/repokit/test/repo.test.ts":
     "The Repo service on a real disk, where the command tests hold the Repo in memory.",
   "packages/repokit/test/plan.test.ts":
-    "Plan.check over a table of Repos: many cases, each a whole run of rk through the CLI.",
+    "The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply.",
   "packages/repokit/test/model.test.ts":
     "The package name and scope decoders over a table of inputs.",
   "packages/repokit/test/docExamples.test.ts":
