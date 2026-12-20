@@ -1,5 +1,5 @@
 import * as NoPrivateImports from "#src/internal/rules/no-private-imports";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 /** What pnpm links into a package's node_modules: private and public Repo packages, and one from npm. */
 const linked = {

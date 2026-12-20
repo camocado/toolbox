@@ -1,5 +1,5 @@
 import * as TaggedErrors from "#src/internal/rules/tagged-errors";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 const library = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
 const publicModule = library("src", "Errors.ts");

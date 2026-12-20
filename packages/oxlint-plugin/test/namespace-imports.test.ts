@@ -1,5 +1,5 @@
 import * as NamespaceImports from "#src/internal/rules/namespace-imports";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 const filename = Tester.inPackages("app", "src", "index.ts");
 const errors = [{ messageId: "severalByName" }];

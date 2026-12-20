@@ -37,6 +37,49 @@ const JSON_PARSE = {
     "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
 };
 
+/** A test's relative import into `src/`, which reaches past the `exports` map. */
+const RELATIVE_SRC = {
+  regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
+  message:
+    "Import the package by its name and public modules, or an internal module as #src/<path>, not a relative path into src/.",
+};
+
+/** A test's import of an internal module, which only the files in `SRC_IMPORTERS` may make. */
+const SRC_IMPORT = {
+  regex: "^#src/",
+  message:
+    "Test a library through its public modules and a CLI through its commands (ai-docs/TESTING.md). To test an internal module below them, add this file to SRC_IMPORTERS in oxlint.config.ts, with why.",
+};
+
+/**
+ * The test files that import internal modules as `#src/<path>`, each with why it tests below
+ * the seam a person or a caller uses (ai-docs/TESTING.md).
+ */
+const SRC_IMPORTERS: Readonly<Record<string, string>> = {
+  "**/test/cli.test.ts":
+    "The cli Starter's test, and each CLI's copy of it: a CLI exports no modules, so the command it runs is in src/.",
+  "packages/repokit/test/commands.test.ts":
+    "repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/.",
+  "packages/repokit/test/utils/testRepo.ts":
+    "It builds the real Repo service and its Starters, which are repokit's own, for the command tests to run over.",
+  "packages/repokit/test/utils/testSettings.ts":
+    "It gives a test's Repo its settings, of repokit's own Settings type.",
+  "packages/repokit/test/Toolchain.test.ts":
+    "The one run on the real toolchain, pnpm and vp, under the Repo service: too slow to repeat through each command.",
+  "packages/repokit/test/repo.test.ts":
+    "The Repo service on a real disk, where the command tests hold the Repo in memory.",
+  "packages/repokit/test/plan.test.ts":
+    "Plan.check over a table of Repos: many cases, each a whole run of rk through the CLI.",
+  "packages/repokit/test/model.test.ts":
+    "The package name and scope decoders over a table of inputs.",
+  "packages/repokit/test/docExamples.test.ts":
+    "Finding doc examples and mapping compiler errors back to them, over a table of source texts.",
+  "packages/repokit/test/errors.test.ts":
+    "Type-level: every RepoError class gives a userMessage, which no run of rk can show.",
+  "packages/repokit/test/settingsSchema.test.ts":
+    "The JSON Schema repokit ships matches the Effect Schema it comes from, which no run of rk shows.",
+};
+
 /** Every Effect rule, off, for files that don't use Effect. */
 const EFFECT_OFF = Object.fromEntries(
   [antipattern, correctness, effectNative, style]
@@ -108,6 +151,7 @@ export default {
   overrides: [
     {
       files: ["**/test/**/*.ts"],
+      plugins: ["unicorn"],
       rules: {
         // A `JSON.parse` that throws fails the test, as it should.
         "no-restricted-properties": ["error", ...BANNED],
@@ -120,6 +164,10 @@ export default {
         // Each test is its own entry point, so a layer it gives an Effect, its own or the CLI's
         // it starts, is given at one. Effect's own tests provide layers per test too.
         "effecttsgo/strict-effect-provide": "off",
+        // On with `unicorn`, which `recommended` adds here to name test files. A spread
+        // groups a command line's arguments, a group a line, where the formatter would
+        // otherwise put each on its own.
+        "unicorn/no-useless-spread": "off",
       },
     },
     {
@@ -135,22 +183,15 @@ export default {
     },
     {
       // A test reaches a package's public modules by its name, so the `exports` map holds
-      // for it too, and its own internal modules as `#src/<path>`.
+      // for it too, and an internal module only by exception, as `#src/<path>`.
       files: ["**/test/**/*.ts", "**/*.test.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
-                message:
-                  "Import the package by its name and public modules, or an internal module as #src/<path>, not a relative path into src/.",
-              },
-            ],
-          },
-        ],
-      },
+      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC, SRC_IMPORT] }] },
+    },
+    {
+      // The files allowed #src/: the lint plugin's tests, as it exports rules, not their
+      // modules, and a rule is what its tester runs; and SRC_IMPORTERS, each with its reason.
+      files: ["packages/oxlint-plugin/test/**/*.ts", ...Object.keys(SRC_IMPORTERS)],
+      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC] }] },
     },
     {
       // `#src/*` is for tests: it leads to `src/`'s TypeScript, which the build in `dist/`
@@ -171,8 +212,11 @@ export default {
       },
     },
     {
-      // A lint rule's file is named for the rule's ID, which is kebab-case.
-      files: ["packages/oxlint-plugin/src/internal/rules/**/*.{ts,tsx}"],
+      // A lint rule's file is named for the rule's ID, which is kebab-case, and so is its test.
+      files: [
+        "packages/oxlint-plugin/src/internal/rules/**/*.{ts,tsx}",
+        "packages/oxlint-plugin/test/*.test.ts",
+      ],
       plugins: ["unicorn"],
       rules: {
         "unicorn/filename-case": ["error", { case: "kebabCase", ignore: ["^index\\.tsx?$"] }],

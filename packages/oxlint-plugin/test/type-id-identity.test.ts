@@ -1,5 +1,5 @@
 import * as TypeIdIdentity from "#src/internal/rules/type-id-identity";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 const filename = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } })(
   "src",

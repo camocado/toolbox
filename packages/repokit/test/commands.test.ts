@@ -27,8 +27,8 @@ import * as Rk from "#src/internal/commands/rk";
 import * as RepoError from "#src/internal/repo/repoError";
 import * as Settings from "#src/internal/repo/settings";
 import * as Repo from "#src/internal/repo/repo";
-import * as TestRepo from "./TestRepo.ts";
-import * as TestToolchain from "./TestToolchain.ts";
+import * as TestRepo from "./utils/testRepo.ts";
+import * as TestToolchain from "./utils/testToolchain.ts";
 
 /**
  * The CLI as `bin.ts` runs it, over a Repo held in memory: when it prompts,

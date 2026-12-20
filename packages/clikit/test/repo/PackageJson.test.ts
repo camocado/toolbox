@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, pipe } from "effect";
 import type * as Draft from "@camocado/clikit/Draft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as InMemory from "../InMemory.ts";
+import * as InMemory from "../utils/inMemory.ts";
 
 const FILE = "/repo/packages/a/package.json";
 

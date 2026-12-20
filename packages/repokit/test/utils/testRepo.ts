@@ -13,14 +13,14 @@ import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";
 import * as Starters from "#src/internal/repo/starters";
-import * as TestToolchain from "./TestToolchain.ts";
+import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
 /** The build templates repokit ships, as they are on the real disk: Vite reads them in. */
-const BUILD_TEMPLATES_TEXT = import.meta.glob<string>("../templates/build/*", {
+const BUILD_TEMPLATES_TEXT = import.meta.glob<string>("../../templates/build/*", {
   query: "?raw",
   import: "default",
   eager: true,
@@ -28,7 +28,7 @@ const BUILD_TEMPLATES_TEXT = import.meta.glob<string>("../templates/build/*", {
 
 /** A file of the build templates repokit ships, as it is on the real disk. */
 export const buildTemplate = (file: "bin.mjs" | "vite.config.ts") => {
-  const text = BUILD_TEMPLATES_TEXT[`../templates/build/${file}`];
+  const text = BUILD_TEMPLATES_TEXT[`../../templates/build/${file}`];
   if (text === undefined) throw new Error(`repokit ships no build template ${file}`);
   return text;
 };
@@ -175,7 +175,7 @@ export const STARTER_FILES = {
 /** The Starter for `kind`, read from the real disk as repokit reads it. */
 const starter = (kind: Model.NewKind) =>
   Starters.read({
-    templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
+    templatesDir: fileURLToPath(new URL("../../templates", import.meta.url)),
     kind,
   });
 

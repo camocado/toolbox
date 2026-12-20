@@ -9,11 +9,11 @@ A module's file name says whether it is public:
 - **Public**: PascalCase, named for its namespace. `src/Draft.ts`, imported as `Draft`.
 - **Internal**, anywhere under `internal/`: camelCase, as Effect's internal modules are, even when it holds a service or is imported as a namespace. `src/internal/repo/repoError.ts`, imported as `RepoError`. A folder under `internal/` is camelCase too, which lint doesn't check.
 
-A module that moves into or out of `internal/` is renamed to match. Its test takes the module's file name: `repo.test.ts` for `internal/repo/repo.ts`.
+A module that moves into or out of `internal/` is renamed to match, and so is its test: [TESTING.md](./TESTING.md) says how tests and helpers are named.
 
 Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
-`unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`, enforces the two cases, not the test names.
+`unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`, enforces the two cases.
 
 ## Imports
 

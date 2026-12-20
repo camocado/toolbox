@@ -22,7 +22,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
 import type * as TestCli from "@camocado/clikit/testing/TestCli";
-import * as Toy from "./Toy.ts";
+import * as Toy from "./utils/toy.ts";
 
 /**
  * Seam A: CliKit's contract, through Effect's own `Command.run` with

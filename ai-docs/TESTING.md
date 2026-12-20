@@ -14,7 +14,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint-plugin/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
 
-**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. Its file says, at the top, why it tests below the CLI. The lint config names every test file allowed to import `#src/`, with that reason.
+**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. `SRC_IMPORTERS` in `oxlint.config.ts` names every test file allowed to import `#src/`, with why it tests below the CLI. A CLI exports no modules, so its command tests are there too.
 
 ## What a test checks
 
@@ -43,15 +43,15 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 Every TypeScript file under a `test/` folder is one of two kinds:
 
-- **A test**: `<module>.test.ts`, named for the module or command it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`.
-- **A helper**: in `test/utils/`, where Vitest doesn't look for tests.
+- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint plugin's rule tests are kebab-case, as their rules' files are.
+- **A helper**: in `test/utils/`, where Vitest doesn't look for tests, named in camelCase.
 
 Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
 ## Held by lint
 
-Coming with #234, which also moves today's helpers into `test/utils/`:
+- A test that imports `#src/` fails `vpr check`, unless `SRC_IMPORTERS` names its file and why. The lint plugin's tests may, as a whole.
+- A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`, in `@camocado/oxlint`'s `recommended` config.
+- A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.
 
-
-- A test that imports `#src/` fails `vpr check`, unless the lint config names its file and why.
-- A file under `test/` that is neither a test nor in `test/utils/` fails `vpr check`, so no test file goes unrun for want of `.test.ts`.
+Whether a test's name matches its module is not checked.

@@ -6,8 +6,8 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as Output from "@camocado/clikit/Output";
-import * as InMemory from "./InMemory.ts";
-import * as Toy from "./Toy.ts";
+import * as InMemory from "./utils/inMemory.ts";
+import * as Toy from "./utils/toy.ts";
 
 /**
  * The Draft through its public API: a small command run in-process, as a CLI

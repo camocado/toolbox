@@ -1,5 +1,5 @@
 import * as NoExtraneousDependencies from "#src/internal/rules/no-extraneous-dependencies";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 /** A package listing one package in each field. */
 const app = Tester.inPackage({

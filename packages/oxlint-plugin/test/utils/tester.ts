@@ -19,7 +19,7 @@ export const tester = new RuleTester();
  * without a name, `nameless`, side by side in `fixtures/repo/packages`.
  */
 export const inPackages = (...segments: ReadonlyArray<string>) =>
-  path.join(import.meta.dirname, "fixtures", "repo", "packages", ...segments);
+  path.join(import.meta.dirname, "..", "fixtures", "repo", "packages", ...segments);
 
 /**
  * A package with `manifest` as its `package.json`, in a fresh directory, or

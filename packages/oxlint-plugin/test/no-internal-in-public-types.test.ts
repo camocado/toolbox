@@ -1,5 +1,5 @@
 import * as NoInternalInPublicTypes from "#src/internal/rules/no-internal-in-public-types";
-import * as Tester from "./tester.ts";
+import * as Tester from "./utils/tester.ts";
 
 /** A package with public modules: it has `exports`. */
 const pkg = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });

@@ -9,8 +9,8 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
-import * as InMemory from "./InMemory.ts";
-import * as Toy from "./Toy.ts";
+import * as InMemory from "./utils/inMemory.ts";
+import * as Toy from "./utils/toy.ts";
 
 /**
  * A check through its public API: a small command run in-process, as a CLI
