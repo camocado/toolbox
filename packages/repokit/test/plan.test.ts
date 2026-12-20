@@ -12,7 +12,7 @@ import * as TestRepo from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
 import { SETTINGS } from "./settings.ts";
 import * as Members from "#src/internal/repo/members";
-import * as Model from "#src/internal/repo/model";
+import type * as Model from "#src/internal/repo/model";
 import * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
 import type * as Starters from "#src/internal/repo/starters";

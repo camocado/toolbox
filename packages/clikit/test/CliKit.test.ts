@@ -2,7 +2,7 @@ import * as NodeFs from "node:fs";
 import * as NodeOs from "node:os";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, Exit, Layer, Option, Result, Runtime, Schema, Terminal } from "effect";
+import { Effect, Exit, Layer, Option, Result, Runtime, Schema, type Terminal } from "effect";
 import { Argument, CliError, Command, Flag, GlobalFlag, Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";

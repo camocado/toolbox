@@ -14,7 +14,7 @@
  *
  * @since 1.0.0
  */
-import { Cause, Data, Effect, Option, PlatformError, Ref } from "effect";
+import { type Cause, Data, Effect, Option, type PlatformError, Ref } from "effect";
 import * as Change from "./Change.ts";
 import type * as Draft from "./Draft.ts";
 import { DryRun } from "./DryRun.ts";

@@ -13,7 +13,7 @@ export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
   extends: [recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
-  plugins: ["import"],
+  plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
   rules: {
     "vite-plus/prefer-vite-plus-imports": "error",
@@ -28,6 +28,15 @@ export default {
     "effecttsgo/experimental-api-usage": "off",
     // Modules never import each other in a cycle, inside a package or across packages.
     "import/no-cycle": "error",
+    // An import used only for its types says so: `verbatimModuleSyntax` keeps any other
+    // in what a build emits, which loads the module for nothing.
+    "typescript/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
+    // Off: the plugin turns these on by default, and each reports code already here.
+    "typescript/no-base-to-string": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/prefer-as-const": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/unbound-method": "off",
   },
   overrides: [
     {

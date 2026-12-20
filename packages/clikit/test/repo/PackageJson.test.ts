@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
-import * as Draft from "@camocado/clikit/Draft";
+import type * as Draft from "@camocado/clikit/Draft";
 import { TestDraft } from "@camocado/clikit/testing";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 
