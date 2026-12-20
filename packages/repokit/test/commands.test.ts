@@ -458,7 +458,7 @@ layer(NodeServices.layer)((it) => {
         const { repo } = yield* inMemory({
           overrides: {
             scopesInUse: Effect.fail(
-              new CliKitError.ProcessExited({ command: "vp pm ls", exitCode: 1 }),
+              CliKitError.ProcessExited.make({ command: "vp pm ls", exitCode: 1 }),
             ),
           },
         });
@@ -1912,7 +1912,7 @@ layer(NodeServices.layer)((it) => {
     it.effect("a format that fails after the install fails the command, naming it", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
-          format: Effect.fail(new CliKitError.ProcessExited({ command: "vp fmt", exitCode: 1 })),
+          format: Effect.fail(CliKitError.ProcessExited.make({ command: "vp fmt", exitCode: 1 })),
         });
         const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
         expect(outcome.code).toBe(1);
@@ -3560,7 +3560,7 @@ layer(NodeServices.layer)((it) => {
           overrides: {
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
               ),
           },
         });
@@ -4852,7 +4852,7 @@ layer(NodeServices.layer)((it) => {
             check: fixesAndReports,
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                new RepoError.CompilerFailed({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
               ),
           },
         });
@@ -5140,12 +5140,9 @@ layer(NodeServices.layer)((it) => {
   describe("a repo that can't be loaded", () => {
     it.effect("under --json prints its message on stderr, with stdout empty", () =>
       Effect.gen(function* () {
-        const failing = Layer.effect(
-          Repo.Repo,
-          Effect.fail(
-            new Toolchain.UnsupportedPackageManager({ root: "/nowhere", supported: ["pnpm"] }),
-          ),
-        );
+        const failing = Effect.fail(
+          Toolchain.UnsupportedPackageManager.make({ root: "/nowhere", supported: ["pnpm"] }),
+        ).pipe(Layer.effect(Repo.Repo));
         const outcome = yield* runIn(failing, ["pkg", "check", "--json"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");

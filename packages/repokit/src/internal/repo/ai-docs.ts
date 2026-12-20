@@ -203,10 +203,11 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
 
   for (const file of docs) {
     const location = inRoot(file);
+    const text = yield* draft.readFileString(location);
     const doc: Doc = {
       location,
       dir: path.dirname(location),
-      pointers: Markdown.pointersIn(yield* draft.readFileString(location)),
+      pointers: Markdown.pointersIn(text),
     };
     yield* checkPaths({ root, doc });
     yield* checkSkills({ folders, doc });

@@ -60,22 +60,20 @@ export const add = Command.make(
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
       // Looked for now, so a name that is taken is refused before the purpose is asked.
-      const found = yield* repo.newArea(
-        yield* Ask.String({
-          provided: options.name,
-          param: nameArgument,
-          message: "Area name?",
-          validate: accepts(Model.decodeAreaName),
-        }),
-      );
-      const purpose = yield* Model.decodeAreaPurpose(
-        yield* Ask.String({
-          provided: options.purpose,
-          param: purposeFlag,
-          message: "What does it hold, and when should an agent open it?",
-          validate: accepts(Model.decodeAreaPurpose),
-        }),
-      );
+      const name = yield* Ask.String({
+        provided: options.name,
+        param: nameArgument,
+        message: "Area name?",
+        validate: accepts(Model.decodeAreaName),
+      });
+      const found = yield* repo.newArea(name);
+      const answer = yield* Ask.String({
+        provided: options.purpose,
+        param: purposeFlag,
+        message: "What does it hold, and when should an agent open it?",
+        validate: accepts(Model.decodeAreaPurpose),
+      });
+      const purpose = yield* Model.decodeAreaPurpose(answer);
       yield* repo.planAddArea({ area: found, purpose });
       const outcome = yield* (yield* Draft.Draft).commit;
       return AddAreaResult.make({ ...outcome, areaName: found.name, areaPath: found.dir });

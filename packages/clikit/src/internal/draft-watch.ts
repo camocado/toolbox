@@ -78,6 +78,6 @@ export const entryAt = Effect.fnUntraced(function* (reads: Reads, path: string) 
  *
  * @internal
  */
-export const isUnchanged = (before: Entry, after: Entry) =>
+export const isUnchanged = ({ before, after }: { readonly before: Entry; readonly after: Entry }) =>
   (before._tag === "Nothing" && after._tag === "Nothing") ||
   (before._tag === "File" && after._tag === "File" && before.text === after.text);

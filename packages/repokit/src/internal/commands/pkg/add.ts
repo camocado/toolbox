@@ -45,7 +45,7 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
   const { root } = yield* Repo.Repo;
   const path = yield* Path.Path;
-  const folder = BuildConfig.toPosix(path, path.relative(root, result.packagePath));
+  const folder = BuildConfig.toPosix({ path, relative: path.relative(root, result.packagePath) });
   const command = Packages.splitName(result.packageName).unscoped;
   const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
@@ -85,7 +85,7 @@ export const add = Command.make(
       const kind = yield* Questions.chooseKind(options.kind);
       // Before any other question, so nothing is answered for nothing.
       if (kind !== "cli" && Option.contains(options.link, true)) {
-        return yield* new LinkWithoutCli();
+        return yield* LinkWithoutCli.make();
       }
       const visibility = yield* Questions.chooseVisibility(options.visibility);
       yield* Questions.checkGivenName({ name: options.name, visibility: Option.some(visibility) });

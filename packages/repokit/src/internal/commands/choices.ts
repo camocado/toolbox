@@ -52,7 +52,7 @@ export const listingAvailable =
       Effect.catchIf(Schema.is(RepoError.UnknownPackage), (error) =>
         Effect.gen(function* () {
           const available = yield* asChoices(choices);
-          return yield* new RepoError.UnknownPackage({
+          return yield* RepoError.UnknownPackage.make({
             ...error,
             available: available.map(({ listedAs }) => listedAs),
           });
@@ -72,7 +72,6 @@ export const choosePackage = Effect.fnUntraced(function* <E, R>(
     readonly choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>;
   },
 ) {
-  return yield* Model.decodePackageRef(
-    yield* Ask.Select({ ...options, choices: asChoices(options.choices) }),
-  );
+  const name = yield* Ask.Select({ ...options, choices: asChoices(options.choices) });
+  return yield* Model.decodePackageRef(name);
 });

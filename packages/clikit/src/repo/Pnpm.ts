@@ -13,18 +13,18 @@ import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty field in one, are null in YAML; pnpm takes both.
 const Workspace = Schema.NullOr(
-  Schema.Struct({ packages: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))) }),
+  Schema.Struct({ packages: Schema.String.pipe(Schema.Array, Schema.NullOr, Schema.optionalKey) }),
 );
 const Catalog = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
 const WithCatalogs = Schema.NullOr(
   Schema.Struct({
     catalog: Schema.optionalKey(Catalog),
-    catalogs: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Catalog))),
+    catalogs: Schema.Record(Schema.String, Catalog).pipe(Schema.NullOr, Schema.optionalKey),
   }),
 );
 const WithOverrides = Schema.NullOr(
   Schema.Struct({
-    overrides: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+    overrides: Schema.Record(Schema.String, Schema.String).pipe(Schema.NullOr, Schema.optionalKey),
   }),
 );
 
@@ -38,10 +38,11 @@ const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Sche
   if (!(yield* draft.exists(file))) {
     return null;
   }
-  return yield* Effect.fromResult(Yaml.parse(yield* draft.readFileString(file))).pipe(
+  const text = yield* draft.readFileString(file);
+  return yield* Effect.fromResult(Yaml.parse(text)).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(schema)),
-    Effect.mapError(
-      (error) => new PackageManager.InvalidWorkspace({ path: file, issue: error.message }),
+    Effect.mapError((error) =>
+      PackageManager.InvalidWorkspace.make({ path: file, issue: error.message }),
     ),
   );
 });

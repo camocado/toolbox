@@ -139,6 +139,9 @@ export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
   const path = yield* Path.Path;
   return yield* Effect.filter(tools, (tool) => {
     const bin = path.join(root, "node_modules", ".bin", tool.bin);
-    return Effect.map(fs.exists(bin).pipe(fileSystemFailed("stat", bin)), (found) => !found);
+    return Effect.map(
+      fs.exists(bin).pipe(fileSystemFailed({ operation: "stat", path: bin })),
+      (found) => !found,
+    );
   });
 });

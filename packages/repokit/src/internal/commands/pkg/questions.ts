@@ -192,7 +192,7 @@ export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option
     const folder = Workspaces.trimmed(provided.value);
     return folders.includes(folder)
       ? folder
-      : yield* new RepoError.UnmanagedFolder({ folder: provided.value, available: folders });
+      : yield* RepoError.UnmanagedFolder.make({ folder: provided.value, available: folders });
   }
   if (only !== undefined && others.length === 0) {
     return only;

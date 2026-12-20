@@ -45,5 +45,10 @@ export const withLibraryEmit = (json: Schema.JsonObject): Schema.JsonObject => {
  *
  * @internal
  */
-export const toPosix = (path: Pick<Path.Path, "sep">, relative: string) =>
-  relative.split(path.sep).join("/");
+export const toPosix = ({
+  path,
+  relative,
+}: {
+  readonly path: Pick<Path.Path, "sep">;
+  readonly relative: string;
+}) => relative.split(path.sep).join("/");

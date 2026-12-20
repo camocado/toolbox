@@ -14,7 +14,7 @@ import { initCommand } from "./init.ts";
 
 /** The failure of a command run where no Repo is set up, naming the command that sets one up. */
 const notSetUp = Effect.gen(function* () {
-  return yield* new RepoError.NotSetUp({
+  return yield* RepoError.NotSetUp.make({
     start: (yield* Path.Path).resolve(),
     initCommand: yield* initCommand,
   });
@@ -28,7 +28,7 @@ const notSetUp = Effect.gen(function* () {
  */
 export const read = Effect.fnUntraced(function* (given?: SettingsFile.PartialSettings) {
   const root = yield* CliKit.Root;
-  const settings = yield* SettingsFile.read(root, given);
+  const settings = yield* SettingsFile.read({ root, given });
   return Option.isSome(settings) ? settings.value : yield* notSetUp;
 });
 
@@ -45,7 +45,8 @@ export const required = <const Name extends string, Input, ContextInput, E, R>(
     command,
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      const file = yield* SettingsFile.pathIn(yield* CliKit.Root);
+      const root = yield* CliKit.Root;
+      const file = yield* SettingsFile.pathIn(root);
       if (!(yield* draft.exists(file))) {
         return yield* notSetUp;
       }

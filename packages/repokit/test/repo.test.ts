@@ -89,15 +89,13 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.succeed(Settings.Current, settings),
-        Repo.layerAt({ root, templatesDir }).pipe(
-          Layer.provideMerge(TestToolchain.layer({ ...faked, root, members: memberDirs })),
-        ),
-        Draft.layerFileSystem,
+    Effect.provide([
+      Layer.succeed(Settings.Current, settings),
+      Repo.layerAt({ root, templatesDir }).pipe(
+        Layer.provideMerge(TestToolchain.layer({ ...faked, root, members: memberDirs })),
       ),
-    ),
+      Draft.layerFileSystem,
+    ]),
   );
 });
 
@@ -500,7 +498,7 @@ layer(NodeServices.layer)("Repo", (it) => {
             expect(yield* exists(root, "packages/widget/src/index.ts")).toBe(true);
             expect(yield* read(root, "packages/widget/package.json")).toContain("@repo/widget");
           }),
-        { format: Effect.fail(new CliKitError.ProcessExited({ command: "vp fmt", exitCode: 1 })) },
+        { format: Effect.fail(CliKitError.ProcessExited.make({ command: "vp fmt", exitCode: 1 })) },
       ),
     );
 

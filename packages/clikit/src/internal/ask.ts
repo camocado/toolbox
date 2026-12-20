@@ -13,7 +13,8 @@ import * as Spacer from "./spacing.ts";
 const resolveAsked = (buildCommandToRun: BuildCommandToRun) =>
   Effect.fnUntraced(function* (param: Param.Any, negatable = false) {
     const named = { ...(yield* CommandToRun.onlyName(param)), negatable };
-    const usage = yield* buildCommandToRun(yield* Ask.CommandTree, named);
+    const tree = yield* Ask.CommandTree;
+    const usage = yield* buildCommandToRun(tree, named);
     if (usage === undefined) {
       return yield* Effect.die(
         new Error(`asked for ${CommandToRun.spell(named)}, which the command lacks`),
@@ -32,7 +33,7 @@ const interactive = (buildCommandToRun: BuildCommandToRun) =>
       const spacer = yield* Spacer.Spacer;
       const resolve = resolveAsked(buildCommandToRun);
       return Ask.Ask.of({
-        check: (param) => Effect.asVoid(resolve(param)),
+        check: (param) => resolve(param).pipe(Effect.asVoid),
         ask: Effect.fn("Ask.ask")(function* <A>(options: Ask.PromptOptions<A>) {
           yield* resolve(options.param);
           return yield* spacer.spaced(
@@ -55,7 +56,7 @@ const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
   return Layer.succeed(
     Ask.Ask,
     Ask.Ask.of({
-      check: (param) => Effect.asVoid(resolve(param)),
+      check: (param) => resolve(param).pipe(Effect.asVoid),
       ask: Effect.fn("Ask.ask")(function* <A>(
         options: Ask.PromptOptions<A> & {
           readonly available?: ReadonlyArray<string> | undefined;
@@ -63,12 +64,12 @@ const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
         },
       ) {
         const { named, usage } = yield* resolve(options.param, options.negatable);
-        return yield* new CliKitError.MissingInput({
+        return yield* CliKitError.MissingInput.make({
           param: named.name,
           kind: named.kind,
           usage,
           ...(options.available === undefined ? {} : { available: options.available }),
-          ...(named.negatable ? { negatable: true } : {}),
+          ...(named.negatable === true ? { negatable: true } : {}),
         });
       }),
     }),

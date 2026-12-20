@@ -58,15 +58,20 @@ export const read = Effect.fn("Starters.read")(function* (options: {
  *
  * @internal
  */
-export const filesFor = (
-  starter: Starter,
-  names: { readonly packageName: string; readonly command: string },
-): ReadonlyArray<readonly [file: string, text: string]> =>
+export const filesFor = ({
+  starter,
+  packageName,
+  command,
+}: {
+  readonly starter: Starter;
+  readonly packageName: string;
+  readonly command: string;
+}): ReadonlyArray<readonly [file: string, text: string]> =>
   Array.from(starter.files, ([file, text]) => [
     file,
     // The command first: a package's name may hold its placeholder, as `mycli-tools` does.
-    (starter.command === undefined
-      ? text
-      : text.replaceAll(starter.command, names.command)
-    ).replaceAll(starter.packageName, names.packageName),
+    (starter.command === undefined ? text : text.replaceAll(starter.command, command)).replaceAll(
+      starter.packageName,
+      packageName,
+    ),
   ]);

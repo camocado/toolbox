@@ -38,12 +38,11 @@ const decoded = Effect.fnUntraced(function* <A, I>(
     return Option.none<A>();
   }
   const json = yield* Json.read(path);
-  return Option.some(
-    yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(
-      isObject(json) ? { ...given, ...json } : json,
-    ).pipe(
-      Effect.mapError((error) => new RepoError.InvalidSettings({ path, issue: error.message })),
-    ),
+  return yield* Schema.decodeUnknownEffect(schema, { errors: "all" })(
+    isObject(json) ? { ...given, ...json } : json,
+  ).pipe(
+    Effect.mapError((error) => RepoError.InvalidSettings.make({ path, issue: error.message })),
+    Effect.asSome,
   );
 });
 
@@ -54,7 +53,13 @@ const decoded = Effect.fnUntraced(function* <A, I>(
  *
  * @internal
  */
-export const read = (root: string, given?: PartialSettings) =>
+export const read = ({
+  root,
+  given,
+}: {
+  readonly root: string;
+  readonly given?: PartialSettings | undefined;
+}) =>
   Effect.map(
     decoded(root, Settings.File, given),
     Option.map((file): Settings.Settings => ({ ...Struct.omit(file, ["$schema"]), ...given })),

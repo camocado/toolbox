@@ -41,7 +41,7 @@ export const decodePackageName = (
   input: string,
 ): Effect.Effect<PackageName, RepoError.InvalidName> =>
   Schema.decodeEffect(PackageName)(input.trim()).pipe(
-    Effect.mapError(() => new RepoError.InvalidName({ input })),
+    Effect.mapError(() => RepoError.InvalidName.make({ input })),
   );
 
 /**
@@ -79,7 +79,7 @@ export type PackageRef = typeof PackageRef.Type;
  */
 export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoError.InvalidName> =>
   Schema.decodeEffect(PackageRef)(input.trim()).pipe(
-    Effect.mapError(() => new RepoError.InvalidName({ input })),
+    Effect.mapError(() => RepoError.InvalidName.make({ input })),
   );
 
 /**
@@ -114,19 +114,22 @@ export const decodeNewPackageName = (
   input: string,
 ): Effect.Effect<NewPackageName, RepoError.InvalidName | RepoError.InvalidScope> => {
   const trimmed = input.trim();
-  const invalidName = () => new RepoError.InvalidName({ input });
+  const invalidName = () => RepoError.InvalidName.make({ input });
   const decodeName = (name: string) =>
     Schema.decodeEffect(PackageName)(name).pipe(Effect.mapError(invalidName));
   if (!trimmed.startsWith("@")) {
     return Effect.map(decodeName(trimmed), (name) => ({ scope: undefined, name }));
   }
   const [scope = trimmed, ...rest] = trimmed.split("/");
-  return Effect.all({
-    scope: Schema.decodeEffect(Settings.Scope)(scope).pipe(
-      Effect.mapError(() => new RepoError.InvalidScope({ input: scope })),
-    ),
-    name: decodeName(rest.join("/")),
-  });
+  return Effect.all(
+    {
+      scope: Schema.decodeEffect(Settings.Scope)(scope).pipe(
+        Effect.mapError(() => RepoError.InvalidScope.make({ input: scope })),
+      ),
+      name: decodeName(rest.join("/")),
+    },
+    { concurrency: 1 },
+  );
 };
 
 /**
@@ -145,7 +148,7 @@ export const decodeScope = (
   const trimmed = input.trim();
   return Schema.decodeEffect(Settings.Scope)(
     trimmed.startsWith("@") ? trimmed : `@${trimmed}`,
-  ).pipe(Effect.mapError(() => new RepoError.InvalidScope({ input })));
+  ).pipe(Effect.mapError(() => RepoError.InvalidScope.make({ input })));
 };
 
 /**
@@ -172,7 +175,7 @@ export type AreaName = typeof AreaName.Type;
  */
 export const decodeAreaName = (input: string): Effect.Effect<AreaName, RepoError.InvalidAreaName> =>
   Schema.decodeEffect(AreaName)(input.trim()).pipe(
-    Effect.mapError(() => new RepoError.InvalidAreaName({ input })),
+    Effect.mapError(() => RepoError.InvalidAreaName.make({ input })),
   );
 
 /**
@@ -202,7 +205,7 @@ export const decodeAreaPurpose = (
   input: string,
 ): Effect.Effect<AreaPurpose, RepoError.InvalidAreaPurpose> =>
   Schema.decodeEffect(AreaPurpose)(input.trim()).pipe(
-    Effect.mapError(() => new RepoError.InvalidAreaPurpose()),
+    Effect.mapError(() => RepoError.InvalidAreaPurpose.make()),
   );
 
 /**

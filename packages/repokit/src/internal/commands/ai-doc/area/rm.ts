@@ -48,15 +48,14 @@ export const rm = Command.make(
   (options) =>
     Effect.gen(function* () {
       const repo = yield* Repo.Repo;
-      const area = yield* repo.existingArea(
-        yield* Ask.Select({
-          provided: options.name,
-          param: nameArgument,
-          message: "Which area?",
-          choices: repo.areas,
-          what: "areas in work/",
-        }),
-      );
+      const name = yield* Ask.Select({
+        provided: options.name,
+        param: nameArgument,
+        message: "Which area?",
+        choices: repo.areas,
+        what: "areas in work/",
+      });
+      const area = yield* repo.existingArea(name);
       const target = { areaName: area.name, areaPath: area.dir };
       // Planned before asking, so a "yes" is never followed by a refusal.
       yield* repo.planRemoveArea({ area });

@@ -35,7 +35,7 @@ export const layer = (options: { readonly root: string }) =>
         formatError: (error) =>
           error._tag === "UserError" && !isMissingInput(error.cause)
             ? base.formatError(
-                new CliError.UserError({
+                CliError.UserError.make({
                   cause: error.cause,
                   userMessage: withoutRoot(error, prefix),
                 }),

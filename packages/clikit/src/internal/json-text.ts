@@ -321,7 +321,11 @@ export const parse = (text: string) =>
  *
  * @internal
  */
-export const replaced = (text: string, after: Schema.Json): string => {
+export const replaced = (options: {
+  readonly text: string;
+  readonly after: Schema.Json;
+}): string => {
+  const { text, after } = options;
   const node = nodeAt(text, endOf(TRIVIA, text, text.startsWith("\uFEFF") ? 1 : 0));
   const { indent, newline } = layoutOf(text);
   const value = stringify(after, indent).replaceAll("\n", newline);

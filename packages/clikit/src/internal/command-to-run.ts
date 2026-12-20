@@ -7,22 +7,18 @@ import { Command, CommandSpec, Param } from "effect/cli";
 import * as Arguments from "./arguments.ts";
 
 /**
- * When a command asks for a flag or argument: `ifMissing`, whenever it wasn't
- * given, or `conditionally`, only when the handler decides to.
- *
- * @internal
- */
-export type AskWhen = "ifMissing" | "conditionally";
-
-/**
- * Marks a flag or argument with when its command asks for it. Set by
+ * Marks a flag or argument with when its command asks for it: `ifMissing`,
+ * whenever it wasn't given, or `conditionally`, only when the handler decides
+ * to. Set by
  * `Ask.ifMissing` and `Ask.conditionally`, read from `CommandSpec`: the
  * command to run names an `ifMissing` one as a placeholder whenever it is
  * missing, and a `conditionally` one only when it is the one asked.
  *
  * @internal
  */
-export const AskWhen = Context.Service<never, AskWhen>("@camocado/clikit/Ask/AskWhen");
+export class AskWhen extends Context.Service<AskWhen, "ifMissing" | "conditionally">()(
+  "@camocado/clikit/Ask/AskWhen",
+) {}
 
 /**
  * Marks a flag whose given value is replaced in the suggested command when
@@ -30,9 +26,9 @@ export const AskWhen = Context.Service<never, AskWhen>("@camocado/clikit/Ask/Ask
  *
  * @internal
  */
-export const ReplaceWhenAsked = Context.Service<never, true>(
+export class ReplaceWhenAsked extends Context.Service<ReplaceWhenAsked, true>()(
   "@camocado/clikit/Ask/ReplaceWhenAsked",
-);
+) {}
 
 /** An argument as a shell takes it back whole: quoted when it would be split or expanded. */
 const quoted = (arg: string) =>
@@ -156,7 +152,7 @@ export const onlyName = (param: Param.Any): Effect.Effect<Named> => {
 };
 
 const isSuggested = (param: { readonly annotations: Context.Context<never> }) =>
-  Option.contains(Context.getOption(param.annotations, AskWhen), "ifMissing");
+  Context.getOption(param.annotations, AskWhen).pipe(Option.exists((when) => when === "ifMissing"));
 
 /**
  * `--flag <metavar>`, or `--flag` for a boolean. A repeatable flag ends in
@@ -204,7 +200,7 @@ export const toRun = Effect.fnUntraced(function* (options: {
   const replace = spec.flags.find(
     (flag) =>
       isAsked(flagNamed(flag)) &&
-      Option.isSome(Context.getOption(flag.annotations, ReplaceWhenAsked)),
+      Context.getOption(flag.annotations, ReplaceWhenAsked).pipe(Option.isSome),
   );
   const parameters = [
     ...spec.arguments.map((argument, index) => ({

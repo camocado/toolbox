@@ -52,7 +52,7 @@ export const check = Effect.gen(function* () {
   /** What `specifier` comes to once the root's dependency or the catalog it names is read. */
   const followed = (specifier: string): string | undefined => {
     const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
-    return own?.startsWith("catalog:")
+    return own !== undefined && own.startsWith("catalog:")
       ? catalogs[own.slice("catalog:".length) || "default"]?.["vite"]
       : own;
   };

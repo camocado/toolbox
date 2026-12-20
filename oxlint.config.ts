@@ -1,4 +1,10 @@
-import { antipattern, correctness, effectNative, recommended } from "@effect/tsgo/oxlint-presets";
+import {
+  antipattern,
+  correctness,
+  effectNative,
+  recommended,
+  style,
+} from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
@@ -40,7 +46,7 @@ const JSON_PARSE = {
  */
 export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
-  extends: [antipattern, correctness, effectNative, recommended, camocado],
+  extends: [antipattern, correctness, effectNative, style, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
@@ -75,6 +81,9 @@ export default {
     // Off: they can't tell `JSON.parse`, banned below, from `JSON.stringify` on our own data.
     "effecttsgo/global-json": "off",
     "effecttsgo/global-json-in-effect": "off",
+    // Off: our own `camocado/effect-ids` holds keys to another form. This one puts an internal
+    // module's path in its key, which then changes when the file moves.
+    "effecttsgo/deterministic-keys": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
     "no-restricted-properties": ["error", ...BANNED, JSON_PARSE],
@@ -87,9 +96,17 @@ export default {
   },
   overrides: [
     {
-      // In a test, a `JSON.parse` that throws fails the test, as it should.
       files: ["**/test/**/*.ts"],
-      rules: { "no-restricted-properties": ["error", ...BANNED] },
+      rules: {
+        // A `JSON.parse` that throws fails the test, as it should.
+        "no-restricted-properties": ["error", ...BANNED],
+        // `expect(yield* …)` reads well as it is.
+        "effecttsgo/yield-in-call-argument": "off",
+        // Whether a test's own steps run in parallel decides nothing.
+        "effecttsgo/missing-concurrency-option": "off",
+        // How a test's helper can be called doesn't matter.
+        "effecttsgo/missing-pipeable-signature": "off",
+      },
     },
     {
       // Pack's options run only while a CLI is built, outside any Effect.
@@ -103,6 +120,8 @@ export default {
       rules: {
         "effecttsgo/node-builtin-import": "off",
         "no-restricted-properties": ["error", ...BANNED],
+        // The checker has no types for Node in a JavaScript file, so every condition is `any`.
+        "effecttsgo/strict-boolean-expressions": "off",
       },
     },
     {

@@ -84,25 +84,27 @@ export const clean = Command.make(
         .filter((name) => Option.getOrElse(options[name], () => options.all))
         .map((name) => Clean.FOLDERS[name]);
       if (folders.length === 0) {
-        return yield* new Errors.NoFolderChosen({ flags: names.map((name) => `--${name}`) });
+        return yield* Errors.NoFolderChosen.make({ flags: names.map((name) => `--${name}`) });
       }
       const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
       const contents = yield* repo.planClean({ folders });
+      const show = yield* PlanOutput.show;
       const confirmed =
         isNothing(contents) ||
         (yield* Confirmation.confirm({
           question: Ask.ConfirmTyped,
           provided: options.autoConfirm,
-          textBefore: listing(yield* PlanOutput.show, contents),
+          textBefore: listing(show, contents),
           message: `Delete ${amount(contents)}?`,
         }));
       if (!confirmed) {
         return CleanResult.cases.Aborted.make({});
       }
       // A subfolder goes whole, so a file added to it since would go without being listed.
-      if (!Equal.equals(yield* repo.planClean({ folders }), contents)) {
-        return yield* new Errors.FoldersChanged();
+      const now = yield* repo.planClean({ folders });
+      if (!Equal.equals(now, contents)) {
+        return yield* Errors.FoldersChanged.make();
       }
       return CleanResult.cases.Cleaned.make({ ...(yield* draft.commit), ...contents });
     }).pipe(RepoError.draftFailed, Output.command({ result: CleanResult, text })),

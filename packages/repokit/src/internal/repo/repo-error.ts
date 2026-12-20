@@ -84,7 +84,7 @@ export class NoCompilerListed extends Schema.TaggedError<NoCompilerListed>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `The root package.json lists neither tsrs nor typescript, so init can't tell whether the Repo compiles with tsrs or tsc for ${Settings.asWritten("tsCompiler")}: add the one it builds with to the root's devDependencies, such as with vp add -D tsrs, and run init again`;
+    return `The root package.json lists neither tsrs nor typescript, so init can't tell whether the Repo compiles with tsrs or tsc for ${Settings.asWritten({ key: "tsCompiler" })}: add the one it builds with to the root's devDependencies, such as with vp add -D tsrs, and run init again`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -514,7 +514,7 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     }
     const { method, pathOrDescriptor } = error.reason;
     return typeof pathOrDescriptor === "string"
-      ? new FileSystemFailed({
+      ? FileSystemFailed.make({
           operation: OPERATIONS[method] ?? method,
           path: pathOrDescriptor,
           cause: error,
@@ -558,7 +558,7 @@ export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalle
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten("tsCompiler", this.tsCompiler)}, which isn't in node_modules/.bin: ${this.fix}`;
+    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten({ key: "tsCompiler", value: this.tsCompiler })}, which isn't in node_modules/.bin: ${this.fix}`;
   }
 
   override get [CliError.userMessage]() {
@@ -788,7 +788,7 @@ export class OutsideScope extends Schema.TaggedError<OutsideScope>(`${TypeId}/Ou
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package under packages/ is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten(Settings.SCOPE_SETTING[this.visibility])}`;
+    return `${this.given}/${this.unscoped} is outside the ${this.visibility} scope ${this.scope}, which every ${this.visibility} package under packages/ is named in, as pkg check checks; name it ${this.scope}/${this.unscoped}, or change ${Settings.asWritten({ key: Settings.SCOPE_SETTING[this.visibility] })}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

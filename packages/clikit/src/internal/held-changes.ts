@@ -188,7 +188,7 @@ const empty: State = { held: [], actions: [] };
 export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return<Draft.Service> {
   const state = yield* Ref.make<State>(empty);
   /** The files as this run has left them. */
-  const view = Effect.map(Ref.get(state), (s) => s.held.reduce(overlay, files));
+  const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, files)));
 
   /** Holds `change`, or drops the write it undoes when it puts a file back as it was. */
   const hold = Effect.fnUntraced(function* (change: HeldChange) {
@@ -233,11 +233,13 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
   /** Applies `held` in order; when one fails, removes the directories they made. */
   const apply = Effect.fnUntraced(function* (held: ReadonlyArray<HeldChange>) {
     const made = yield* Ref.make<ReadonlyArray<string>>([]);
-    const undoMade = Effect.flatMap(Ref.get(made), (dirs) =>
-      Effect.forEach(
-        dirs.toReversed(),
-        (path) => files.apply(HeldChange.Remove({ path })).pipe(Effect.ignore),
-        { discard: true },
+    const undoMade = Ref.get(made).pipe(
+      Effect.flatMap((dirs) =>
+        Effect.forEach(
+          dirs.toReversed(),
+          (path) => files.apply(HeldChange.Remove({ path })).pipe(Effect.ignore),
+          { concurrency: 1, discard: true },
+        ),
       ),
     );
     const applyOne = Effect.fnUntraced(function* (change: HeldChange) {
@@ -245,7 +247,9 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       if (dir !== undefined) yield* Ref.update(made, (dirs) => [...dirs, dir]);
       yield* files.apply(change);
     });
-    yield* Effect.forEach(held, applyOne, { discard: true }).pipe(Effect.onError(() => undoMade));
+    yield* Effect.forEach(held, applyOne, { concurrency: 1, discard: true }).pipe(
+      Effect.onError(() => undoMade),
+    );
   });
 
   return {
@@ -299,7 +303,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {
         yield* apply(held);
-        yield* Effect.forEach(runs, (action) => action.run, { discard: true });
+        yield* Effect.forEach(runs, (action) => action.run, { concurrency: 1, discard: true });
       }
       return Committed.make({
         dryRun,

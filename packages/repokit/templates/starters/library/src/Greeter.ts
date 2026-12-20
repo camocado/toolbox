@@ -65,7 +65,7 @@ export class Greeter extends Context.Service<Greeter, Service>()("@starter/libra
 const greet = Effect.fn("Greeter.greet")(function* (name: string) {
   const trimmed = name.trim();
   if (trimmed === "") {
-    return yield* new EmptyName({ input: name });
+    return yield* EmptyName.make({ input: name });
   }
   return format(trimmed);
 });

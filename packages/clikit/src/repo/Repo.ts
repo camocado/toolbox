@@ -80,7 +80,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
   // Package managers list real paths, so the root has to be one to match them.
-  const root = yield* fs.realPath(yield* CliKit.Root);
+  const root = yield* Effect.flatMap(CliKit.Root, (dir) => fs.realPath(dir));
   const listed = yield* Effect.cached(toolchain.packages);
 
   const packages = Effect.gen(function* () {
@@ -95,19 +95,22 @@ const make = Effect.gen(function* () {
           );
     };
     const dirs = yield* listed;
-    const found = yield* Effect.forEach([root, ...dirs.filter((dir) => dir !== root)], (dir) =>
-      Effect.gen(function* () {
-        const file = path.join(dir, "package.json");
-        return (yield* draft.exists(file))
-          ? [
-              {
-                dir,
-                patterns: patternsOf(dir),
-                ...(yield* PackageJson.read(file)),
-              } satisfies Package,
-            ]
-          : [];
-      }),
+    const found = yield* Effect.forEach(
+      [root, ...dirs.filter((dir) => dir !== root)],
+      (dir) =>
+        Effect.gen(function* () {
+          const file = path.join(dir, "package.json");
+          return (yield* draft.exists(file))
+            ? [
+                {
+                  dir,
+                  patterns: patternsOf(dir),
+                  ...(yield* PackageJson.read(file)),
+                } satisfies Package,
+              ]
+            : [];
+        }),
+      { concurrency: 1 },
     );
     return found.flat();
   }).pipe(Effect.withSpan("Repo.packages"));

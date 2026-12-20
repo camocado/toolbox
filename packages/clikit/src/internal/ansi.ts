@@ -84,7 +84,11 @@ const leftOn = (text: string) => {
  *
  * @internal
  */
-export const wrap = (text: string, columns: number): ReadonlyArray<string> => {
+export const wrap = (options: {
+  readonly text: string;
+  readonly columns: number;
+}): ReadonlyArray<string> => {
+  const { text, columns } = options;
   const lines: Array<string> = [];
   let open = "";
   for (const paragraph of text.split("\n")) {

@@ -24,7 +24,8 @@ export const run = <Name extends string, Input, ContextInput, E, R>(options: {
   readonly machine?: Omit<TestCli.Options, "args">;
 }) => {
   const { command, args, rootMarker, spacing, machine } = options;
-  const program = Command.run(CliKit.withRunMode(command), { version: "1.2.3" }).pipe(
+  const program = CliKit.withRunMode(command).pipe(
+    Command.run({ version: "1.2.3" }),
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as a `bin.ts` does
     Effect.provide(
       CliKit.layer(rootMarker === undefined ? {} : { rootMarker }).pipe(

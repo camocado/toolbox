@@ -21,10 +21,13 @@ export interface Manifest extends Schema.Schema.Type<typeof Manifest> {}
  *
  * @internal
  */
-export const decode = (
-  json: Schema.JsonObject,
-  path: string,
-): Effect.Effect<Manifest, RepoError.InvalidManifest> =>
+export const decode = ({
+  json,
+  path,
+}: {
+  readonly json: Schema.JsonObject;
+  readonly path: string;
+}): Effect.Effect<Manifest, RepoError.InvalidManifest> =>
   Schema.decodeEffect(Manifest)(json).pipe(
-    Effect.mapError((error) => new RepoError.InvalidManifest({ path, issue: error.message })),
+    Effect.mapError((error) => RepoError.InvalidManifest.make({ path, issue: error.message })),
   );

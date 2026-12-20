@@ -220,7 +220,7 @@ const outsideScope = (options: {
     : members.some((other) => other.manifest.name === renamed)
       ? `a name in ${scope}, other than ${renamed}, which is taken`
       : renamed;
-  const setting = Settings.asWritten(key, scope);
+  const setting = Settings.asWritten({ key, value: scope });
   return [
     {
       location: manifest,
@@ -250,7 +250,9 @@ const sharedName = (options: {
   const others = members
     .filter((other) => other.dir !== member.dir && other.manifest.name === name)
     .map(({ dir, kind }) =>
-      kind === "root" ? "the root" : BuildConfig.toPosix(path, path.relative(root, dir)),
+      kind === "root"
+        ? "the root"
+        : BuildConfig.toPosix({ path, relative: path.relative(root, dir) }),
     );
   return others.length === 0
     ? []
@@ -361,10 +363,12 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     readonly manifest: string;
   }) {
     const { member, manifest } = options;
-    yield* Effect.forEach(bothKinds({ member, manifest }), findings.report);
-    yield* Effect.forEach(outsideScope({ member, manifest, members, settings }), findings.report);
+    yield* Effect.forEach(bothKinds({ member, manifest }), findings.report, { concurrency: 1 });
+    yield* Effect.forEach(outsideScope({ member, manifest, members, settings }), findings.report, {
+      concurrency: 1,
+    });
     if (Packages.isPrivate(member)) {
-      yield* Effect.forEach(privateLeftovers(member, path), findings.report);
+      yield* Effect.forEach(privateLeftovers(member, path), findings.report, { concurrency: 1 });
       yield* blockInternals(manifest);
       // One without exports, such as a folder of docs, has no modules to reach.
       if ("exports" in member.json) {
@@ -382,28 +386,37 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     return addsClikit;
   });
   const held = alone ? members.filter(({ dir }) => dir === created) : members;
-  const relinked = yield* Effect.forEach(held, (member) =>
-    Effect.gen(function* () {
-      const manifest = Packages.manifestPath({ path, member });
-      yield* Effect.forEach(sharedName({ member, manifest, members, root, path }), findings.report);
-      yield* Effect.forEach(
-        dependenciesOnApps({ member, manifest, byName, dependable }),
-        findings.report,
-      );
-      if (isApp(member)) {
-        yield* appRules({ member, manifest });
-        return false;
-      }
-      const isManaged = Workspaces.isUnderManaged({ root, dir: member.dir, path });
-      // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
-      if (isManaged || member.kind === "root") {
+  const relinked = yield* Effect.forEach(
+    held,
+    (member) =>
+      Effect.gen(function* () {
+        const manifest = Packages.manifestPath({ path, member });
         yield* Effect.forEach(
-          unresolvedWorkspaceDependencies({ member, byName, dependable, path }),
+          sharedName({ member, manifest, members, root, path }),
           findings.report,
+          { concurrency: 1 },
         );
-      }
-      return isManaged ? yield* packageRules({ member, manifest }) : false;
-    }),
+        yield* Effect.forEach(
+          dependenciesOnApps({ member, manifest, byName, dependable }),
+          findings.report,
+          { concurrency: 1 },
+        );
+        if (isApp(member)) {
+          yield* appRules({ member, manifest });
+          return false;
+        }
+        const isManaged = Workspaces.isUnderManaged({ root, dir: member.dir, path });
+        // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
+        if (isManaged || member.kind === "root") {
+          yield* Effect.forEach(
+            unresolvedWorkspaceDependencies({ member, byName, dependable, path }),
+            findings.report,
+            { concurrency: 1 },
+          );
+        }
+        return isManaged ? yield* packageRules({ member, manifest }) : false;
+      }),
+    { concurrency: 1 },
   );
   return { relinks: relinked.some(Boolean) };
 });
@@ -570,12 +583,10 @@ const cliRules = Effect.fnUntraced(function* (options: {
   });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
+    const text = yield* buildTemplate(ViteConfigs.FILE);
     yield* findings.fix(
       "a CLI has no Vite config",
-      draft.writeFileString(
-        path.join(member.dir, ViteConfigs.FILE),
-        yield* buildTemplate(ViteConfigs.FILE),
-      ),
+      draft.writeFileString(path.join(member.dir, ViteConfigs.FILE), text),
     );
   }
   return { addsClikit };
@@ -620,7 +631,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
     ],
     [
       "fields don't match repokit's defaults for a public Library",
-      (json: Schema.JsonObject) => PublishFields.withDefaults(json, publicManifest),
+      (json: Schema.JsonObject) => PublishFields.withDefaults({ json, fragment: publicManifest }),
     ],
   ] as const;
   yield* fixFields({ manifest, rules });
@@ -646,10 +657,10 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const references = inRepoDeps
     .filter(({ dependency }) => !Packages.isPrivate(dependency))
     .map(({ dependency }) =>
-      BuildConfig.toPosix(
+      BuildConfig.toPosix({
         path,
-        path.join(path.relative(member.dir, dependency.dir), BuildConfig.BUILD_CONFIG),
-      ),
+        relative: path.join(path.relative(member.dir, dependency.dir), BuildConfig.BUILD_CONFIG),
+      }),
     )
     .sort();
   const buildConfig = path.join(member.dir, BuildConfig.BUILD_CONFIG);
@@ -728,8 +739,9 @@ export const check = Effect.fn("Plan.check")(function* () {
   yield* Catalogs.checkPeers;
   yield* ViteOverride.check;
   const { relinks } = yield* runRules();
+  const current = yield* Packages.current;
   return {
-    packages: Packages.managed(yield* Packages.current).among.length,
+    packages: Packages.managed(current).among.length,
     relinks,
   } satisfies Checked;
 });
@@ -758,7 +770,7 @@ const ensurePublishable = (
   // First, since making an app public is no way out.
   if (apps.length > 0) {
     return Effect.fail(
-      new RepoError.DependsOnApp({ dir: member.dir, dependencies: apps.map(({ name }) => name) }),
+      RepoError.DependsOnApp.make({ dir: member.dir, dependencies: apps.map(({ name }) => name) }),
     );
   }
   const privateDeps = inRepo
@@ -766,7 +778,7 @@ const ensurePublishable = (
     .map(({ name }) => name);
   return privateDeps.length > 0
     ? Effect.fail(
-        new RepoError.DependsOnPrivate({
+        RepoError.DependsOnPrivate.make({
           dir: member.dir,
           dependencies: privateDeps,
         }),
@@ -812,7 +824,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const { member: target, folder } = yield* findManaged(repo, input.name);
   const dir = target.dir;
   if (!Packages.isPrivate(target)) {
-    return yield* new RepoError.RefusedAlreadyPublic({ dir: dir });
+    return yield* RepoError.RefusedAlreadyPublic.make({ dir: dir });
   }
   const { publicScope } = yield* Settings.Current;
   yield* ensurePublishable(repo, target);
@@ -823,7 +835,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const { sources } = yield* Members.Members;
   for (const file of yield* sources) {
     const contents = yield* draft.readFileString(file);
-    const renamed = Rename.inText(contents, from, to);
+    const renamed = Rename.inText({ text: contents, from, to });
     if (renamed !== contents) {
       yield* draft.writeFileString(file, renamed);
     }
@@ -877,7 +889,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const packagePath = path.join(root, input.folder, name);
   // A directory that is not a package in the Repo still blocks it.
   if (yield* draft.exists(packagePath)) {
-    return yield* new RepoError.AlreadyExists({ dir: packagePath });
+    return yield* RepoError.AlreadyExists.make({ dir: packagePath });
   }
   const settings = yield* Settings.Current;
   const packageName = yield* Packages.fullName({ name: input.name, visibility, settings });
@@ -885,7 +897,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { members } = yield* Packages.current;
   const taken = members.find(({ manifest }) => manifest.name === packageName);
   if (taken !== undefined) {
-    return yield* new RepoError.NameTaken({ packageName, dir: taken.dir });
+    return yield* RepoError.NameTaken.make({ packageName, dir: taken.dir });
   }
 
   if (link) {
@@ -897,7 +909,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
             RepoDependencies.entriesFor({ manifest: rootMember.manifest, name: packageName }),
           );
     if (fromNpm !== undefined) {
-      return yield* new RepoError.InstalledFromNpm({
+      return yield* RepoError.InstalledFromNpm.make({
         target: rootMember?.manifest.name ?? "the root",
         dependency: packageName,
         specifier: fromNpm.specifier,
@@ -906,10 +918,10 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     }
   }
 
-  const base = BuildConfig.toPosix(
+  const base = BuildConfig.toPosix({
     path,
-    path.relative(packagePath, path.join(root, "tsconfig.base.json")),
-  );
+    relative: path.relative(packagePath, path.join(root, "tsconfig.base.json")),
+  });
   const manifest = NewPackage.manifest({
     name: packageName,
     kind,
@@ -918,7 +930,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const files = [
     ["package.json", jsonText(manifest)],
     ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],
-    ...Starters.filesFor(starter, { packageName, command: name }),
+    ...Starters.filesFor({ starter, packageName, command: name }),
   ] as const;
   for (const [file, text] of files) {
     yield* draft.writeFileString(path.join(packagePath, file), text);
@@ -992,7 +1004,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     ({ path, field }) => !(links && path === rootManifest && field === "devDependencies"),
   );
   if (dependents.length > 0) {
-    return yield* new RepoError.HasDependents({ packageName, dependents });
+    return yield* RepoError.HasDependents.make({ packageName, dependents });
   }
 
   yield* draft.remove(packagePath);
@@ -1164,7 +1176,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
   });
   // First, so a package with nothing to use is told this, not to add `exports` and try again.
   if (input.dependency === target.name) {
-    return yield* new RepoError.SelfDependency({ packageName: target.name });
+    return yield* RepoError.SelfDependency.make({ packageName: target.name });
   }
   const dependency = yield* RepoDependencies.find({
     ...repo,
@@ -1173,10 +1185,10 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
   });
   // Before `exports` and `bin` are looked for, which wouldn't make an app one.
   if (Packages.isApp({ ...repo, member: dependency.member })) {
-    return yield* new RepoError.AppDependency({ packageName: dependency.name });
+    return yield* RepoError.AppDependency.make({ packageName: dependency.name });
   }
   if (!RepoDependencies.isUsable(dependency.member)) {
-    return yield* new RepoError.NothingToUse({ packageName: dependency.name });
+    return yield* RepoError.NothingToUse.make({ packageName: dependency.name });
   }
   const entries = RepoDependencies.entriesFor({
     manifest: target.member.manifest,
@@ -1184,7 +1196,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
   });
   const npmEntry = npmEntryIn(entries);
   if (npmEntry !== undefined) {
-    return yield* new RepoError.InstalledFromNpm({
+    return yield* RepoError.InstalledFromNpm.make({
       target: target.name,
       dependency: dependency.name,
       specifier: npmEntry.specifier,
@@ -1204,7 +1216,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     parties.targetVisibility === "public" &&
     parties.dependencyVisibility === "private"
   ) {
-    return yield* new RepoError.PrivateDependency({
+    return yield* RepoError.PrivateDependency.make({
       target: target.name,
       dependency: dependency.name,
     });
@@ -1217,7 +1229,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       })
     : undefined;
   if (cycle !== undefined) {
-    return yield* new RepoError.DependencyCycle({ cycle });
+    return yield* RepoError.DependencyCycle.make({ cycle });
   }
 
   yield* PackageJson.setDependency(
@@ -1277,7 +1289,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   });
   const npmEntry = npmEntryIn(entries);
   if (npmEntry !== undefined) {
-    return yield* new RepoError.InstalledFromNpm({
+    return yield* RepoError.InstalledFromNpm.make({
       target: target.name,
       dependency: dependencyName,
       specifier: npmEntry.specifier,

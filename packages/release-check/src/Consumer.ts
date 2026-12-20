@@ -160,7 +160,7 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
       return { exitCode, stdout, stderr } satisfies Ran;
     }),
   ).pipe(
-    Effect.mapError((cause) => new StepFailed({ step: labelOf(command), output: String(cause) })),
+    Effect.mapError((cause) => StepFailed.make({ step: labelOf(command), output: String(cause) })),
   );
 });
 
@@ -168,7 +168,7 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
 const run = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) {
   const result = yield* ran(command);
   if (result.exitCode !== 0) {
-    return yield* new StepFailed({
+    return yield* StepFailed.make({
       step: labelOf(command),
       exitCode: result.exitCode,
       output: `${result.stdout}${result.stderr}`,
@@ -188,7 +188,8 @@ const publicPackages = Effect.fnUntraced(function* (root: string) {
     if (!(yield* fs.exists(file))) {
       continue;
     }
-    const manifest = yield* decodeManifest(yield* fs.readFileString(file));
+    const text = yield* fs.readFileString(file);
+    const manifest = yield* decodeManifest(text);
     if (manifest.private !== true) {
       found.push({ name: manifest.name, dir });
     }
@@ -207,7 +208,7 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
   const path = yield* Path.Path;
   for (const pkg of packages) {
     if (!(yield* fs.exists(path.join(pkg.dir, "dist")))) {
-      return yield* new StepFailed({
+      return yield* StepFailed.make({
         step: `pack ${pkg.name}`,
         output: "it isn't built: run vpr build, or vpr test, which builds first",
       });
@@ -224,7 +225,7 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
     );
     const [tarball] = yield* fs.readDirectory(destination);
     if (tarball === undefined) {
-      return yield* new StepFailed({ step: `pnpm pack in ${pkg.dir}`, output: "no tarball" });
+      return yield* StepFailed.make({ step: `pnpm pack in ${pkg.dir}`, output: "no tarball" });
     }
     tarballs.set(pkg.name, path.join(destination, tarball));
   }
@@ -314,7 +315,7 @@ const installAlone = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const tarball = tarballs.get(name);
   if (tarball === undefined) {
-    return yield* new StepFailed({ step: `pack ${name}`, output: "no tarball" });
+    return yield* StepFailed.make({ step: `pack ${name}`, output: "no tarball" });
   }
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-alone-" });
   yield* fs.writeFileString(
@@ -347,7 +348,8 @@ export const make = Effect.gen(function* () {
 
   // The throwaway Repo's catalog pins the effect this Repo runs on.
   const effectManifest = createRequire(import.meta.url).resolve("effect/package.json");
-  const effectVersion = (yield* decodeManifest(yield* fs.readFileString(effectManifest))).version;
+  const effectText = yield* fs.readFileString(effectManifest);
+  const { version: effectVersion } = yield* decodeManifest(effectText);
 
   // The tools at the versions this Repo installed, which the store already holds.
   const installedVersion = (name: string) =>
@@ -355,11 +357,12 @@ export const make = Effect.gen(function* () {
       Effect.flatMap(decodeManifest),
       Effect.map((manifest) => manifest.version),
     );
-  const tools = Object.fromEntries(
-    yield* Effect.forEach(TOOL_PACKAGES, (name) =>
-      Effect.map(installedVersion(name), (version) => [name, version] as const),
-    ),
+  const versions = yield* Effect.forEach(
+    TOOL_PACKAGES,
+    (name) => Effect.map(installedVersion(name), (version) => [name, version] as const),
+    { concurrency: 1 },
   );
+  const tools = Object.fromEntries(versions);
 
   const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
   const layout = layoutFiles({

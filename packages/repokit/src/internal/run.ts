@@ -16,8 +16,8 @@ import * as Settings from "./repo/settings.ts";
  * The Repo, with the files this package ships for commands to copy. They are found through the
  * package's own manifest, by its name, so from `src/` or a bundle alike.
  */
-const RepoLive = Layer.unwrap(
-  Effect.map(Path.Path, (path) =>
+const RepoLive = Path.Path.pipe(
+  Effect.map((path) =>
     Repo.layer({
       templatesDir: path.join(
         path.dirname(fileURLToPath(import.meta.resolve("@camocado/repokit/package.json"))),
@@ -25,6 +25,7 @@ const RepoLive = Layer.unwrap(
       ),
     }),
   ),
+  Layer.unwrap,
 );
 
 Command.run(Rk.make(RepoLive).pipe(Command.provide(Draft.layerFileSystem), CliKit.withRunMode), {

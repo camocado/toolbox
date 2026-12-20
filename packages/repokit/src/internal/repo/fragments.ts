@@ -42,8 +42,8 @@ export const libraryFiles = [
  *
  * @internal
  */
-export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
-  return {
+export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
+  ({
     files: libraryFiles,
     scripts: {
       build: `(rm -rf ./dist && ${tsCompiler} -b ${BuildConfig.BUILD_CONFIG})`,
@@ -53,8 +53,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) => {
       access: "public",
     } satisfies OmitIndexSignature<PackageJson.PublishConfig>,
     engines: runtime.engines,
-  } satisfies OmitIndexSignature<PackageJson>;
-};
+  }) satisfies OmitIndexSignature<PackageJson>;
 
 /**
  * What every public CLI's `package.json` is merged with: the build script runs

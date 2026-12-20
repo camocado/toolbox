@@ -154,7 +154,7 @@ const make = Effect.fnUntraced(function* (options: Options) {
   const found = yield* detectPackageManager(root, options.packageManagers);
   const packageManager = options.packageManagers.find(({ name }) => Option.contains(found, name));
   if (packageManager === undefined) {
-    return yield* new UnsupportedPackageManager({
+    return yield* UnsupportedPackageManager.make({
       root,
       ...(Option.isNone(found) ? {} : { found: found.value }),
       supported: options.packageManagers.map(({ name }) => name),

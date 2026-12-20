@@ -152,13 +152,10 @@ const makeWatch = Effect.fnUntraced(function* (findings: Findings.Service) {
       const reported = yield* findings.reported;
       const earlier = yield* Ref.getAndSet(committed, reported.length);
       for (const { fix, location } of reported.slice(earlier)) {
-        if (
-          Findings.Fix.guards.Automatic(fix) &&
-          DraftWatch.isUnchanged(
-            yield* DraftWatch.entryAt(before, location),
-            yield* DraftWatch.entryAt(after, location),
-          )
-        ) {
+        if (!Findings.Fix.guards.Automatic(fix)) continue;
+        const was = yield* DraftWatch.entryAt(before, location);
+        const is = yield* DraftWatch.entryAt(after, location);
+        if (DraftWatch.isUnchanged({ before: was, after: is })) {
           return yield* Effect.die(
             new Error(`${location} ends up as it was: one rule fixed it and another put it back`),
           );
@@ -268,9 +265,10 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   handler: Effect.Effect<A, E, R>,
 ) {
   const collected = yield* Findings.make;
+  const watch = yield* makeWatch(collected);
   const result = yield* handler.pipe(
     Effect.provideService(Findings.Findings, collected),
-    Effect.provideService(DraftWatch.Watch, yield* makeWatch(collected)),
+    Effect.provideService(DraftWatch.Watch, watch),
   );
   const { dryRun, changes = [] } = result;
   const reported = yield* collected.reported;
@@ -286,12 +284,12 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
     if (dryRun === false) {
       yield* printFixed({ changes, reported });
     }
-    return yield* new CliKitError.CheckFailed({ findings, command });
+    return yield* CliKitError.CheckFailed.make({ findings, command });
   }
   if (fixCommand === undefined) {
     return yield* Effect.die(
       new Error(`${command} found something fixable, but doesn't declare --${FIX}`),
     );
   }
-  return yield* new CliKitError.CheckFailed({ findings, command, fixCommand });
+  return yield* CliKitError.CheckFailed.make({ findings, command, fixCommand });
 });

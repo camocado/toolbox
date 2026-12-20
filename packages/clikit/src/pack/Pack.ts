@@ -87,9 +87,8 @@ const decodeManifest = Schema.decodeUnknownResult(Schema.fromJsonString(Manifest
 const decodeDependencies = Schema.decodeUnknownResult(Schema.Record(Schema.String, Schema.String));
 
 const readManifest = (path: string) =>
-  Result.getOrThrowWith(
-    decodeManifest(Fs.readFileSync(path, "utf8")),
-    (error) => new InvalidManifest({ path, issue: error.message }),
+  Result.getOrThrowWith(decodeManifest(Fs.readFileSync(path, "utf8")), (error) =>
+    InvalidManifest.make({ path, issue: error.message }),
   );
 
 const dependencyFields: ReadonlyArray<PackageJson.DependencyField> = [
@@ -109,9 +108,8 @@ const dependencyNames = (options: {
     manifest[field] === undefined
       ? []
       : Object.keys(
-          Result.getOrThrowWith(
-            decodeDependencies(manifest[field]),
-            () => new InvalidDependencies({ path, field }),
+          Result.getOrThrowWith(decodeDependencies(manifest[field]), () =>
+            InvalidDependencies.make({ path, field }),
           ),
         ),
   );
@@ -248,7 +246,7 @@ const cliPlugin = (): TsdownPlugin => {
       dir = resolved.cwd;
     },
     writeBundle(_options, bundle) {
-      if (dir === undefined) throw new ConfigNotResolved();
+      if (dir === undefined) throw ConfigNotResolved.make();
       const thirdPartyOf = thirdPartyFinder();
       const packages = new Map<string, BundledPackage>();
       for (const output of Object.values(bundle)) {

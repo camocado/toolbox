@@ -6,7 +6,7 @@
  *
  * @since 1.0.0
  */
-import { Effect, Schema } from "effect";
+import { Effect, Function, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Draft from "../Draft.ts";
 import * as Json from "../Json.ts";
@@ -126,11 +126,12 @@ export interface Decoded {
  */
 export const read = Effect.fn("PackageJson.read")(function* (file: string) {
   const draft = yield* Draft.Draft;
-  const json = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(
-    yield* draft.readFileString(file),
-  ).pipe(Effect.mapError((error) => new InvalidPackageJson({ path: file, issue: error.message })));
+  const text = yield* draft.readFileString(file);
+  const json = yield* Schema.decodeEffect(Schema.fromJsonString(Schema.JsonObject))(text).pipe(
+    Effect.mapError((error) => InvalidPackageJson.make({ path: file, issue: error.message })),
+  );
   const manifest = yield* Schema.decodeEffect(PackageJson)(json).pipe(
-    Effect.mapError((error) => new InvalidPackageJson({ path: file, issue: error.message })),
+    Effect.mapError((error) => InvalidPackageJson.make({ path: file, issue: error.message })),
   );
   return { json, manifest } satisfies Decoded;
 });
@@ -180,13 +181,23 @@ export interface Dependency {
  * @category getters
  * @since 1.0.0
  */
-export const dependencies = (
-  manifest: PackageJson,
-  fields: ReadonlyArray<DependencyField> = DependencyField.literals,
-): ReadonlyArray<Dependency> =>
-  fields.flatMap((field) =>
-    Object.entries(manifest[field] ?? {}).map(([name, specifier]) => ({ field, name, specifier })),
-  );
+export const dependencies: {
+  (fields?: ReadonlyArray<DependencyField>): (manifest: PackageJson) => ReadonlyArray<Dependency>;
+  (manifest: PackageJson, fields?: ReadonlyArray<DependencyField>): ReadonlyArray<Dependency>;
+} = Function.dual(
+  (args) => args[0] !== undefined && !Array.isArray(args[0]),
+  (
+    manifest: PackageJson,
+    fields: ReadonlyArray<DependencyField> = DependencyField.literals,
+  ): ReadonlyArray<Dependency> =>
+    fields.flatMap((field) =>
+      Object.entries(manifest[field] ?? {}).map(([name, specifier]) => ({
+        field,
+        name,
+        specifier,
+      })),
+    ),
+);
 
 const isDependencyField = Schema.is(DependencyField);
 

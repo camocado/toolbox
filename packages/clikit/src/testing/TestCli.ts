@@ -73,12 +73,13 @@ export interface Run<A, E> {
 
 /** The platform's paths, with `cwd` as the current directory. */
 const pathsFrom = (cwd: string) =>
-  Layer.effect(
-    Path.Path,
-    Effect.map(Path.Path, (path) =>
+  Path.Path.pipe(
+    Effect.map((path) =>
       Path.make({ ...path, resolve: (...segments) => path.resolve(cwd, ...segments) }),
     ),
-  ).pipe(Layer.provide(Path.layer));
+    Layer.effect(Path.Path),
+    Layer.provide(Path.layer),
+  );
 
 /** The exit code the process would end with, as Effect's runtime decides it. */
 const codeOf = <A, E>(exit: Exit.Exit<A, E>) => {
@@ -208,7 +209,8 @@ export const run = Effect.fnUntraced(function* <A, E, R>(
   program: Effect.Effect<A, E, R>,
   options: Options,
 ) {
-  const { written, sink, console, frame, all } = recorder(yield* Console.Console);
+  const around = yield* Console.Console;
+  const { written, sink, console, frame, all } = recorder(around);
   const atTerminal = options.terminal !== undefined;
   const terminal = yield* TestTerminal.make();
   if (options.terminal !== undefined) {

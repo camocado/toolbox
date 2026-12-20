@@ -55,14 +55,15 @@ export const detectPackageManager = Effect.fn("PackageManager.detect")(function*
   const path = yield* Path.Path;
   const manifest = path.join(root, "package.json");
   if (yield* fs.exists(manifest)) {
-    const declared = yield* declaredIn(yield* fs.readFileString(manifest));
+    const text = yield* fs.readFileString(manifest);
+    const declared = yield* declaredIn(text);
     if (Option.isSome(declared)) {
       return declared;
     }
   }
   const found = yield* Effect.findFirst([...supported, ...WELL_KNOWN], ({ files }) =>
     Effect.map(
-      Effect.forEach(files, (file) => fs.exists(path.join(root, file))),
+      Effect.forEach(files, (file) => fs.exists(path.join(root, file)), { concurrency: 1 }),
       (there) => there.includes(true),
     ),
   );

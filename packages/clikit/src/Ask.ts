@@ -71,7 +71,7 @@ export interface Asked {
  */
 const marked = <Kind extends Param.ParamKind, A>(
   self: Param.Param<Kind, A>,
-  when: CommandToRun.AskWhen,
+  when: CommandToRun.AskWhen["Service"],
 ): Param.Param<Kind, A> & Asked => {
   const asked: Asked = { [AskedTypeId]: AskedTypeId };
   return Object.assign(Param.annotate(self, CommandToRun.AskWhen, when), asked);
@@ -402,7 +402,7 @@ const offered = Effect.fnUntraced(function* <A, E, R, V>(options: Choosing<A, E,
     typeof choice === "string" ? { title: choice, value: choice } : choice,
   );
   if (choices.length === 0) {
-    return yield* new CliKitError.EmptyChoices({ what: options.what });
+    return yield* CliKitError.EmptyChoices.make({ what: options.what });
   }
   return { choices, available: choices.map(({ listedAs, title }) => listedAs ?? title) };
 });
@@ -511,8 +511,8 @@ const withinBounds = Effect.fnUntraced(function* <E, R>(options: MultiSelectOpti
   }
   const { name, kind } = yield* CommandToRun.onlyName(options.param);
   // A handler's failure, so wrapped as Effect wraps one, to print under ERROR.
-  return yield* new CliError.UserError({
-    cause: new CliError.InvalidValue({
+  return yield* CliError.UserError.make({
+    cause: CliError.InvalidValue.make({
       option: name,
       value: `${count} ${kind === "flag" ? "occurrences" : "values"}`,
       expected,
