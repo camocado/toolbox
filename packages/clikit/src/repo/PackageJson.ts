@@ -160,22 +160,6 @@ export const edit = Effect.fn("PackageJson.edit")(function* (
 });
 
 /**
- * Sets the script `name` to `command`.
- *
- * @category transforming
- * @since 1.0.0
- */
-export const setScript = Effect.fn("PackageJson.setScript")(function* (
-  file: string,
-  script: { readonly name: string; readonly command: string },
-) {
-  yield* edit(file, (json) => {
-    const scripts = isObject(json["scripts"]) ? json["scripts"] : {};
-    return { ...json, scripts: { ...scripts, [script.name]: script.command } };
-  });
-});
-
-/**
  * One dependency a package lists.
  *
  * @category models

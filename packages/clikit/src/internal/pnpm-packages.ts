@@ -1,0 +1,28 @@
+import { Effect, Schema } from "effect";
+import { ChildProcess } from "effect/process";
+import * as PackageManager from "../repo/PackageManager.ts";
+import * as Subprocess from "../Subprocess.ts";
+
+const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
+
+/**
+ * The folders in the JSON `pnpm ls` prints for a Repo's packages, however it was
+ * run.
+ *
+ * @internal
+ */
+export const listedPackages = Effect.fnUntraced(function* (
+  root: string,
+  command: readonly [string, ...Array<string>],
+) {
+  const [tool, ...args] = command;
+  const label = command.join(" ");
+  const output = yield* Subprocess.output({
+    command: ChildProcess.make(tool, args, { cwd: root }),
+    label,
+  });
+  const projects = yield* Schema.decodeEffect(Projects)(output).pipe(
+    Effect.mapError(() => new PackageManager.UnexpectedOutput({ command: label, output })),
+  );
+  return projects.map((project) => project.path);
+});

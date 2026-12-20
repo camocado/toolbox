@@ -10,10 +10,10 @@
  *
  * This module is the contract, its printing, and `layerFileSystem`, the layer
  * over Effect's `FileSystem`: CliKit imports no platform package, and a CLI
- * provides its platform's `FileSystem` (ADR-0005). `HeldChanges` builds a Draft
- * from how a layer reads and changes its files, and `TestDraft`, in
- * `@camocado/clikit/testing`, is the in-memory layer for tests. The service has
- * no default, so a program that requires it without providing a layer doesn't
+ * provides its platform's `FileSystem` (ADR-0005). `TestDraft`, in
+ * `@camocado/clikit/testing`, is the in-memory layer for tests. Use one of these
+ * two: a check can only follow its fixes through them. The service has no
+ * default, so a program that requires it without providing a layer doesn't
  * compile.
  *
  * @since 1.0.0
@@ -32,9 +32,9 @@ import {
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
-import * as HeldChanges from "./HeldChanges.ts";
 import { madeLine } from "./internal/change-text.ts";
 import { Committed as CommittedSchema } from "./internal/committed.ts";
+import * as HeldChanges from "./internal/held-changes.ts";
 import * as Style from "./Style.ts";
 
 /**

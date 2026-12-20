@@ -3,26 +3,13 @@
  *
  * @since 1.0.0
  */
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Glob,
-  Layer,
-  Option,
-  Path,
-  type PlatformError,
-  Schema,
-} from "effect";
-import { CliError } from "effect/cli";
+import { Context, Effect, FileSystem, Glob, Layer, Path, type PlatformError } from "effect";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import * as Draft from "../Draft.ts";
 import * as PackageJson from "./PackageJson.ts";
 import type * as PackageManager from "./PackageManager.ts";
 import * as Toolchain from "./Toolchain.ts";
-
-const TypeId = "~@camocado/clikit/repo/Repo";
 
 /**
  * One package in the Repo.
@@ -51,31 +38,6 @@ export type ReadError =
   | PlatformError.PlatformError;
 
 /**
- * A name no package in the Repo has.
- *
- * @category errors
- * @since 1.0.0
- */
-export class UnknownPackage extends Schema.TaggedError<UnknownPackage>(`${TypeId}/UnknownPackage`)(
-  "UnknownPackage",
-  {
-    /** The name given. */
-    packageName: Schema.String,
-    /** The name of every package in the Repo. */
-    available: Schema.Array(Schema.String),
-  },
-) {
-  readonly [TypeId] = TypeId;
-
-  override get message() {
-    return `no package in the Repo is named ${this.packageName}. Available: ${this.available.join(", ")}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
-/**
  * The shape of the `Repo` service.
  *
  * @category models
@@ -90,12 +52,6 @@ export interface Service {
    * manifest the run removed is left out.
    */
   readonly packages: Effect.Effect<ReadonlyArray<Package>, ReadError, Draft.Draft>;
-  /** The package whose `package.json` name is `name`. */
-  readonly find: (name: string) => Effect.Effect<Package, ReadError | UnknownPackage, Draft.Draft>;
-  /** The package `file`, an absolute path, is in: the deepest whose folder holds it. */
-  readonly containing: (
-    file: string,
-  ) => Effect.Effect<Option.Option<Package>, ReadError, Draft.Draft>;
 }
 
 /**
@@ -119,13 +75,7 @@ export interface Service {
  */
 export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit/repo/Repo") {}
 
-/**
- * Builds `Repo` at CliKit's `Root`, on the `Toolchain` that lists its packages.
- *
- * @category constructors
- * @since 1.0.0
- */
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
@@ -165,31 +115,11 @@ export const make = Effect.gen(function* () {
   return Repo.of({
     root,
     packages,
-    find: Effect.fn("Repo.find")(function* (name) {
-      const all = yield* packages;
-      const found = all.find(({ manifest }) => manifest.name === name);
-      return (
-        found ??
-        (yield* new UnknownPackage({
-          packageName: name,
-          available: all.flatMap(({ manifest }) => manifest.name ?? []).sort(),
-        }))
-      );
-    }),
-    containing: Effect.fn("Repo.containing")(function* (file) {
-      const holding = (yield* packages).filter(({ dir }) => {
-        const relative = path.relative(dir, file);
-        return (
-          relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)
-        );
-      });
-      return Option.fromUndefinedOr(holding.sort((a, b) => b.dir.length - a.dir.length)[0]);
-    }),
   });
 });
 
 /**
- * The Repo at CliKit's `Root`.
+ * The Repo at CliKit's `Root`, on the `Toolchain` that lists its packages.
  *
  * @category layers
  * @since 1.0.0

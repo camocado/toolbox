@@ -40,7 +40,10 @@ describe("TsConfig", () => {
       const text = yield* edited(
         Effect.gen(function* () {
           yield* TsConfig.setReferences(FILE, ["../core/tsconfig.build.json"]);
-          yield* TsConfig.setCompilerOptions(FILE, { noEmit: true });
+          yield* TsConfig.edit(FILE, (json) => ({
+            ...json,
+            compilerOptions: { strict: true, noEmit: true },
+          }));
         }),
       );
       expect(text).toBe(`{

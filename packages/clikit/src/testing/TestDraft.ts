@@ -6,7 +6,7 @@
  */
 import { Effect, Layer, Ref } from "effect";
 import * as Draft from "../Draft.ts";
-import * as HeldChanges from "../HeldChanges.ts";
+import * as HeldChanges from "../internal/held-changes.ts";
 import * as Paths from "../internal/paths.ts";
 
 interface Memory {

@@ -86,16 +86,6 @@ describe("PackageJson", () => {
     }),
   );
 
-  it.effect("adds a script beside the others", () =>
-    Effect.gen(function* () {
-      const { json } = yield* after(
-        { scripts: { test: "vitest" } },
-        PackageJson.setScript(FILE, { name: "build", command: "tsc" }),
-      );
-      expect(json).toEqual({ scripts: { test: "vitest", build: "tsc" } });
-    }),
-  );
-
   it("gives the dependencies of the fields asked for, in field order", () => {
     const manifest = { dependencies: { a: "1" }, devDependencies: { b: "2" } };
     expect(PackageJson.dependencies(manifest, ["dependencies"])).toEqual([

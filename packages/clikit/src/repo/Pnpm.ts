@@ -7,6 +7,7 @@ import { Effect, Path, Schema } from "effect";
 import * as Yaml from "effect/encoding/Yaml";
 import { ChildProcess } from "effect/process";
 import * as Draft from "../Draft.ts";
+import { listedPackages } from "../internal/pnpm-packages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
@@ -26,30 +27,6 @@ const WithOverrides = Schema.NullOr(
     overrides: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
   }),
 );
-const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema.String })));
-
-/**
- * The folders in the JSON `pnpm ls` prints for a Repo's packages, however it was
- * run.
- *
- * @category decoding
- * @since 1.0.0
- */
-export const listed = Effect.fnUntraced(function* (
-  root: string,
-  command: readonly [string, ...Array<string>],
-) {
-  const [tool, ...args] = command;
-  const label = command.join(" ");
-  const output = yield* Subprocess.output({
-    command: ChildProcess.make(tool, args, { cwd: root }),
-    label,
-  });
-  const projects = yield* Schema.decodeEffect(Projects)(output).pipe(
-    Effect.mapError(() => new PackageManager.UnexpectedOutput({ command: label, output })),
-  );
-  return projects.map((project) => project.path);
-});
 
 const workspaceFile = (root: string) =>
   Effect.map(Path.Path, (path) => path.join(root, "pnpm-workspace.yaml"));
@@ -98,7 +75,7 @@ export const packageManager: PackageManager.PackageManager = {
     const workspace = yield* readWorkspace(root, WithOverrides);
     return { file: yield* workspaceFile(root), entries: workspace?.overrides ?? {} };
   }),
-  packages: (root) => listed(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
+  packages: (root) => listedPackages(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
   install: (root) =>
     Subprocess.run({
       command: ChildProcess.make("pnpm", ["install"], { cwd: root }),
