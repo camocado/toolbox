@@ -11,10 +11,10 @@
  * This module is the contract, its printing, and `layerFileSystem`, the layer
  * over Effect's `FileSystem`: CliKit imports no platform package, and a CLI
  * provides its platform's `FileSystem` (ADR-0005). `TestDraft`, in
- * `@camocado/clikit/testing`, is the in-memory layer for tests. A layer of a CLI's
- * own isn't fully supported: a check can't follow what its fixes change through
- * one. The service has no default, so a program that requires it without
- * providing a layer doesn't compile.
+ * `@camocado/clikit/testing`, is the in-memory layer for tests. Use one of these
+ * two: a check can only follow its fixes through them. The service has no
+ * default, so a program that requires it without providing a layer doesn't
+ * compile.
  *
  * @since 1.0.0
  */
