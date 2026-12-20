@@ -7,7 +7,7 @@ import { Effect, Path, Schema } from "effect";
 import * as Yaml from "effect/encoding/Yaml";
 import { ChildProcess } from "effect/process";
 import * as Draft from "../Draft.ts";
-import * as PnpmPackages from "../internal/pnpm-packages.ts";
+import { listedPackages } from "../internal/pnpm-packages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
@@ -75,7 +75,7 @@ export const packageManager: PackageManager.PackageManager = {
     const workspace = yield* readWorkspace(root, WithOverrides);
     return { file: yield* workspaceFile(root), entries: workspace?.overrides ?? {} };
   }),
-  packages: (root) => PnpmPackages.listed(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
+  packages: (root) => listedPackages(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
   install: (root) =>
     Subprocess.run({
       command: ChildProcess.make("pnpm", ["install"], { cwd: root }),

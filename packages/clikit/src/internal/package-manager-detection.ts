@@ -47,7 +47,7 @@ const declaredIn = Effect.fnUntraced(
  *
  * @internal
  */
-export const detect = Effect.fn("PackageManager.detect")(function* (
+export const detectPackageManager = Effect.fn("PackageManager.detect")(function* (
   root: string,
   supported: ReadonlyArray<Pick<PackageManager.PackageManager, "name" | "files">>,
 ) {

@@ -79,19 +79,27 @@ const inRepo = <A, E>(
 layer(NodeServices.layer)("Repo", (it) => {
   it.effect("lists every package with every pattern that matches it, the root first", () =>
     Effect.gen(function* () {
-      const packages = yield* inRepo(
+      const path = yield* Path.Path;
+      const { root, packages } = yield* inRepo(
         yield* fixture(PNPM),
-        Effect.flatMap(Repo.Repo, (repo) => repo.packages),
+        Effect.flatMap(Repo.Repo, ({ root, packages }) =>
+          Effect.map(packages, (all) => ({ root, packages: all })),
+        ),
       );
-      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, patterns: [] });
+      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, dir: root, patterns: [] });
       expect(
         Object.fromEntries(
-          packages.slice(1).map(({ manifest, patterns }) => [manifest.name, patterns]),
+          packages
+            .slice(1)
+            .map(({ manifest, dir, patterns }) => [
+              manifest.name,
+              { dir: path.relative(root, dir), patterns },
+            ]),
         ),
       ).toEqual({
-        web: ["apps/*"],
-        "@acme/core": ["./libs/*", "./libs/**"],
-        "@acme/button": ["./libs/**"],
+        web: { dir: "apps/web", patterns: ["apps/*"] },
+        "@acme/core": { dir: "libs/core", patterns: ["./libs/*", "./libs/**"] },
+        "@acme/button": { dir: "libs/ui/button", patterns: ["./libs/**"] },
       });
     }),
   );

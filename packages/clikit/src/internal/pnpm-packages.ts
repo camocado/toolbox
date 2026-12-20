@@ -11,7 +11,7 @@ const Projects = Schema.fromJsonString(Schema.Array(Schema.Struct({ path: Schema
  *
  * @internal
  */
-export const listed = Effect.fnUntraced(function* (
+export const listedPackages = Effect.fnUntraced(function* (
   root: string,
   command: readonly [string, ...Array<string>],
 ) {

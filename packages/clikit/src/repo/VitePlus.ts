@@ -5,7 +5,7 @@
  */
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess } from "effect/process";
-import * as PnpmPackages from "../internal/pnpm-packages.ts";
+import { listedPackages } from "../internal/pnpm-packages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
 import type * as PackageManager from "./PackageManager.ts";
@@ -21,8 +21,7 @@ import * as Pnpm from "./Pnpm.ts";
 export const pnpm: PackageManager.PackageManager = {
   ...Pnpm.packageManager,
   // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
-  packages: (root) =>
-    PnpmPackages.listed(root, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
+  packages: (root) => listedPackages(root, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
   install: (root) =>
     Subprocess.run({
       command: ChildProcess.make("vp", ["install"], { cwd: root }),
