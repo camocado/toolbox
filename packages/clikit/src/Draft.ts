@@ -10,7 +10,7 @@
  *
  * This module is the contract, its printing, and `layerFileSystem`, the layer
  * over Effect's `FileSystem`: CliKit imports no platform package, and a CLI
- * provides its platform's `FileSystem` (ADR-0006). `HeldChanges` builds a Draft
+ * provides its platform's `FileSystem` (ADR-0005). `HeldChanges` builds a Draft
  * from how a layer reads and changes its files, and `TestDraft`, in
  * `@camocado/clikit/testing`, is the in-memory layer for tests. The service has
  * no default, so a program that requires it without providing a layer doesn't

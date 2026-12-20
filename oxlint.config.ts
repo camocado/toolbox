@@ -31,6 +31,17 @@ export default {
     // An import used only for its types says so: `verbatimModuleSyntax` keeps any other
     // in what a build emits, which loads the module for nothing.
     "typescript/consistent-type-imports": ["error", { fixStyle: "inline-type-imports" }],
+    // Effect code uses Effect's FileSystem, Path and ChildProcess, so the program picks the
+    // platform (ADR-0005). Node modules Effect has no counterpart for, such as node:url, pass.
+    "effecttsgo/node-builtin-import": "error",
+    // One way to prompt (ADR-0001). By property alone, so it holds for Flag, Argument and Param.
+    "no-restricted-properties": [
+      "error",
+      {
+        property: "withFallbackPrompt",
+        message: "Ask from the handler, through Ask in @camocado/clikit (ADR-0001).",
+      },
+    ],
     // Off: the plugin turns these on by default, and each reports code already here.
     "typescript/no-base-to-string": "off",
     "typescript/no-misused-spread": "off",
@@ -39,6 +50,19 @@ export default {
     "typescript/unbound-method": "off",
   },
   overrides: [
+    {
+      // Node's own modules are right here: Pack's options run only while a CLI is built, the
+      // lint plugin doesn't use Effect, a CLI's stub runs before its bundle loads, and a test
+      // sets up real files outside any Effect.
+      files: [
+        "packages/clikit/src/pack/**/*.ts",
+        "packages/oxlint-plugin/**/*.ts",
+        "packages/repokit/bin/bin.mjs",
+        "packages/repokit/templates/build/bin.mjs",
+        "**/test/**/*.ts",
+      ],
+      rules: { "effecttsgo/node-builtin-import": "off" },
+    },
     {
       // `rk pkg add` generates a new package's dependencies, so the manifest beside a
       // Starter lists none: its imports resolve to repokit's own.
