@@ -1,4 +1,10 @@
-import { antipattern, correctness, effectNative, style } from "@effect/tsgo/oxlint-presets";
+import {
+  antipattern,
+  correctness,
+  effectNative,
+  recommended,
+  style,
+} from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
@@ -47,9 +53,11 @@ const EFFECT_OFF = Object.fromEntries(
  */
 export default {
   // Effect's presets but `maintainers`, whose one rule is about API stability, as those off below
-  // are. Our own rules cover what none of Effect's does: they keep packages apart and name
-  // modules, keys and errors. See packages/oxlint-plugin.
-  extends: [antipattern, correctness, effectNative, style, camocado],
+  // are. `recommended` adds no rule to them: last of Effect's, so the rules it calls serious,
+  // such as an Effect never run, are errors in an editor rather than warnings. Our own rules
+  // cover what none of Effect's does: they keep packages apart and name modules, keys and
+  // errors. See packages/oxlint-plugin.
+  extends: [antipattern, correctness, effectNative, style, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

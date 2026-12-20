@@ -2,7 +2,7 @@
 
 Effect code here follows Effect's own library source: `node_modules/effect/src` in any package that depends on `effect`. Effect's `AGENTS.md` and `ai-docs/` examples are application code, and its library modules differ from them, for example in error identifiers. Read the Effect file in a row before writing that pattern, and copy this Repo's example.
 
-The Effect rules that `vpr check` runs come from `@effect/tsgo`'s `correctness`, `antipattern`, `style` and `effectNative` presets, with a warning failing the check. The rules that are off, and why, are in `oxlint.config.ts`. Three are off as Effect's own repo has them: `unstable-api-usage` and `experimental-api-usage`, which its `tsconfig.base.json` turns off, and `schema-class-missing-brand`, which it leaves a suggestion its check never shows. This page overrides the `typescript-effect` skill where the two disagree.
+The Effect rules that `vpr check` runs come from `@effect/tsgo`'s `correctness`, `antipattern`, `style` and `effectNative` presets, with a warning failing the check. `recommended` comes after them, which adds no rule but makes the ones it calls serious errors in an editor. The rules that are off, and why, are in `oxlint.config.ts`. Three are off as Effect's own repo has them: `unstable-api-usage` and `experimental-api-usage`, which its `tsconfig.base.json` turns off, and `schema-class-missing-brand`, which it leaves a suggestion its check never shows. This page overrides the `typescript-effect` skill where the two disagree.
 
 | Pattern | Effect | This Repo | Enforced by |
 | --- | --- | --- | --- |
