@@ -62,6 +62,12 @@ const LINKED = {
   }),
 };
 
+/** `@acme/a` installing `@acme/b` from npm, which `dep add` and `dep rm` leave to pnpm. */
+const FROM_NPM = {
+  ...TestRepo.PACKAGES,
+  ...TestRepo.publicPackage("a", { json: { dependencies: { "@acme/b": "^1.0.0" } } }),
+};
+
 /** What `dep add` and `dep rm` change of `@acme/a`: its manifest, and its build references. */
 const dependencyChanges = [
   { _tag: "Update", path: "/repo/packages/a/package.json" },
@@ -1313,6 +1319,17 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("into a folder that is taken, refuses naming it, and adds nothing", () =>
+      Effect.gen(function* () {
+        const taken = TestRepo.privatePackage("widget", { name: "@repo/thing" });
+        const { commits, repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...taken } });
+        const outcome = yield* run(repo, args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  packages/widget already exists");
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
     it.effect("an unknown --visibility is a bad command line, under --json too", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
@@ -1746,6 +1763,21 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("holding a package's name that another folder has, refuses naming that folder", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("widget") },
+          patterns: ["packages/*", "packages/tooling/*"],
+        });
+        const outcome = yield* run(repo, [...args, "--folder", "packages/tooling"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @repo/widget is already the name of the package in packages/widget",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
     it.effect("outside packages/ is refused, listing those it can be", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
@@ -1790,7 +1822,11 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect.each([
-      { name: "@repo/widget", problem: "@repo/widget is outside the public scope @acme" },
+      {
+        name: "@repo/widget",
+        problem:
+          'ERROR\n  @repo/widget is outside the public scope @acme, which every public package under packages/ is named in, as pkg check checks; name it @acme/widget, or change "publicScope" in .rk/settings.json',
+      },
       { name: "@Acme/widget", problem: "@Acme is not a valid scope" },
     ])("refuses $name, naming its scope as the problem", ({ name, problem }) =>
       Effect.gen(function* () {
@@ -1831,7 +1867,9 @@ layer(NodeServices.layer)((it) => {
         const machine = { terminal: Effect.void };
         const outcome = yield* run(repo, [...add("cli"), "@acme/widget"], machine);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("@acme/widget is outside the private scope @repo");
+        expect(outcome.stderr).toContain(
+          'ERROR\n  @acme/widget is outside the private scope @repo, which every private package under packages/ is named in, as pkg check checks; name it @repo/widget, or change "privateScope" in .rk/settings.json',
+        );
         expect(yield* commits).toEqual([]);
       }),
     );
@@ -1959,6 +1997,42 @@ layer(NodeServices.layer)((it) => {
           _tag: "AlreadyPublic",
           path: "/repo/packages/a",
         });
+      }),
+    );
+
+    it.effect("of a package that depends on private ones, refuses listing them", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { dependencies: { "@repo/bar": "workspace:*" } }),
+            ...TestRepo.privatePackage("bar", { exports: { ".": "./src/index.ts" } }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  packages/foo depends on private packages, make them public first: @repo/bar",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a package that depends on an app, refuses saying nothing may", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { dependencies: { "@repo/web": "workspace:*" } }),
+            [`${root}/apps/web/package.json`]: JSON.stringify({ name: "@repo/web", private: true }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  packages/foo depends on apps, which nothing may depend on: @repo/web; move what it uses into a package under packages/, and depend on that",
+        );
+        expect(yield* commits).toEqual([]);
       }),
     );
 
@@ -2134,7 +2208,9 @@ layer(NodeServices.layer)((it) => {
         const { commits, repo } = yield* inMemory({ files: withApp({ private: true, exports }) });
         const outcome = yield* run(repo, ["dep", "add", "@repo/foo", "@repo/web", "--dev"]);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("@repo/web can't be a dependency: it is an app");
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @repo/web can't be a dependency: it is an app, under apps/, and nothing may depend on one; move what others need into a package under packages/, and name that",
+        );
         expect(yield* commits).toEqual([]);
       }),
     );
@@ -3208,12 +3284,54 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("a refusal from the planner fails with its message, writing nothing", () =>
+    it.effect("of a package on itself, refuses saying so, and writes nothing", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
         const outcome = yield* run(repo, ["dep", "add", "@acme/a", "@acme/a"]);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("@acme/a can't depend on itself");
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a can't depend on itself; name another package as the dependency",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect(
+      "of a package with neither exports nor bin, refuses saying there is nothing to use",
+      () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("bar") },
+          });
+          const outcome = yield* run(repo, ["dep", "add", "@repo/bar", "@repo/foo"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "ERROR\n  @repo/foo can't be a dependency: its package.json has neither exports nor bin, so there is nothing to import or run; add one to it, or name a package that has one",
+          );
+          expect(yield* commits).toEqual([]);
+        }),
+    );
+
+    it.effect("of a private package on a public one, refuses unless --dev", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({ files: withTooling });
+        const outcome = yield* run(repo, ["dep", "add", "@acme/a", "@repo/tooling"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a is public and @repo/tooling is private; make @repo/tooling public, or add it with --dev if only tests use it",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a package the target installs from npm, refuses saying how to remove it", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({ files: FROM_NPM });
+        const outcome = yield* run(repo, args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a installs @acme/b from npm (^1.0.0); remove it with your package manager first",
+        );
         expect(yield* commits).toEqual([]);
       }),
     );
@@ -3332,6 +3450,18 @@ layer(NodeServices.layer)((it) => {
         expect(yield* commits).toEqual([]);
         expect(outcome.stdout).toBe("[unchanged] @acme/a doesn't list @acme/b");
         expect(outcome.stderr).toBe("");
+      }),
+    );
+
+    it.effect("of a package the target installs from npm, refuses saying how to remove it", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({ files: FROM_NPM });
+        const outcome = yield* run(repo, [...args, "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a installs @acme/b from npm (^1.0.0), not as a Repo dependency; remove it with your package manager",
+        );
+        expect(yield* commits).toEqual([]);
       }),
     );
 
