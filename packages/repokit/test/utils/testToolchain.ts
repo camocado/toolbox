@@ -83,7 +83,7 @@ export interface Options {
  * import * as TestToolchain from "./testToolchain.ts"
  *
  * const repo = Repo.layerAt({ root: "/repo", templatesDir: "/cli/templates" }).pipe(
- *   Layer.provideMerge(TestToolchain.layer({ members: [".", "packages/widget"] }))
+ *   Layer.provideMerge(TestToolchain.layer({ root: "/repo", members: [".", "packages/widget"] }))
  * )
  * ```
  *

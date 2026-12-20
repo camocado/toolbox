@@ -8,7 +8,7 @@
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";
@@ -133,7 +133,7 @@ export const privatePackage = (folder: string, json: object = {}) => ({
 });
 
 /** The compiler and effect-tsgo, as a root lists them and an install puts their bins. */
-export const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
+const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   [`${ROOT}/package.json`]: JSON.stringify({
     name: "monorepo",
     private: true,
@@ -186,7 +186,7 @@ export interface Options extends Pick<TestToolchain.Options, "format" | "pattern
   readonly ignored?: ReadonlyArray<string>;
 }
 
-/** The `Repo` of `files`, at `/repo`. */
+/** The `Repo` of `files`, at `/repo`, and the Toolchain it runs, which records what it was asked. */
 export const make = Effect.fnUntraced(function* (options: Options) {
   const { files, ignored = [], ...toolchain } = options;
   // Starters are on the real disk, not the one below that holds only `files`.
@@ -211,7 +211,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     Layer.provideMerge(Path.layer),
     Layer.build,
   );
-  return yield* Repo.make({
+  const service = yield* Repo.make({
     starter: (kind) => Effect.provideContext(starter(kind), disk),
     keptFiles: Effect.succeed(
       Object.keys(files)
@@ -219,6 +219,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
         .map((file) => file.slice(ROOT.length + 1)),
     ),
   }).pipe(Effect.provideContext(services));
+  return { service, toolchain: Context.get(services, TestToolchain.TestToolchain) };
 });
 
 /** An existing package as a person names it: its package.json name. */

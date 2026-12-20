@@ -36,6 +36,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | The clock, or time passing | `TestClock`, from `effect/testing` |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |
+| What only a disk or the real tools show: git, symlinks, empty folders, pnpm and vp | A command test on the real disk, never a test below the CLI: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts` |
 
 A helper's file is named in camelCase for what it gives, as an internal module is (#239), such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
 

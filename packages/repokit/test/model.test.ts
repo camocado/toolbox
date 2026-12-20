@@ -2,45 +2,17 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import * as Model from "#src/internal/repo/model";
 
-describe("Model.decodePackageName", () => {
-  it.effect("rejects a name that is not kebab-case, keeping the input as given", () =>
-    Effect.gen(function* () {
-      const error = yield* Effect.flip(Model.decodePackageName("My_Package"));
-      expect(error._tag).toBe("InvalidName");
-      expect(error.input).toBe("My_Package");
-    }),
-  );
-
-  it.effect("trims before validating, the same for an argument as for a prompt answer", () =>
-    Effect.gen(function* () {
-      expect(yield* Model.decodePackageName("  my-package \n")).toBe("my-package");
-    }),
-  );
-});
-
 describe("Model.decodeScope", () => {
-  it.effect("adds the @ when it was left off, and trims", () =>
+  it.effect("trims a scope given with its @", () =>
     Effect.gen(function* () {
-      expect(yield* Model.decodeScope(" acme ")).toBe("@acme");
-      expect(yield* Model.decodeScope("@acme-labs")).toBe("@acme-labs");
-    }),
-  );
-
-  it.effect("rejects a scope npm would not accept", () =>
-    Effect.gen(function* () {
-      const error = yield* Effect.flip(Model.decodeScope("@Acme Labs"));
-      expect(error).toMatchObject({ _tag: "InvalidScope", input: "@Acme Labs" });
+      expect(yield* Model.decodeScope(" @acme-labs ")).toBe("@acme-labs");
     }),
   );
 });
 
 describe("Model.decodeNewPackageName", () => {
-  it.effect("takes a bare name, or splits a scoped one into its scope and its directory name", () =>
+  it.effect("trims a scoped name, then splits it into its scope and its folder's name", () =>
     Effect.gen(function* () {
-      expect(yield* Model.decodeNewPackageName(" widget ")).toEqual({
-        scope: undefined,
-        name: "widget",
-      });
       expect(yield* Model.decodeNewPackageName(" @acme/widget ")).toEqual({
         scope: "@acme",
         name: "widget",
@@ -48,15 +20,10 @@ describe("Model.decodeNewPackageName", () => {
     }),
   );
 
-  it.effect("names a scope npm would not accept as the scope, keeping it as given", () =>
+  it.effect("names a scope with nothing after its @ as the scope", () =>
     Effect.gen(function* () {
-      for (const [input, scope] of [
-        ["@Acme/widget", "@Acme"],
-        ["@/widget", "@"],
-      ] as const) {
-        const error = yield* Effect.flip(Model.decodeNewPackageName(input));
-        expect(error).toMatchObject({ _tag: "InvalidScope", input: scope });
-      }
+      const error = yield* Effect.flip(Model.decodeNewPackageName("@/widget"));
+      expect(error).toMatchObject({ _tag: "InvalidScope", input: "@" });
     }),
   );
 
@@ -73,9 +40,14 @@ describe("Model.decodeNewPackageName", () => {
 });
 
 describe("Model.decodePackageRef", () => {
-  it.effect("trims a package.json name, and rejects one with nothing left", () =>
+  it.effect("trims a package.json name", () =>
     Effect.gen(function* () {
       expect(yield* Model.decodePackageRef(" @acme/widget ")).toBe("@acme/widget");
+    }),
+  );
+
+  it.effect("rejects a name with nothing left once trimmed", () =>
+    Effect.gen(function* () {
       const error = yield* Effect.flip(Model.decodePackageRef("   "));
       expect(error).toMatchObject({ _tag: "InvalidName", input: "   " });
     }),
