@@ -44,6 +44,13 @@ const realRepo = (root: string) =>
     templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
   }).pipe(Layer.provide(Repo.toolchain.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))));
 
+/** Runs an Effect in the Repo at `root`, with a Draft over the disk. */
+const inRealRepo =
+  (root: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
+    Effect.provide(effect, Layer.merge(realRepo(root), Draft.layerFileSystem));
+
 /** Writes `files` under `root`, each text by its path from there. */
 const writeFiles = Effect.fnUntraced(function* (
   root: string,
@@ -81,7 +88,6 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       yield* fs.symlink(real, link);
       yield* Effect.addFinalizer(() => fs.remove(link).pipe(Effect.ignore));
 
-      const repo = realRepo(link);
       yield* Effect.gen(function* () {
         const service = yield* Repo.Repo;
         expect((yield* service.removablePackages).map((listed) => listed.packageName)).toEqual([
@@ -111,7 +117,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         Effect.provideServiceEffect(Findings.Findings, Findings.make),
         Effect.provideService(DryRun.DryRun, false),
         Effect.provideService(Settings.Current, SETTINGS),
-        Effect.provide(Layer.merge(repo, Draft.layerFileSystem)),
+        inRealRepo(link),
       );
     }),
   );
@@ -185,7 +191,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
 
       const checked = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["effect-tsgo", "tsrs"] }),
-      ).pipe(Effect.provide(Layer.merge(realRepo(root), Draft.layerFileSystem)));
+      ).pipe(inRealRepo(root));
       expect(checked.packages).toEqual([
         { packageName: "@acme/a", packagePath: path.join(root, "packages/a"), examples: 3 },
       ]);
@@ -220,7 +226,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       // A compiler no Repo has, wherever the tests run: pnpm exec fails before any check.
       const error = yield* Effect.flatMap(Repo.Repo, (repo) =>
         repo.checkExamples({ compiler: ["no-such-compiler"] }),
-      ).pipe(Effect.provide(Layer.merge(realRepo(root), Draft.layerFileSystem)), Effect.flip);
+      ).pipe(inRealRepo(root), Effect.flip);
       expect(error).toMatchObject({ _tag: "CompilerFailed", compiler: "no-such-compiler" });
       expect(error.message).toMatch(/^no-such-compiler exited [1-9]\d* .*is it installed\?/);
       const left = yield* fs.readDirectory(path.join(root, "packages/a"));

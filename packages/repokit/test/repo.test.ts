@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, Path, type Schema } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, type Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
@@ -88,6 +88,7 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   return yield* Effect.gen(function* () {
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
     Effect.provide(
       Layer.mergeAll(
         Layer.succeed(Settings.Current, settings),
@@ -181,7 +182,7 @@ layer(NodeServices.layer)("Repo", (it) => {
       const repo = Repo.layer({ templatesDir: yield* templatesFixture }).pipe(
         Layer.provide(Layer.succeed(CliKit.Root, root)),
       );
-      return yield* Effect.map(Repo.Repo, ({ root }) => root).pipe(Effect.provide(repo));
+      return Context.get(yield* Layer.build(repo), Repo.Repo).root;
     });
 
     it.effect("loads from it", () =>

@@ -1,15 +1,15 @@
 import { readFileSync } from "node:fs";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
+import * as InMemory from "../InMemory.ts";
 
 /**
  * The Repo and its tools over a real folder and the real `vp ls`: nothing here
@@ -67,6 +67,7 @@ const inRepo = <A, E>(
   effect: Effect.Effect<A, E, Repo.Repo | Toolchain.Toolchain | Draft.Draft>,
 ) =>
   effect.pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
     Effect.provide(
       Repo.layer.pipe(
         Layer.provide(Layer.succeed(CliKit.Root, root)),
@@ -152,7 +153,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         const tools = Toolchain.layer({ packageManagers: [] }).pipe(
           Layer.provide(Layer.succeed(CliKit.Root, yield* fixture(files))),
         );
-        const error = yield* Effect.flip(Effect.provide(Toolchain.Toolchain, tools));
+        const error = yield* Effect.flip(Layer.build(tools));
         expect(error).toMatchObject({ _tag: "UnsupportedPackageManager" });
         expect("found" in error ? error.found : undefined).toBe(found);
       }),
@@ -167,13 +168,10 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         files: ["deno.lock"],
       };
       const root = yield* fixture({ "deno.lock": "" });
-      const tools = yield* Toolchain.Toolchain.pipe(
-        Effect.provide(
-          Toolchain.layer({ packageManagers: [Pnpm.packageManager, deno] }).pipe(
-            Layer.provide(Layer.succeed(CliKit.Root, root)),
-          ),
-        ),
-      );
+      const context = yield* Toolchain.layer({
+        packageManagers: [Pnpm.packageManager, deno],
+      }).pipe(Layer.provide(Layer.succeed(CliKit.Root, root)), Layer.build);
+      const tools = Context.get(context, Toolchain.Toolchain);
       expect(tools.packageManager).toBe("deno");
     }),
   );
@@ -197,9 +195,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         Effect.gen(function* () {
           const patterns = Pnpm.packageManager
             .patterns("/repo")
-            .pipe(
-              Effect.provide(TestDraft.layer({ files: { "/repo/pnpm-workspace.yaml": text } })),
-            );
+            .pipe(InMemory.withFiles({ "/repo/pnpm-workspace.yaml": text }));
           expect(yield* patterns).toEqual([]);
         }),
     );
@@ -209,7 +205,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         const files = { "/repo/pnpm-workspace.yaml": "packages: 1\n" };
         const error = yield* Pnpm.packageManager
           .patterns("/repo")
-          .pipe(Effect.flip, Effect.provide(TestDraft.layer({ files })));
+          .pipe(Effect.flip, InMemory.withFiles(files));
         expect(error).toMatchObject({
           _tag: "InvalidWorkspace",
           path: "/repo/pnpm-workspace.yaml",
@@ -221,7 +217,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   describe("pnpm's catalogs", () => {
     const file = "/repo/pnpm-workspace.yaml";
     const catalogsIn = (files: Readonly<Record<string, string>>) =>
-      Pnpm.packageManager.catalogs("/repo").pipe(Effect.provide(TestDraft.layer({ files })));
+      Pnpm.packageManager.catalogs("/repo").pipe(InMemory.withFiles(files));
 
     it.effect("are those of the workspace file, the unnamed one as default", () =>
       Effect.gen(function* () {
@@ -253,7 +249,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const file = "/repo/pnpm-workspace.yaml";
       const overridesIn = (files: Readonly<Record<string, string>>) =>
-        Pnpm.packageManager.overrides("/repo").pipe(Effect.provide(TestDraft.layer({ files })));
+        Pnpm.packageManager.overrides("/repo").pipe(InMemory.withFiles(files));
       expect(yield* overridesIn({ [file]: "overrides:\n  vite@*: 8.0.0\n" })).toEqual({
         file,
         entries: { "vite@*": "8.0.0" },
@@ -266,7 +262,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
     Effect.gen(function* () {
       const root = yield* fixture({ "yarn.lock": "" });
-      const error = yield* Effect.flip(Effect.provide(Toolchain.Toolchain, toolsAt(root)));
+      const error = yield* Effect.flip(Layer.build(toolsAt(root)));
       expect(error).toMatchObject({ _tag: "UnsupportedPackageManager", found: "yarn" });
       expect(error.message).toContain("uses yarn, which isn't supported yet; supported: pnpm");
     }),
@@ -275,7 +271,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   it.effect("has the formatter only when the Repo has it installed", () =>
     Effect.gen(function* () {
       const formatterIn = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
-        const tools = yield* Effect.provide(Toolchain.Toolchain, toolsAt(yield* fixture(files)));
+        const context = yield* Layer.build(toolsAt(yield* fixture(files)));
+        const tools = Context.get(context, Toolchain.Toolchain);
         return Option.map(tools.formatter, ({ name }) => name);
       });
       expect(yield* formatterIn(PNPM)).toEqual(Option.none());

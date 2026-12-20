@@ -237,7 +237,7 @@ Tests run the CLI in-process with `TestCli.run(program, options)`, from `@camoca
 
 - **Options**: `args`, `terminal`, `cwd` and `colors`. `terminal` is an Effect that queues keys with Effect's `TestTerminal`, such as `TestTerminal.inputText("Ada\n")`. Once they run out, the next question ends as on Ctrl-C, so `Effect.void` cancels the first. Left out, nobody can be asked.
 - **What it gives back**: `code`, `exit`, `stdout`, `stderr`, `frames`, what its questions drew, and `written`, everything the run showed in order, each piece marked `stdout`, `stderr` or `terminal`. It holds that run's output alone, and a run that fails doesn't fail the test: assert on `code`.
-- **What the test provides**: everything else the program needs, such as the file system and process spawner, usually with `NodeServices.layer`. Provide it to `TestCli.run`, not to the program, where it would replace the scripted terminal and arguments.
+- **What the test provides**: everything else the program needs, such as the file system and process spawner, usually with `layer(NodeServices.layer)` around the block of tests. Never provide it to the program, where it would replace the scripted terminal and arguments.
 
 Once a run has a terminal, `Stdio` says so too. A printed value that isn't text reads as Effect's `Formatter` shows it, so `TestCli` needs no platform. This replaces what `references/CLI.md` in the `typescript-effect` skill says of testing a CLI. `TestCli` asserts nothing and imports no platform or test package. See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
 

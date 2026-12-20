@@ -6,7 +6,6 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { NodeServices } from "@effect/platform-node";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import { Effect, FileSystem, Layer, Path } from "effect";
@@ -168,7 +167,7 @@ const starter = (kind: Model.NewKind) =>
   Starters.read({
     templatesDir: fileURLToPath(new URL("../templates", import.meta.url)),
     kind,
-  }).pipe(Effect.provide(NodeServices.layer));
+  });
 
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
   /** Each file, absolute: the same ones the run's Draft holds. */
@@ -180,35 +179,36 @@ export interface Options extends Pick<TestToolchain.Options, "format" | "pattern
 /** The `Repo` of `files`, at `/repo`. */
 export const make = Effect.fnUntraced(function* (options: Options) {
   const { files, ignored = [], ...toolchain } = options;
+  // Starters are on the real disk, not the one below that holds only `files`.
+  const disk = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const members = Object.keys(files)
     .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
+  // Built in the test's scope: the Repo given back goes on using these services.
+  const services = yield* Members.layer({
+    templatesDir: TEMPLATES,
+    sources: Effect.succeed(Object.keys(files)),
+  }).pipe(
+    Layer.provide(LibraryRepo.layer),
+    Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
+    Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
+    Layer.provideMerge(
+      FileSystem.layerNoop({
+        realPath: Effect.succeed,
+        exists: (file) => Effect.succeed(file in files),
+      }),
+    ),
+    Layer.provideMerge(Path.layer),
+    Layer.build,
+  );
   return yield* Repo.make({
-    starter,
+    starter: (kind) => Effect.provideContext(starter(kind), disk),
     keptFiles: Effect.succeed(
       Object.keys(files)
         .filter((file) => !ignored.includes(file))
         .map((file) => file.slice(ROOT.length + 1)),
     ),
-  }).pipe(
-    Effect.provide(
-      Members.layer({
-        templatesDir: TEMPLATES,
-        sources: Effect.succeed(Object.keys(files)),
-      }).pipe(
-        Layer.provide(LibraryRepo.layer),
-        Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
-        Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
-        Layer.provideMerge(
-          FileSystem.layerNoop({
-            realPath: Effect.succeed,
-            exists: (file) => Effect.succeed(file in files),
-          }),
-        ),
-        Layer.provideMerge(Path.layer),
-      ),
-    ),
-  );
+  }).pipe(Effect.provideContext(services));
 });
 
 /** An existing package as a person names it: its package.json name. */

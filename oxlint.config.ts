@@ -1,4 +1,4 @@
-import { correctness, recommended } from "@effect/tsgo/oxlint-presets";
+import { antipattern, correctness, recommended } from "@effect/tsgo/oxlint-presets";
 import { recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
@@ -11,7 +11,7 @@ import type { OxlintConfig } from "vite-plus/lint";
  */
 export default {
   // Our own rules keep packages apart and name module files: see packages/oxlint-plugin.
-  extends: [correctness, recommended, camocado],
+  extends: [antipattern, correctness, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],

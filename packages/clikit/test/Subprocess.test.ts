@@ -37,13 +37,15 @@ const runCli = ({
   );
   const args = ["--json"];
   const program = Command.run(CliKit.withRunMode(command), { version: "1.0.0" }).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- starts the CLI, as a `bin.ts` does
     Effect.provide(CliKit.layer({ rootMarker: "pnpm-workspace.yaml" })),
   );
   // A test that watches the tool while it runs needs streams of its own, nearer than `TestCli`'s.
   return TestCli.run(
     stdio === undefined
       ? program
-      : Effect.provide(program, Stdio.layerTest({ args: Effect.succeed(args), ...stdio })),
+      : // oxlint-disable-next-line effecttsgo/strict-effect-provide -- the streams are one test's own
+        Effect.provide(program, Stdio.layerTest({ args: Effect.succeed(args), ...stdio })),
     { args },
   );
 };
@@ -125,7 +127,10 @@ layer(NodeServices.layer)("Subprocess", (it) => {
          process.stderr.write("compiler notice\\n");
          process.exitCode = 2;`,
       ]);
-      const report = yield* Subprocess.outputAndExitCode({ command }).pipe(Effect.provide(stdio));
+      const report = yield* Subprocess.outputAndExitCode({ command }).pipe(
+        // oxlint-disable-next-line effecttsgo/strict-effect-provide -- the streams are this test's own
+        Effect.provide(stdio),
+      );
       expect(report).toEqual({ output: "type error\n", exitCode: 2 });
       expect(yield* Ref.get(stderr)).toBe("compiler notice\n");
     }),

@@ -1,8 +1,8 @@
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import { NodeServices } from "@effect/platform-node";
-import { describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Ref, type Scope } from "effect";
+import { expect, layer } from "@effect/vitest";
+import { Effect, FileSystem, Path, Ref } from "effect";
 
 /**
  * The disk Draft over a real temporary folder: what reaches the disk, and
@@ -37,18 +37,9 @@ const commit = (dryRun: boolean) =>
     Effect.provideService(DryRun.DryRun, dryRun),
   );
 
-/** Each test gets a fresh Draft on the disk, over Node's filesystem, in a scope of its own. */
-const onNode = <A, E>(
-  effect: Effect.Effect<A, E, Draft.Draft | FileSystem.FileSystem | Path.Path | Scope.Scope>,
-) =>
-  effect.pipe(
-    Effect.provide(Draft.layerFileSystem.pipe(Layer.provideMerge(NodeServices.layer))),
-    Effect.scoped,
-  );
-
-describe("the disk Draft", () => {
-  it.effect("holds writes and removes off the disk until commit", () =>
-    onNode(
+layer(NodeServices.layer)((it) => {
+  it.layer(Draft.layerFileSystem, { buildPerTest: true })("the disk Draft", (it) => {
+    it.effect("holds writes and removes off the disk until commit", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
         const draft = yield* Draft.Draft;
@@ -61,11 +52,9 @@ describe("the disk Draft", () => {
         expect(yield* onDisk(at("README.md"))).toBe("# Toy");
         expect(yield* onDisk(at("old.txt"))).toBe("stale");
       }),
-    ),
-  );
+    );
 
-  it.effect("commits them in order, then runs the after-commit actions in order", () =>
-    onNode(
+    it.effect("commits them in order, then runs the after-commit actions in order", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
         const draft = yield* Draft.Draft;
@@ -102,11 +91,9 @@ describe("the disk Draft", () => {
         expect(yield* onDisk(at("old.txt"))).toBeUndefined();
         expect(yield* onDisk(at("widget/src/index.ts"))).toBeUndefined();
       }),
-    ),
-  );
+    );
 
-  it.effect("removes a symlink, one that leads nowhere included, and not what it leads to", () =>
-    onNode(
+    it.effect("removes a symlink, one that leads nowhere included, and not what it leads to", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
         const fs = yield* FileSystem.FileSystem;
@@ -124,11 +111,9 @@ describe("the disk Draft", () => {
         expect(yield* fs.readDirectory(at(""))).not.toContain("broken");
         expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
       }),
-    ),
-  );
+    );
 
-  it.effect("reads see the run's held changes, over the disk as it is", () =>
-    onNode(
+    it.effect("reads see the run's held changes, over the disk as it is", () =>
       Effect.gen(function* () {
         const { at, root } = yield* folder;
         const draft = yield* Draft.Draft;
@@ -147,13 +132,11 @@ describe("the disk Draft", () => {
         const error = yield* Effect.flip(draft.readFileString(at("old.txt")));
         expect(error.reason._tag).toBe("NotFound");
       }),
-    ),
-  );
+    );
 
-  it.effect(
-    "a commit that fails partway removes only the directories its writes made, and runs no action",
-    () =>
-      onNode(
+    it.effect(
+      "a commit that fails partway removes only the directories its writes made, and runs no action",
+      () =>
         Effect.gen(function* () {
           const { at } = yield* folder;
           const fs = yield* FileSystem.FileSystem;
@@ -177,11 +160,9 @@ describe("the disk Draft", () => {
           expect(yield* onDisk(at("blocked"))).toBe("in the way");
           expect(yield* Ref.get(ran)).toBe(false);
         }),
-      ),
-  );
+    );
 
-  it.effect("makes a new script executable, and no other file", () =>
-    onNode(
+    it.effect("makes a new script executable, and no other file", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
         const fs = yield* FileSystem.FileSystem;
@@ -195,11 +176,9 @@ describe("the disk Draft", () => {
         // As any new file there, by the process's umask.
         expect(yield* mode("notes.md")).toBe(yield* mode("plain.md"));
       }),
-    ),
-  );
+    );
 
-  it.effect("under a dry run writes nothing and runs nothing, and reports the same", () =>
-    onNode(
+    it.effect("under a dry run writes nothing and runs nothing, and reports the same", () =>
       Effect.gen(function* () {
         const { at, root } = yield* folder;
         const fs = yield* FileSystem.FileSystem;
@@ -227,6 +206,6 @@ describe("the disk Draft", () => {
         expect(yield* onDisk(at("README.md"))).toBe("# Toy");
         expect(yield* Ref.get(ran)).toBe(false);
       }),
-    ),
-  );
+    );
+  });
 });

@@ -1,18 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Effect } from "effect";
 import type * as Draft from "@camocado/clikit/Draft";
-import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import * as InMemory from "../InMemory.ts";
 
 const FILE = "/repo/packages/a/package.json";
 
 const inFile = <A, E>(json: object | string, effect: Effect.Effect<A, E, Draft.Draft>) =>
   effect.pipe(
-    Effect.provide(
-      TestDraft.layer({
-        files: { [FILE]: typeof json === "string" ? json : `${JSON.stringify(json, null, 2)}\n` },
-      }),
-    ),
+    InMemory.withFiles({
+      [FILE]: typeof json === "string" ? json : `${JSON.stringify(json, null, 2)}\n`,
+    }),
   );
 
 /** The file's value once `edit` ran, and its keys in order. */
