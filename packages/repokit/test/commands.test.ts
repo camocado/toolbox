@@ -1178,7 +1178,8 @@ layer(NodeServices.layer)((it) => {
       },
     };
 
-    it.effect.each([
+    /** A private and a public Library as `pkg add` creates them: their files and manifests. */
+    const libraries = [
       {
         visibility: "private",
         name: "@repo/widget",
@@ -1233,18 +1234,29 @@ layer(NodeServices.layer)((it) => {
           ...dependencies,
         },
       },
-    ])(
-      "a $visibility Library has exactly its files, and pkg check finds nothing in them",
-      ({ visibility, name, files, manifest: expected }) =>
+    ];
+
+    it.effect.each(libraries)(
+      "a $visibility Library has exactly its files",
+      ({ visibility, name, files }) =>
         Effect.gen(function* () {
-          const { commits, manifest, repo } = yield* inMemory();
+          const { commits, repo } = yield* inMemory();
           const given = ["pkg", "add", name, "--kind", "library", "--visibility", visibility];
           expect((yield* run(repo, given)).code).toBe(0);
           const [commit] = yield* commits;
-          const changes = commit?.changes ?? [];
           const byPath = (all: ReadonlyArray<object>) =>
             all.map((one) => JSON.stringify(one)).sort();
-          expect(byPath(changes)).toEqual(byPath(files));
+          expect(byPath(commit?.changes ?? [])).toEqual(byPath(files));
+        }),
+    );
+
+    it.effect.each(libraries)(
+      "a $visibility Library has the config of its kind, and its name in its IDs, imports and examples",
+      ({ visibility, name, files, manifest: expected }) =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* inMemory();
+          const given = ["pkg", "add", name, "--kind", "library", "--visibility", visibility];
+          expect((yield* run(repo, given)).code).toBe(0);
           expect(yield* manifest("packages/widget")).toEqual(expected);
           const text = (file: string) => repo.draft.readFileString(`${widget}/${file}`);
           expect(JSON.parse(yield* text("tsconfig.json"))).toEqual({
@@ -1253,15 +1265,26 @@ layer(NodeServices.layer)((it) => {
             include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json"],
             compilerOptions: { types: ["node"] },
           });
-          // The package's name is in its IDs, its imports and its doc examples.
           expect(yield* text("src/Greeter.ts")).toContain(`"~${name}/Greeter"`);
           expect(yield* text("src/Greeter.ts")).toContain(`from "${name}/Greeter"`);
           expect(yield* text("test/Greeter.test.ts")).toContain(`from "${name}"`);
+          const written = yield* Effect.forEach(files, ({ path }) =>
+            repo.draft.readFileString(path),
+          );
+          expect(written.filter((contents) => contents.includes("@starter/"))).toEqual([]);
+        }),
+    );
 
+    it.effect.each(libraries)(
+      "a $visibility Library leaves pkg check nothing to find",
+      ({ visibility, name, files }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          const given = ["pkg", "add", name, "--kind", "library", "--visibility", visibility];
+          expect((yield* run(repo, given)).code).toBe(0);
           const written = yield* Effect.forEach(files, ({ path }) =>
             Effect.map(repo.draft.readFileString(path), (contents) => [path, contents] as const),
           );
-          expect(written.filter(([, contents]) => contents.includes("@starter/"))).toEqual([]);
           const after = yield* inMemory({
             files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
           });
@@ -2714,37 +2737,34 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect.each([
-        {
-          file: "stub",
-          path: "/repo/packages/c/bin/bin.mjs",
-          location: "packages/c/bin/bin.mjs",
-          text: TestRepo.buildTemplate("bin.mjs"),
-          missing: "a CLI has no stub for its bins to run",
-          different: "the stub isn't the one rk writes",
-        },
-      ])(
-        "reports the $file missing or changed, and --fix writes it",
-        ({ path, location, text, missing, different }) =>
-          Effect.gen(function* () {
-            const changed = yield* withCli({ [path]: `${text}// changed\n` });
-            const first = yield* run(changed.repo, ["pkg", "check"]);
-            expect(first.code).toBe(1);
-            expect(first.stderr).toContain(`  [${location}]: ${different}\n    --fix rewrites it`);
-            expect((yield* run(changed.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-            expect(yield* changed.repo.draft.readFileString(path)).toBe(text);
+      const STUB = "/repo/packages/c/bin/bin.mjs";
 
-            const { [path]: _gone, ...rest } = {
-              ...TestRepo.PACKAGES,
-              ...TestRepo.publicCli("c"),
-            };
-            const absent = yield* inMemory({ files: rest });
-            const second = yield* run(absent.repo, ["pkg", "check"]);
-            expect(second.code).toBe(1);
-            expect(second.stderr).toContain(`  [${location}]: ${missing}\n    --fix creates it`);
-            expect((yield* run(absent.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-            expect(yield* absent.repo.draft.readFileString(path)).toBe(text);
-          }),
+      it.effect("reports a stub that isn't the one rk writes, and --fix rewrites it", () =>
+        Effect.gen(function* () {
+          const text = TestRepo.buildTemplate("bin.mjs");
+          const { repo } = yield* withCli({ [STUB]: `${text}// changed\n` });
+          const outcome = yield* run(repo, ["pkg", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "  [packages/c/bin/bin.mjs]: the stub isn't the one rk writes\n    --fix rewrites it",
+          );
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          expect(yield* repo.draft.readFileString(STUB)).toBe(text);
+        }),
+      );
+
+      it.effect("reports a missing stub, and --fix creates it", () =>
+        Effect.gen(function* () {
+          const { [STUB]: _gone, ...rest } = { ...TestRepo.PACKAGES, ...TestRepo.publicCli("c") };
+          const { repo } = yield* inMemory({ files: rest });
+          const outcome = yield* run(repo, ["pkg", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "  [packages/c/bin/bin.mjs]: a CLI has no stub for its bins to run\n    --fix creates it",
+          );
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          expect(yield* repo.draft.readFileString(STUB)).toBe(TestRepo.buildTemplate("bin.mjs"));
+        }),
       );
 
       it.effect(
