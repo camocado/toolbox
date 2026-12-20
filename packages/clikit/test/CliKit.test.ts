@@ -929,7 +929,7 @@ describe("a typed confirmation", () => {
     Effect.gen(function* () {
       const frames: Array<string> = [];
       yield* onScreen(["typed"], TestCli.type("no"), { colors: true, frames });
-      expect(frames[0]).toContain("Drop it? Type yes to confirm:");
+      expect(frames[0]).toContain('Drop it? Type "yes" to confirm:');
     }),
   );
 
@@ -1199,6 +1199,38 @@ describe("a choice", () => {
       expect(yield* TestCli.stderr).toContain(
         "so pass --size. Available: small (fits one), large (fits two)\n  toy pick --titled --size <size>",
       );
+    }),
+  );
+
+  it.effect("listed as something else, is listed as that only when nobody can answer", () =>
+    Effect.gen(function* () {
+      const sizeFlag = Flag.String("size").pipe(Flag.optional, Ask.ifMissing);
+      const command = Command.make("toy", { size: sizeFlag }, ({ size }) =>
+        Effect.asVoid(
+          Ask.Select({
+            param: sizeFlag,
+            provided: size,
+            message: "Which size?",
+            choices: Effect.succeed([
+              { title: "small", value: "small", description: "fits one", listedAs: "small (one)" },
+              { title: "large", value: "large", description: "fits two" },
+            ]),
+            what: "sizes",
+          }),
+        ),
+      );
+      expect(yield* TestCli.runCli({ command, args: [] })).toBe(1);
+      expect(yield* TestCli.stderr).toContain("so pass --size. Available: small (one), large\n");
+
+      const frames: Array<string> = [];
+      const keys = [TestCli.press("return")];
+      const machine = { terminal: true, keys, frames };
+      expect(yield* TestCli.runCli({ command, args: [], machine })).toBe(0);
+      expect(linesShown(frames[0])).toEqual([
+        "? Which size? ›",
+        "❯ small   fits one",
+        "  large   fits two",
+      ]);
     }),
   );
 

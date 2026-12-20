@@ -337,6 +337,21 @@ export const String = Effect.fn("Ask.String")(function* (options: StringOptions)
 });
 
 /**
+ * A choice of `Ask.Select` or `Ask.MultiSelect`: Effect's `SelectChoice`, and
+ * how to list it when nobody can pick.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Choice<V> extends EffectPrompt.SelectChoice<V> {
+  /**
+   * What a refusal lists it as, such as a name with its path: its title when
+   * left out. A refusal shows no descriptions.
+   */
+  readonly listedAs?: string | undefined;
+}
+
+/**
  * What `Ask.Select` and `Ask.MultiSelect` take beyond Effect's own select
  * options, whose `choices` are read when the question is asked.
  *
@@ -346,11 +361,7 @@ export const String = Effect.fn("Ask.String")(function* (options: StringOptions)
 export interface Choosing<A, E, R, V = string>
   extends Answering<A>, Omit<EffectPrompt.SelectOptions<string>, "choices"> {
   /** The values to pick from, read only when no value was given. */
-  readonly choices: Effect.Effect<
-    ReadonlyArray<(NoInfer<V> & string) | EffectPrompt.SelectChoice<NoInfer<V>>>,
-    E,
-    R
-  >;
+  readonly choices: Effect.Effect<ReadonlyArray<(NoInfer<V> & string) | Choice<NoInfer<V>>>, E, R>;
   /** What the choices are, such as `templates`, for `EmptyChoices`. */
   readonly what: string;
 }
@@ -383,17 +394,17 @@ export interface MultiSelectOptions<E = never, R = never>
   extends Choosing<ReadonlyArray<string>, E, R>, EffectPrompt.MultiSelectOptions {}
 
 /**
- * The choices `options` offers, each as a `SelectChoice`, and their titles,
- * listed when nobody can pick; failing with `EmptyChoices` when there are none.
+ * The choices `options` offers, each as a `Choice`, and what each is listed
+ * as when nobody can pick; failing with `EmptyChoices` when there are none.
  */
 const offered = Effect.fnUntraced(function* <A, E, R, V>(options: Choosing<A, E, R, V>) {
-  const choices = (yield* options.choices).map((choice): EffectPrompt.SelectChoice<V> =>
+  const choices = (yield* options.choices).map((choice): Choice<V> =>
     typeof choice === "string" ? { title: choice, value: choice } : choice,
   );
   if (choices.length === 0) {
     return yield* new CliKitError.EmptyChoices({ what: options.what });
   }
-  return { choices, available: choices.map((choice) => choice.title) };
+  return { choices, available: choices.map(({ listedAs, title }) => listedAs ?? title) };
 });
 
 /**
@@ -436,12 +447,12 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R, V>(
  * **Details**
  *
  * `choices` runs only when no value was given. A choice is its value, or a
- * `SelectChoice` shown by a title of its own, such as a name with its path
- * beside it, and any value its parameter parses to, such as `true` for a
- * boolean flag. Each choice's description is shown beside it, and may be
+ * `Ask.Choice` shown by a title of its own, with any value its parameter
+ * parses to, such as `true` for a boolean flag. Each choice's description is shown beside it, and may be
  * styled with `Style`. When it comes up empty, this fails with `EmptyChoices`, naming
  * `what` was looked for, whether or not anyone could pick. When nobody can
- * pick, it fails with `MissingInput`, listing the choices as they are shown.
+ * pick, it fails with `MissingInput`, listing the choices by title, or by
+ * `listedAs` for one that has it.
  *
  * **Example** (Choosing a template)
  *
@@ -720,7 +731,7 @@ const yesOrNo = (value: string) =>
  *
  * **Details**
  *
- * `message` is the question alone: it adds `Type yes to confirm:` after it. When nobody can answer, it fails with `MissingInput` naming the flag.
+ * `message` is the question alone: it adds `Type "yes" to confirm:` after it. When nobody can answer, it fails with `MissingInput` naming the flag.
  *
  * **Example** (Confirming a deletion that can't be undone)
  *
@@ -746,7 +757,7 @@ export const ConfirmTyped = Effect.fn("Ask.ConfirmTyped")(function* (options: Co
   return yield* givenOrAsked(confirmed(options.provided), options, () =>
     EffectPrompt.String({
       ...effectOptions(options),
-      message: `${options.message} Type yes to confirm:`,
+      message: `${options.message} Type "yes" to confirm:`,
       default: "",
       validate: yesOrNo,
     }).pipe(EffectPrompt.map((answer) => answer === "yes")),

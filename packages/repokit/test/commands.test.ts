@@ -3278,6 +3278,90 @@ describe("dep rm", () => {
   );
 });
 
+describe("a question that picks a package", () => {
+  /** A frame as it reads, without its escape codes or the spaces that end a line. */
+  const linesShown = (frame = "") =>
+    frame
+      // oxlint-disable-next-line no-control-regex
+      .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
+      .split("\n")
+      .map((line) => line.trimEnd());
+  const everyPackage = [
+    "❯ @acme/a     packages/a",
+    "  @acme/b     packages/b",
+    "  @repo/foo   packages/foo",
+  ];
+  /** A Repo where `@acme/a` depends on `@acme/b`, and on a name no package has. */
+  const withGone = inMemory({
+    files: {
+      ...TestRepo.PACKAGES,
+      ...TestRepo.publicPackage("a", {
+        json: {
+          dependencies: { "@acme/b": "workspace:*" },
+          devDependencies: { "@repo/gone": "workspace:*" },
+        },
+      }),
+    },
+  });
+
+  it.effect.each([
+    { args: ["pkg", "make-public"], choices: ["❯ @repo/foo   packages/foo"] },
+    { args: ["dep", "add"], choices: everyPackage },
+    { args: ["dep", "add", "@acme/a", "--dev"], choices: ["❯ @acme/b   packages/b"] },
+    { args: ["dep", "rm"], choices: everyPackage },
+    {
+      args: ["pkg", "rm"],
+      choices: [
+        "❯ @acme/a     public, packages/a",
+        "  @acme/b     public, packages/b",
+        "  @repo/foo   private, packages/foo",
+      ],
+    },
+  ])("$args shows where each is, beside its name", ({ args, choices }) =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory();
+      const shown: Array<string> = [];
+      expect(yield* run(repo, args, { keys: [], shown })).toBe(130);
+      expect(linesShown(shown[0]).slice(1)).toEqual(choices);
+    }),
+  );
+
+  it.effect("shows the name alone once it is picked", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* inMemory();
+      const shown: Array<string> = [];
+      const keys = [DOWN, DOWN, ENTER, type("n")];
+      expect(yield* run(repo, ["pkg", "rm"], { keys, shown })).toBe(0);
+      expect(shown.flatMap((frame) => linesShown(frame))).toContain(
+        "✔ Which package? …  @repo/foo",
+      );
+    }),
+  );
+
+  it.effect("with nobody to ask, lists a dependency no package is named by its name alone", () =>
+    Effect.gen(function* () {
+      const { repo } = yield* withGone;
+      expect(yield* run(repo, ["dep", "rm", "@acme/a"])).toBe(1);
+      expect(yield* stderr).toContain(
+        "so pass <dependency>. Available: @acme/b (packages/b), @repo/gone\n",
+      );
+    }),
+  );
+
+  it.effect("shows a dependency no package is named by its name alone, and can pick it", () =>
+    Effect.gen(function* () {
+      const { manifest, repo } = yield* withGone;
+      const shown: Array<string> = [];
+      const keys = [DOWN, ENTER, type("y")];
+      expect(yield* run(repo, ["dep", "rm", "@acme/a"], { keys, shown })).toBe(0);
+      expect(linesShown(shown[0]).slice(1)).toEqual(["❯ @acme/b   packages/b", "  @repo/gone"]);
+      expect((yield* manifest("packages/a")).devDependencies ?? {}).not.toHaveProperty(
+        "@repo/gone",
+      );
+    }),
+  );
+});
+
 describe("jsdoc check", () => {
   /** A Repo whose examples have `failures`. */
   const failing = (failures: Repo.ExamplesChecked["failures"]) =>

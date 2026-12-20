@@ -236,7 +236,7 @@ export type NewKind = typeof NewKind.Type;
 
 /**
  * A package as a command offers it to pick: by the name naming it gives back,
- * with where it is beside it.
+ * with what is shown beside it.
  *
  * @internal
  */
@@ -245,26 +245,48 @@ export interface ListedPackage {
   readonly packageName: string;
   /** Its directory, absolute; none for a dependency on a name no package has. */
   readonly packagePath: string | undefined;
+  /** Whether it is public, for a command whose choice turns on it. */
+  readonly visibility?: Visibility;
 }
 
-/**
- * A package as errors and prompts show it: `<name> (<path from the root>)`,
- * or its name alone when no package has it.
- *
- * @internal
- */
-export const showListed = (options: {
+/** A listed package, and what its path is shown from. */
+interface ShowOptions {
   /** The platform's path service. */
   readonly path: Pick<Path.Path, "relative" | "sep">;
   /** The Repo's root, absolute. */
   readonly root: string;
   /** The package to show. */
   readonly listed: ListedPackage;
-}) => {
-  const { path, root, listed } = options;
-  if (listed.packagePath === undefined) {
-    return listed.packageName;
-  }
-  const relative = path.relative(root, listed.packagePath).split(path.sep).join("/");
-  return `${listed.packageName} (${relative})`;
+}
+
+/** Where `listed` is, from the root; none when no package has its name. */
+const relativePath = ({ path, root, listed }: ShowOptions) =>
+  listed.packagePath === undefined
+    ? undefined
+    : path.relative(root, listed.packagePath).split(path.sep).join("/");
+
+/**
+ * What a prompt shows beside a package's name: its visibility when `listed`
+ * gives it, then its path from the root. None when no package has the name.
+ *
+ * @internal
+ */
+export const describeListed = (options: ShowOptions) => {
+  const relative = relativePath(options);
+  const { visibility } = options.listed;
+  return relative === undefined || visibility === undefined
+    ? relative
+    : `${visibility}, ${relative}`;
+};
+
+/**
+ * A package as errors show it: `<name> (<path from the root>)`, or its name
+ * alone when no package has it.
+ *
+ * @internal
+ */
+export const showListed = (options: ShowOptions) => {
+  const { packageName } = options.listed;
+  const relative = relativePath(options);
+  return relative === undefined ? packageName : `${packageName} (${relative})`;
 };

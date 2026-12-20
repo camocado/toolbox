@@ -225,14 +225,18 @@ export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
 });
 
 /** The packages `among` picks, each with a name, sorted by it. */
-const packagesIn = Effect.fnUntraced(function* (
-  among: (repo: Current) => ReadonlyArray<Members.Member>,
-) {
+const packagesIn = Effect.fnUntraced(function* (options: {
+  readonly among: (repo: Current) => ReadonlyArray<Members.Member>;
+  /** Tells each one's visibility, for a list that gives it. */
+  readonly visibilityOf?: (member: Members.Member) => Model.Visibility;
+}) {
+  const { among, visibilityOf } = options;
   const repo = yield* current;
   return among(repo)
     .flatMap((member) => {
       const one = listed({ path: repo.path, member });
-      return one === undefined ? [] : [one];
+      if (one === undefined) return [];
+      return [visibilityOf === undefined ? one : { ...one, visibility: visibilityOf(member) }];
     })
     .sort((a, b) => a.packageName.localeCompare(b.packageName));
 });
@@ -242,14 +246,20 @@ const packagesIn = Effect.fnUntraced(function* (
  *
  * @internal
  */
-export const privatePackages = packagesIn((repo) => managed(repo).among.filter(isPrivate));
+export const privatePackages = packagesIn({
+  among: (repo) => managed(repo).among.filter(isPrivate),
+});
 
 /**
- * Every managed package with a name, sorted by it: what `pkg rm` may delete.
+ * Every managed package with a name, sorted by it, and whether it is public:
+ * what `pkg rm` may delete.
  *
  * @internal
  */
-export const managedPackages = packagesIn((repo) => managed(repo).among);
+export const managedPackages = packagesIn({
+  among: (repo) => managed(repo).among,
+  visibilityOf: (member) => (isPrivate(member) ? "private" : "public"),
+});
 
 /**
  * Every managed package and app with a name, sorted by it: what `dep add` and
@@ -257,7 +267,7 @@ export const managedPackages = packagesIn((repo) => managed(repo).among);
  *
  * @internal
  */
-export const targetPackages = packagesIn((repo) => dependencyTargets(repo).among);
+export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(repo).among });
 
 /**
  * A package found by its `package.json` name, with its folder.

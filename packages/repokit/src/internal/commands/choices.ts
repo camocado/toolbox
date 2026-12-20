@@ -1,9 +1,8 @@
 /**
  * How commands offer packages to pick: each by the name naming it gives back,
- * shown as `<name> (<path>)`, so two packages in folders of one name stay apart.
+ * shown with its path beside it, so two packages in folders of one name stay apart.
  */
 import { Effect, Path, Schema } from "effect";
-import type { Prompt as EffectPrompt } from "effect/cli";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";
@@ -20,10 +19,15 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
 ) {
   const path = yield* Path.Path;
   const { root } = yield* Repo.Repo;
-  return (yield* listed).map((one): EffectPrompt.SelectChoice<string> => ({
-    title: Model.showListed({ path, root, listed: one }),
-    value: one.packageName,
-  }));
+  return (yield* listed).map((one) => {
+    const description = Model.describeListed({ path, root, listed: one });
+    return {
+      title: one.packageName,
+      value: one.packageName,
+      ...(description === undefined ? {} : { description }),
+      listedAs: Model.showListed({ path, root, listed: one }),
+    } satisfies Ask.Choice<string>;
+  });
 });
 
 /**
@@ -50,7 +54,7 @@ export const listingAvailable =
           const available = yield* asChoices(choices);
           return yield* new RepoError.UnknownPackage({
             ...error,
-            available: available.map((choice) => choice.title),
+            available: available.map(({ listedAs }) => listedAs),
           });
         }),
       ),
@@ -58,7 +62,7 @@ export const listingAvailable =
 
 /**
  * The package a command acts on: the one given by its `package.json` name, or
- * else one picked from `choices`, which show each as `<name> (<path>)`.
+ * else one picked from `choices`, which show each by name, with its path beside it.
  *
  * @internal
  */
