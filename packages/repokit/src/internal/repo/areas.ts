@@ -9,10 +9,10 @@
  */
 import { Array, Effect, Option, Path, Schema } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
-import * as AreaFiles from "./area-files.ts";
+import * as AreaFiles from "./areaFiles.ts";
 import * as Clean from "./clean.ts";
 import * as Model from "./model.ts";
-import * as RepoError from "./repo-error.ts";
+import * as RepoError from "./repoError.ts";
 
 const WORK = Clean.AREAS_FOLDER;
 

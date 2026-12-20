@@ -10,7 +10,7 @@ import { Effect, Function, Predicate, Schema } from "effect";
 import { CliError } from "effect/cli";
 import * as Draft from "../Draft.ts";
 import * as Json from "../Json.ts";
-import { isObject } from "../internal/json-text.ts";
+import { isObject } from "../internal/jsonText.ts";
 
 const TypeId = "~@camocado/clikit/repo/PackageJson";
 

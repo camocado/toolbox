@@ -9,10 +9,10 @@
  * @since 1.0.0
  */
 import { Array, Context, Effect, type PlatformError, Ref, Result, Schema } from "effect";
-import { CheckName } from "./internal/check-name.ts";
-import * as DraftWatch from "./internal/draft-watch.ts";
-import * as JsonEdits from "./internal/json-edits.ts";
-import * as JsonText from "./internal/json-text.ts";
+import { CheckName } from "./internal/checkNames.ts";
+import * as DraftWatch from "./internal/draftWatch.ts";
+import * as JsonEdits from "./internal/jsonEdits.ts";
+import * as JsonText from "./internal/jsonText.ts";
 
 /**
  * How a Finding is fixed.

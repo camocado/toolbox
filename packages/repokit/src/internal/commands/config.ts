@@ -7,12 +7,12 @@ import { Command } from "effect/cli";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/model.ts";
-import * as RepoError from "../repo/repo-error.ts";
+import * as RepoError from "../repo/repoError.ts";
 import * as Settings from "../repo/settings.ts";
 import * as Options from "./options.ts";
-import * as SettingFlags from "./setting-flags.ts";
+import * as SettingFlags from "./settingFlags.ts";
 import * as RepoSettings from "./settings.ts";
-import * as SettingsOutput from "./settings-output.ts";
+import * as SettingsOutput from "./settingsOutput.ts";
 
 /** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
 const decodeGiven = <A, E>(

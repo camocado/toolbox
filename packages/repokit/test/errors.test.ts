@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import type { CliError } from "effect/cli";
-import * as RepoError from "#src/internal/repo/repo-error";
+import * as RepoError from "#src/internal/repo/repoError";
 
 /** Every error class `RepoError` exports, by name, as an instance. */
 type Errors = {

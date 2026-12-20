@@ -8,10 +8,10 @@ import * as Output from "@camocado/clikit/Output";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Plan from "../../repo/plan.ts";
 import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repo-error.ts";
+import * as RepoError from "../../repo/repoError.ts";
 import * as Choices from "../choices.ts";
 import * as Options from "../options.ts";
-import * as PlanOutput from "../plan-output.ts";
+import * as PlanOutput from "../planOutput.ts";
 import * as Arguments from "./arguments.ts";
 
 /** @internal */

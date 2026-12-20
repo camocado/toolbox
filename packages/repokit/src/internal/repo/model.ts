@@ -3,7 +3,7 @@
  * an area's name and purpose, and decoding them from what was typed.
  */
 import { Effect, type Path, Schema } from "effect";
-import * as RepoError from "./repo-error.ts";
+import * as RepoError from "./repoError.ts";
 import * as Settings from "./settings.ts";
 
 /**

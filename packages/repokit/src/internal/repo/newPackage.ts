@@ -8,7 +8,7 @@
  */
 import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
 import type * as Model from "./model.ts";
-import * as CliBuild from "./cli-build.ts";
+import * as CliBuild from "./cliBuild.ts";
 import * as Fragments from "./fragments.ts";
 import * as Packages from "./packages.ts";
 

@@ -24,7 +24,7 @@ import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/internal/commands/rk";
-import * as RepoError from "#src/internal/repo/repo-error";
+import * as RepoError from "#src/internal/repo/repoError";
 import * as Settings from "#src/internal/repo/settings";
 import * as Repo from "#src/internal/repo/repo";
 import * as TestRepo from "./TestRepo.ts";

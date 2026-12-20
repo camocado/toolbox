@@ -2,7 +2,7 @@
  * Finding and reading source files on the disk.
  */
 import { Effect, FileSystem, Path, PathFilter } from "effect";
-import { fileSystemFailed } from "./file-system.ts";
+import { fileSystemFailed } from "./fileSystem.ts";
 
 /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
 const anyOf = (names: Iterable<string>) => {

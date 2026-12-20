@@ -19,7 +19,7 @@ import type { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";
-import { detectPackageManager } from "../internal/package-manager-detection.ts";
+import { detectPackageManager } from "../internal/packageManagerDetection.ts";
 import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";
 import type * as PackageManager from "./PackageManager.ts";

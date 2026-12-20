@@ -3,7 +3,7 @@
  * for how many.
  */
 import { Effect } from "effect";
-import * as PlanOutput from "./plan-output.ts";
+import * as PlanOutput from "./planOutput.ts";
 
 /** @internal */
 export const line = (options: {

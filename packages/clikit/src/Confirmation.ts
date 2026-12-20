@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { Flag, Param } from "effect/cli";
 import * as Ask from "./Ask.ts";
 import { DryRun } from "./DryRun.ts";
-import { ReplaceWhenAsked } from "./internal/command-to-run.ts";
+import { ReplaceWhenAsked } from "./internal/commandToRun.ts";
 
 /**
  * The `--auto-confirm` flag to include in a command that confirms before acting.

@@ -39,7 +39,7 @@ const misnamed = (files: ReadonlyArray<string>) => {
     .toSorted();
 };
 
-it("recommended names public modules in PascalCase and internal ones in kebab-case", () => {
+it("recommended names public modules in PascalCase and internal ones in camelCase", () => {
   const right = [
     "packages/lib/src/Draft.ts",
     "packages/lib/src/CliKit.ts",
@@ -51,8 +51,8 @@ it("recommended names public modules in PascalCase and internal ones in kebab-ca
     "packages/lib/src/bin.ts",
     "packages/lib/src/vite-env.d.ts",
     "packages/lib/src/internal/json.ts",
-    "packages/lib/src/internal/repo/repo-error.ts",
-    "packages/lib/src/testing/internal/run-mode.ts",
+    "packages/lib/src/internal/repo/repoError.ts",
+    "packages/lib/src/testing/internal/runMode.ts",
     // Only src/ holds modules.
     "packages/lib/test/TestToolchain.ts",
     "packages/lib/vite.config.ts",
@@ -65,7 +65,7 @@ it("recommended names public modules in PascalCase and internal ones in kebab-ca
     "apps/site/src/internal/RepoError.ts",
     "packages/lib/src/internal/JSONText.tsx",
     "packages/lib/src/internal/RepoError.ts",
-    "packages/lib/src/internal/repo/runMode.ts",
+    "packages/lib/src/internal/repo/run-mode.ts",
     "packages/lib/src/run-mode.ts",
     "packages/lib/src/testing/draft.ts",
   ];

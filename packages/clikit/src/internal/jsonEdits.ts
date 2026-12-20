@@ -4,7 +4,7 @@
  * the recorder that keeps them.
  */
 import { Context, Effect, Equal, type Schema } from "effect";
-import { isObject } from "./json-text.ts";
+import { isObject } from "./jsonText.ts";
 
 /** A value before the edits to it, and after. */
 interface Edit {

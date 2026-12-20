@@ -11,7 +11,7 @@ import { ChildProcess } from "effect/process";
 import type * as Model from "#src/internal/repo/model";
 import type * as Plan from "#src/internal/repo/plan";
 import * as Settings from "#src/internal/repo/settings";
-import * as TsCompiler from "#src/internal/repo/ts-compiler";
+import * as TsCompiler from "#src/internal/repo/tsCompiler";
 import { SETTINGS } from "./settings.ts";
 import * as TestRepo from "./TestRepo.ts";
 import * as TestToolchain from "./TestToolchain.ts";
@@ -88,7 +88,6 @@ const inRepo = Effect.fnUntraced(function* <A, E, R>(
   return yield* Effect.gen(function* () {
     return yield* use(yield* Repo.Repo, root);
   }).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each test has a Repo of its own, and nothing outlives the Effect
     Effect.provide([
       Layer.succeed(Settings.Current, settings),
       Repo.layerAt({ root, templatesDir }).pipe(

@@ -17,7 +17,7 @@ import * as Change from "../Change.ts";
 import type * as Draft from "../Draft.ts";
 import { DryRun } from "../DryRun.ts";
 import { Committed } from "./committed.ts";
-import * as DraftWatch from "./draft-watch.ts";
+import * as DraftWatch from "./draftWatch.ts";
 import * as Paths from "./paths.ts";
 
 /**

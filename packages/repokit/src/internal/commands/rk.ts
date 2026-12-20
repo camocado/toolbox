@@ -6,7 +6,7 @@
 import type { Layer } from "effect";
 import { Command } from "effect/cli";
 import type * as Repo from "../repo/repo.ts";
-import { aiDoc } from "./ai-doc.ts";
+import { aiDoc } from "./aiDoc.ts";
 import { config } from "./config.ts";
 import { dep } from "./dep.ts";
 import { doctor } from "./doctor.ts";

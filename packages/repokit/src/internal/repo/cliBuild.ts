@@ -11,7 +11,7 @@ import type { Schema } from "effect";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";
-import * as PublishFields from "./publish-fields.ts";
+import * as PublishFields from "./publishFields.ts";
 
 /**
  * The build template of the stub.

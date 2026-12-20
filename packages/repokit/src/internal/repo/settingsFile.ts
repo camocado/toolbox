@@ -4,7 +4,7 @@
 import { Effect, Option, Path, Schema, Struct } from "effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Json from "@camocado/clikit/Json";
-import * as RepoError from "./repo-error.ts";
+import * as RepoError from "./repoError.ts";
 import * as Settings from "./settings.ts";
 import { isObject } from "./json.ts";
 
