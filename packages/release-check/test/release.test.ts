@@ -15,7 +15,11 @@ import * as Consumer from "@repo/release-check/Consumer";
 
 const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
 
-/** Runs a test in a throwaway Repo of its own, so it can change it while others run. */
+/**
+ * Runs a test in a throwaway Repo of its own, so it can change it while others
+ * run. Every test that writes into its Repo, or installs or fixes there, needs
+ * it: the shared Repo is read by tests running at the same time.
+ */
 const ownRepo = <A, E, R>(self: Effect.Effect<A, E, R>) =>
   Effect.provide(self, Consumer.layerRepo, { local: true });
 

@@ -353,11 +353,8 @@ export class Packed extends Context.Service<
 /**
  * Packs the Public packages as built, installs `rk` alone from its tarball,
  * and writes out the layout of a throwaway Repo that installs them.
- *
- * @category constructors
- * @since 1.0.0
  */
-export const makePacked = Effect.gen(function* () {
+const makePacked = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = repoRoot(path);
@@ -402,7 +399,7 @@ export const makePacked = Effect.gen(function* () {
  * @category constructors
  * @since 1.0.0
  */
-export const make = Effect.gen(function* () {
+export const makeRepo = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -445,7 +442,7 @@ export const make = Effect.gen(function* () {
  * @category layers
  * @since 1.0.0
  */
-export const layerRepo = Layer.effect(Consumer, make);
+export const layerRepo = Layer.effect(Consumer, makeRepo);
 
 /**
  * The packages packed once, and one throwaway Repo set up from them, with the
