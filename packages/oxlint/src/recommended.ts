@@ -45,6 +45,8 @@ export const recommended = {
     // A public module's exported declarations name no type from an internal module, whose
     // types the build strips from what ships.
     "camocado/no-internal-in-public-types": "error",
+    // Every export of a public module, and the module's header, carries @since and a version.
+    "camocado/since-tags": "error",
     // Errors, type IDs and context keys take the form Effect's own library modules give theirs.
     "camocado/tagged-errors": "error",
     "camocado/effect-ids": "error",

@@ -97,3 +97,19 @@ export const moduleAt = (filename: string): Module | undefined => {
       .join(""),
   };
 };
+
+/**
+ * Whether `filename` is an entry point of a Library, `index.ts` at the root
+ * of its `src/` or of a folder outside `internal/`: what a consumer imports
+ * the package, or a part of it, by.
+ *
+ * @internal
+ */
+export const isLibraryEntryPoint = (filename: string): boolean => {
+  const owner = Packages.ownerOf(path.dirname(filename));
+  if (owner === undefined || nameOf(filename) !== "index" || filename.endsWith(".d.ts")) {
+    return false;
+  }
+  const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
+  return root === "src" && !folders.includes("internal") && isLibrary(owner);
+};
