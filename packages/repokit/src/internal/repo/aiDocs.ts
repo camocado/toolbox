@@ -15,14 +15,10 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
+import * as Routers from "./routers.ts";
 import * as Workspaces from "./workspaces.ts";
 
-/**
- * The name of a folder's router.
- *
- * @internal
- */
-export const ROUTER = "ROUTER.md";
+const { ROUTER } = Routers;
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
@@ -65,26 +61,6 @@ const aiDocsFilter = PathFilter.select(
 
 /** Whether a file, from the root, is in what `PATTERNS` match or under it. */
 const isAiDoc = (file: string) => !PathFilter.excludes(aiDocsFilter, file);
-
-/**
- * The path a URL leads to, from the file it is in; none for one on the web, with
- * any other scheme, or that is only a `#heading`.
- *
- * @internal
- */
-export const pathOf = (url: string): ReadonlyArray<string> => {
-  const [written = ""] = url.split("#");
-  if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
-    return [];
-  }
-  // A `%` that encodes nothing is part of the name.
-  return [
-    Result.getOrElse(
-      Result.try(() => decodeURIComponent(written)),
-      () => written,
-    ),
-  ];
-};
 
 /** A Markdown file being checked. */
 interface Doc {
@@ -209,7 +185,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     ...pointers.images.map((url) => ({ url, says: "shows the image" })),
   ];
   for (const { url, says } of pointing) {
-    for (const to of pathOf(url)) {
+    for (const to of Markdown.pathOf(url)) {
       const target = path.resolve(dir, to);
       // Outside the Repo, what is there differs by machine.
       if (!isUnder({ target, folder: root })) {
@@ -276,7 +252,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   const { location, dir, pointers } = doc;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const linked = pointers.links.flatMap(pathOf).map((to) => path.resolve(dir, to));
+  const linked = pointers.links.flatMap(Markdown.pathOf).map((to) => path.resolve(dir, to));
   const inDir = files
     .filter((file) => file.startsWith(`${dir}${path.sep}`))
     .map((file) => path.relative(dir, file).split(path.sep));
@@ -284,11 +260,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
     inDir.flatMap(([first = "", ...deeper]) => {
       const target = path.join(dir, first);
       if (deeper.length > 0) {
-        const isLinked = linked.some(
-          (to) =>
-            to === target ||
-            (to.startsWith(`${target}${path.sep}`) && path.basename(to) === ROUTER),
-        );
+        const isLinked = linked.some((to) => Routers.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
       return !isMarkdown(first) || first === ROUTER || linked.includes(target)

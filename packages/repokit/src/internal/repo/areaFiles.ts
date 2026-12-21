@@ -13,8 +13,8 @@ const titleOf = (name: Model.AreaName) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
 
 /**
- * The files of `work/` itself. Its router's `## Areas` is where each area's
- * line goes.
+ * The files of `work/` itself. Each area's entry goes in its router, after
+ * the glossary's.
  *
  * @internal
  */
@@ -22,8 +22,6 @@ export const work: Files = {
   "ROUTER.md": `# Work
 
 - [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area. Read before an area's own glossary.
-
-## Areas
 `,
   "GLOSSARY.md": `# Work
 

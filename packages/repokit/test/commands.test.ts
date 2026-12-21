@@ -5387,9 +5387,6 @@ layer(NodeServices.layer)((it) => {
       "# Work",
       "",
       "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area. Read before an area's own glossary.",
-      "",
-      "## Areas",
-      "",
       `- [finance/](./finance/_ai-docs/ROUTER.md): ${PURPOSE}`,
       "",
     ].join("\n");
@@ -5550,9 +5547,15 @@ layer(NodeServices.layer)((it) => {
           "# Ours\n\n## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\n## More\n\ntext\n",
       },
       {
-        name: "no areas section",
+        name: "no entries",
         before: "# Ours\n\ntext\n",
-        after: "# Ours\n\ntext\n\n## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n",
+        after: "# Ours\n\ntext\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n",
+      },
+      {
+        name: "entries but none to a router",
+        before: "# Ours\n\n- [GLOSSARY.md](./GLOSSARY.md): terms.\n\ntext\n",
+        after:
+          "# Ours\n\n- [GLOSSARY.md](./GLOSSARY.md): terms.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\ntext\n",
       },
       {
         name: "a section inside its areas",
@@ -5560,7 +5563,7 @@ layer(NodeServices.layer)((it) => {
         after:
           "## Areas\n\n- [a/](./a/_ai-docs/ROUTER.md): a.\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n\n### Archived\n\n- old\n",
       },
-    ])("a work/ROUTER.md with $name only gains the area's line", ({ before, after }) =>
+    ])("a work/ROUTER.md with $name only gains the area's entry", ({ before, after }) =>
       Effect.gen(function* () {
         const { at, fs, read, run } = yield* repoOnRealDisk({ "work/ROUTER.md": before });
         expect((yield* run(add("finance", "money."))).code).toBe(0);
@@ -5569,17 +5572,19 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("the line an area deleted since left in work/ROUTER.md is replaced", () =>
-      Effect.gen(function* () {
-        const { read, run } = yield* repoOnRealDisk({
-          "work/ROUTER.md":
-            "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): old.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
-        });
-        expect((yield* run(add("finance", "money."))).code).toBe(0);
-        expect(yield* read("work/ROUTER.md")).toBe(
-          "## Areas\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
-        );
-      }),
+    it.effect(
+      "the entry an area deleted since left in work/ROUTER.md is replaced, however it links",
+      () =>
+        Effect.gen(function* () {
+          const { read, run } = yield* repoOnRealDisk({
+            "work/ROUTER.md":
+              "# Work\n\n- [finance](finance/): old.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+          });
+          expect((yield* run(add("finance", "money."))).code).toBe(0);
+          expect(yield* read("work/ROUTER.md")).toBe(
+            "# Work\n\n- [finance/](./finance/_ai-docs/ROUTER.md): money.\n- [a/](./a/_ai-docs/ROUTER.md): a.\n",
+          );
+        }),
     );
 
     it.effect("what git ignores gains only what is missing", () =>
@@ -5616,6 +5621,22 @@ layer(NodeServices.layer)((it) => {
       "work/_adrs/0001-one.md": "# One\n",
     };
     const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
+
+    it.effect(
+      "removes the area's entry however it links, and leaves the router's other lines",
+      () =>
+        Effect.gen(function* () {
+          const { read, run } = yield* repoOnRealDisk({
+            ...FILES,
+            "work/ROUTER.md":
+              "# Work\n\nAbout finance/.\n\n- [finance](finance/): money.\n- [money](<./finance/_ai-docs/ROUTER.md#top>): again.\n- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.\n",
+          });
+          expect((yield* run(rm("finance", "--auto-confirm"))).code).toBe(0);
+          expect(yield* read("work/ROUTER.md")).toBe(
+            "# Work\n\nAbout finance/.\n\n- [client-work/](./client-work/_ai-docs/ROUTER.md): briefs.\n",
+          );
+        }),
+    );
 
     it.effect(
       "--auto-confirm deletes the area and its line in work/ROUTER.md, and nothing else",
