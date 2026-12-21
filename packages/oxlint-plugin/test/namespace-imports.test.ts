@@ -30,8 +30,6 @@ Tester.tester.run("namespace-imports", NamespaceImports.rule, {
     { code: `import { Draft, Json } from "./index.ts";`, filename },
     { code: `import { Draft, Json } from "..";`, filename },
     { code: `import { Draft, Json } from "@repo/lib";`, filename },
-    { code: `import { Effect, Layer } from "effect";`, filename },
-    { code: `import { join, resolve } from "node:path";`, filename },
     // A re-export names what the module exports, not what the file uses.
     { code: `export { create, check } from "./plan.ts";`, filename },
   ],

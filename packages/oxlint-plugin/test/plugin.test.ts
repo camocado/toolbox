@@ -6,6 +6,6 @@ it("recommended loads this package under the plugin's own name", () => {
   expect(recommended.jsPlugins).toEqual([{ name: "camocado", specifier: "@camocado/oxlint" }]);
 });
 
-it("recommended turns on no built-in plugin, so extending it leaves a Repo's own on", () => {
+it("recommended turns on no built-in plugin, so extending it never changes which a Repo has on", () => {
   expect(recommended.plugins).toEqual([]);
 });
