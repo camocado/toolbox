@@ -10,7 +10,7 @@ Done when the operator has named the target repo.
 
 ## 2. Write
 
-**`ai-docs/ISSUE-TRACKER.md`**, with the confirmed target repo, and a line for it in `ai-docs/ROUTER.md`:
+**`ai-docs/ISSUE-TRACKER.md`**, with the confirmed target repo, and a line for it in `ai-docs/index.md`:
 
 ```md
 # Issue tracker

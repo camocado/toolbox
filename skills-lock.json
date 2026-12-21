@@ -29,8 +29,8 @@
       "sourceType": "github"
     },
     "domain-modeling": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "0e89299bac599608dc36de7a873a191398fa19077b679b9ae49af95968d16bdd",
+      "commit": "0446ce3209919b0d2db6b626a855495ad4a4f153",
+      "computedHash": "1b5b04a36bf28db8c02c584e4330cd7116f844007d88f99572f2c24e1ce9cd8c",
       "skillPath": "skills/core/domain-modeling/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -92,15 +92,15 @@
       "sourceType": "github"
     },
     "mode-base": {
-      "commit": "5616e07b6a3f5d45a701a3876f382f5de2912c77",
-      "computedHash": "08d5b54ba35a98cb146599753edc8cfe8574980a0c0077cfde11c753cd6b361e",
+      "commit": "0446ce3209919b0d2db6b626a855495ad4a4f153",
+      "computedHash": "ac39981a2dc25948fb0b0f0192d9c1f1a73b9af37d7e87ef156d6b638e36ee04",
       "skillPath": "skills/core/mode-base/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
     },
     "mode-engineering": {
-      "commit": "03c85bd2840164e2ad9868906066e4c04f79066b",
-      "computedHash": "6df7a73f7ff6c794919a8622f48f80193de17ce92e0cb8998ea501a9a3171ef4",
+      "commit": "0446ce3209919b0d2db6b626a855495ad4a4f153",
+      "computedHash": "5871a3809532c0224c82da65cc89fbb920852fd27a9ac2ae6306c4df599b076b",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -365,8 +365,8 @@
       "sourceType": "github"
     },
     "use-issue-tracker": {
-      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
-      "computedHash": "536f5536b6d9e070a1894bff0498744defa48c16d917d8797431e24bbbebcb5f",
+      "commit": "0446ce3209919b0d2db6b626a855495ad4a4f153",
+      "computedHash": "5043583783129c767dd3e32b57972b1214a68c8ec90921963117c263436cf07f",
       "skillPath": "skills/engineering/use-issue-tracker/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

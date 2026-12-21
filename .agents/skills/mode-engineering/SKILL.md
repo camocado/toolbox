@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Read `../mode-base/SKILL.md` from this skill's folder first, unless it's already in this session. It says where skills live.
 
-Your docs folder is `ai-docs/` at the repo root: what agents know about the repo and its code. If it doesn't exist when you first write to it, create it with its `ROUTER.md` and `GLOSSARY.md`, in the formats [[domain-modeling]] gives. Your temp folder is `ai-docs/_tmp/`, and your outbox `ai-docs/_outbox/`.
+Your docs folder is `ai-docs/` at the repo root: what agents know about the repo and its code. If it doesn't exist when you first write to it, create it with its `index.md` and `GLOSSARY.md`, in the formats [[domain-modeling]] gives. Your temp folder is `ai-docs/_tmp/`, and your outbox `ai-docs/_outbox/`.
 
 A published package's own `ai-docs/`, beside its `package.json`, is its usage docs: written for an agent using the package in another repo, and shipped with it. Change them in step with what the package promises, and keep them about using it: what working on the repo needs goes in your docs folder, which links to them.
 

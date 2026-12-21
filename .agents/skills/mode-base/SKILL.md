@@ -17,7 +17,7 @@ A skill missing from disk isn't installed. In the main session, tell the operato
 
 ## Docs
 
-Your **docs folder** holds what agents know about your work: the one your mode names. Start at its `ROUTER.md`. Its docs override a skill where the two conflict.
+Your **docs folder** holds what agents know about your work: the one your mode names. Start at its `index.md`. Its docs override a skill where the two conflict.
 
 Assume your environment is ephemeral: the next agent to work in this repo may start on another machine, with none of this one's state. Save nothing to your agent's memory or anywhere outside the repo. What should outlast the session goes in your docs folder.
 

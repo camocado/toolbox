@@ -12,7 +12,7 @@ Actively build and sharpen the project's domain model as you design. This is the
 
 ```
 <docs folder>/
-├── ROUTER.md          entry point
+├── index.md           entry point
 ├── GLOSSARY.md        terms used here
 ├── _adrs/             decisions made here
 └── bookkeeping/       an ordinary subfolder
@@ -60,4 +60,4 @@ If any of the three is missing, skip the ADR. Use the format in [ADR-FORMAT.md](
 
 ### Keep the routers current
 
-When you add, rename or remove a file or folder in a docs folder, update its parent's `ROUTER.md` in the same change. Use the rules in [ROUTER-FORMAT.md](./ROUTER-FORMAT.md).
+When you add, rename or remove a file or folder in a docs folder, update its parent's `index.md` in the same change. Use the rules in [INDEX-FORMAT.md](./INDEX-FORMAT.md).
