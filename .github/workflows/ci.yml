@@ -65,6 +65,16 @@ jobs:
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 15
     steps:
+      # Defender scans every file an install writes, and the release check
+      # installs about thirty throwaway Repos. Off on this throwaway runner;
+      # the step says whether it took.
+      - name: Turn off Defender's real-time scanning
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $true
+          "Real-time protection on: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
