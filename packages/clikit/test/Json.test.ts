@@ -64,11 +64,19 @@ describe("a JSON edit", () => {
   );
 
   it.effect.each([
-    { indent: "a tab", text: '{\n\t"name": "widget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}\n' },
-    { indent: "four spaces", text: '{\n    "name": "widget"\n}\n' },
-  ])("keeps the file's indent of $indent", ({ text }) =>
+    {
+      indent: "a tab",
+      text: '{\n\t"name": "widget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}\n',
+      after: '{\n\t"name": "gadget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}\n',
+    },
+    {
+      indent: "four spaces",
+      text: '{\n    "name": "widget"\n}\n',
+      after: '{\n    "name": "gadget"\n}\n',
+    },
+  ])("keeps the file's indent of $indent", ({ text, after }) =>
     Effect.gen(function* () {
-      expect(yield* edited(text, set("name", "gadget"))).toBe(text.replace("widget", "gadget"));
+      expect(yield* edited(text, set("name", "gadget"))).toBe(after);
     }),
   );
 

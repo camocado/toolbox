@@ -95,6 +95,21 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "reports a write over a file on the disk as an update, and a new one as a create",
+      () =>
+        Effect.gen(function* () {
+          const { at } = yield* folder;
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(at("README.md"), "# Changed");
+          yield* draft.writeFileString(at("widget/package.json"), "{}");
+          expect((yield* commit(true)).changes).toEqual([
+            { _tag: "Update", path: at("README.md") },
+            { _tag: "Create", path: at("widget/package.json") },
+          ]);
+        }),
+    );
+
     it.effect("removes a symlink, one that leads nowhere included, and not what it leads to", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;

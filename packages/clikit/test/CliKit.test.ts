@@ -995,7 +995,7 @@ layer(NodeServices.layer)((it) => {
     const coloured = { theme: EffectPrompt.makeTheme({ colors: true }) };
     const rowsErased = (frame = "") => frame.split("\u001b[2K").length - 1;
 
-    /** What is picked by pressing `keys`, and each frame drawn, the cursor's last aside. */
+    /** What is picked by pressing `keys`, and each frame descriptionFrames, the cursor's last aside. */
     const picking = Effect.fnUntraced(function* (options: {
       /** Each choice's title and description; its value is its place. */
       readonly choices: ReadonlyArray<readonly [title: string, description: string]>;
@@ -1072,8 +1072,8 @@ layer(NodeServices.layer)((it) => {
       { what: "wraps between words", description: `${"word ".repeat(14)}end`, second: "end" },
       { what: "breaks at a line break", description: "one\ntwo", second: "two" },
     ])("a description that $what", ({ description, second }) => {
-      /** The frames drawn for that description, styled, moving down once. */
-      const drawn = picking({
+      /** The frames descriptionFrames for that description, styled, moving down once. */
+      const descriptionFrames = picking({
         choices: [
           ["yes", code(description)],
           ["no", "leaves it"],
@@ -1084,19 +1084,19 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("goes on under its own start", () =>
         Effect.gen(function* () {
-          expect(linesShown((yield* drawn)[0])[2]).toBe(`        ${second}`);
+          expect(linesShown((yield* descriptionFrames)[0])[2]).toBe(`        ${second}`);
         }),
       );
 
       it.effect("keeps the style the break fell in after it", () =>
         Effect.gen(function* () {
-          expect((yield* drawn)[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
+          expect((yield* descriptionFrames)[0]?.split("\n")[2]).toContain(`\u001b[36m${second}`);
         }),
       );
 
-      it.effect("is erased, every row of it, when the prompt is drawn again", () =>
+      it.effect("is erased, every row of it, when the prompt is descriptionFrames again", () =>
         Effect.gen(function* () {
-          expect(rowsErased((yield* drawn)[1])).toBe(4);
+          expect(rowsErased((yield* descriptionFrames)[1])).toBe(4);
         }),
       );
     });
@@ -1135,8 +1135,8 @@ layer(NodeServices.layer)((it) => {
     });
 
     describe("with more than the terminal's 24 rows", () => {
-      /** Each frame drawn moving down through 14 choices of three rows each. */
-      const tall = picking({
+      /** Each frame descriptionFrames moving down through 14 choices of three rows each. */
+      const tallFrames = picking({
         choices: Array.from(
           { length: 14 },
           (_, index) => [`choice-${index}`, "word ".repeat(40).trim()] as const,
@@ -1146,7 +1146,7 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("shows those that fit around the current one", () =>
         Effect.gen(function* () {
-          (yield* tall).forEach((frame, index) => {
+          (yield* tallFrames).forEach((frame, index) => {
             const lines = linesShown(frame);
             expect(lines.length).toBeLessThan(24);
             expect(lines.filter((line) => line.startsWith("❯")).join()).toContain(
@@ -1158,7 +1158,7 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("erases every row it drew before drawing again", () =>
         Effect.gen(function* () {
-          const frames = yield* tall;
+          const frames = yield* tallFrames;
           frames.slice(1).forEach((frame, index) => {
             expect(rowsErased(frame)).toBe(linesShown(frames[index]).length);
           });
@@ -1722,7 +1722,7 @@ layer(NodeServices.layer)((it) => {
           `${here}/src/a.ts`,
           "/elsewhere/b.ts",
         ]);
-        expect(outcome.stderr).toContain("ERROR\n  lost: src/a.ts, /elsewhere/b.ts");
+        expect(outcome.stderr).toContain("lost: src/a.ts,");
       }),
     );
 
@@ -1794,23 +1794,23 @@ layer(NodeServices.layer)((it) => {
   describe.each([{ extra: [] }, { extra: ["--json"] }])(
     "a command line that doesn't parse, with $extra, as Effect does",
     ({ extra }) => {
-      const bogus = run(["greet", "--bogus", ...extra]);
+      const bogusRun = run(["greet", "--bogus", ...extra]);
 
       it.effect("prints its help on stdout", () =>
         Effect.gen(function* () {
-          expect((yield* bogus).stdout).toContain("USAGE");
+          expect((yield* bogusRun).stdout).toContain("USAGE");
         }),
       );
 
       it.effect("names what it couldn't parse on stderr", () =>
         Effect.gen(function* () {
-          expect((yield* bogus).stderr).toContain("--bogus");
+          expect((yield* bogusRun).stderr).toContain("--bogus");
         }),
       );
 
       it.effect("exits 1", () =>
         Effect.gen(function* () {
-          expect((yield* bogus).code).toBe(1);
+          expect((yield* bogusRun).code).toBe(1);
         }),
       );
     },

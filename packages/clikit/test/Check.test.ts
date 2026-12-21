@@ -122,12 +122,32 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect.each([{ flags: [] }, { flags: ["--fix"] }])(
-      "that finds nothing, with $flags, exits 0 printing nothing as text",
+      "that finds nothing, with $flags, exits 0",
       ({ flags }) =>
         Effect.gen(function* () {
-          const { code, stdout } = yield* runCheck(nothing, flags);
-          expect({ code, stdout }).toEqual({ code: 0, stdout: "" });
+          expect((yield* runCheck(nothing, flags)).code).toBe(0);
         }),
+    );
+
+    it.effect.each([{ flags: [] }, { flags: ["--fix"] }])(
+      "that finds nothing, with $flags, prints nothing as text",
+      ({ flags }) =>
+        Effect.gen(function* () {
+          expect((yield* runCheck(nothing, flags)).stdout).toBe("");
+        }),
+    );
+
+    it.effect.each([
+      { finds: "something fixable", flags: [], wrong: { fixable: true, needsDecision: false } },
+      {
+        finds: "what needs a decision, after --fix",
+        flags: ["--fix"],
+        wrong: { fixable: true, needsDecision: true },
+      },
+    ])("that finds $finds exits 1", ({ flags, wrong }) =>
+      Effect.gen(function* () {
+        expect((yield* runCheck(wrong, flags)).code).toBe(1);
+      }),
     );
 
     it.effect("keeps a path given to it as typed in the command that fixes", () =>
@@ -141,8 +161,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("fails listing every Finding, fixable ones first", () =>
       Effect.gen(function* () {
-        const { code, stderr } = yield* runCheck({ fixable: true, needsDecision: true });
-        expect(code).toBe(1);
+        const { stderr } = yield* runCheck({ fixable: true, needsDecision: true });
         expect(stderr).toContain(
           [
             "ERROR",
@@ -233,7 +252,6 @@ layer(NodeServices.layer)((it) => {
     it.effect("then fails, saying what it changed and what needs a decision", () =>
       Effect.gen(function* () {
         const run = yield* runCheck({ fixable: true, needsDecision: true }, ["--fix"]);
-        expect(run.code).toBe(1);
         expect(run.stderr).toContain(
           [
             "[updated] a.txt",
@@ -562,6 +580,14 @@ layer(NodeServices.layer)((it) => {
         flags,
       );
     };
+
+    it.effect("counts the Findings of every check, and suggests its own --fix", () =>
+      Effect.gen(function* () {
+        expect((yield* runDoctor()).stderr).toContain(
+          "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
+        );
+      }),
+    );
 
     it.effect("names the check each Finding came from, fixable ones first", () =>
       Effect.gen(function* () {
