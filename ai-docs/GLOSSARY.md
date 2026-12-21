@@ -57,7 +57,7 @@ A package under `apps/`, at any depth: it is deployed, never published, and may 
 _Avoid_: application, import-only package, service
 
 **AI docs**:
-The Markdown files that tell agents about a Repo: those in `ai-docs/`, and in `work/` the ones every area shares and each area's own.
+The Markdown files that tell agents about a Repo and its Public packages: those in `ai-docs/`, and in `work/` the ones every area shares and each area's own.
 _Avoid_: agent docs, knowledge base
 
 **Area**:
@@ -83,6 +83,10 @@ _Avoid_: npm scope, publish scope
 **Public package**:
 A package published to npm under the Public scope, so other Repos can install it.
 _Avoid_: published package, external package
+
+**Usage docs**:
+The AI docs a Public package ships, for agents using it in another Repo: the `usage/` folder in that package's folder of `ai-docs/`. The rest of `ai-docs/` is about working on the Repo, and never ships.
+_Avoid_: agent docs, consumer docs, LLMS.md
 
 **Library**:
 A package other code imports: it ships one module for each of its own, with their types and source beside them.
