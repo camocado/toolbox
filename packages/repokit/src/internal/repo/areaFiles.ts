@@ -24,7 +24,7 @@ const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
  *
  * @internal
  */
-export const workRouter = AiDocsRouter.make({
+export const workRouter: AiDocsRouter.Template = {
   title: "Work",
   intro: `The work in this Repo that isn't code, by area: each area is a folder here, \`work/<area>/\`, with its own AI docs in \`_ai-docs/\`, and its own ${AREA_FOLDERS}, which the glossary describes. What every area shares is here: open an area's router before working in that area.`,
   description: [],
@@ -32,7 +32,7 @@ export const workRouter = AiDocsRouter.make({
   entries: [
     "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area, the folders each area has among them. Read before an area's own glossary.",
   ],
-});
+};
 
 /**
  * The glossary of `work/` itself. It says what an area's folders are for, once,

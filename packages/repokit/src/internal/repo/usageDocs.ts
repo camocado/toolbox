@@ -110,15 +110,15 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const fromManifest =
     description.length === 0 ? "" : "rk wrote this from the package's description. ";
   if (!(yield* draft.exists(router))) {
-    yield* draft.writeFileString(
-      router,
-      AiDocsRouter.make({
+    yield* AiDocsRouter.create({
+      file: router,
+      template: {
         title: packageName,
         intro: `The Usage docs of \`${packageName}\`, for an agent using it in another Repo, which reads them from \`node_modules/${packageName}/ai-docs/\`. They ship with the package, so each link leads to a file it ships.`,
         description,
         hint: `${fromManifest}Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry for each.`,
-      }),
-    );
+      },
+    });
   }
 
   const { unscoped } = Packages.splitName(packageName);
@@ -127,25 +127,25 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
   yield* AiDocsRouter.addEntry({
     file: path.join(folder, AiDocsRouter.FILE),
-    whenMissing: AiDocsRouter.make({
+    whenMissing: {
       title: unscoped,
       intro: `\`${fromRoot}\`, the Public package \`${packageName}\`: what working on it in this Repo needs. What an agent using it in another Repo needs is in its Usage docs, which ship with it.`,
       description,
       hint: `${fromManifest}Say what the package is for, how it is built, and what an agent should know before changing it.`,
-    }),
+    },
     folder: path.dirname(router),
     existing: "kept",
     entry: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
   });
   yield* AiDocsRouter.addEntry({
     file: path.join(docs, AiDocsRouter.FILE),
-    whenMissing: AiDocsRouter.make({
+    whenMissing: {
       title: "AI Docs",
       intro:
         "What agents know about this Repo and its code, beyond what the code and its doc comments say. Nothing here ships with a package. Start here, and open only what the task needs.",
       description: [],
       hint: "Say what this Repo is for, how it is laid out, and what an agent should know before working in it.",
-    }),
+    },
     folder,
     existing: "kept",
     entry: `- [${unscoped}/](./${unscoped}/${AiDocsRouter.FILE}): \`${packageName}\`. Open before working on it.`,

@@ -89,22 +89,29 @@ const DESCRIPTION_HEADING = "## Description";
 const ROUTER_HEADING = "## Router";
 
 /**
- * The text of a new router: its title; `intro`, what its folder is, which rk
- * knows; its description, what the folder is for, as far as rk knows it, and a
- * hint, to the person who will rewrite or expand it, as an HTML comment, which
- * no link reader takes for a link; and its block, holding `entries`.
+ * What rk knows of a new router: its title; `intro`, what its folder is; its
+ * description, what the folder is for, as far as rk knows it; a hint, to the
+ * person who will rewrite or expand it; and the entries it starts with.
  *
  * @internal
  */
-export const make = (options: {
+export interface Template {
   readonly title: string;
   readonly intro: string;
   /** Paragraphs; none when rk knows nothing of the folder's purpose, so the hint stands alone. */
   readonly description: ReadonlyArray<string>;
   readonly hint: string;
   readonly entries?: ReadonlyArray<string>;
-}) => {
-  const { title, intro, description, hint, entries = [] } = options;
+}
+
+/**
+ * The text of a new router from `template`: the hint is an HTML comment, which
+ * no link reader takes for a link, and the block holds its entries.
+ *
+ * @internal
+ */
+export const make = (template: Template) => {
+  const { title, intro, description, hint, entries = [] } = template;
   return `${[
     `# ${title}`,
     intro,
@@ -209,6 +216,82 @@ const ENTRY = /^- \[[^\]]+\]\([^)]+\): \S/;
 export const notEntries = (inside: ReadonlyArray<Inside>) =>
   inside.map(({ text }) => text).filter((line) => line.trim() !== "" && !ENTRY.test(line));
 
+/** What an entry rk adds for something already in a folder says, which only a person can. */
+const UNDESCRIBED =
+  "rk listed this when it wrote this router: say what it holds and when to open it.";
+
+/**
+ * An entry for each thing already in `folder`, absolute, that its router
+ * must list, as `ai-doc check` holds it to: each Markdown file but the router,
+ * and each folder with something in it, by its router when it has one. A dot
+ * file or folder is none. `target` is what each leads to, absolute.
+ */
+const entriesBeside = Effect.fnUntraced(function* (folder: string) {
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  if (!(yield* draft.exists(folder))) {
+    return [];
+  }
+  const entries: Array<{ readonly target: string; readonly entry: string }> = [];
+  for (const name of yield* draft.readDirectory(folder)) {
+    if (name.startsWith(".") || name === FILE) {
+      continue;
+    }
+    if (name.endsWith(".md")) {
+      entries.push({
+        target: path.join(folder, name),
+        entry: `- [${name}](./${name}): ${UNDESCRIBED}`,
+      });
+      continue;
+    }
+    // Only a folder can be read as one: a file that isn't Markdown is no entry.
+    const inside = yield* Effect.option(draft.readDirectory(path.join(folder, name)));
+    if (Option.isSome(inside) && inside.value.length > 0) {
+      const link = inside.value.includes(FILE) ? `./${name}/${FILE}` : `./${name}/`;
+      entries.push({
+        target: path.join(folder, name),
+        entry: `- [${name}/](${link}): ${UNDESCRIBED}`,
+      });
+    }
+  }
+  return entries;
+});
+
+/**
+ * The text of a new router `file`, absolute, from `template`, with an entry
+ * after its own for each thing already beside it that none of them leads to,
+ * so `ai-doc check` passes on it. `adding`, absolute, is a folder an entry is
+ * about to be added for, which needs none from here.
+ */
+const textOfNew = Effect.fnUntraced(function* (file: string, template: Template, adding?: string) {
+  const path = yield* Path.Path;
+  const own = template.entries ?? [];
+  const block = read({ path, file, text: make(template) });
+  const linked = block._tag === "Found" ? block.inside.flatMap(({ targets }) => targets) : [];
+  const beside = (yield* entriesBeside(path.dirname(file)))
+    .filter(({ target }) => target !== adding)
+    .filter(
+      ({ target }) => !linked.some((to) => to === target || leadsTo({ path, to, folder: target })),
+    )
+    .map(({ entry }) => entry);
+  return make({ ...template, entries: [...own, ...beside] });
+});
+
+/**
+ * Holds in the Draft a new router `file`, absolute, from `template`, listing
+ * what is already beside it too.
+ *
+ * @internal
+ */
+export const create = Effect.fn("AiDocsRouter.create")(function* (options: {
+  readonly file: string;
+  readonly template: Template;
+}) {
+  const draft = yield* Draft.Draft;
+  const text = yield* textOfNew(options.file, options.template);
+  yield* draft.writeFileString(options.file, text);
+});
+
 /** The router `file`, absolute, read from the Draft, when it is there. */
 const readFile = Effect.fnUntraced(function* (file: string) {
   const draft = yield* Draft.Draft;
@@ -282,14 +365,14 @@ const withEntry = (options: {
  * Holds in the Draft the router `file`, absolute, with `entry` for `folder`,
  * absolute, in its block: a new one when it has none, and one it has kept or
  * replaced by `existing`. A router that isn't there is created from
- * `whenMissing`. Fails with `RepoError.RouterUnreadable` for one there whose
+ * `whenMissing`, listing what is already beside it too. Fails with `RepoError.RouterUnreadable` for one there whose
  * block can't be read.
  *
  * @internal
  */
 export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   readonly file: string;
-  readonly whenMissing: string;
+  readonly whenMissing: Template;
   readonly folder: string;
   readonly entry: string;
   readonly existing: Existing;
@@ -298,10 +381,11 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const found = yield* readFile(file);
-  const { text, block } = Option.getOrElse(found, () => ({
-    text: whenMissing,
-    block: read({ path, file, text: whenMissing }),
-  }));
+  const { text, block } = Option.isSome(found)
+    ? found.value
+    : yield* textOfNew(file, whenMissing, change.folder).pipe(
+        Effect.map((text) => ({ text, block: read({ path, file, text }) })),
+      );
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }

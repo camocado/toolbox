@@ -2489,6 +2489,53 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "lists what is already beside each router it creates, so ai-doc check finds nothing",
+      () =>
+        Effect.gen(function* () {
+          const docs = {
+            "/repo/ai-docs/GLOSSARY.md": "# Glossary\n",
+            "/repo/ai-docs/_adrs/0001-a.md": "# A\n",
+            "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
+            "/repo/packages/foo/ai-docs/GUIDE.md": "# Guide\n",
+            "/repo/packages/foo/ai-docs/tasks/index.md": `# Tasks\n\n${block()}`,
+          };
+          const { commits, repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...docs } });
+          expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+          const listed =
+            "rk listed this when it wrote this router: say what it holds and when to open it.";
+          const blockOf = Effect.fnUntraced(function* (file: string) {
+            const [, inside = ""] = (yield* repo.draft.readFileString(file)).split(
+              /<!-- router -->\n|\n<!-- \/router -->/,
+            );
+            return inside.split("\n");
+          });
+          expect(yield* blockOf("/repo/ai-docs/index.md")).toEqual([
+            `- [GLOSSARY.md](./GLOSSARY.md): ${listed}`,
+            `- [_adrs/](./_adrs/): ${listed}`,
+            FOO_ENTRY,
+          ]);
+          expect(yield* blockOf("/repo/ai-docs/foo/index.md")).toEqual([
+            `- [NOTES.md](./NOTES.md): ${listed}`,
+            "- [Usage docs](../../packages/foo/ai-docs/index.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
+          ]);
+          expect(yield* blockOf("/repo/packages/foo/ai-docs/index.md")).toEqual([
+            `- [GUIDE.md](./GUIDE.md): ${listed}`,
+            `- [tasks/](./tasks/index.md): ${listed}`,
+          ]);
+          const written = yield* Effect.forEach(
+            (yield* commits).flatMap(({ changes }) => changes),
+            ({ path }) =>
+              Effect.map(repo.draft.readFileString(path), (text) => [path, text] as const),
+          );
+          const after = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, ...docs, ...Object.fromEntries(written) },
+          });
+          const outcome = yield* run(after.repo, ["ai-doc", "check"]);
+          expect(outcome.stderr).toBe("");
+        }),
+    );
+
     it.effect("adds no line to ai-docs/ where one already leads to the same folder or file", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
@@ -5645,6 +5692,26 @@ layer(NodeServices.layer)((it) => {
     /** `work/index.md` with `entries` after finance's. */
     const routerWith = (...entries: ReadonlyArray<string>) =>
       `${[ROUTER, ...entries, "<!-- /router -->"].join("\n")}\n`;
+
+    it.effect("work/'s new router lists what work/ already holds", () =>
+      Effect.gen(function* () {
+        const { read, run } = yield* repoOnRealDisk({
+          "work/NOTES.md": "# Notes\n",
+          "work/_adrs/0001-a.md": "# A\n",
+        });
+        expect((yield* run(add("finance"))).code).toBe(0);
+        const listed =
+          "rk listed this when it wrote this router: say what it holds and when to open it.";
+        // The area's entry goes after the last, as none before it leads to a router.
+        expect((yield* read("work/index.md")).split("\n").slice(-5)).toEqual([
+          `- [NOTES.md](./NOTES.md): ${listed}`,
+          `- [_adrs/](./_adrs/): ${listed}`,
+          `- [finance/](./finance/_ai-docs/index.md): ${PURPOSE}`,
+          "<!-- /router -->",
+          "",
+        ]);
+      }),
+    );
 
     it.effect("the first area comes with work/ and what git ignores, and leaves the settings", () =>
       Effect.gen(function* () {
