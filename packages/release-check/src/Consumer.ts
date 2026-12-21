@@ -7,8 +7,10 @@
  * workspace links. Only here do they run from `node_modules`, from what their
  * `files` ship and nothing else beside them.
  *
- * The throwaway Repo and the tarballs live in temporary directories that go when
- * the layer's scope closes.
+ * The packages are packed, and `rk` installed alone, once. Each throwaway Repo
+ * is set up from them by `layerRepo`, so a test that changes its Repo can build
+ * one of its own while other tests run. Each lives in a temporary directory
+ * that goes when the scope of the layer that made it closes.
  *
  * @since 1.0.0
  */
@@ -330,15 +332,29 @@ const installAlone = Effect.fnUntraced(function* (options: {
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
 /**
- * Sets up the throwaway Repo: packs the Public packages as built, lays out
- * the Repo, installs them from the tarballs, installs `rk` alone beside it,
- * and sets the Repo up with that `rk init`.
+ * What every throwaway Repo is set up from: the Public packages, packed once,
+ * and `rk` installed alone.
  *
- * @category constructors
+ * @category services
  * @since 1.0.0
  */
-export const make = Effect.gen(function* () {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+export class Packed extends Context.Service<
+  Packed,
+  {
+    /** The names of the Public packages. */
+    readonly packages: ReadonlyArray<string>;
+    /** Where `rk` is installed alone, as `Service.rkAlone` gives it. */
+    readonly rkAlone: string;
+    /** The files a throwaway Repo is laid out with, by path from its root. */
+    readonly layout: Readonly<Record<string, string>>;
+  }
+>()("@repo/release-check/Consumer/Packed") {}
+
+/**
+ * Packs the Public packages as built, installs `rk` alone from its tarball,
+ * and writes out the layout of a throwaway Repo that installs them.
+ */
+const makePacked = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = repoRoot(path);
@@ -362,17 +378,34 @@ export const make = Effect.gen(function* () {
     (name) => Effect.map(installedVersion(name), (version) => [name, version] as const),
     { concurrency: 1 },
   );
-  const tools = Object.fromEntries(versions);
 
-  const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
   const layout = layoutFiles({
     tarballs,
     effectVersion,
     nodeTypesVersion: yield* installedVersion("@types/node"),
     viteVersion: yield* installedVersion("vite"),
     tsconfigBase: yield* fs.readFileString(path.join(root, "tsconfig.base.json")),
-    tools,
+    tools: Object.fromEntries(versions),
   });
+  const rkAlone = yield* installAlone({ tarballs, name: REPOKIT });
+  return Packed.of({ packages: packages.map((pkg) => pkg.name), rkAlone, layout });
+});
+
+/**
+ * Sets up a throwaway Repo from the `Packed`: lays it out, installs the
+ * Public packages from their tarballs, and sets it up with the `rk init`
+ * installed alone.
+ *
+ * @category constructors
+ * @since 1.0.0
+ */
+export const makeRepo = Effect.gen(function* () {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { packages, rkAlone, layout } = yield* Packed;
+
+  const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
   for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
@@ -380,14 +413,13 @@ export const make = Effect.gen(function* () {
   }
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
-  const rkAlone = yield* installAlone({ tarballs, name: REPOKIT });
   const bin = path.join(rkAlone, "node_modules/.bin/rk");
   yield* run(ChildProcess.make(bin, ["init", ...SETTINGS, "--no-input"], { cwd: consumer }));
   const inConsumer = (command: ChildProcess.StandardCommand) =>
     ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({
     root: consumer,
-    packages: packages.map((pkg) => pkg.name),
+    packages,
     rkAlone,
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
       return yield* inConsumer(ChildProcess.make(bin, args, { cwd: consumer }));
@@ -403,9 +435,20 @@ export const make = Effect.gen(function* () {
 });
 
 /**
- * The consumer, set up once and removed when the layer's scope closes.
+ * A throwaway Repo of its own, from the `Packed` already built, removed when
+ * the layer's scope closes. Provide it with `{ local: true }`, so an enclosing
+ * Repo isn't reused.
  *
  * @category layers
  * @since 1.0.0
  */
-export const layer = Layer.effect(Consumer, make);
+export const layerRepo = Layer.effect(Consumer, makeRepo);
+
+/**
+ * The packages packed once, and one throwaway Repo set up from them, with the
+ * `Packed`, so a test can set up a `layerRepo` of its own.
+ *
+ * @category layers
+ * @since 1.0.0
+ */
+export const layer = layerRepo.pipe(Layer.provideMerge(Layer.effect(Packed, makePacked)));
