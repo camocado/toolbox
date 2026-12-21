@@ -737,6 +737,36 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
         }),
       );
 
+      it.effect(
+        "exports the pieces of a lint config from @camocado/oxlint's root, beside its plugin",
+        () =>
+          Effect.gen(function* () {
+            const { node } = yield* Consumer.Consumer;
+            const result = yield* node([
+              "--input-type=module",
+              "-e",
+              [
+                'const oxlint = await import("@camocado/oxlint");',
+                "console.log(JSON.stringify({",
+                "  plugin: oxlint.default.meta.name,",
+                "  recommended: typeof oxlint.recommended.rules,",
+                "  allOff: typeof oxlint.Presets.allOff,",
+                "  relativeSrc: typeof oxlint.RestrictedImports.relativeSrc.regex,",
+                "  jsonParse: oxlint.RestrictedProperties.jsonParse.property,",
+                "}));",
+              ].join("\n"),
+            ]);
+            expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+            expect(JSON.parse(result.stdout)).toEqual({
+              plugin: "camocado",
+              recommended: "object",
+              allOff: "function",
+              relativeSrc: "string",
+              jsonParse: "parse",
+            });
+          }),
+      );
+
       it.effect("has JavaScript and declaration maps for each module and ships their source", () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;

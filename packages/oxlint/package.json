@@ -5,7 +5,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camocado/toolbox.git",
-    "directory": "packages/oxlint-plugin"
+    "directory": "packages/oxlint"
   },
   "files": [
     "src/**/*.ts",
@@ -20,11 +20,7 @@
   },
   "exports": {
     "./package.json": "./package.json",
-    ".": "./dist/index.js",
-    "./*": "./dist/*.js",
-    "./internal/*": null,
-    "./index": null,
-    "./*/index": null
+    ".": "./dist/index.js"
   },
   "publishConfig": {
     "access": "public"

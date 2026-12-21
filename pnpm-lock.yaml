@@ -223,7 +223,7 @@ importers:
     devDependencies:
       '@camocado/oxlint':
         specifier: workspace:*
-        version: link:packages/oxlint-plugin
+        version: link:packages/oxlint
       '@camocado/repokit':
         specifier: workspace:*
         version: link:packages/repokit
@@ -264,7 +264,7 @@ importers:
         specifier: catalog:tooling
         version: 1.11.1(@types/node@26.6.12)(@vitest/ui@5.1.2)(typescript@7.0.2)
 
-  packages/oxlint-plugin:
+  packages/oxlint:
     devDependencies:
       '@effect/vitest':
         specifier: catalog:effect

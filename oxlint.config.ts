@@ -5,51 +5,22 @@ import {
   recommended,
   style,
 } from "@effect/tsgo/oxlint-presets";
-import { recommended as camocado } from "@camocado/oxlint";
+import {
+  Presets,
+  RestrictedImports,
+  RestrictedProperties,
+  recommended as camocado,
+} from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
-/** Properties no Effect code uses, tests included. By property alone unless it says otherwise. */
-const BANNED = [
-  // One way to prompt (ADR-0001), so it holds for Flag, Argument and Param.
-  {
-    property: "withFallbackPrompt",
-    message: "Ask from the handler, through Ask in @camocado/clikit (ADR-0001).",
-  },
-  // These return -1 for nothing found, which no type makes the caller handle.
-  ...[
-    { property: "findIndex", use: "Array.findFirstIndex" },
-    { property: "findLastIndex", use: "Array.findLastIndex" },
-    { property: "indexOf", use: "String.indexOf or Array.findFirstIndex" },
-    { property: "lastIndexOf", use: "String.lastIndexOf or Array.findLastIndex" },
-    { property: "search", use: "String.search" },
-  ].map(({ property, use }) => ({
-    property,
-    allowObjects: ["Array", "String"],
-    message: `It returns -1 for nothing found. Use Effect's ${use}, which returns an Option.`,
-  })),
+/**
+ * Properties no Effect code uses, tests included: one way to prompt (ADR-0001), which holds for
+ * Flag, Argument and Param, and the methods that return -1.
+ */
+const RESTRICTED_IN_EFFECT_CODE = [
+  RestrictedProperties.fallbackPrompt,
+  ...RestrictedProperties.minusOneMethods,
 ];
-
-/** Banned in source, where what it reads can be wrong. */
-const JSON_PARSE = {
-  object: "JSON",
-  property: "parse",
-  message:
-    "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
-};
-
-/** A test's relative import into `src/`, which reaches past the `exports` map. */
-const RELATIVE_SRC = {
-  regex: "^\\.{1,2}/(?:[^/]+/)*src(?:/|$)",
-  message:
-    "Import the package by its name and public modules, or an internal module as #src/<path>, not a relative path into src/.",
-};
-
-/** Every Effect rule, off, for files that don't use Effect. */
-const EFFECT_OFF = Object.fromEntries(
-  [antipattern, correctness, effectNative, style]
-    .flatMap(({ rules }) => Object.keys(rules ?? {}))
-    .map((rule) => [rule, "off" as const]),
-);
 
 /**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
@@ -63,7 +34,7 @@ export default {
   // are. `recommended` adds no rule to them: last of Effect's, so the rules it calls serious,
   // such as an Effect never run, are errors in an editor rather than warnings. Our own rules
   // cover what none of Effect's does: they keep packages apart and name modules, keys and
-  // errors. See packages/oxlint-plugin.
+  // errors. See packages/oxlint.
   extends: [antipattern, correctness, effectNative, style, recommended, camocado],
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
@@ -104,7 +75,12 @@ export default {
     "effecttsgo/deterministic-keys": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
-    "no-restricted-properties": ["error", ...BANNED, JSON_PARSE],
+    // JSON.parse is banned in source, where what it reads can be wrong.
+    "no-restricted-properties": [
+      "error",
+      ...RESTRICTED_IN_EFFECT_CODE,
+      RestrictedProperties.jsonParse,
+    ],
     // Off: the plugin turns these on by default, and each reports code already here.
     "typescript/no-base-to-string": "off",
     "typescript/no-misused-spread": "off",
@@ -118,7 +94,7 @@ export default {
       plugins: ["unicorn"],
       rules: {
         // A `JSON.parse` that throws fails the test, as it should.
-        "no-restricted-properties": ["error", ...BANNED],
+        "no-restricted-properties": ["error", ...RESTRICTED_IN_EFFECT_CODE],
         // `expect(yield* …)` reads well as it is.
         "effecttsgo/yield-in-call-argument": "off",
         // Whether a test's own steps run in parallel decides nothing.
@@ -150,12 +126,12 @@ export default {
       // for it too. An internal module, by exception, is `#src/<path>`, which
       // `camocado/no-internal-imports` asks the file to say why it needs.
       files: ["**/test/**/*.ts", "**/*.test.ts"],
-      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC] }] },
+      rules: { "no-restricted-imports": ["error", { patterns: [RestrictedImports.relativeSrc] }] },
     },
     {
       // The lint plugin exports rules, not the modules they are in, and a rule is what its
       // tester runs: its tests reach them in src/.
-      files: ["packages/oxlint-plugin/test/**/*.ts"],
+      files: ["packages/oxlint/test/**/*.ts"],
       rules: { "camocado/no-internal-imports": "off" },
     },
     {
@@ -166,22 +142,15 @@ export default {
         "no-restricted-imports": [
           "error",
           {
-            patterns: [
-              {
-                regex: "^#src/",
-                message: "#src/ is for tests only: import a module in src/ by its relative path.",
-              },
-            ],
+            patterns: [RestrictedImports.srcImportInSrc],
           },
         ],
       },
     },
     {
-      // A lint rule's file is named for the rule's ID, which is kebab-case, and so is its test.
-      files: [
-        "packages/oxlint-plugin/src/internal/rules/**/*.{ts,tsx}",
-        "packages/oxlint-plugin/test/*.test.ts",
-      ],
+      // The lint package isn't Effect code, so its modules aren't named as Effect's are: every
+      // file is kebab-case, as a rule's is, named for its ID, and so are their tests and helpers.
+      files: ["packages/oxlint/src/**/*.{ts,tsx}", "packages/oxlint/test/**/*.ts"],
       plugins: ["unicorn"],
       rules: {
         "unicorn/filename-case": ["error", { case: "kebabCase", ignore: ["^index\\.tsx?$"] }],
@@ -190,8 +159,11 @@ export default {
     {
       // No Effect in these: a CLI's stub runs before its bundle, and so Effect, loads, and the
       // lint plugin doesn't depend on it. Last, so it also holds for the plugin's tests.
-      files: ["**/*.mjs", "packages/oxlint-plugin/**/*.ts"],
-      rules: { ...EFFECT_OFF, "no-restricted-properties": "off" },
+      files: ["**/*.mjs", "packages/oxlint/**/*.ts"],
+      rules: {
+        ...Presets.allOff([antipattern, correctness, effectNative, style]),
+        "no-restricted-properties": "off",
+      },
     },
   ],
   // Effect's presets only warn, so a warning fails the check too: a rule that is on holds.

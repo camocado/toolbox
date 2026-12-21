@@ -1,64 +1,14 @@
 /**
- * The lint rules of `@camocado` Repos, as the oxlint plugin `camocado`.
- *
- * The rules keep packages apart: packages reach each other only by name, only
- * when declared, and a public package never through a private one. Two more
- * keep public modules public: a module's file name says whether it is public,
- * and a public one's exported declarations name no internal type. One has a
- * file import its own package's modules as namespaces. Two keep tests
- * running and at their seam: every file in a `test/` folder is a test, a
- * helper or data, and none imports its package's internal modules unless it
- * says why. One has every comment that turns a rule off say why. The rest hold
- * Effect
- * code to the form Effect's own library modules use: tagged errors, type IDs
- * and context keys.
+ * The config a Repo extends to lint as `@camocado` Repos do: every rule of
+ * the `camocado` plugin, and the names oxlint's own rules hold files to.
  *
  * @since 1.0.0
  */
-import { definePlugin } from "vite-plus/lint/plugins";
 import type { OxlintConfig } from "vite-plus/lint";
-import * as DisableReasons from "./internal/rules/disable-reasons.ts";
-import * as EffectIds from "./internal/rules/effect-ids.ts";
-import * as NamespaceImports from "./internal/rules/namespace-imports.ts";
-import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
-import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
-import * as NoInternalImports from "./internal/rules/no-internal-imports.ts";
-import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
-import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
-import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
-import * as TestFiles from "./internal/rules/test-files.ts";
-import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
+import type * as Plugin from "./plugin.ts";
 
 /** Files not named for a module: entry points and ambient declarations. */
 const UNNAMED_FILES = ["^(index|bin)\\.tsx?$", "\\.d\\.ts$"];
-
-/** Every rule, under its name. */
-const rules = {
-  "disable-reasons": DisableReasons.rule,
-  "effect-ids": EffectIds.rule,
-  "namespace-imports": NamespaceImports.rule,
-  "no-extraneous-dependencies": NoExtraneousDependencies.rule,
-  "no-internal-imports": NoInternalImports.rule,
-  "no-internal-in-public-types": NoInternalInPublicTypes.rule,
-  "no-private-imports": NoPrivateImports.rule,
-  "no-relative-package-imports": NoRelativePackageImports.rule,
-  "tagged-errors": TaggedErrors.rule,
-  "test-files": TestFiles.rule,
-  "type-id-identity": TypeIdIdentity.rule,
-};
-
-/**
- * The `camocado` plugin, with its rules under their names.
- *
- * **When to use**
- *
- * Use when a lint config loads the plugin itself. Most configs extend
- * `recommended` instead.
- *
- * @category utils
- * @since 1.0.0
- */
-export default definePlugin({ meta: { name: "camocado" }, rules });
 
 /**
  * An oxlint config that loads this package as the `camocado` plugin and turns
@@ -107,7 +57,7 @@ export const recommended = {
     // A comment that turns a rule off says why, after --.
     "camocado/disable-reasons": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
-  } satisfies Record<`camocado/${keyof typeof rules}`, "error">,
+  } satisfies Record<`camocado/${keyof typeof Plugin.rules}`, "error">,
   // A comment that turns off a rule with nothing to silence fails too, so none outlives its
   // reason. A Repo's own options add to these.
   options: { reportUnusedDisableDirectives: "error" },
