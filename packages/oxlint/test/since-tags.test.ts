@@ -43,9 +43,18 @@ const HEADER = `/**\n * Asking.\n *\n * @since 1.0.0\n */\n`;
 
 const missing = (name: string) => ({ messageId: "missing", data: { name } });
 const noVersion = (name: string) => ({ messageId: "noVersion", data: { name } });
+const notMajor = (name: string, version: string) => ({
+  messageId: "notMajor",
+  data: { name, version },
+});
 
 Tester.tester.run("since-tags", SinceTags.rule, {
   valid: [
+    // A later major version.
+    {
+      code: `${HEADER}/**\n * The answer.\n *\n * @since 2.0.0\n */\nexport const answer = 42;`,
+      filename: publicModule,
+    },
     // An export with @since, in a module whose header has one.
     {
       code: `${HEADER}/**\n * The answer.\n *\n * @since 1.0.0\n */\nexport const answer = 42;`,
@@ -174,6 +183,17 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `/** @since 1.0.0 */\nexport const answer = 42;`,
       filename: publicModule,
       errors: [missing("The module")],
+    },
+    // A minor or patch version: @since names the major version an export came in.
+    {
+      code: `${HEADER}/**\n * The answer.\n *\n * @since 1.2.0\n */\nexport const answer = 42;`,
+      filename: publicModule,
+      errors: [notMajor("answer", "1.2.0")],
+    },
+    {
+      code: `/**\n * Asking.\n *\n * @since 2.0.1\n */\nimport * as Draft from "./Draft.ts";\n`,
+      filename: publicModule,
+      errors: [notMajor("The module", "2.0.1")],
     },
     // A tag with no version, on an export or the header, or with a word for one.
     {

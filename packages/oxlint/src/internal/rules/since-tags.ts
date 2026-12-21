@@ -1,6 +1,6 @@
 /**
  * The `since-tags` rule: every export of a public module, and the module's
- * header, carries `@since` and the version it first shipped in.
+ * header, carries `@since` and the major version it first shipped in.
  *
  * `@since` tells a consumer which version an export needs, and once the
  * export ships the tag never changes. Effect's packages hold every export to
@@ -21,13 +21,29 @@ const isDoc = (comment: Comment) => comment.type === "Block" && comment.value.st
 const tag = (name: string) => new RegExp(`^[\\s*]*@${name}\\b(.*)$`, "m");
 const SINCE = tag("since");
 const INTERNAL = tag("internal");
-const VERSION = /^\s+\d+\.\d+\.\d+/;
+const VERSION = /^\s+(\d+)\.(\d+)\.(\d+)/;
 
-/** What a doc comment says of `@since`: a version such as `1.0.0`, the tag without one, or nothing. */
-const sinceIn = (comment: Comment | null): "version" | "bare" | "none" => {
+/** What a doc comment says of `@since`. */
+type Since =
+  | { readonly kind: "major" }
+  | { readonly kind: "notMajor"; readonly version: string }
+  | { readonly kind: "noVersion" }
+  | { readonly kind: "missing" };
+
+/**
+ * What `comment` says of `@since`: a major version such as `1.0.0`, the one
+ * an export came in; another version, such as `1.2.0`; the tag with none, or
+ * a word for one; or no tag.
+ */
+const sinceIn = (comment: Comment | null): Since => {
   const since = comment === null ? null : SINCE.exec(comment.value);
-  if (since === null) return "none";
-  return VERSION.test(since[1] ?? "") ? "version" : "bare";
+  if (since === null) return { kind: "missing" };
+  const version = VERSION.exec(since[1] ?? "");
+  if (version === null) return { kind: "noVersion" };
+  const [whole = "", , minor, patch] = version;
+  return minor === "0" && patch === "0"
+    ? { kind: "major" }
+    : { kind: "notMajor", version: whole.trim() };
 };
 
 /** Where a module with no header is reported. */
@@ -89,8 +105,12 @@ export const rule = defineRule({
       description: "Every export of a public module, and the module's header, carries @since.",
     },
     messages: {
-      missing: "{{name}} has no @since: add @since <version>, the version it first ships in.",
-      noVersion: "{{name}} has @since with no version: write the version it first ships in.",
+      missing:
+        "{{name}} has no @since: add @since <major>.0.0, the major version it first ships in.",
+      noVersion:
+        "{{name}} has @since with no version: write <major>.0.0, the major version it first ships in.",
+      notMajor:
+        "{{name}} has @since {{version}}: name the major version it first ships in, as <major>.0.0.",
     },
   },
   createOnce(context) {
@@ -103,12 +123,23 @@ export const rule = defineRule({
     };
     const report = (doc: Comment | null, loc: Location, name: string) => {
       const since = sinceIn(doc);
-      if (since === "version") return;
-      context.report({
-        loc,
-        messageId: since === "bare" ? "noVersion" : "missing",
-        data: { name },
-      });
+      switch (since.kind) {
+        case "major":
+          return;
+        case "notMajor":
+          return context.report({
+            loc,
+            messageId: "notMajor",
+            data: { name, version: since.version },
+          });
+        case "noVersion":
+        case "missing":
+          return context.report({ loc, messageId: since.kind, data: { name } });
+        default: {
+          const _exhaustive: never = since;
+          return _exhaustive;
+        }
+      }
     };
     /** Functions with overload signatures, whose implementation an editor never shows. */
     const overloaded = new Set<string>();
