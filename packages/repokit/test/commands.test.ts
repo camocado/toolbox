@@ -1,3 +1,4 @@
+/* oxlint-disable camocado/no-internal-imports -- repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/. Its type-level check that every RepoError gives a userMessage is there too. */
 import { fileURLToPath } from "node:url";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, layer } from "@effect/vitest";

@@ -6,8 +6,8 @@ import { expect, it, onTestFinished } from "@effect/vitest";
 
 const packageDir = path.join(import.meta.dirname, "..");
 
-/** The files `recommended` reports for their names, in a Repo holding `files`. */
-const misnamed = (files: ReadonlyArray<string>) => {
+/** What `vp lint` reports, one problem a line, in a Repo on `recommended` holding `files`, by path. */
+const lint = (files: Readonly<Record<string, string>>) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-recommended-"));
   onTestFinished(() => fs.rmSync(dir, { recursive: true }));
   const write = (file: string, text: string) => {
@@ -19,25 +19,32 @@ const misnamed = (files: ReadonlyArray<string>) => {
     "vite.config.ts",
     'import { recommended } from "@camocado/oxlint";\nexport default { lint: { extends: [recommended], plugins: [] } };\n',
   );
-  for (const file of files) write(file, "export const x = 1;\n");
+  for (const [file, text] of Object.entries(files)) write(file, text);
   fs.mkdirSync(path.join(dir, "node_modules", "@camocado"), { recursive: true });
   fs.symlinkSync(packageDir, path.join(dir, "node_modules", "@camocado", "oxlint"));
   fs.symlinkSync(
     fs.realpathSync(path.join(packageDir, "node_modules", "vite-plus")),
     path.join(dir, "node_modules", "vite-plus"),
   );
-  const { stdout, stderr } = spawnSync("vp", ["lint", "-f", "unix", "packages", "apps"], {
+  const { stdout } = spawnSync("vp", ["lint", "-f", "unix", "packages", "apps"], {
     cwd: dir,
     encoding: "utf8",
   });
-  // The summary shows the lint ran: without it, a run that failed to start would report nothing.
-  expect(stdout + stderr).toMatch(/\d+ problems?/);
-  return stdout
-    .split("\n")
+  const lines = stdout.split("\n").filter((line) => line !== "");
+  const problems = lines.filter((line) => /^(?:packages|apps)\/[^:]+:\d+:\d+: /.test(line));
+  // Every other line is the count: a run that failed to start prints why instead, and no problem.
+  expect(lines.filter((line) => !problems.includes(line))).toEqual(
+    problems.length === 0 ? [] : [`${problems.length} problem${problems.length === 1 ? "" : "s"}`],
+  );
+  return problems;
+};
+
+/** The files `recommended` reports for their names, in a Repo holding `files`. */
+const misnamed = (files: ReadonlyArray<string>) =>
+  lint(Object.fromEntries(files.map((file) => [file, "export const x = 1;\n"])))
     .filter((line) => line.includes("unicorn(filename-case)"))
     .map((line) => line.replace(/^.*?((?:packages|apps)\/[^:]+):.*$/, "$1"))
     .toSorted();
-};
 
 it("recommended names public modules in PascalCase and internal ones in camelCase", () => {
   const right = [
@@ -93,4 +100,14 @@ it("recommended names a test in its module's case and a helper in camelCase", ()
     "packages/lib/test/utils/test-repo.ts",
   ];
   expect(misnamed([...right, ...wrong])).toEqual(wrong.toSorted());
+});
+
+it("recommended reports a comment that turns off a rule with nothing to silence", () => {
+  const problems = lint({
+    "packages/lib/src/Draft.ts":
+      "// oxlint-disable-next-line camocado/test-files -- it reports nothing here\nexport const x = 1;\n",
+  });
+  expect(problems).toEqual([
+    "packages/lib/src/Draft.ts:1:1: Unused oxlint-disable directive (no problems were reported). [Error]",
+  ]);
 });

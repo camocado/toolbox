@@ -44,36 +44,6 @@ const RELATIVE_SRC = {
     "Import the package by its name and public modules, or an internal module as #src/<path>, not a relative path into src/.",
 };
 
-/** A test's import of an internal module, which only the files in `SRC_IMPORTERS` may make. */
-const SRC_IMPORT = {
-  regex: "^#src/",
-  message:
-    "Test a library through its public modules and a CLI through its commands (ai-docs/TESTING.md). To test an internal module below them, add this file to SRC_IMPORTERS in oxlint.config.ts, with why.",
-};
-
-/**
- * The test files that import internal modules as `#src/<path>`, each with why it tests below
- * the seam a person or a caller uses (ai-docs/TESTING.md).
- */
-const SRC_IMPORTERS: Readonly<Record<string, string>> = {
-  "**/test/cli.test.ts":
-    "The cli Starter's test, and each CLI's copy of it: a CLI exports no modules, so the command it runs is in src/.",
-  "packages/repokit/test/commands.test.ts":
-    "repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/. Its type-level check that every RepoError gives a userMessage is there too.",
-  "packages/repokit/test/utils/testRepo.ts":
-    "It builds the real Repo service and its Starters, which are repokit's own, for the command tests to run over.",
-  "packages/repokit/test/utils/testSettings.ts":
-    "It gives a test's Repo its settings, of repokit's own Settings type.",
-  "packages/repokit/test/plan.test.ts":
-    "The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply.",
-  "packages/repokit/test/model.test.ts":
-    "The new package name decoder's refusals, over a table of inputs.",
-  "packages/repokit/test/docExamples.test.ts":
-    "Finding doc examples and mapping compiler errors back to them, over a table of source texts.",
-  "packages/repokit/test/settingsSchema.test.ts":
-    "The JSON Schema repokit ships matches the Effect Schema it comes from, which no run of rk shows.",
-};
-
 /** Every Effect rule, off, for files that don't use Effect. */
 const EFFECT_OFF = Object.fromEntries(
   [antipattern, correctness, effectNative, style]
@@ -177,15 +147,16 @@ export default {
     },
     {
       // A test reaches a package's public modules by its name, so the `exports` map holds
-      // for it too, and an internal module only by exception, as `#src/<path>`.
+      // for it too. An internal module, by exception, is `#src/<path>`, which
+      // `camocado/no-internal-imports` asks the file to say why it needs.
       files: ["**/test/**/*.ts", "**/*.test.ts"],
-      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC, SRC_IMPORT] }] },
+      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC] }] },
     },
     {
-      // The files allowed #src/: the lint plugin's tests, as it exports rules, not their
-      // modules, and a rule is what its tester runs; and SRC_IMPORTERS, each with its reason.
-      files: ["packages/oxlint-plugin/test/**/*.ts", ...Object.keys(SRC_IMPORTERS)],
-      rules: { "no-restricted-imports": ["error", { patterns: [RELATIVE_SRC] }] },
+      // The lint plugin exports rules, not the modules they are in, and a rule is what its
+      // tester runs: its tests reach them in src/.
+      files: ["packages/oxlint-plugin/test/**/*.ts"],
+      rules: { "camocado/no-internal-imports": "off" },
     },
     {
       // `#src/*` is for tests: it leads to `src/`'s TypeScript, which the build in `dist/`
