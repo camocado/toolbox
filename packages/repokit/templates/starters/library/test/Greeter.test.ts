@@ -1,5 +1,5 @@
 import { expect, layer } from "@effect/vitest";
-import { Greeter } from "@starter/library";
+import * as Greeter from "@starter/library/Greeter";
 import * as Effect from "effect/Effect";
 import sample from "./fixtures/sample.json" with { type: "json" };
 

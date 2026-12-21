@@ -1491,7 +1491,7 @@ layer(NodeServices.layer)((it) => {
           });
           expect(yield* text("src/Greeter.ts")).toContain(`"~${name}/Greeter"`);
           expect(yield* text("src/Greeter.ts")).toContain(`from "${name}/Greeter"`);
-          expect(yield* text("test/Greeter.test.ts")).toContain(`from "${name}"`);
+          expect(yield* text("test/Greeter.test.ts")).toContain(`from "${name}/Greeter"`);
           const written = yield* Effect.forEach(files, ({ path }) =>
             repo.draft.readFileString(path),
           );
