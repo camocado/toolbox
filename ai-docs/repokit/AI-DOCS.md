@@ -6,7 +6,7 @@ The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-d
 
 - **Git says which files there are** (`gitFiles.ts`), so an ignored file is never scanned. A Repo with none of `ai-docs/`, `packages/` and `work/` runs no git.
 - **Only inline links are checked**, `[text](path)`, the form AI docs use: Effect's `MarkdownParser` reads a reference link as text. It gives no line for a link either, so a Finding quotes the link as written, to search for.
-- **A package's Usage docs link only inside the package**: a link from its `ai-docs/` to anywhere else in the Repo resolves here, and breaks once the package is installed. The package is the folder the first `ai-docs/` under `packages/` is in, as `PATTERNS` finds them, so its README, at `../README.md`, is in it.
+- **A package's Usage docs link only to what it ships**: a link from its `ai-docs/` elsewhere in the Repo, or to a file of the package its `files` field leaves out, resolves here and breaks once the package is installed. The package is the folder the first `ai-docs/` under `packages/` is in, as `PATTERNS` finds them. What it ships is what `files` lists, read from the package's folder as npm reads it, plus what npm always packs: `package.json`, the README and the license. A folder ships when a file in it does. With no `files`, every file ships. This replaced the release check's test on the tarballs, so a link is caught before it is packed.
 - **A `ROUTER.md` links to each Markdown file and folder beside it.** A `.ts` file beside it needs no line: the doc that uses it links to it.
 
 ## `area add` and `area rm`

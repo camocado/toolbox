@@ -12,12 +12,14 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as AiDocs from "./aiDocs.ts";
 import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Fragments from "./fragments.ts";
+import * as Markdown from "./markdown.ts";
 import * as Packages from "./packages.ts";
 
-const ROUTER = "ROUTER.md";
+const { ROUTER } = AiDocs;
 
 /** The router of the Usage docs of the package in `dir`, absolute. */
 const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
@@ -46,20 +48,30 @@ export const check = Effect.fnUntraced(function* (dir: string) {
 });
 
 /**
- * A router's `text` with `line`, unless a line there already links to
- * `target`. It goes after the last line that links to a folder's router, as a
- * list item, or else at the end: in the list that ends the file, if one does.
+ * Whether the router at `file`, absolute, whose text is `text`, links to the
+ * folder `folder`, absolute, or to its router, however the link is written.
  */
-const withLine = (options: {
+const linksTo = (options: {
+  readonly path: Path.Path;
+  readonly file: string;
   readonly text: string;
-  readonly target: string;
-  readonly line: string;
+  readonly folder: string;
 }) => {
-  const { text, target, line } = options;
+  const { path, file, text, folder } = options;
+  const targets = [folder, path.join(folder, ROUTER)];
+  return Markdown.pointersIn(text)
+    .links.flatMap(AiDocs.pathOf)
+    .some((to) => targets.includes(path.resolve(path.dirname(file), to)));
+};
+
+/**
+ * A router's `text` with `line`. It goes after the last line that links to a
+ * folder's router, as a list item, or else at the end: in the list that ends
+ * the file, if one does.
+ */
+const withLine = (options: { readonly text: string; readonly line: string }) => {
+  const { text, line } = options;
   const lines = text.trimEnd().split("\n");
-  if (lines.some((one) => one.includes(`](${target})`))) {
-    return text;
-  }
   const after = Array.findLastIndex(
     lines,
     (one) => one.startsWith("- [") && one.includes(`/${ROUTER})`),
@@ -72,21 +84,25 @@ const withLine = (options: {
 };
 
 /**
- * Holds `file` in the Draft, `edit`ed, when that changes it: its own text when
- * it exists, and `whenMissing` when it doesn't.
+ * Holds in the Draft the router at `file` with `line`, unless it already links
+ * to `folder`: its own text when it exists, and `whenMissing` when it doesn't.
  */
-const editFile = Effect.fnUntraced(function* (options: {
+const linkFrom = Effect.fnUntraced(function* (options: {
   readonly file: string;
   readonly whenMissing: string;
-  readonly edit: (text: string) => string;
+  /** What the line leads to, absolute: a folder, linked by itself or by its router. */
+  readonly folder: string;
+  readonly line: string;
 }) {
-  const { file, whenMissing, edit } = options;
+  const { file, whenMissing, folder, line } = options;
   const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
   const exists = yield* draft.exists(file);
   const text = exists ? yield* draft.readFileString(file) : whenMissing;
-  const edited = edit(text);
-  if (!exists || edited !== text) {
-    yield* draft.writeFileString(file, edited);
+  if (!linksTo({ path, file, text, folder })) {
+    yield* draft.writeFileString(file, withLine({ text, line }));
+  } else if (!exists) {
+    yield* draft.writeFileString(file, text);
   }
 });
 
@@ -123,25 +139,16 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const folder = path.join(docs, unscoped);
   const fromRoot = BuildConfig.toPosix({ path, relative: path.relative(root, dir) });
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
-  yield* editFile({
+  yield* linkFrom({
     file: path.join(folder, ROUTER),
     whenMissing: `# ${unscoped}\n\n\`${fromRoot}\`, the Public package \`${packageName}\`.\n`,
-    edit: (text) =>
-      withLine({
-        text,
-        target: usage,
-        line: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
-      }),
+    folder: path.dirname(router),
+    line: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
   });
-  const own = `./${unscoped}/${ROUTER}`;
-  yield* editFile({
+  yield* linkFrom({
     file: path.join(docs, ROUTER),
     whenMissing: "# AI Docs\n",
-    edit: (text) =>
-      withLine({
-        text,
-        target: own,
-        line: `- [${unscoped}/](${own}): \`${packageName}\`. Open before working on it.`,
-      }),
+    folder,
+    line: `- [${unscoped}/](./${unscoped}/${ROUTER}): \`${packageName}\`. Open before working on it.`,
   });
 });

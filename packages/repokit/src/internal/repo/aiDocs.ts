@@ -1,7 +1,7 @@
 /**
  * The rules of `ai-doc check`: what the AI docs point at is there, a package's
- * Usage docs point at nothing outside it, and each router links to what is
- * beside it. Where the AI docs are is a convention.
+ * Usage docs point at nothing it doesn't ship, and each router links to what
+ * is beside it. Where the AI docs are is a convention.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -9,13 +9,20 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PathFilter from "effect/PathFilter";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
 import * as Workspaces from "./workspaces.ts";
 
-const ROUTER = "ROUTER.md";
+/**
+ * The name of a folder's router.
+ *
+ * @internal
+ */
+export const ROUTER = "ROUTER.md";
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
@@ -62,8 +69,10 @@ const isAiDoc = (file: string) => !PathFilter.excludes(aiDocsFilter, file);
 /**
  * The path a URL leads to, from the file it is in; none for one on the web, with
  * any other scheme, or that is only a `#heading`.
+ *
+ * @internal
  */
-const pathOf = (url: string): ReadonlyArray<string> => {
+export const pathOf = (url: string): ReadonlyArray<string> => {
   const [written = ""] = url.split("#");
   if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
     return [];
@@ -84,10 +93,10 @@ interface Doc {
   /** The folder it is in, absolute. */
   readonly dir: string;
   /**
-   * The package it ships in, absolute, when it is one's Usage docs: a link out
-   * of it works here, and breaks once the package is installed.
+   * The package it ships in, when it is one's Usage docs: a link to what the
+   * package doesn't ship works here, and breaks once it is installed.
    */
-  readonly shipsIn: Option.Option<string>;
+  readonly shipsIn: Option.Option<Package>;
   readonly pointers: Markdown.Pointers;
 }
 
@@ -102,6 +111,86 @@ const packageOf = (file: string): Option.Option<string> => {
     Option.map((at) => [first, ...rest.slice(0, at)].join("/")),
   );
 };
+
+/** A package whose Usage docs are checked. */
+interface Package {
+  /** Its folder, absolute. */
+  readonly dir: string;
+  /** Whether it ships `target`, absolute, under its folder: a folder ships when a file in it does. */
+  readonly ships: (target: string) => boolean;
+}
+
+/** What npm packs from a package's folder, whatever its `files` field says. */
+const ALWAYS_SHIPPED = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i;
+
+/** As much of a manifest as says what its package ships. */
+const ShippedFiles = Schema.fromJsonString(
+  Schema.Struct({ files: Schema.String.pipe(Schema.Array, Schema.optional) }),
+);
+
+/**
+ * The filter a `files` field gives, from the package's folder, which keeps
+ * what it lists and everything in a folder it lists. A pattern that leaves the
+ * folder, which npm can't follow either, is left out.
+ */
+const filesFilter = (files: ReadonlyArray<string>) =>
+  PathFilter.select(
+    files.flatMap((written) => {
+      const negated = written.startsWith("!");
+      const pattern = (negated ? written.slice(1) : written)
+        .replace(/^\.\//, "")
+        .replace(/\/+$/, "");
+      const rule = Result.try(() =>
+        negated
+          ? PathFilter.exclude(pattern, { subtree: "inherit" })
+          : PathFilter.include(pattern, { subtree: "inherit", dot: true }),
+      );
+      return Result.isSuccess(rule) ? [rule.success] : [];
+    }),
+  );
+
+/**
+ * The package in `dir`, from the root, by its manifest's `files`; one with
+ * none, or a manifest that can't be read, ships every file. `files` is every
+ * file that counts, from the root.
+ */
+const packageAt = Effect.fnUntraced(function* (options: {
+  readonly root: string;
+  readonly dir: string;
+  readonly files: ReadonlyArray<string>;
+}) {
+  const { root, dir, files } = options;
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  const manifest = path.join(root, dir, "package.json");
+  const text = (yield* draft.exists(manifest))
+    ? yield* Effect.asSome(draft.readFileString(manifest))
+    : Option.none();
+  const listed = text.pipe(
+    Option.flatMap(Schema.decodeOption(ShippedFiles)),
+    Option.flatMap(({ files }) => Option.fromUndefinedOr(files)),
+  );
+  const own = (file: string) => file.slice(dir.length + 1);
+  const fileShips = Option.match(listed, {
+    onNone: () => () => true,
+    onSome: (patterns) => {
+      const filter = filesFilter(patterns);
+      return (file: string) =>
+        ALWAYS_SHIPPED.test(own(file)) || !PathFilter.excludes(filter, own(file));
+    },
+  });
+  return {
+    dir: path.join(root, dir),
+    ships: (target) => {
+      const file = BuildConfig.toPosix({ path, relative: path.relative(root, target) });
+      return (
+        file === dir ||
+        fileShips(file) ||
+        files.some((one) => one.startsWith(`${file}/`) && fileShips(one))
+      );
+    },
+  } satisfies Package;
+});
 
 /** Links and images lead to a file or folder in the Repo. */
 const checkPaths = Effect.fnUntraced(function* (options: {
@@ -129,7 +218,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
-      } else if (Option.exists(shipsIn, (folder) => !isUnder({ target, folder }))) {
+      } else if (Option.exists(shipsIn, ({ dir: folder }) => !isUnder({ target, folder }))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the package`,
@@ -142,6 +231,12 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           location,
           problem: `${says} ${url}, which doesn't exist`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
+        });
+      } else if (Option.exists(shipsIn, ({ ships }) => !ships(target))) {
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which the package doesn't ship`,
+          fix: Findings.manual("point it at a file its files field lists, or add the file there"),
         });
       }
     }
@@ -242,13 +337,24 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
   const docs = files.filter(isMarkdown).filter(isAiDoc);
   const folders = yield* Effect.filter(SKILL_FOLDERS.map(inRoot), (folder) => draft.exists(folder));
 
+  const packages = new Map<string, Package>();
   for (const file of docs) {
     const location = inRoot(file);
+    const shipsIn = yield* packageOf(file).pipe(
+      Option.map((dir) =>
+        Effect.gen(function* () {
+          const known = packages.get(dir) ?? (yield* packageAt({ root, dir, files }));
+          packages.set(dir, known);
+          return known;
+        }),
+      ),
+      Effect.transposeOption,
+    );
     const text = yield* draft.readFileString(location);
     const doc: Doc = {
       location,
       dir: path.dirname(location),
-      shipsIn: Option.map(packageOf(file), inRoot),
+      shipsIn,
       pointers: Markdown.pointersIn(text),
     };
     yield* checkPaths({ root, doc });

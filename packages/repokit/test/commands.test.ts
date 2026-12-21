@@ -2441,6 +2441,25 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("adds no line to ai-docs/ where one already leads to the same folder or file", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            "/repo/ai-docs/ROUTER.md":
+              "# AI Docs\n\n- [foo](foo/) and [`foo`](<./foo/ROUTER.md#top>)\n",
+            "/repo/ai-docs/foo/ROUTER.md": "# foo\n\n- [usage](../../packages/foo/ai-docs/)\n",
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo", "--json"]);
+        expect(outcome.code).toBe(0);
+        const changed = JSON.parse(outcome.stdout).changes.map(
+          ({ path }: { path: string }) => path,
+        );
+        expect(changed.filter((path: string) => path.startsWith("/repo/ai-docs/"))).toEqual([]);
+      }),
+    );
+
     it.effect("on a package that is already public, succeeds and changes nothing", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
@@ -4874,6 +4893,60 @@ layer(NodeServices.layer)((it) => {
               },
             },
           );
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+    });
+
+    describe("a package's Usage docs, by what its files field ships", () => {
+      /** A Repo with `packages/a`, whose manifest's `files` is `files`, and its own `ai-docs/A.md` saying `text`. */
+      const withPackage = (text: string, files?: ReadonlyArray<string>) =>
+        withDocs(
+          {},
+          {
+            others: {
+              "packages/a/package.json": JSON.stringify({ name: "@acme/a", files }),
+              "packages/a/README.md": "",
+              "packages/a/LICENSE": "",
+              "packages/a/src/a.ts": "",
+              "packages/a/test/a.test.ts": "",
+              "packages/a/ai-docs/A.md": text,
+            },
+          },
+        );
+
+      it.effect("find a link to a file in the package that it doesn't ship", () =>
+        Effect.gen(function* () {
+          const repo = yield* withPackage("[x](../test/a.test.ts) [x](../test/)", [
+            "src/**/*.ts",
+            "ai-docs/",
+          ]);
+          expect(yield* findingsIn(repo)).toEqual([
+            "[packages/a/ai-docs/A.md]: links to ../test/a.test.ts, which the package doesn't ship",
+            "[packages/a/ai-docs/A.md]: links to ../test/, which the package doesn't ship",
+          ]);
+          const { stderr } = yield* run(repo, ["ai-doc", "check"]);
+          expect(stderr).toContain(
+            "which the package doesn't ship\n    point it at a file its files field lists, or add the file there",
+          );
+        }),
+      );
+
+      it.effect(
+        "take what files lists, a folder with a file it lists, and what npm always ships",
+        () =>
+          Effect.gen(function* () {
+            const repo = yield* withPackage(
+              "[x](../src/a.ts) [x](../src/) [x](./) [x](../) [x](../README.md) [x](../LICENSE) [x](../package.json)",
+              ["./src/**/*.ts", "ai-docs/"],
+            );
+            expect(yield* findingsIn(repo)).toEqual([]);
+          }),
+      );
+
+      it.effect("take any file in a package with no files field", () =>
+        Effect.gen(function* () {
+          const repo = yield* withPackage("[x](../test/a.test.ts)");
           expect(yield* findingsIn(repo)).toEqual([]);
         }),
       );
