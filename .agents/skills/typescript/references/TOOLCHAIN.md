@@ -26,7 +26,7 @@ Vite+ installs and selects Node and manages pnpm, so install with `vp install`.
 
 - **Node**: pinned in `.node-version`. Vite+ reads it first; pnpm ignores it and acts on `devEngines.runtime` instead, so a pin there would put two tools in charge of Node. `engines.node` is the consumer-facing support range, a different claim from the development pin.
 - **pnpm**: pinned in `devEngines.packageManager`, with `pmOnFail: ignore` in `pnpm-workspace.yaml` so pnpm never switches versions itself and Vite+ stays the single owner.
-- **Platform binaries**: an install that fails fetching a native binary (`vite-plus`, `@effect/tsgo`) usually means `supportedArchitectures` in `pnpm-workspace.yaml` excludes this machine.
+- **Platform binaries**: `vite-plus`, `@effect/tsgo` and `tsrs` ship a native build for each OS, CPU and libc, and pnpm installs only those `supportedArchitectures` in `pnpm-workspace.yaml` lists. List `current` in each of `os`, `cpu` and `libc`, so any machine that installs, a CI runner included, gets its own build, beside the platforms of every machine that shares the same `node_modules`, such as a Mac and the Linux sandbox that mounts its folder. An install that fails fetching a native build, or a tool that won't start, means the lists leave out this machine.
 
 ## Lint config
 

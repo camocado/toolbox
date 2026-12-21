@@ -55,10 +55,13 @@ minimumReleaseAge: 0
 # which one started them.
 pmOnFail: ignore
 
-# Matches the development machines and the Docker sandbox. An x64 machine can't
-# install: pnpm won't fetch the x64 binaries for vite-plus and @effect/tsgo. CI
-# needs ARM runners (ubuntu-24.04-arm) or x64 added to cpu; ubuntu-latest is x64.
+# Which platforms' builds of native tools (vite-plus, @effect/tsgo, tsrs) an
+# install puts in node_modules. The Mac and the Docker sandbox share one
+# node_modules, so each install holds both arm64 builds, darwin and linux.
+# `current` adds the installing machine's OS, CPU and libc to each list, and pnpm
+# fetches every combination: an x64 CI runner gets the x64 builds (darwin's too)
+# and installs, while an arm64 machine fetches nothing more.
 supportedArchitectures:
-  os: [darwin, linux]
-  cpu: [arm64]
-  libc: [glibc]
+  os: [current, darwin, linux]
+  cpu: [current, arm64]
+  libc: [current, glibc]
