@@ -32,7 +32,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "(rm -rf ./ai-docs && cp -R ../../ai-docs/repokit/usage ./ai-docs && vp pack)",
+    "build": "vp pack",
     "dev": "vp pack --watch --no-clean"
   },
   "devDependencies": {

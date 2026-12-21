@@ -35,7 +35,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "(rm -rf ./dist && rm -rf ./ai-docs && cp -R ../../ai-docs/clikit/usage ./ai-docs && tsrs -b tsconfig.build.json)",
+    "build": "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
     "dev": "tsrs -b tsconfig.build.json --watch"
   },
   "devDependencies": {

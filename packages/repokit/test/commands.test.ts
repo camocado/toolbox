@@ -1451,7 +1451,7 @@ layer(NodeServices.layer)((it) => {
           },
           imports: { "#src/*": "./src/*.ts" },
           scripts: {
-            build: TestRepo.libraryBuild("widget"),
+            build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
             dev: "tsrs -b tsconfig.build.json --watch",
           },
           publishConfig: { access: "public" },
@@ -1742,7 +1742,7 @@ layer(NodeServices.layer)((it) => {
             "THIRD_PARTY_NOTICES.md",
             "ai-docs/",
           ],
-          scripts: { build: TestRepo.cliBuild("my-cli"), dev: "vp pack --watch --no-clean" },
+          scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
           publishConfig: { access: "public" },
           engines: { node: ">=26" },
         },
@@ -2070,22 +2070,6 @@ layer(NodeServices.layer)((it) => {
         expect((yield* run(repo, [...args, ...folder], { draft })).code).toBe(0);
         expect(yield* draft.exists("/repo/packages/tooling/widget/package.json")).toBe(true);
       }),
-    );
-
-    it.effect(
-      "a group's, for a public package, gives its Usage docs the same place in ai-docs/",
-      () =>
-        Effect.gen(function* () {
-          const { repo } = yield* having("packages/*", "packages/tooling/*");
-          const { draft } = yield* draftWith(SET_UP);
-          const publicWidget = "pkg add @acme/widget --kind library --visibility public".split(" ");
-          const folder = ["--folder", "packages/tooling"];
-          expect((yield* run(repo, [...publicWidget, ...folder], { draft })).code).toBe(0);
-          const written = yield* draft.readFileString("/repo/packages/tooling/widget/package.json");
-          expect(JSON.parse(written).scripts.build).toBe(
-            "(rm -rf ./dist && rm -rf ./ai-docs && cp -R ../../../ai-docs/tooling/widget/usage ./ai-docs && tsrs -b tsconfig.build.json)",
-          );
-        }),
     );
 
     it.effect("holding a package's name that another folder has, refuses naming that folder", () =>
@@ -2451,7 +2435,9 @@ layer(NodeServices.layer)((it) => {
         const { repo, draft, scriptOf } = yield* usingTsc;
         const args = ["pkg", "add", "@acme/widget", "--kind", "library", "--visibility", "public"];
         expect((yield* run(repo, args, { draft })).code).toBe(0);
-        expect(yield* scriptOf("packages/widget")).toBe(TestRepo.libraryBuild("widget", "tsc"));
+        expect(yield* scriptOf("packages/widget")).toBe(
+          "(rm -rf ./dist && tsc -b tsconfig.build.json)",
+        );
       }),
     );
 
@@ -2459,7 +2445,9 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const { repo, draft, scriptOf } = yield* usingTsc;
         expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"], { draft })).code).toBe(0);
-        expect(yield* scriptOf("packages/foo")).toBe(TestRepo.libraryBuild("foo", "tsc"));
+        expect(yield* scriptOf("packages/foo")).toBe(
+          "(rm -rf ./dist && tsc -b tsconfig.build.json)",
+        );
       }),
     );
 
@@ -2471,10 +2459,12 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.stderr).toContain(
           "[packages/a/package.json]: fields don't match repokit's defaults for a public Library",
         );
-        expect(yield* scriptOf("packages/a")).toBe(TestRepo.libraryBuild("a"));
+        expect(yield* scriptOf("packages/a")).toBe(
+          "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
+        );
         expect((yield* run(repo, ["pkg", "check", "--fix"], { draft })).code).toBe(0);
-        expect(yield* scriptOf("packages/a")).toBe(TestRepo.libraryBuild("a", "tsc"));
-        expect(yield* scriptOf("packages/b")).toBe(TestRepo.libraryBuild("b", "tsc"));
+        expect(yield* scriptOf("packages/a")).toBe("(rm -rf ./dist && tsc -b tsconfig.build.json)");
+        expect(yield* scriptOf("packages/b")).toBe("(rm -rf ./dist && tsc -b tsconfig.build.json)");
       }),
     );
 
@@ -2931,8 +2921,6 @@ layer(NodeServices.layer)((it) => {
       const cliManifest = (json: object) =>
         TestRepo.publicCli("c", json)["/repo/packages/c/package.json"] ?? "";
       const CLI_MANIFEST = "/repo/packages/c/package.json";
-      const FILES_MSG =
-        "files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs";
 
       it.effect("as pkg check wants it, gives no Finding", () =>
         Effect.gen(function* () {
@@ -2996,58 +2984,19 @@ layer(NodeServices.layer)((it) => {
           rule: "build script",
           json: { scripts: { build: "tsrs -b tsconfig.build.json", test: "vp test" } },
           finds: [
-            "  [packages/c/package.json]: build or dev script doesn't copy its Usage docs and run Vite+ Pack",
-            '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "(rm -rf ./ai-docs && cp -R ../../ai-docs/c/usage ./ai-docs && vp pack)"',
+            "  [packages/c/package.json]: build or dev script doesn't run Vite+ Pack",
+            '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "vp pack"',
           ],
           fixed: {
-            scripts: {
-              build: "(rm -rf ./ai-docs && cp -R ../../ai-docs/c/usage ./ai-docs && vp pack)",
-              dev: "vp pack --watch --no-clean",
-              test: "vp test",
-            },
-          },
-        },
-        {
-          rule: "a build that leaves out its Usage docs",
-          json: { scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" } },
-          finds: [
-            "  [packages/c/package.json]: build or dev script doesn't copy its Usage docs and run Vite+ Pack",
-            '    scripts.build is "vp pack"; it should be "(rm -rf ./ai-docs && cp -R ../../ai-docs/c/usage ./ai-docs && vp pack)"',
-          ],
-          fixed: {
-            scripts: {
-              build: "(rm -rf ./ai-docs && cp -R ../../ai-docs/c/usage ./ai-docs && vp pack)",
-              dev: "vp pack --watch --no-clean",
-            },
-          },
-        },
-        {
-          rule: "files without the Usage docs",
-          json: {
-            files: [
-              "bin/bin.mjs",
-              "dist/bin.mjs",
-              "dist/bin.mjs.map",
-              "src/**/*.ts",
-              "THIRD_PARTY_NOTICES.md",
-            ],
-          },
-          finds: [`  [packages/c/package.json]: ${FILES_MSG}`],
-          fixed: {
-            files: [
-              "bin/bin.mjs",
-              "dist/bin.mjs",
-              "dist/bin.mjs.map",
-              "src/**/*.ts",
-              "THIRD_PARTY_NOTICES.md",
-              "ai-docs/",
-            ],
+            scripts: { build: "vp pack", dev: "vp pack --watch --no-clean", test: "vp test" },
           },
         },
         {
           rule: "files",
           json: { files: ["src/**/*.ts", "dist/**/*.js", "dist/**/*.d.ts", "templates/"] },
-          finds: [`  [packages/c/package.json]: ${FILES_MSG}`],
+          finds: [
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
+          ],
           fixed: {
             files: [
               "src/**/*.ts",
@@ -3061,9 +3010,36 @@ layer(NodeServices.layer)((it) => {
           },
         },
         {
+          rule: "files without its Usage docs",
+          json: {
+            files: [
+              "bin/bin.mjs",
+              "dist/bin.mjs",
+              "dist/bin.mjs.map",
+              "src/**/*.ts",
+              "THIRD_PARTY_NOTICES.md",
+            ],
+          },
+          finds: [
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
+          ],
+          fixed: {
+            files: [
+              "bin/bin.mjs",
+              "dist/bin.mjs",
+              "dist/bin.mjs.map",
+              "src/**/*.ts",
+              "THIRD_PARTY_NOTICES.md",
+              "ai-docs/",
+            ],
+          },
+        },
+        {
           rule: "files without the third-party notices",
           json: { files: ["bin/bin.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
-          finds: [`  [packages/c/package.json]: ${FILES_MSG}`],
+          finds: [
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
+          ],
           fixed: {
             files: [
               "bin/bin.mjs",
@@ -3327,7 +3303,7 @@ layer(NodeServices.layer)((it) => {
           });
           expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
           expect((yield* manifest("packages/c")).scripts).toEqual({
-            build: TestRepo.libraryBuild("c"),
+            build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
             dev: "tsrs -b tsconfig.build.json --watch",
           });
           expect(JSON.parse(yield* repo.draft.readFileString(BUILD_CONFIG))).toEqual({
@@ -3382,11 +3358,11 @@ layer(NodeServices.layer)((it) => {
           },
           finds: [
             "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
-            "    scripts.build isn't what it should be",
+            '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "(rm -rf ./dist && tsrs -b tsconfig.build.json)"',
           ],
         },
         {
-          rule: "Usage docs left out",
+          rule: "files without its Usage docs",
           files: {
             [MANIFEST]: libraryManifest({
               files: [
@@ -3396,16 +3372,11 @@ layer(NodeServices.layer)((it) => {
                 "dist/**/*.d.ts",
                 "dist/**/*.d.ts.map",
               ],
-              scripts: {
-                build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
-                dev: "tsrs -b tsconfig.build.json --watch",
-              },
             }),
           },
           finds: [
             "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
             '    files is missing "ai-docs/"',
-            "    scripts.build isn't what it should be",
           ],
         },
         {
@@ -3461,7 +3432,7 @@ layer(NodeServices.layer)((it) => {
             });
             expect(fixed.publishConfig).toEqual({ access: "public" });
             expect(fixed.scripts).toEqual({
-              build: TestRepo.libraryBuild("c"),
+              build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
               dev: "tsrs -b tsconfig.build.json --watch",
             });
             expect(JSON.parse(yield* repo.draft.readFileString(BUILD_CONFIG))).toEqual({
@@ -4703,25 +4674,31 @@ layer(NodeServices.layer)((it) => {
         "work/finance/_outbox/G.md": broken,
       };
 
-      it.effect("ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone", () =>
-        Effect.gen(function* () {
-          const others = {
-            ...elsewhere,
-            "work/GLOSSARY.md": broken,
-            "work/_adrs/0001-a.md": broken,
-            "work/finance/_ai-docs/D.md": broken,
-          };
-          const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
-          expect(yield* findingsIn(repo)).toEqual(
-            [
-              "ai-docs/A.md",
-              "ai-docs/sub/B.md",
-              "work/GLOSSARY.md",
-              "work/_adrs/0001-a.md",
-              "work/finance/_ai-docs/D.md",
-            ].map(gone),
-          );
-        }),
+      it.effect(
+        "ai-docs/, each package's ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone",
+        () =>
+          Effect.gen(function* () {
+            const others = {
+              ...elsewhere,
+              "packages/a/ai-docs/C.md": broken,
+              "packages/tooling/b/ai-docs/H.md": broken,
+              "work/GLOSSARY.md": broken,
+              "work/_adrs/0001-a.md": broken,
+              "work/finance/_ai-docs/D.md": broken,
+            };
+            const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
+            expect(yield* findingsIn(repo)).toEqual(
+              [
+                "ai-docs/A.md",
+                "ai-docs/sub/B.md",
+                "packages/a/ai-docs/C.md",
+                "packages/tooling/b/ai-docs/H.md",
+                "work/GLOSSARY.md",
+                "work/_adrs/0001-a.md",
+                "work/finance/_ai-docs/D.md",
+              ].map(gone),
+            );
+          }),
       );
 
       it.effect("nothing in a Repo with neither ai-docs/ nor work/", () =>

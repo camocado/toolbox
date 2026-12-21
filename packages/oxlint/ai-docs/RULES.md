@@ -14,7 +14,10 @@ Each rule's message names a fix. Where there is more than one, this page says wh
 - **`namespace-imports`**: import the module as a namespace named for it, as `import * as Plan from "./plan.ts"`, and call through it. Don't split the file to get under two names.
 - **`no-internal-in-public-types`**: the type is part of the API, so move it to a public module and export it there, with its doc comment and `@since`. Don't widen it to `unknown` or inline it to get past the rule.
 - **`since-tags`**: `@since <major>.0.0`, the major version the export first ships in: the version about to be released for a new export. Once it ships, the tag never changes, even when the export does.
-- **`tagged-errors`**, **`effect-ids`**, **`type-id-identity`**: write them as [effectForms.ts](./effectForms.ts) does. Effect's own `node_modules/effect/src/` is the reference the messages name, never an Effect example written for an application.
+- **`effect-ids`**: in `src/Widget.ts` of `@acme/widget`, the type ID is `const TypeId = "~@acme/widget/Widget"`, and a context key `"@acme/widget/Widget"`, each with `/<Name>` after it for a second one in the module. In an internal module, `Widget` is the public module it serves, never its path under `internal/`.
+- **`tagged-errors`**: the error's identifier is `` `${TypeId}/<Tag>` ``, its module's type ID with its tag, and its class body holds `readonly [TypeId] = TypeId`.
+- **`type-id-identity`**: the property under a type ID holds the type ID itself, `typeof TypeId` in a type, or a variance struct of phantom type parameters: move any data to a property of its own.
+- For all three, Effect's own `node_modules/effect/src/` is the reference the messages name, never an Effect example written for an application.
 
 ## File names
 

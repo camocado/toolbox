@@ -77,20 +77,6 @@ const installedHas = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * Writes the Usage docs of the public package in `packages/<folder>`, which
- * its build copies in and fails without: a router, at `ai-docs/<folder>/usage/`
- * of the consumer. `rk` doesn't write them yet, so a consumer does.
- */
-const writeUsageDocs = Effect.fnUntraced(function* (folder: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const { root } = yield* Consumer.Consumer;
-  const usage = path.join(root, "ai-docs", folder, "usage");
-  yield* fs.makeDirectory(usage, { recursive: true });
-  yield* fs.writeFileString(path.join(usage, "ROUTER.md"), `# ${folder}\n`);
-});
-
-/**
  * Writes a public CLI, `@acme-public/<name>`, into the consumer's `packages/`,
  * running `EDIT_CONFIG` from `src/bin.ts`. Gives its folder.
  */
@@ -116,7 +102,6 @@ const writeCli = Effect.fnUntraced(function* (options: {
     }),
   );
   yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
-  yield* writeUsageDocs(name);
   return dir;
 });
 
@@ -186,7 +171,6 @@ const addPackage = Effect.fnUntraced(function* (options: {
   ]);
   expect(added, added.stderr).toMatchObject({ exitCode: 0 });
   expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind });
-  if (visibility === "public") yield* writeUsageDocs(folder);
 });
 
 /**
@@ -616,7 +600,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           const { root, rk, vp } = yield* Consumer.Consumer;
           const dir = path.join(root, "packages/lib");
           yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
-          yield* writeUsageDocs("lib");
           yield* fs.writeFileString(
             path.join(dir, "package.json"),
             JSON.stringify({

@@ -122,23 +122,17 @@ export const withClikit =
       : PackageJson.withDependency({ field: "devDependencies", name: CLIKIT, specifier })(json);
 
 /**
- * A manifest whose build scripts copy its Usage docs, from `usageDocs`, and
- * run Vite+ Pack.
+ * A manifest whose build scripts run Vite+ Pack.
  *
  * @internal
  */
-export const withBuildScript =
-  (usageDocs: string) =>
-  (json: Schema.JsonObject): Schema.JsonObject => {
-    const scripts = json["scripts"];
-    return {
-      ...json,
-      scripts: {
-        ...(isObject(scripts) ? scripts : {}),
-        ...Fragments.cliScripts(usageDocs),
-      },
-    };
+export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
+  const scripts = json["scripts"];
+  return {
+    ...json,
+    scripts: { ...(isObject(scripts) ? scripts : {}), ...Fragments.cliManifest.scripts },
   };
+};
 
 /**
  * A manifest whose `files` hold the stub, the bundle, its map, `src/`, its
@@ -148,7 +142,7 @@ export const withBuildScript =
  * @internal
  */
 export const withFiles = (json: Schema.JsonObject): Schema.JsonObject => {
-  const wanted: ReadonlyArray<string> = Fragments.cliFiles;
+  const wanted: ReadonlyArray<string> = Fragments.cliManifest.files;
   const current = json["files"];
   const kept = (Array.isArray(current) ? current : []).filter(
     (entry) =>
@@ -171,8 +165,8 @@ export const withCliPublishConfig = (json: Schema.JsonObject): Schema.JsonObject
     ...json,
     publishConfig: {
       ...(isObject(publishConfig) ? publishConfig : {}),
-      ...Fragments.cliPublish.publishConfig,
+      ...Fragments.cliManifest.publishConfig,
     },
-    engines: { ...(isObject(engines) ? engines : {}), ...Fragments.cliPublish.engines },
+    engines: { ...(isObject(engines) ? engines : {}), ...Fragments.cliManifest.engines },
   };
 };

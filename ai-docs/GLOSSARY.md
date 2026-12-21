@@ -85,7 +85,7 @@ A package published to npm under the Public scope, so other Repos can install it
 _Avoid_: published package, external package
 
 **Usage docs**:
-The AI docs a Public package ships, for agents using it in another Repo: the `usage/` folder in that package's folder of `ai-docs/`. The rest of `ai-docs/` is about working on the Repo, and never ships.
+The AI docs a Public package ships, for agents using it in another Repo: the `ai-docs/` folder in the package itself. The root `ai-docs/` is about working on the Repo, and never ships.
 _Avoid_: agent docs, consumer docs, LLMS.md
 
 **Library**:

@@ -46,16 +46,6 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
   ]),
 );
 
-const copyUsageDocs = (folder: string) =>
-  `rm -rf ./ai-docs && cp -R ../../ai-docs/${folder}/usage ./ai-docs`;
-
-/** The build `pkg check` wants of a public CLI in `packages/<folder>`. */
-export const cliBuild = (folder: string) => `(${copyUsageDocs(folder)} && vp pack)`;
-
-/** The build `pkg check` wants of a public Library in `packages/<folder>`, with the compiler the test settings name. */
-export const libraryBuild = (folder: string, compiler = "tsrs") =>
-  `(rm -rf ./dist && ${copyUsageDocs(folder)} && ${compiler} -b tsconfig.build.json)`;
-
 /**
  * A public CLI's files in `packages/<folder>`, already as `pkg check` wants
  * them, run as `<folder>`.
@@ -74,7 +64,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     ],
     exports: { "./package.json": "./package.json" },
     imports: { "#src/*": "./src/*.ts" },
-    scripts: { build: cliBuild(folder), dev: "vp pack --watch --no-clean" },
+    scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
     devDependencies: { "@camocado/clikit": "^0.0.0" },
     publishConfig: { access: "public" },
     engines: { node: ">=26" },
@@ -125,7 +115,7 @@ export const publicPackage = (
     imports: { "#src/*": "./src/*.ts" },
     // The compiler the test settings name.
     scripts: {
-      build: libraryBuild(folder),
+      build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
       dev: "tsrs -b tsconfig.build.json --watch",
     },
     publishConfig: { access: "public" },
