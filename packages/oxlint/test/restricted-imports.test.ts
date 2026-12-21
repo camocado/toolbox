@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import * as LintRepo from "./utils/lintRepo.ts";
+import * as LintRepo from "./utils/lint-repo.ts";
 
 /** What `no-restricted-imports` reports about `code`, in `file`, with `pattern` over the module. */
 const reported = (pattern: string, file: string, code: string) =>

@@ -7,7 +7,7 @@
  * **Example** (A config's tests, and its sources)
  *
  * ```ts
- * import * as RestrictedImports from "@camocado/oxlint/RestrictedImports"
+ * import { RestrictedImports } from "@camocado/oxlint"
  *
  * export default {
  *   overrides: [

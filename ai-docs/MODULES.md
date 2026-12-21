@@ -13,6 +13,8 @@ A module that moves into or out of `internal/` is renamed to match, and so is it
 
 Entry points, `index.ts` and `bin.ts`, stay lowercase.
 
+`@camocado/oxlint` isn't Effect code, so none of this holds for it: every file in it is kebab-case, as its rules' are, named for their IDs, and its tests and helpers too. It exports one entry point, `index.ts`, and everything a consumer imports is exported from there.
+
 `unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`, enforces the two cases.
 
 ## Imports

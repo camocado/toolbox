@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import * as LintRepo from "./utils/lintRepo.ts";
+import * as LintRepo from "./utils/lint-repo.ts";
 
 /** A Repo's config on `recommended`, with options of its own, as a Repo's has: they add to its. */
 const CONFIG =

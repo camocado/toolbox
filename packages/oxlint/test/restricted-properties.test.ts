@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import * as LintRepo from "./utils/lintRepo.ts";
+import * as LintRepo from "./utils/lint-repo.ts";
 
 /** What `no-restricted-properties` reports about `code`, in a module, with `options` over the module. */
 const reported = (options: string, code: string) =>

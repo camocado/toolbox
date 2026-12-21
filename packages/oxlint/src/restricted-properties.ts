@@ -7,7 +7,7 @@
  * **Example** (A config that bans what returns -1, and `JSON.parse`)
  *
  * ```ts
- * import * as RestrictedProperties from "@camocado/oxlint/RestrictedProperties"
+ * import { RestrictedProperties } from "@camocado/oxlint"
  *
  * export default {
  *   rules: {

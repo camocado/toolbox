@@ -23,7 +23,7 @@ export interface Preset {
  * **Example** (A config's files that don't use Effect)
  *
  * ```ts
- * import * as Presets from "@camocado/oxlint/Presets"
+ * import { Presets } from "@camocado/oxlint"
  *
  * const style = { rules: { "effect/prefer-pipe": "warn" } }
  *

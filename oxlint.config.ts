@@ -5,10 +5,12 @@ import {
   recommended,
   style,
 } from "@effect/tsgo/oxlint-presets";
-import { recommended as camocado } from "@camocado/oxlint";
-import * as Presets from "@camocado/oxlint/Presets";
-import * as RestrictedImports from "@camocado/oxlint/RestrictedImports";
-import * as RestrictedProperties from "@camocado/oxlint/RestrictedProperties";
+import {
+  Presets,
+  RestrictedImports,
+  RestrictedProperties,
+  recommended as camocado,
+} from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**
@@ -146,19 +148,12 @@ export default {
       },
     },
     {
-      // A lint rule's file is named for the rule's ID, which is kebab-case.
-      files: ["packages/oxlint/src/internal/rules/**/*.{ts,tsx}"],
+      // The lint package isn't Effect code, so its modules aren't named as Effect's are: every
+      // file is kebab-case, as a rule's is, named for its ID, and so are their tests and helpers.
+      files: ["packages/oxlint/src/**/*.{ts,tsx}", "packages/oxlint/test/**/*.ts"],
       plugins: ["unicorn"],
       rules: {
         "unicorn/filename-case": ["error", { case: "kebabCase", ignore: ["^index\\.tsx?$"] }],
-      },
-    },
-    {
-      // So is a rule's test; a test of a public module takes its module's name, in PascalCase.
-      files: ["packages/oxlint/test/*.test.ts"],
-      plugins: ["unicorn"],
-      rules: {
-        "unicorn/filename-case": ["error", { cases: { kebabCase: true, pascalCase: true } }],
       },
     },
     {

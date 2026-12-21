@@ -738,7 +738,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
       );
 
       it.effect(
-        "imports the pieces of a lint config from @camocado/oxlint, beside its plugin",
+        "exports the pieces of a lint config from @camocado/oxlint's root, beside its plugin",
         () =>
           Effect.gen(function* () {
             const { node } = yield* Consumer.Consumer;
@@ -746,18 +746,20 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
               "--input-type=module",
               "-e",
               [
-                'const presets = await import("@camocado/oxlint/Presets");',
-                'const imports = await import("@camocado/oxlint/RestrictedImports");',
-                'const properties = await import("@camocado/oxlint/RestrictedProperties");',
+                'const oxlint = await import("@camocado/oxlint");',
                 "console.log(JSON.stringify({",
-                "  allOff: typeof presets.allOff,",
-                "  relativeSrc: typeof imports.relativeSrc.regex,",
-                "  jsonParse: properties.jsonParse.property,",
+                "  plugin: oxlint.default.meta.name,",
+                "  recommended: typeof oxlint.recommended.rules,",
+                "  allOff: typeof oxlint.Presets.allOff,",
+                "  relativeSrc: typeof oxlint.RestrictedImports.relativeSrc.regex,",
+                "  jsonParse: oxlint.RestrictedProperties.jsonParse.property,",
                 "}));",
               ].join("\n"),
             ]);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             expect(JSON.parse(result.stdout)).toEqual({
+              plugin: "camocado",
+              recommended: "object",
               allOff: "function",
               relativeSrc: "string",
               jsonParse: "parse",

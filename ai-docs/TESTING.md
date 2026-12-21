@@ -44,7 +44,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 Every TypeScript file under a `test/` folder is one of two kinds:
 
-- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint plugin's rule tests are kebab-case, as their rules' files are; its tests of a public module, such as `Presets.test.ts`, take the module's name.
+- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint package's tests are kebab-case, as all its files are (see [MODULES.md](./MODULES.md)).
 - **A helper**: in `test/utils/`, where Vitest doesn't look for tests, named in camelCase.
 
 Data a test reads, such as a fake package, goes in `test/fixtures/`.

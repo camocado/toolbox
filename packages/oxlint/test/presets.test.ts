@@ -1,5 +1,5 @@
 import { expect, it } from "@effect/vitest";
-import * as Presets from "@camocado/oxlint/Presets";
+import { Presets } from "@camocado/oxlint";
 
 it("allOff turns off every rule the presets set, whatever each sets it to", () => {
   const style = { rules: { "effect/prefer-pipe": "warn", "effect/no-gen": ["error", {}] } };

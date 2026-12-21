@@ -82,7 +82,7 @@ export const lint = (config: string, files: Readonly<Record<string, string>>) =>
 /**
  * What `rule` reports about `code`, in `file`, by line, message and help, when
  * a Repo's config sets it to `["error", <options>]`, with `options` an
- * expression over this package's `module`, imported as its namespace.
+ * expression over `module`, one of this package's namespaces.
  */
 export const reportsOf = (options: {
   readonly module: string;
@@ -92,6 +92,6 @@ export const reportsOf = (options: {
   readonly code: string;
 }) =>
   lint(
-    `import * as ${options.module} from "@camocado/oxlint/${options.module}";\nexport default { lint: { plugins: [], rules: { "${options.rule}": ["error", ${options.options}] } } };\n`,
+    `import { ${options.module} } from "@camocado/oxlint";\nexport default { lint: { plugins: [], rules: { "${options.rule}": ["error", ${options.options}] } } };\n`,
     { [options.file]: options.code },
   ).map(({ line, message, help }) => ({ line, message, help }));
