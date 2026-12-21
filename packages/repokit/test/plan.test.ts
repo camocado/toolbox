@@ -8,8 +8,12 @@
  * by its tag, and a Finding by its value.
  */
 import { describe, expect, it, layer } from "@effect/vitest";
-import { NodePath } from "@effect/platform-node";
-import { Effect, FileSystem, Layer, Path, type Schema } from "effect";
+import * as NodePath from "@effect/platform-node/NodePath";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";

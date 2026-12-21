@@ -28,7 +28,10 @@
  *
  * @since 1.0.0
  */
-import { Context, Layer, Option, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * The settings `Spacing` holds. Each padding and gap is a count of blank
@@ -100,7 +103,7 @@ export class Spacing extends Context.Reference<Service>("@camocado/clikit/Spacin
  * **Example** (No separator)
  *
  * ```ts
- * import { Option } from "effect"
+ * import * as Option from "effect/Option"
  * import * as Spacing from "@camocado/clikit/Spacing"
  *
  * Spacing.make({ resultSeparator: Option.none() }).questionTopPadding // => 1
@@ -123,8 +126,9 @@ export const make = (options?: Partial<Service>): Service =>
  * **Example** (A blank line between questions, and `===` after them)
  *
  * ```ts
- * import { Effect, Option } from "effect"
- * import { Command } from "effect/cli"
+ * import * as Effect from "effect/Effect"
+ * import * as Option from "effect/Option"
+ * import * as Command from "effect/cli/Command"
  * import * as CliKit from "@camocado/clikit/CliKit"
  * import * as Spacing from "@camocado/clikit/Spacing"
  *

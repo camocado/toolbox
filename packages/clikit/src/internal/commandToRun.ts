@@ -2,8 +2,12 @@
  * The command a failure suggests running instead, built from the run itself
  * so no command spells out its own usage.
  */
-import { Context, Effect, Option } from "effect";
-import { Command, CommandSpec, Param } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Command from "effect/cli/Command";
+import * as CommandSpec from "effect/cli/CommandSpec";
+import * as Param from "effect/cli/Param";
 import * as Arguments from "./arguments.ts";
 
 /**

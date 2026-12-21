@@ -2,7 +2,9 @@
  * The names a person gives a command: package names, scopes and visibility, and
  * an area's name and purpose, and decoding them from what was typed.
  */
-import { Effect, type Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as RepoError from "./repoError.ts";
 import * as Settings from "./settings.ts";
 

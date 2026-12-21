@@ -9,8 +9,14 @@
  *
  * @since 1.0.0
  */
-import { Console, Effect, Option, Ref, Stdio } from "effect";
-import { Command, Flag, Param } from "effect/cli";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Stdio from "effect/Stdio";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as Param from "effect/cli/Param";
 import * as Ask from "./Ask.ts";
 import * as CliKitError from "./CliKitError.ts";
 import type * as Draft from "./Draft.ts";
@@ -82,8 +88,10 @@ export const provide = <
  * **Example** (A command that runs two checks)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Check, Draft, Findings } from "@camocado/clikit"
+ * import * as Effect from "effect/Effect"
+ * import * as Check from "@camocado/clikit/Check"
+ * import * as Draft from "@camocado/clikit/Draft"
+ * import * as Findings from "@camocado/clikit/Findings"
  *
  * declare const manifests: Effect.Effect<void, never, Draft.Draft | Findings.Findings>
  * declare const examples: Effect.Effect<void, never, Findings.Findings>
@@ -233,9 +241,12 @@ const printFixed = Effect.fnUntraced(function* (options: {
  * **Example** (A check that can fix what it finds)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Command } from "effect/cli"
- * import { Check, Draft, Findings, Output } from "@camocado/clikit"
+ * import * as Effect from "effect/Effect"
+ * import * as Command from "effect/cli/Command"
+ * import * as Check from "@camocado/clikit/Check"
+ * import * as Draft from "@camocado/clikit/Draft"
+ * import * as Findings from "@camocado/clikit/Findings"
+ * import * as Output from "@camocado/clikit/Output"
  *
  * const check = Command.make("check", { fix: Check.flag }, () =>
  *   Effect.gen(function* () {

@@ -2,8 +2,9 @@
  * The `pkg` commands' own questions: a new package's kind, visibility, folder
  * and name, and whether the root links a new CLI.
  */
-import { Effect, Option } from "effect";
-import { Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Flag from "effect/cli/Flag";
 import * as Model from "../../repo/model.ts";
 import * as Packages from "../../repo/packages.ts";
 import * as Repo from "../../repo/repo.ts";

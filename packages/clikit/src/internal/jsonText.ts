@@ -4,7 +4,11 @@
  * value; the rest takes text that is known to parse, and finds where each value
  * is in it.
  */
-import { Array, Option, Result, Schema, String } from "effect";
+import * as Array from "effect/Array";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import * as Jsonc from "effect/encoding/Jsonc";
 
 interface Span {

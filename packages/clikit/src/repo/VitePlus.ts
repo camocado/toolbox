@@ -3,8 +3,10 @@
  *
  * @since 1.0.0
  */
-import { Effect, FileSystem, Path } from "effect";
-import { ChildProcess } from "effect/process";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as ChildProcess from "effect/process/ChildProcess";
 import { listedPackages } from "../internal/pnpmPackages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import type * as Formatter from "./Formatter.ts";

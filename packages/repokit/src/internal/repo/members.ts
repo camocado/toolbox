@@ -2,7 +2,13 @@
  * The Repo's packages as repokit sees them: the library's, each told apart as
  * the root or a package, with its build config.
  */
-import { Context, Effect, FileSystem, Layer, Path, type PlatformError, type Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";

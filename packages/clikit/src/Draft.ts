@@ -18,17 +18,15 @@
  *
  * @since 1.0.0
  */
-import {
-  type Cause,
-  Context,
-  Effect,
-  FileSystem,
-  Function,
-  Layer,
-  Path,
-  type PlatformError,
-  type Schema,
-} from "effect";
+import type * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Function from "effect/Function";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Schema from "effect/Schema";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
@@ -128,7 +126,7 @@ export interface Service {
  * **Example** (Writing a file a command read)
  *
  * ```ts
- * import { Effect } from "effect"
+ * import * as Effect from "effect/Effect"
  * import * as Draft from "@camocado/clikit/Draft"
  *
  * const bump = Effect.gen(function* () {
@@ -156,8 +154,8 @@ export class Draft extends Context.Service<Draft, Service>()("@camocado/clikit/D
  * **Example** (A CLI's Draft)
  *
  * ```ts
- * import { NodeServices } from "@effect/platform-node"
- * import { Layer } from "effect"
+ * import * as NodeServices from "@effect/platform-node/NodeServices"
+ * import * as Layer from "effect/Layer"
  * import * as Draft from "@camocado/clikit/Draft"
  *
  * const draft = Draft.layerFileSystem.pipe(Layer.provide(NodeServices.layer))
@@ -216,8 +214,9 @@ const show = Effect.gen(function* () {
  * **Example** (Printing a commit)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Draft, Output } from "@camocado/clikit"
+ * import * as Effect from "effect/Effect"
+ * import * as Draft from "@camocado/clikit/Draft"
+ * import * as Output from "@camocado/clikit/Output"
  *
  * const handler = Effect.flatMap(Draft.Draft, (draft) => draft.commit).pipe(
  *   Output.command({

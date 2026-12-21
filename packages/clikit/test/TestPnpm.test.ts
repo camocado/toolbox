@@ -1,6 +1,7 @@
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
-import { Effect, FileSystem } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 
 /** A folder whose `package.json` holds `manifest`. */

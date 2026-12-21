@@ -1,19 +1,19 @@
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  Cause,
-  Config,
-  Console,
-  Effect,
-  Exit,
-  FileSystem,
-  Option,
-  Schema,
-  Stdio,
-  Stream,
-} from "effect";
-import { CliError, Command, Flag } from "effect/cli";
-import { TestTerminal } from "effect/testing";
+import * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
+import * as CliError from "effect/cli/CliError";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as TestTerminal from "effect/testing/TestTerminal";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Style from "@camocado/clikit/Style";

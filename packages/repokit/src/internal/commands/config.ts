@@ -2,8 +2,10 @@
  * `config`, which changes the settings given by flag, and prints them all. It
  * never asks: `init` does.
  */
-import { Effect, Option, Record } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Record from "effect/Record";
+import * as Command from "effect/cli/Command";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Model from "../repo/model.ts";

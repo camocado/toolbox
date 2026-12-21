@@ -1,5 +1,6 @@
-import { Effect, Schema } from "effect";
-import { ChildProcess } from "effect/process";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as PackageManager from "../repo/PackageManager.ts";
 import * as Subprocess from "../Subprocess.ts";
 

@@ -3,7 +3,8 @@
  * in `@camocado/clikit/pack`: rk writes it once, when the CLI has none, and
  * leaves it to the package after that.
  */
-import { Effect, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 
 /**

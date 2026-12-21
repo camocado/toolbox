@@ -15,17 +15,16 @@
  * @since 1.0.0
  */
 import { createRequire } from "node:module";
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type PlatformError,
-  Schema,
-  Stream,
-} from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 const TypeId = "~@repo/release-check/Consumer";
 
@@ -79,7 +78,7 @@ export interface Service {
  * **Example** (Running the installed `rk`)
  *
  * ```ts
- * import { Effect } from "effect"
+ * import * as Effect from "effect/Effect"
  * import * as Consumer from "@repo/release-check/Consumer"
  *
  * const help = Effect.gen(function* () {

@@ -3,7 +3,10 @@
  * its fix does. `Json.edit` records each file it edits, and `Findings.fix` gives
  * the recorder that keeps them.
  */
-import { Context, Effect, Equal, type Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import type * as Schema from "effect/Schema";
 import { isObject } from "./jsonText.ts";
 
 /** A value before the edits to it, and after. */

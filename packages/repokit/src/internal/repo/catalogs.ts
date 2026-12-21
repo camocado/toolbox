@@ -2,7 +2,10 @@
  * Holding the Repo's `peers` catalog, the ranges its Libraries accept, to the
  * versions the Repo installs.
  */
-import { Effect, Result, SemVer, SemVerRange } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as SemVer from "effect/SemVer";
+import * as SemVerRange from "effect/SemVerRange";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Members from "./members.ts";
 

@@ -2,7 +2,8 @@
  * repokit's view of a `package.json`: the library's fields, and those npm
  * replaces when it publishes.
  */
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as RepoError from "./repoError.ts";
 

@@ -2,7 +2,9 @@
  * How commands offer packages to pick: each by the name naming it gives back,
  * shown with its path beside it, so two packages in folders of one name stay apart.
  */
-import { Effect, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Model from "../repo/model.ts";
 import * as Repo from "../repo/repo.ts";

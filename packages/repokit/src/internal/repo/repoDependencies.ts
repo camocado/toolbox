@@ -4,7 +4,9 @@
  * side, the entries a manifest lists, editing them, and the cycles builds
  * can't follow.
  */
-import { Effect, Graph, Option } from "effect";
+import * as Effect from "effect/Effect";
+import * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Members from "./members.ts";

@@ -1,22 +1,22 @@
 /* oxlint-disable camocado/no-internal-imports -- repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/. Its type-level check that every RepoError gives a userMessage is there too. */
 import { fileURLToPath } from "node:url";
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  PlatformError,
-  Ref,
-  type Stdio,
-  Terminal,
-} from "effect";
-import { Command, type CliError } from "effect/cli";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { TestTerminal } from "effect/testing";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import type * as Stdio from "effect/Stdio";
+import * as Terminal from "effect/Terminal";
+import * as Command from "effect/cli/Command";
+import type * as CliError from "effect/cli/CliError";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as TestTerminal from "effect/testing/TestTerminal";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";

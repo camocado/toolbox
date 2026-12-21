@@ -5,7 +5,9 @@
  *
  * @since 1.0.0
  */
-import { Function, Graph, Option } from "effect";
+import * as Function from "effect/Function";
+import * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
 import * as PackageJson from "./PackageJson.ts";
 import type * as Repo from "./Repo.ts";
 
@@ -40,7 +42,8 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  * **Example** (Whether the packages can be built)
  *
  * ```ts
- * import { Effect, Graph } from "effect"
+ * import * as Effect from "effect/Effect"
+ * import * as Graph from "effect/Graph"
  * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
  * import * as Repo from "@camocado/clikit/repo/Repo"
  *
@@ -63,7 +66,8 @@ export const make: {
    * **Example** (Whether the packages can be built)
    *
    * ```ts
-   * import { Effect, Graph } from "effect"
+   * import * as Effect from "effect/Effect"
+   * import * as Graph from "effect/Graph"
    * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
    * import * as Repo from "@camocado/clikit/repo/Repo"
    *
@@ -89,7 +93,8 @@ export const make: {
    * **Example** (Whether the packages can be built)
    *
    * ```ts
-   * import { Effect, Graph } from "effect"
+   * import * as Effect from "effect/Effect"
+   * import * as Graph from "effect/Graph"
    * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
    * import * as Repo from "@camocado/clikit/repo/Repo"
    *

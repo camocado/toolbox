@@ -1,7 +1,10 @@
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
-import { Effect, type PlatformError, Ref } from "effect";
-import { Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";

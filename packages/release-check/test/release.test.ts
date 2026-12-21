@@ -1,6 +1,11 @@
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer, vi } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Option, Path, String } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as String from "effect/String";
 import * as Consumer from "@repo/release-check/Consumer";
 
 /**

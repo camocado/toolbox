@@ -1,10 +1,10 @@
 /* oxlint-disable camocado/no-internal-imports -- A CLI exports no modules, so the test that runs its commands imports them from src/. */
-import { NodeServices } from "@effect/platform-node";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
-import { Effect } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Command from "effect/cli/Command";
 import { cli } from "#src/internal/cli";
 
 /** The CLI, as `bin.ts` runs it. */

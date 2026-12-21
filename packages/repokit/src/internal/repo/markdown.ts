@@ -5,7 +5,8 @@
  * Effect's parser takes inline links only, so a reference link, `[text][ref]`,
  * is text here.
  */
-import { Array, Match } from "effect";
+import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import type * as Markdown from "effect/ui/html/Markdown";
 import * as MarkdownParser from "effect/ui/html/MarkdownParser";
 

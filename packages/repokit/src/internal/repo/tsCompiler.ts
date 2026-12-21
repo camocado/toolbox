@@ -2,7 +2,12 @@
  * The Repo's TypeScript compiler: found in the root `package.json`, run as
  * the settings say, and installed or not.
  */
-import { type Array, Effect, FileSystem, Option, Path, Schema } from "effect";
+import type * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import type * as Settings from "./settings.ts";
 import { fileSystemFailed } from "./fileSystem.ts";
 

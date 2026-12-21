@@ -1,5 +1,8 @@
-import { Effect, Schema } from "effect";
-import { Argument, Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";

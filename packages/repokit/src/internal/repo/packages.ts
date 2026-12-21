@@ -1,4 +1,7 @@
-import { Effect, Option, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 import * as Members from "./members.ts";
 import * as Model from "./model.ts";

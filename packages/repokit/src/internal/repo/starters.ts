@@ -3,7 +3,9 @@
  * one for each kind. The manifest and `tsconfig.json` beside each only let its
  * imports resolve where it sits, so they are never part of one.
  */
-import { Effect, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Template from "@camocado/clikit/repo/Template";
 import type * as Model from "./model.ts";
 

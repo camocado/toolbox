@@ -7,7 +7,13 @@
  * @since 1.0.0
  */
 import type * as CliKitError from "@camocado/clikit/CliKitError";
-import { Context, Data, Effect, Layer, Option, Path, Ref } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Ref from "effect/Ref";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 
@@ -78,7 +84,7 @@ export interface Options {
  * **Example** (A Repo with one package)
  *
  * ```ts
- * import { Layer } from "effect"
+ * import * as Layer from "effect/Layer"
  * import * as Repo from "#src/internal/repo/repo"
  * import * as TestToolchain from "./testToolchain.ts"
  *

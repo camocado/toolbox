@@ -1,7 +1,7 @@
 /**
  * The flag of each setting, declared once for the commands that take them.
  */
-import { Flag } from "effect/cli";
+import * as Flag from "effect/cli/Flag";
 import * as Settings from "../repo/settings.ts";
 
 /**

@@ -3,7 +3,7 @@
  * build one: `Draft` imports `HeldChanges`, which imports `Draft` for types alone.
  * `Draft.Committed` writes its type out, so its field docs reach the published `.d.ts`.
  */
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import * as Change from "../Change.ts";
 
 /** @internal */

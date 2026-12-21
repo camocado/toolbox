@@ -5,7 +5,12 @@
  * Read from the disk rather than through the Draft, which can't tell a symlink
  * from what it leads to. No symlink is followed, to a folder or an area either.
  */
-import { Array, Effect, FileSystem, Order, Path, Schema } from "effect";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Order from "effect/Order";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import { fileSystemFailed } from "./fileSystem.ts";
 import type * as RepoError from "./repoError.ts";

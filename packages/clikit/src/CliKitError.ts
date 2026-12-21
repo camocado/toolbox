@@ -13,8 +13,10 @@
  *
  * @since 1.0.0
  */
-import { Predicate, Schema } from "effect";
-import { CliError, Param } from "effect/cli";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
+import * as Param from "effect/cli/Param";
 import * as Findings from "./Findings.ts";
 import { labels } from "./internal/checkNames.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";

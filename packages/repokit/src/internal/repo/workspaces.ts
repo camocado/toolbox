@@ -3,7 +3,9 @@
  * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
  * every one under `apps/`. And the folders a new package can go in.
  */
-import { Array, Effect, type Path } from "effect";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import type * as Path from "effect/Path";
 import * as Members from "./members.ts";
 
 /** What makes a pattern match more than the folders it spells out. */

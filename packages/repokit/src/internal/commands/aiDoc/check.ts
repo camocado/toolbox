@@ -1,5 +1,7 @@
-import { Array, Effect, Schema } from "effect";
-import { Command } from "effect/cli";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../../repo/repo.ts";

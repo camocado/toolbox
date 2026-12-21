@@ -3,8 +3,12 @@
  * `package.json`, asks for the rest, and writes the settings file every other
  * command reads.
  */
-import { Effect, FileSystem, Option, Path, Schema } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/cli/Command";
 import * as Ask from "@camocado/clikit/Ask";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";

@@ -3,7 +3,7 @@
  * Repo's folders of AI docs, and `ai-doc clean`, for the inbox, outbox and temp
  * folders beside them.
  */
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import { area } from "./aiDoc/area.ts";
 import { check } from "./aiDoc/check.ts";
 import { clean } from "./aiDoc/clean.ts";

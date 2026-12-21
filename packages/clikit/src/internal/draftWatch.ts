@@ -4,7 +4,10 @@
  * whichever Draft it reads from context, or read before it was followed.
  * `Findings.fix` watches one fix, and `Check.failOnFindings` the whole check.
  */
-import { Context, Data, Effect, type PlatformError } from "effect";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 
 /**
  * How the files read at one point in the run.

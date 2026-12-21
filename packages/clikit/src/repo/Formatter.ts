@@ -3,8 +3,12 @@
  *
  * @since 1.0.0
  */
-import type { Effect, FileSystem, Path, PlatformError, Stdio } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
+import type * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Stdio from "effect/Stdio";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as CliKitError from "../CliKitError.ts";
 
 /**

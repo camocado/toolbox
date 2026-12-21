@@ -6,7 +6,15 @@
  * below it. It reads `Spacing` as it prints, so a CLI provides its own
  * anywhere around `Command.run`.
  */
-import { Cause, Console, Context, Data, Effect, Exit, Layer, Option, Ref } from "effect";
+import * as Cause from "effect/Cause";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Spacing from "../Spacing.ts";
 
 /** The shape of `Spacer`. */

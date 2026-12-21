@@ -1,8 +1,8 @@
 /**
  * The errors the commands raise themselves; those about the Repo are CliKit's, from `@camocado/clikit/repo`.
  */
-import { Schema } from "effect";
-import { CliError } from "effect/cli";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
 
 const TypeId = "~@camocado/repokit/Errors";
 

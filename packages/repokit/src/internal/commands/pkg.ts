@@ -4,7 +4,7 @@
  * for `check` without `--fix`, it only reports them. All return a Result printed
  * as text or JSON.
  */
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import { add } from "./pkg/add.ts";
 import { check } from "./pkg/check.ts";
 import { makePublic } from "./pkg/makePublic.ts";

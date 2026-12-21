@@ -1,5 +1,6 @@
-import { Effect, Layer } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Command from "effect/cli/Command";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Spacing from "@camocado/clikit/Spacing";

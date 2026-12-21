@@ -2,7 +2,7 @@
  * Absolute paths as the Draft compares them, with `/` or `\` between names,
  * so a layer works with the paths its platform's `Path` gives.
  */
-import { PlatformError } from "effect";
+import * as PlatformError from "effect/PlatformError";
 
 const isSeparator = (char: string | undefined) => char === "/" || char === "\\";
 
