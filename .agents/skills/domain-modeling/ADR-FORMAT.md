@@ -5,7 +5,7 @@ ADRs live in the `_adrs/` folder of the docs folder the decision belongs to. Eac
 ## Creating the folder
 
 - **Already there, holding a `.gitkeep`**: delete the `.gitkeep` when writing the folder's first ADR.
-- **Not there yet**: create `_adrs/` with its first ADR, and add it to the docs folder's `index.md`.
+- **Not there yet**: create `_adrs/` with its first ADR, and add it to the docs folder's `+router.md`.
 
 ## Template
 
