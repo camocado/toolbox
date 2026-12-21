@@ -12,6 +12,7 @@ import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-depend
 import * as NoInternalImports from "./internal/rules/no-internal-imports.ts";
 import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
+import * as SinceTags from "./internal/rules/since-tags.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
 import * as TestFiles from "./internal/rules/test-files.ts";
 import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
@@ -30,6 +31,7 @@ export const rules = {
   "no-internal-in-public-types": NoInternalInPublicTypes.rule,
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
+  "since-tags": SinceTags.rule,
   "tagged-errors": TaggedErrors.rule,
   "test-files": TestFiles.rule,
   "type-id-identity": TypeIdIdentity.rule,

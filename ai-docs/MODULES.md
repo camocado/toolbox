@@ -35,3 +35,9 @@ The tag goes on each export, never on the module's header: TypeScript reads a he
 
 - `camocado/no-internal-in-public-types` in `@camocado/oxlint` reports an internal type written in a public module's exported declaration.
 - The release check type-checks every shipped `.d.ts` with `skipLibCheck: false`, which also catches an inferred type and a stripped import.
+
+## Public exports carry `@since`
+
+`camocado/since-tags` in `@camocado/oxlint` holds a public module to the `typescript` skill's `references/COMMENTS.md`: its header, and each export's doc comment, end in `@since <version>`, the version the export first ships in. Re-exports count. A bare `@since` is reported too. It skips an export marked `@internal`, class and interface members, and every declaration of an overloaded function after the first, which carries the tag for them all. Internal modules, entry points, tests, apps and CLIs have no public modules, so it reads none of them.
+
+The header is the first doc comment above the first statement. When that statement is an export, the doc comment right above it is the export's own, so a module with no imports needs two.

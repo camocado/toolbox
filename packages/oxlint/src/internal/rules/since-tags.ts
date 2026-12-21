@@ -1,0 +1,142 @@
+/**
+ * The `since-tags` rule: every export of a public module, and the module's
+ * header, carries `@since` and the version it first shipped in.
+ *
+ * `@since` tells a consumer which version an export needs, and once the
+ * export ships the tag never changes. Effect's packages hold every export to
+ * it, and so do ours: see `COMMENTS.md` in the `typescript` skill. Which
+ * modules are public is `Modules.moduleAt`'s to say; the rule leaves the
+ * rest alone, internal modules included, whose exports carry `@internal`.
+ */
+import { defineRule, type Comment, type ESTree, type Location } from "vite-plus/lint/plugins";
+import * as Modules from "../modules.ts";
+
+/** Whether `comment` is a doc comment, `/** … *\/`. */
+const isDoc = (comment: Comment) => comment.type === "Block" && comment.value.startsWith("*");
+
+/** What a doc comment says of `@since`: a version, a bare tag, or nothing. */
+const sinceIn = (comment: Comment | null): "version" | "bare" | "none" => {
+  if (comment === null) return "none";
+  if (/@since[ \t]+[^\s*]/.test(comment.value)) return "version";
+  return /@since\b/.test(comment.value) ? "bare" : "none";
+};
+
+/** Where a module with no header is reported. */
+const FIRST_LINE: Location = {
+  start: { line: 1, column: 0 },
+  end: { line: 1, column: 0 },
+};
+
+const EXPORTS: ReadonlySet<string> = new Set([
+  "ExportNamedDeclaration",
+  "ExportAllDeclaration",
+  "ExportDefaultDeclaration",
+]);
+
+/**
+ * The module's header: the first doc comment before its first statement, or
+ * in the file when it has none. The doc comment right before a first
+ * statement that exports is that export's, so it is no header.
+ */
+const headerOf = (
+  program: ESTree.Program,
+  docOf: (node: ESTree.Node) => Comment | null,
+): Comment | null => {
+  const first = program.body[0];
+  if (first === undefined) return program.comments.find(isDoc) ?? null;
+  const own = EXPORTS.has(first.type) ? docOf(first) : null;
+  return (
+    program.comments.find((one) => isDoc(one) && one.end <= first.start && one !== own) ?? null
+  );
+};
+
+/**
+ * What an `export { … }` or an exported declaration names, as a message
+ * says it: `a, b` for a list or `const a = 1, b = 2`.
+ */
+const namesOf = (node: ESTree.ExportNamedDeclaration, text: (node: ESTree.Node) => string) => {
+  const declaration = node.declaration;
+  if (declaration === null) return node.specifiers.map((one) => text(one.exported)).join(", ");
+  if (declaration.type === "VariableDeclaration") {
+    return declaration.declarations.map((one) => text(one.id)).join(", ");
+  }
+  // Only `export default` leaves a function or class unnamed, but their type allows it here too.
+  return declaration.id === null ? "The export" : text(declaration.id);
+};
+
+/**
+ * The rule, for a plugin's `rules`.
+ *
+ * @internal
+ */
+export const rule = defineRule({
+  meta: {
+    type: "suggestion",
+    docs: {
+      description: "Every export of a public module, and the module's header, carries @since.",
+    },
+    messages: {
+      missing: "{{name}} has no @since: add @since <version>, the version it first ships in.",
+      noVersion: "{{name}} has @since with no version: write the version it first ships in.",
+    },
+  },
+  createOnce(context) {
+    let isPublic = false;
+    /** The doc comment right before `node`, oxlint having no `getJSDocComment`. */
+    const docOf = (node: ESTree.Node) => {
+      const last = context.sourceCode.getCommentsBefore(node).at(-1);
+      return last !== undefined && isDoc(last) ? last : null;
+    };
+    /** Reports `doc`, `name`'s, at `loc` unless its `@since` has a version. */
+    const report = (doc: Comment | null, loc: Location, name: string) => {
+      const since = sinceIn(doc);
+      if (since === "version") return;
+      context.report({
+        loc,
+        messageId: since === "bare" ? "noVersion" : "missing",
+        data: { name },
+      });
+    };
+    /** Function names declared so far, so an overload after the first goes unchecked. */
+    const functions = new Set<string>();
+    const check = (node: ESTree.Node, name: string) => {
+      const doc = docOf(node);
+      if (doc !== null && /@internal\b/.test(doc.value)) return;
+      report(doc, node.loc, name);
+    };
+    return {
+      Program(program) {
+        isPublic = Modules.moduleAt(context.filename)?.isPublic === true;
+        functions.clear();
+        if (!isPublic) return;
+        const header = headerOf(program, docOf);
+        report(header, header?.loc ?? FIRST_LINE, "The module");
+      },
+      ExportNamedDeclaration(node) {
+        if (!isPublic) return;
+        const declaration = node.declaration;
+        if (
+          (declaration?.type === "FunctionDeclaration" ||
+            declaration?.type === "TSDeclareFunction") &&
+          declaration.id !== null
+        ) {
+          if (functions.has(declaration.id.name)) return;
+          functions.add(declaration.id.name);
+        }
+        check(
+          node,
+          namesOf(node, (one) => context.sourceCode.getText(one)),
+        );
+      },
+      ExportAllDeclaration(node) {
+        if (!isPublic) return;
+        const text = context.sourceCode.getText(node.exported ?? node);
+        check(node, text.replace(/;$/, ""));
+      },
+      ExportDefaultDeclaration(node) {
+        if (!isPublic) return;
+        check(node, "default");
+      },
+    };
+  },
+});
