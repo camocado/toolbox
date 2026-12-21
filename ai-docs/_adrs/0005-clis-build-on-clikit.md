@@ -8,4 +8,4 @@ A command changes files only through CliKit's `Draft`, never by writing them its
 
 - What runs in a CLI imports no platform package. The program provides the `FileSystem`, as with Effect's `KeyValueStore.layerFileSystem`.
 - A program that changes files without providing a `Draft` layer doesn't compile.
-- An error lives with the code that raises it.
+- Each package holds the errors it raises: none of repokit's are in CliKit.
