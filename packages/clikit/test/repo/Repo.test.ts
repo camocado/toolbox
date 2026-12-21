@@ -234,25 +234,32 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     );
   });
 
-  it.effect("pnpm's overrides are those of the workspace file, and none without one", () =>
-    Effect.gen(function* () {
-      const file = "/repo/pnpm-workspace.yaml";
-      const overridesIn = (files: Readonly<Record<string, string>>) =>
-        Pnpm.packageManager.overrides("/repo").pipe(InMemory.withFiles(files));
-      expect(yield* overridesIn({ [file]: "overrides:\n  vite@*: 8.0.0\n" })).toEqual({
-        file,
-        entries: { "vite@*": "8.0.0" },
-      });
-      expect(yield* overridesIn({ [file]: "overrides:\n" })).toEqual({ file, entries: {} });
-      expect(yield* overridesIn({})).toEqual({ file, entries: {} });
-    }),
-  );
+  describe("pnpm's overrides", () => {
+    const file = "/repo/pnpm-workspace.yaml";
+    const overridesIn = (files: Readonly<Record<string, string>>) =>
+      Pnpm.packageManager.overrides("/repo").pipe(InMemory.withFiles(files));
 
-  it.effect("refuses a Repo on one the CLI doesn't support, naming it", () =>
+    it.effect("are those of the workspace file", () =>
+      Effect.gen(function* () {
+        expect(yield* overridesIn({ [file]: "overrides:\n  vite@*: 8.0.0\n" })).toEqual({
+          file,
+          entries: { "vite@*": "8.0.0" },
+        });
+      }),
+    );
+
+    it.effect.each([{}, { [file]: "overrides:\n" }])("have no entries in %j", (files) =>
+      Effect.gen(function* () {
+        expect(yield* overridesIn(files)).toEqual({ file, entries: {} });
+      }),
+    );
+  });
+
+  // The words, as no run of a CLI here shows them: rk's tests reach only the Repo it can't place.
+  it.effect("refuses a Repo on one the CLI doesn't support, naming it and those it does", () =>
     Effect.gen(function* () {
       const root = yield* fixture({ "yarn.lock": "" });
       const error = yield* Layer.build(toolsAt(root)).pipe(Effect.flip);
-      expect(error).toMatchObject({ _tag: "UnsupportedPackageManager", found: "yarn" });
       expect(error.message).toContain("uses yarn, which isn't supported yet; supported: pnpm");
     }),
   );

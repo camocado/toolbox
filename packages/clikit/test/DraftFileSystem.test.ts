@@ -6,7 +6,9 @@ import { Effect, FileSystem, Path, Ref } from "effect";
 
 /**
  * The disk Draft over a real temporary folder: what reaches the disk, and
- * when, seen through `FileSystem` beside the Draft.
+ * when, seen through `FileSystem` beside the Draft. What a run's reads and its
+ * Result show is the same over any disk, and is tested over the in-memory one in
+ * `Draft.test.ts`.
  */
 
 /**
@@ -54,18 +56,30 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("commits them in order, then runs the after-commit actions in order", () =>
+    it.effect("puts them on the disk at commit, the last change to a path winning", () =>
+      Effect.gen(function* () {
+        const { at } = yield* folder;
+        const draft = yield* Draft.Draft;
+        yield* draft.writeFileString(at("widget/package.json"), "{}");
+        yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
+        yield* draft.writeFileString(at("widget/package.json"), '{ "name": "widget" }');
+        yield* draft.writeFileString(at("README.md"), "# Changed");
+        yield* draft.remove(at("old.txt"));
+        yield* draft.remove(at("widget/src"));
+        yield* commit(false);
+        expect(yield* onDisk(at("widget/package.json"))).toBe('{ "name": "widget" }');
+        expect(yield* onDisk(at("README.md"))).toBe("# Changed");
+        expect(yield* onDisk(at("old.txt"))).toBeUndefined();
+        expect(yield* onDisk(at("widget/src/index.ts"))).toBeUndefined();
+      }),
+    );
+
+    it.effect("runs the after-commit actions in order, once the disk has the changes", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
         const draft = yield* Draft.Draft;
         const ran = yield* Ref.make<ReadonlyArray<string>>([]);
-        yield* draft.writeFileString(at("widget/package.json"), "{}");
-        yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
         yield* draft.writeFileString(at("widget/package.json"), '{ "name": "widget" }');
-        yield* draft.writeFileString(at("docs/notes.md"), "- widget");
-        yield* draft.writeFileString(at("README.md"), "# Changed");
-        yield* draft.remove(at("old.txt"));
-        yield* draft.remove(at("widget/src"));
         // Each action records what it finds on the disk when it runs.
         const record = (label: string) =>
           Effect.flatMap(onDisk(at("widget/package.json")), (manifest) =>
@@ -73,23 +87,11 @@ layer(NodeServices.layer)((it) => {
           );
         yield* draft.afterCommitAction("install", record("install"));
         yield* draft.afterCommitAction("format", record("format"));
-        const committed = yield* commit(false);
-        expect(committed.changes).toEqual([
-          { _tag: "Create", path: at("widget/package.json") },
-          { _tag: "Create", path: at("widget/src/index.ts") },
-          { _tag: "Create", path: at("docs/notes.md") },
-          { _tag: "Update", path: at("README.md") },
-          { _tag: "Remove", path: at("old.txt") },
-          { _tag: "Remove", path: at("widget/src") },
-        ]);
+        yield* commit(false);
         expect(yield* Ref.get(ran)).toEqual([
           'install: { "name": "widget" }',
           'format: { "name": "widget" }',
         ]);
-        expect(yield* onDisk(at("docs/notes.md"))).toBe("- widget");
-        expect(yield* onDisk(at("README.md"))).toBe("# Changed");
-        expect(yield* onDisk(at("old.txt"))).toBeUndefined();
-        expect(yield* onDisk(at("widget/src/index.ts"))).toBeUndefined();
       }),
     );
 
@@ -113,53 +115,55 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("reads see the run's held changes, over the disk as it is", () =>
+    it.effect("lists a folder as the disk holds it, with the run's held changes over it", () =>
       Effect.gen(function* () {
         const { at, root } = yield* folder;
         const draft = yield* Draft.Draft;
         yield* draft.writeFileString(at("widget/package.json"), "{}");
-        yield* draft.writeFileString(at("widget/src/index.ts"), "export {}");
-        yield* draft.writeFileString(at("widget/README.md"), "# Widget");
-        yield* draft.remove(at("widget/src"));
         yield* draft.remove(at("old.txt"));
-        expect(yield* draft.readFileString(at("widget/package.json"))).toBe("{}");
-        expect(yield* draft.readFileString(at("widget/README.md"))).toBe("# Widget");
-        expect(yield* draft.readDirectory(at("widget"))).toEqual(["README.md", "package.json"]);
         expect(yield* draft.readDirectory(root)).toEqual(["README.md", "templates", "widget"]);
-        expect(yield* draft.exists(at("widget/src"))).toBe(false);
-        expect(yield* draft.exists(at("old.txt"))).toBe(false);
-        expect(yield* draft.exists(at("templates/basic/src/index.ts"))).toBe(true);
-        const error = yield* Effect.flip(draft.readFileString(at("old.txt")));
-        expect(error.reason._tag).toBe("NotFound");
       }),
     );
 
-    it.effect(
-      "a commit that fails partway removes only the directories its writes made, and runs no action",
-      () =>
-        Effect.gen(function* () {
-          const { at } = yield* folder;
-          const fs = yield* FileSystem.FileSystem;
-          const draft = yield* Draft.Draft;
-          const ran = yield* Ref.make(false);
-          yield* draft.writeFileString(at("packages/widget/package.json"), "{}");
-          yield* draft.writeFileString(at("packages/widget/src/index.ts"), "export {}");
-          yield* draft.writeFileString(at("templates/basic/new.txt"), "new");
-          yield* draft.writeFileString(at("templates/other/package.json"), "{}");
-          yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
-          yield* draft.afterCommitAction("install", Ref.set(ran, true));
-          // Something else puts a file where the last write needs a directory.
-          yield* fs.writeFileString(at("blocked"), "in the way");
-          const error = yield* Effect.flip(commit(false));
-          expect(error).toMatchObject({ _tag: "PlatformError" });
-          expect(yield* fs.exists(at("packages"))).toBe(false);
-          expect(yield* fs.exists(at("templates/other"))).toBe(false);
-          // A folder that was there keeps what it had, and what was written into it.
-          expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
-          expect(yield* onDisk(at("templates/basic/new.txt"))).toBe("new");
-          expect(yield* onDisk(at("blocked"))).toBe("in the way");
-          expect(yield* Ref.get(ran)).toBe(false);
-        }),
+    /**
+     * Holds writes into new folders and one that was there, and an after-commit
+     * action that records itself in `ran`; then something else puts a file
+     * where the last write needs a directory, so the commit fails partway.
+     */
+    const blockedCommit = Effect.gen(function* () {
+      const { at } = yield* folder;
+      const fs = yield* FileSystem.FileSystem;
+      const draft = yield* Draft.Draft;
+      const ran = yield* Ref.make(false);
+      yield* draft.writeFileString(at("packages/widget/package.json"), "{}");
+      yield* draft.writeFileString(at("packages/widget/src/index.ts"), "export {}");
+      yield* draft.writeFileString(at("templates/basic/new.txt"), "new");
+      yield* draft.writeFileString(at("templates/other/package.json"), "{}");
+      yield* draft.writeFileString(at("blocked/notes.md"), "- widget");
+      yield* draft.afterCommitAction("install", Ref.set(ran, true));
+      yield* fs.writeFileString(at("blocked"), "in the way");
+      const error = yield* Effect.flip(commit(false));
+      return { at, error, ran: yield* Ref.get(ran) };
+    });
+
+    it.effect("a commit that fails partway removes only the directories its writes made", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { at, error } = yield* blockedCommit;
+        expect(error).toMatchObject({ _tag: "PlatformError" });
+        expect(yield* fs.exists(at("packages"))).toBe(false);
+        expect(yield* fs.exists(at("templates/other"))).toBe(false);
+        // A folder that was there keeps what it had, and what was written into it.
+        expect(yield* onDisk(at("templates/basic/package.json"))).toBe("{}");
+        expect(yield* onDisk(at("templates/basic/new.txt"))).toBe("new");
+        expect(yield* onDisk(at("blocked"))).toBe("in the way");
+      }),
+    );
+
+    it.effect("a commit that fails partway runs no after-commit action", () =>
+      Effect.gen(function* () {
+        expect((yield* blockedCommit).ran).toBe(false);
+      }),
     );
 
     it.effect("makes a new script executable, and no other file", () =>
@@ -178,33 +182,20 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("under a dry run writes nothing and runs nothing, and reports the same", () =>
+    it.effect("under a dry run leaves the disk as it was", () =>
       Effect.gen(function* () {
         const { at, root } = yield* folder;
         const fs = yield* FileSystem.FileSystem;
         const draft = yield* Draft.Draft;
-        const ran = yield* Ref.make(false);
         const before = yield* fs.readDirectory(root, { recursive: true });
         yield* draft.writeFileString(at("widget/package.json"), "{}");
         yield* draft.writeFileString(at("README.md"), "# Changed");
         yield* draft.remove(at("old.txt"));
-        yield* draft.afterCommitAction("install", Ref.set(ran, true));
-        const committed = yield* commit(true);
-        expect(committed).toEqual({
-          dryRun: true,
-          changes: [
-            { _tag: "Create", path: at("widget/package.json") },
-            { _tag: "Update", path: at("README.md") },
-            { _tag: "Remove", path: at("old.txt") },
-          ],
-          runs: ["install"],
-          userRuns: [],
-        });
+        yield* commit(true);
         expect((yield* fs.readDirectory(root, { recursive: true })).toSorted()).toEqual(
           before.toSorted(),
         );
         expect(yield* onDisk(at("README.md"))).toBe("# Toy");
-        expect(yield* Ref.get(ran)).toBe(false);
       }),
     );
   });

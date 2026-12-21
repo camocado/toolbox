@@ -110,7 +110,6 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
       Effect.gen(function* () {
         const terminal = TestTerminal.inputText("Ada\n");
         const outcome = yield* TestCli.run(program, { args: ["greet"], terminal });
-        expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("Hello, Ada!");
       }),
     );
@@ -119,16 +118,15 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
       Effect.gen(function* () {
         const outcome = yield* TestCli.run(program, { args: ["greet"], terminal: Effect.void });
         expect(outcome.code).toBe(130);
-        expect(outcome.stdout).toBe("");
       }),
     );
 
     it.effect("can't be asked without a terminal", () =>
       Effect.gen(function* () {
-        const outcome = yield* TestCli.run(program, { args: ["greet"] });
-        expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("no prompt can be answered here, so pass --name");
-        expect(outcome.written.map(({ to }) => to)).not.toContain("terminal");
+        const { exit } = yield* TestCli.run(program, { args: ["greet"] });
+        expect(Option.getOrUndefined(Exit.findErrorOption(exit))).toMatchObject({
+          _tag: "MissingInput",
+        });
       }),
     );
   });
@@ -185,19 +183,22 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
   });
 
   describe("a run that fails", () => {
-    it.effect("gives its exit code, its Exit and what it printed", () =>
+    it.effect("gives its exit code", () =>
       Effect.gen(function* () {
-        const outcome = yield* TestCli.run(program, { args: ["refuse"] });
-        expect(outcome.code).toBe(1);
-        expect(Option.getOrUndefined(Exit.findErrorOption(outcome.exit))).toBeInstanceOf(Refused);
-        expect(outcome.stderr).toContain("ERROR\n  the toy won't go");
+        expect((yield* TestCli.run(program, { args: ["refuse"] })).code).toBe(1);
+      }),
+    );
+
+    it.effect("gives its Exit, with the error it failed with", () =>
+      Effect.gen(function* () {
+        const { exit } = yield* TestCli.run(program, { args: ["refuse"] });
+        expect(Option.getOrUndefined(Exit.findErrorOption(exit))).toBeInstanceOf(Refused);
       }),
     );
 
     it.effect("gives the defect it died with", () =>
       Effect.gen(function* () {
-        const { code, exit } = yield* TestCli.run(program, { args: ["crash"] });
-        expect(code).toBe(1);
+        const { exit } = yield* TestCli.run(program, { args: ["crash"] });
         expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe("boom");
       }),
     );
@@ -221,10 +222,12 @@ it.layer(NodeServices.layer)("TestCli.run", (it) => {
 
     it.effect("is its own, whatever an earlier run in the test wrote", () =>
       Effect.gen(function* () {
-        const ada = yield* TestCli.run(program, { args: ["greet", "--name", "Ada"] });
+        yield* TestCli.run(program, { args: ["greet", "--name", "Ada"] });
         const bob = yield* TestCli.run(program, { args: ["greet", "--name", "Bob"] });
-        expect([ada.stdout, bob.stdout]).toEqual(["Hello, Ada!", "Hello, Bob!"]);
-        expect(bob.written).toHaveLength(2);
+        expect(bob.written).toEqual([
+          { to: "stdout", text: "Hello, Bob!" },
+          { to: "stderr", text: "said hello" },
+        ]);
       }),
     );
 

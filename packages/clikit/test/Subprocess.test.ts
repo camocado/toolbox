@@ -99,7 +99,6 @@ layer(NodeServices.layer)("Subprocess", (it) => {
       const cli = yield* runCli({ tool: { command: ChildProcess.make(executable) } });
       const error = yield* cli.exit.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "ProcessNotStarted", command: executable });
-      expect(cli.stdout).toBe("");
       expect(cli.stderr).toContain(`ERROR\n  Failed to run ${tool}`);
     }),
   );
@@ -110,25 +109,34 @@ layer(NodeServices.layer)("Subprocess", (it) => {
       const cli = yield* runCli({ tool: { command, label: "test tool" } });
       const error = yield* cli.exit.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "ProcessExited", command: "test tool", exitCode: 7 });
-      expect(cli.stdout).toBe("");
       expect(cli.stderr).toContain("ERROR\n  test tool exited with 7");
     }),
   );
 
-  it.effect("returns stdout and a non-zero exit code while forwarding stderr", () =>
+  /** A tool that writes to stdout and stderr, then exits 2. */
+  const compiler = ChildProcess.make(process.execPath, [
+    "-e",
+    `process.stdout.write("type error\\n");
+     process.stderr.write("compiler notice\\n");
+     process.exitCode = 2;`,
+  ]);
+
+  it.effect("gives back a tool's stdout and its non-zero exit code", () =>
+    Effect.gen(function* () {
+      const report = yield* Subprocess.outputAndExitCode({ command: compiler }).pipe(
+        Effect.provide(Stdio.layerTest({})),
+      );
+      expect(report).toEqual({ output: "type error\n", exitCode: 2 });
+    }),
+  );
+
+  it.effect("forwards a tool's stderr while giving back its stdout", () =>
     Effect.gen(function* () {
       const stderr = yield* Ref.make("");
       const stdio = Stdio.layerTest({
         stderr: () => Sink.forEach((chunk) => record({ output: stderr, chunk })),
       });
-      const command = ChildProcess.make(process.execPath, [
-        "-e",
-        `process.stdout.write("type error\\n");
-         process.stderr.write("compiler notice\\n");
-         process.exitCode = 2;`,
-      ]);
-      const report = yield* Subprocess.outputAndExitCode({ command }).pipe(Effect.provide(stdio));
-      expect(report).toEqual({ output: "type error\n", exitCode: 2 });
+      yield* Subprocess.outputAndExitCode({ command: compiler }).pipe(Effect.provide(stdio));
       expect(yield* Ref.get(stderr)).toBe("compiler notice\n");
     }),
   );

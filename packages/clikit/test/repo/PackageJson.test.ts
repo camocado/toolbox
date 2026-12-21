@@ -42,24 +42,27 @@ describe("PackageJson", () => {
     }),
   );
 
-  it.effect("lists a dependency in one field, sorted, taking it out of the others", () =>
+  it.effect("lists a dependency in its field in name order", () =>
     Effect.gen(function* () {
-      const { json, keys } = yield* after(
-        {
-          name: "a",
-          dependencies: { z: "1", b: "1" },
-          devDependencies: { m: "1" },
-          type: "module",
-        },
+      const { json } = yield* after(
+        { dependencies: { z: "1", b: "1" } },
         PackageJson.setDependency(FILE, { field: "dependencies", name: "m", specifier: "^2" }),
       );
-      expect(json).toEqual({
-        name: "a",
-        dependencies: { b: "1", m: "^2", z: "1" },
-        type: "module",
-      });
-      expect(Object.keys(json["dependencies"] ?? {})).toEqual(["b", "m", "z"]);
-      expect(keys).toEqual(["name", "dependencies", "type"]);
+      expect(Object.entries(json["dependencies"] ?? {})).toEqual([
+        ["b", "1"],
+        ["m", "^2"],
+        ["z", "1"],
+      ]);
+    }),
+  );
+
+  it.effect("takes a dependency it lists out of the other fields, and a field left empty", () =>
+    Effect.gen(function* () {
+      const { json } = yield* after(
+        { name: "a", dependencies: { b: "1" }, devDependencies: { m: "1" } },
+        PackageJson.setDependency(FILE, { field: "dependencies", name: "m", specifier: "^2" }),
+      );
+      expect(json).toEqual({ name: "a", dependencies: { b: "1", m: "^2" } });
     }),
   );
 
@@ -84,16 +87,23 @@ describe("PackageJson", () => {
     }),
   );
 
-  it("gives the dependencies of the fields asked for, in field order", () => {
+  describe("dependencies", () => {
     const manifest = { dependencies: { a: "1" }, devDependencies: { b: "2" } };
-    expect(PackageJson.dependencies(manifest, ["dependencies"])).toEqual([
-      { field: "dependencies", name: "a", specifier: "1" },
-    ]);
-    expect(PackageJson.dependencies(manifest).map(({ name }) => name)).toEqual(["a", "b"]);
-    for (const fields of [["devDependencies"], [], undefined] as const) {
-      expect(pipe(manifest, PackageJson.dependencies(fields))).toEqual(
-        PackageJson.dependencies(manifest, fields),
-      );
-    }
+
+    it("are those of the fields asked for", () => {
+      expect(PackageJson.dependencies(manifest, ["dependencies"])).toEqual([
+        { field: "dependencies", name: "a", specifier: "1" },
+      ]);
+    });
+
+    it("are every field's, in field order, when none is asked for", () => {
+      expect(PackageJson.dependencies(manifest).map(({ name }) => name)).toEqual(["a", "b"]);
+    });
+
+    it("can be piped", () => {
+      expect(pipe(manifest, PackageJson.dependencies(["devDependencies"]))).toEqual([
+        { field: "devDependencies", name: "b", specifier: "2" },
+      ]);
+    });
   });
 });

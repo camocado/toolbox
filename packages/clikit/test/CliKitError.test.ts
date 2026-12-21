@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { CliError } from "effect/cli";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 
-/** CliKit's own errors are part of its contract, shaped like Effect's `CliError`s. */
+/**
+ * CliKit's own errors are part of its contract. What each says is checked where a run prints it:
+ * `CliKit.test.ts`, `Check.test.ts` and `Subprocess.test.ts`.
+ */
 
 const missingInput = CliKitError.MissingInput.make({
   param: "template",
@@ -36,19 +38,5 @@ describe("CliKit's own errors", () => {
 
   it("isCliKitError rejects any other error", () => {
     expect(CliKitError.isCliKitError(new Error("no"))).toBe(false);
-  });
-
-  it.each(errors)("$_tag gives its message to Effect to print", (error) => {
-    expect(CliError.getUserMessage(error)).toBe(error.message);
-  });
-
-  it("MissingInput names the flag, the values to choose from and the command to run", () => {
-    expect(missingInput.message).toBe(
-      "no prompt can be answered here, so pass --template. Available: a, b\n  tool add x --template <template>",
-    );
-  });
-
-  it("EmptyChoices names what was looked for", () => {
-    expect(emptyChoices.message).toBe("No templates found");
   });
 });
