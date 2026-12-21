@@ -33,6 +33,14 @@ pnpm add -D @camocado/repokit
 
 The examples below run `rk` by name. Run it with `pnpm exec rk`, or `vp exec rk`.
 
+`rk` is one bundle with nothing to install beside it, so it also runs installed globally, by name from anywhere:
+
+```sh
+pnpm add -g @camocado/repokit
+```
+
+Keep it in the Repo's devDependencies too: CI runs `rk doctor` at the version the lockfile pins, and `.rk/settings.json` finds its schema in the Repo's `node_modules`.
+
 ## Setting up
 
 ```sh
