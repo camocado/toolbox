@@ -42,12 +42,12 @@ export interface RestrictedProperty {
 }
 
 /**
- * Effect's `Flag.withFallbackPrompt` and `Argument.withFallbackPrompt`, for a
+ * Effect's `withFallbackPrompt`, on `Flag`, `Argument` and `Param`, for a
  * CLI built on CliKit: a command asks for missing input from its handler,
  * through CliKit's `Ask`, which can ask what an earlier answer decides and use
  * the CLI's own services.
  *
- * @category entries
+ * @category constants
  * @since 1.0.0
  */
 export const fallbackPrompt: RestrictedProperty = {
@@ -60,7 +60,7 @@ export const fallbackPrompt: RestrictedProperty = {
  * caller handle, each pointing at Effect's counterpart, which returns an
  * `Option`. They stay allowed on Effect's `Array` and `String` modules.
  *
- * @category entries
+ * @category constants
  * @since 1.0.0
  */
 export const minusOneMethods: ReadonlyArray<RestrictedProperty> = [
@@ -80,7 +80,7 @@ export const minusOneMethods: ReadonlyArray<RestrictedProperty> = [
  * `Schema.fromJsonString`, which fails as an Effect. For code where what it
  * reads can be wrong; a test may want it, as one that throws fails the test.
  *
- * @category entries
+ * @category constants
  * @since 1.0.0
  */
 export const jsonParse: RestrictedProperty = {

@@ -45,7 +45,7 @@ export interface RestrictedImport {
  * past the package's `exports` map, which its name and public modules go
  * through, and past `#src/<path>`, which says it is an internal module.
  *
- * @category patterns
+ * @category constants
  * @since 1.0.0
  */
 export const relativeSrc: RestrictedImport = {
@@ -59,7 +59,7 @@ export const relativeSrc: RestrictedImport = {
  * which the build in `dist/` never imports and Node won't run from
  * `node_modules`. A module in `src/` imports another by its relative path.
  *
- * @category patterns
+ * @category constants
  * @since 1.0.0
  */
 export const srcImportInSrc: RestrictedImport = {

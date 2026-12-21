@@ -1,27 +1,35 @@
 import { expect, it } from "@effect/vitest";
 import * as LintRepo from "./utils/lintRepo.ts";
 
-/** A Repo whose `no-restricted-properties` holds `entries`, an expression over the module. */
-const config = (entries: string) =>
-  `import * as RestrictedProperties from "@camocado/oxlint/RestrictedProperties";\nexport default { lint: { plugins: [], rules: { "no-restricted-properties": ["error", ${entries}] } } };\n`;
+/** What `no-restricted-properties` reports about `code`, in a module, with `options` over the module. */
+const reported = (options: string, code: string) =>
+  LintRepo.reportsOf({
+    module: "RestrictedProperties",
+    rule: "no-restricted-properties",
+    options,
+    file: "packages/a/src/Main.ts",
+    code,
+  });
 
-/** What is reported about `code`, in a module of its own, by line: its file, line and text. */
-const reported = (entries: string, code: string) =>
-  LintRepo.lint(config(entries), { "packages/a/src/Main.ts": code }).map((line) =>
-    line.replace(
-      /^packages\/a\/src\/Main\.ts:(\d+):\d+: (.*) \[Error\/eslint\(no-restricted-properties\)\]$/,
-      "$1: $2",
-    ),
-  );
+/** What it reports about the method on `line` that returns -1, with `use` in its place. */
+const minusOne = (line: number, method: string, use: string) => ({
+  line,
+  message: `'${method}' is restricted from being used. Property '${method}' is only allowed on these objects: Array, String.`,
+  help: `It returns -1 for nothing found. Use Effect's ${use}, which returns an Option.`,
+});
 
-it("fallbackPrompt reports withFallbackPrompt, on whatever it is called", () => {
+it("fallbackPrompt reports withFallbackPrompt, on whatever it is called, pointing at CliKit's Ask", () => {
   const code = "declare const flag: { withFallbackPrompt(): void };\nflag.withFallbackPrompt();\n";
   expect(reported("RestrictedProperties.fallbackPrompt", code)).toEqual([
-    "2: 'withFallbackPrompt' is restricted from being used.",
+    {
+      line: 2,
+      message: "'withFallbackPrompt' is restricted from being used.",
+      help: "Ask for missing input from the command's handler, through Ask in @camocado/clikit.",
+    },
   ]);
 });
 
-it("minusOneMethods reports each method that returns -1 for nothing found", () => {
+it("minusOneMethods reports each method that returns -1 for nothing found, pointing at Effect's", () => {
   const code = [
     "[1].findIndex(Boolean);",
     "[1].findLastIndex(Boolean);",
@@ -31,11 +39,11 @@ it("minusOneMethods reports each method that returns -1 for nothing found", () =
     "",
   ].join("\n");
   expect(reported("...RestrictedProperties.minusOneMethods", code)).toEqual([
-    "1: 'findIndex' is restricted from being used. Property 'findIndex' is only allowed on these objects: Array, String.",
-    "2: 'findLastIndex' is restricted from being used. Property 'findLastIndex' is only allowed on these objects: Array, String.",
-    "3: 'indexOf' is restricted from being used. Property 'indexOf' is only allowed on these objects: Array, String.",
-    "4: 'lastIndexOf' is restricted from being used. Property 'lastIndexOf' is only allowed on these objects: Array, String.",
-    "5: 'search' is restricted from being used. Property 'search' is only allowed on these objects: Array, String.",
+    minusOne(1, "findIndex", "Array.findFirstIndex"),
+    minusOne(2, "findLastIndex", "Array.findLastIndex"),
+    minusOne(3, "indexOf", "String.indexOf or Array.findFirstIndex"),
+    minusOne(4, "lastIndexOf", "String.lastIndexOf or Array.findLastIndex"),
+    minusOne(5, "search", "String.search"),
   ]);
 });
 
@@ -50,9 +58,13 @@ it("minusOneMethods leaves them on Effect's Array and String modules, which retu
   expect(reported("...RestrictedProperties.minusOneMethods", code)).toEqual([]);
 });
 
-it("jsonParse reports JSON.parse, and not JSON.stringify", () => {
+it("jsonParse reports JSON.parse, and not JSON.stringify, pointing at Schema.fromJsonString", () => {
   const code = 'JSON.parse("1");\nJSON.stringify(1);\n';
   expect(reported("RestrictedProperties.jsonParse", code)).toEqual([
-    "1: 'JSON.parse' is restricted from being used.",
+    {
+      line: 1,
+      message: "'JSON.parse' is restricted from being used.",
+      help: "It throws, and returns any. Decode with Schema.fromJsonString, which fails as an Effect.",
+    },
   ]);
 });

@@ -8,8 +8,8 @@ const CONFIG =
 /** The files `recommended` reports for their names, in a Repo holding `files`. */
 const misnamed = (files: ReadonlyArray<string>) =>
   LintRepo.lint(CONFIG, Object.fromEntries(files.map((file) => [file, "export const x = 1;\n"])))
-    .filter((line) => line.includes("unicorn(filename-case)"))
-    .map((line) => line.replace(/^.*?((?:packages|apps)\/[^:]+):.*$/, "$1"))
+    .filter(({ rule }) => rule === "unicorn(filename-case)")
+    .map(({ file }) => file)
     .toSorted();
 
 it("recommended names public modules in PascalCase and internal ones in camelCase", () => {
@@ -74,6 +74,10 @@ it("recommended reports a comment that turns off a rule with nothing to silence"
       "// oxlint-disable-next-line camocado/test-files -- it reports nothing here\nexport const x = 1;\n",
   });
   expect(problems).toEqual([
-    "packages/lib/src/Draft.ts:1:1: Unused oxlint-disable directive (no problems were reported). [Error]",
+    {
+      file: "packages/lib/src/Draft.ts",
+      line: 1,
+      message: "Unused oxlint-disable directive (no problems were reported).",
+    },
   ]);
 });

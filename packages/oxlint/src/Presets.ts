@@ -31,6 +31,7 @@ export interface Preset {
  *   extends: [style],
  *   overrides: [{ files: ["**\/*.mjs"], rules: Presets.allOff([style]) }],
  * }
+ * // Presets.allOff([style]) => { "effect/prefer-pipe": "off" }
  * ```
  *
  * @category utils

@@ -15,7 +15,7 @@ import type { OxlintConfig } from "vite-plus/lint";
  * Properties no Effect code uses, tests included: one way to prompt (ADR-0001), which holds for
  * Flag, Argument and Param, and the methods that return -1.
  */
-const RESTRICTED_EVERYWHERE = [
+const RESTRICTED_IN_EFFECT_CODE = [
   RestrictedProperties.fallbackPrompt,
   ...RestrictedProperties.minusOneMethods,
 ];
@@ -74,7 +74,11 @@ export default {
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
     // JSON.parse is banned in source, where what it reads can be wrong.
-    "no-restricted-properties": ["error", ...RESTRICTED_EVERYWHERE, RestrictedProperties.jsonParse],
+    "no-restricted-properties": [
+      "error",
+      ...RESTRICTED_IN_EFFECT_CODE,
+      RestrictedProperties.jsonParse,
+    ],
     // Off: the plugin turns these on by default, and each reports code already here.
     "typescript/no-base-to-string": "off",
     "typescript/no-misused-spread": "off",
@@ -88,7 +92,7 @@ export default {
       plugins: ["unicorn"],
       rules: {
         // A `JSON.parse` that throws fails the test, as it should.
-        "no-restricted-properties": ["error", ...RESTRICTED_EVERYWHERE],
+        "no-restricted-properties": ["error", ...RESTRICTED_IN_EFFECT_CODE],
         // `expect(yield* …)` reads well as it is.
         "effecttsgo/yield-in-call-argument": "off",
         // Whether a test's own steps run in parallel decides nothing.
