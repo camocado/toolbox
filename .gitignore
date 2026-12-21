@@ -5,6 +5,8 @@ node_modules
 dist
 *.tsbuildinfo
 packages/**/THIRD_PARTY_NOTICES.md
+# A Public package's Usage docs, copied from ai-docs/ by its build
+packages/**/ai-docs/
 
 # Secrets
 .env

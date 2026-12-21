@@ -352,7 +352,9 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     ),
   );
   const settings = yield* Settings.Current;
-  const publicManifest = Fragments.publicManifest(settings.tsCompiler);
+  /** Where a public package's Usage docs are, from its folder. */
+  const usageDocsOf = (member: Members.Member) =>
+    Fragments.usageDocsFrom({ path, root, dir: member.dir });
   const isApp = (member: Members.Member) => Packages.isApp({ root, path, member });
   /** What a package may depend on. A dependency on an app is reported as that, and as nothing else. */
   const dependable = new Map([...byName].filter(([, member]) => !isApp(member)));
@@ -378,12 +380,19 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
       }
       return false;
     }
+    const usageDocs = usageDocsOf(member);
     const addsClikit =
       Packages.kindOf(member) === "cli"
-        ? (yield* cliRules({ member, manifest, members })).addsClikit
-        : yield* libraryRules({ member, manifest, byName: dependable, publicManifest }).pipe(
-            Effect.as(false),
-          );
+        ? (yield* cliRules({ member, manifest, members, usageDocs })).addsClikit
+        : yield* libraryRules({
+            member,
+            manifest,
+            byName: dependable,
+            publicManifest: Fragments.publicManifest({
+              tsCompiler: settings.tsCompiler,
+              usageDocs,
+            }),
+          }).pipe(Effect.as(false));
     yield* licenseRules({ member, manifest, root });
     return addsClikit;
   });
@@ -521,7 +530,8 @@ const fixFields = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * The rules of a public CLI: its manifest's fields, a Finding for each rule,
+ * The rules of a public CLI: its manifest's fields, its build copying its
+ * Usage docs among them, a Finding for each rule,
  * CliKit among its devDependencies, since its Vite config takes its Pack
  * options from `@camocado/clikit/pack`, the stub its bins run, as rk writes it,
  * and a Vite config, which rk writes only when it has none. It has no build
@@ -533,8 +543,10 @@ const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
   readonly members: ReadonlyArray<Members.Member>;
+  /** Where its Usage docs are, from its folder, which its build copies. */
+  readonly usageDocs: string;
 }) {
-  const { member, manifest, members } = options;
+  const { member, manifest, members, usageDocs } = options;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
@@ -557,9 +569,12 @@ const cliRules = Effect.fnUntraced(function* (options: {
     PackageJson.edit(manifest, CliBuild.withClikit(clikitSpecifier(members))),
   );
   const build = [
-    ["build or dev script doesn't run Vite+ Pack", CliBuild.withBuildScript],
     [
-      "files don't hold the stub, the bundle, its map, src/ and its third-party notices",
+      "build or dev script doesn't copy its Usage docs and run Vite+ Pack",
+      CliBuild.withBuildScript(usageDocs),
+    ],
+    [
+      "files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
       CliBuild.withFiles,
     ],
     [

@@ -1,0 +1,55 @@
+# @camocado/oxlint
+
+## Language
+
+**Package**:
+The nearest folder above a file with a `package.json`, so a package nested in another is its own.
+_Avoid_: project, workspace
+
+**Public package**:
+A package without `"private": true`, which others can install, so what its `src/` imports must install with it.
+_Avoid_: published package
+
+**Private package**:
+A package with `"private": true`, such as an app: nothing outside its Repo can install it.
+_Avoid_: internal package, local package
+
+**Library**:
+A package with `exports` that is not a CLI: others import its modules.
+_Avoid_: lib, module package
+
+**CLI**:
+A package with a `bin` whose `exports` hold only `./package.json`: it is run, never imported, so it has no public modules.
+_Avoid_: tool, binary
+
+**Public module**:
+A PascalCase file in a Library's `src/`, outside any `internal/` folder, such as `src/Widget.ts`: its exports are the Library's API.
+_Avoid_: entry, export module
+
+**Internal module**:
+A file under a Library's `src/internal/`, named in camelCase, whose exports carry `@internal` and are stripped from the types the Library ships.
+_Avoid_: private module, helper
+
+**Entry point**:
+A package's `src/index.ts` or `src/bin.ts`, named for no module.
+_Avoid_: barrel, main
+
+**Type ID**:
+A const named `TypeId` or `<Name>TypeId` whose string names the module it belongs to, and which marks what a value is.
+_Avoid_: brand, tag
+
+**Context key**:
+The string a `Context.Service` or `Context.Reference` is looked up by, named for the module it serves.
+_Avoid_: service ID, token
+
+**Test**:
+A file in a package's `test/` named `<module>.test.ts`, which Vitest runs.
+_Avoid_: spec
+
+**Helper**:
+A file in a package's `test/utils/`, which tests import and Vitest doesn't run.
+_Avoid_: test util, support file
+
+**Fixture**:
+Data a test reads, in a package's `test/fixtures/`.
+_Avoid_: mock, sample

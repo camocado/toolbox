@@ -7,3 +7,4 @@
 - [PROMPTING.md](./PROMPTING.md): asking for input. Open before a command asks anything.
 - [CHANGES.md](./CHANGES.md): changing files through the Draft, editing JSON, and checks with `--fix`. Open before a command writes a file or checks anything.
 - [REPO.md](./REPO.md): the `repo` submodule, primitives for a CLI that works in a Repo. Open before changing `src/repo/` or deciding whether code belongs there.
+- [usage/](./usage/ROUTER.md): CliKit's Usage docs, which ship with it, for agents using it in another Repo. Open before changing what a module promises, and keep them in step.

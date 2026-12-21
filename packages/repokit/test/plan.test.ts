@@ -720,7 +720,8 @@ describe("Plan.check", () => {
     );
     const manifest = editedManifest(repo, "packages/foo");
     expect(manifest?.scripts).toEqual({
-      build: "(rm -rf ./dist && tsrs -b tsconfig.build.json)",
+      build:
+        "(rm -rf ./dist && rm -rf ./ai-docs && cp -R ../../ai-docs/foo/usage ./ai-docs && tsrs -b tsconfig.build.json)",
       test: "vitest",
       dev: "tsrs -b tsconfig.build.json --watch",
     });
@@ -731,6 +732,7 @@ describe("Plan.check", () => {
       "dist/**/*.js.map",
       "dist/**/*.d.ts",
       "dist/**/*.d.ts.map",
+      "ai-docs/",
     ]);
     expect(manifest?.publishConfig.access).toBe("public");
   });
