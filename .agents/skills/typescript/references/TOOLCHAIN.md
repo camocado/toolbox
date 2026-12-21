@@ -6,6 +6,8 @@
 
 `vpr <name>` (short for `vp run`) runs the repo's script or task of that name. `vp <name>` runs Vite+'s built-in of that name. When the two collide, the `r` selects the repo's, and the repo's version may wrap the built-in: a script like `effect-tsgo vp check` loads a plugin the bare built-in lacks, so `vp check` fails or checks less. Reach for `vpr` every time rather than tracking which names collide.
 
+Run the tests with `vpr test` too: a bare `vp test` runs them under the global `vp`, whose version may keep pnpm in another folder and download it again. A test that runs the real `vp` or pnpm in a temporary repo gives that repo's root `package.json` the outer repo's `devEngines.packageManager` with `onFail: "ignore"`: without it, a cold cache sends pnpm to the registry, which can outlast a test's timeout.
+
 Run a single TypeScript file with `vpx path/to/file.ts`. It handles enums, decorators, JSX and tsconfig `paths`, so a Vite+ repo needs no `tsx` or `ts-node`.
 
 ## Where a new command belongs

@@ -26,6 +26,7 @@ Build them with Effect's CLI module, and extend it only where Effect can't do wh
 - Every `--help` includes **Examples** with real invocations. Examples do more than prose for pattern-matching.
 - A flag that defaults to on names its negation in its description (`--cache … (on by default; --no-cache skips it)`).
 - Help stays text, even under `--json`: it is for reading.
+- Examples, and every command a message suggests, start with the CLI's own name, as Effect's usage line does: `mycli deploy --env staging`. How a person runs an installed tool, such as through a package manager, is theirs to know.
 
 ```text
 Options:
@@ -94,6 +95,7 @@ stdout carries the **answer**: what a pipe or `$(…)` should capture. stderr ca
 
 - Under `--json`, a successful run's stdout holds exactly one JSON value: the result.
 - A subprocess the CLI runs (an install, a build) writes to stderr, so it can't corrupt stdout.
+- Advice is a function of the result, printed on stderr after the result is printed, and never after a failure. A handler that prints advice mid-run puts it before the result on a terminal.
 - Colour follows Effect's `TerminalCapabilities.canColor`, decided once. Style result text by meaning (code, label, success, caution, info, danger), not by colour; with colour off, styling returns the text as it was, so no escape code reaches a pipe, a file or JSON.
 
 ## Exit codes
@@ -127,6 +129,9 @@ Verified against Effect 4.2.1; confirm in the installed package's `src/` per the
 - **Prompts**: ask only when `TerminalCapabilities.canPrompt` is true (stdin and stdout are terminals, and `TERM` isn't `dumb`) and `--no-input` wasn't given. Whether anyone can answer is settled before the handler runs, so the prompting service reads `--no-input` from the arguments in `Stdio`.
   - Prompt in the handler, through one service that takes any Effect `Prompt` with the flag or argument that answers it: it runs the prompt when someone can answer, and otherwise fails with the whole corrected invocation and the valid choices. Keep it the only way the CLI prompts. Parameters it may ask for are optional to Effect.
   - `Flag.withFallbackPrompt` / `Argument.withFallbackPrompt` don't meet [Fail fast with actionable errors](#fail-fast-with-actionable-errors): they run while the command line is parsed, before the handler, are skipped when `canPrompt` is false, and then fail with Effect's `MissingOption`, which carries no corrected invocation. Running before the handler also fixes their order: every fallback question comes before any handler question, so choices can't be read at run time and a question can't depend on an earlier answer.
+- **Variadic parameters**: declare a repeatable flag (`Flag.atLeast(0)`) or a variadic argument (`Argument.variadic()`) with a minimum of 0 when the handler may ask for it: a minimum of 1 makes the parser fail before the handler runs. A variadic argument goes last: Effect accepts one before another argument, but it takes every positional, so the later one is always missing (`MissingArgument`).
+- **Styled prompt text**: Effect's prompts count escape codes as width when they erase, so a prompt's message and its choices' descriptions stay unstyled.
+- **Dry run**: a dry-run service with no default, so code that reads it has it in its type, and a command that forgets to provide it doesn't compile. A default would make real changes during what was meant as a preview.
 - **Styling**: a service of synchronous semantic functions, built once from `TerminalCapabilities.canColor`, each returning its input when colour is off. Escape codes stay inside it.
 - **Subprocess output**: spawn with `stdout: "pipe"` and run its stdout into stderr, `Stream.run(handle.stdout, stdio.stderr({ endOnDone: false }))`, alongside `handle.exitCode`. `"inherit"` would write into the CLI's stdout.
 - **Testing**: run the CLI in-process, as the program its entry point runs, short of the platform: `Command.run` with the CLI's own layers.

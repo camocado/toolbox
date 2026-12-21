@@ -14,6 +14,10 @@ An export that must stay in a public module without being API, such as one whose
 `stripInternal` leaves it out of the published `.d.ts`. A public declaration whose type names an
 `@internal` one then breaks the published types, which means the named one is API after all.
 
+## File names
+
+A module's file name says whether it is public: PascalCase in `src/`, named for its namespace (`src/Draft.ts`, imported as `Draft`), and camelCase anywhere under `internal/`, as Effect's internal modules are, even when it holds a service or is imported as a namespace (`src/internal/repo/repoError.ts`, imported as `RepoError`). A folder under `internal/` is camelCase too. Entry points, `index.ts` and `bin.ts`, stay lowercase. A module that moves into or out of `internal/` is renamed to match, and so is its test.
+
 ## Deciding where code goes
 
 Code moves into `internal/` when all three hold:

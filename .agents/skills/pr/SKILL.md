@@ -4,7 +4,17 @@ description: Write a PR's title and body, and open it.
 disable-model-invocation: true
 ---
 
-Write the title and body, then open the PR with `gh pr create`, or update an open one with `gh pr edit`. The title says what the change does, in the operator's domain language.
+Write the title and body, then open the PR with `gh pr create`, or update an open one with `gh pr edit`.
+
+## Title and commits
+
+A PR is squash-merged: its title becomes the commit on the main branch, and its commits' messages are listed in that commit's body. So the title, and every commit message on the branch, take one form: `<type>(<scope>): <what the change does>`, such as `feat(repokit): rk jsdoc check typechecks the examples in JSDoc comments`.
+
+- **Type**: `feat` (a new capability), `fix` (something broken), `ref` (a change in how code is built, behaviour kept or removed), `docs` (docs and doc comments only), `test` (tests only), `chore` (tooling, CI, dependencies).
+- **Scope**: the package the change is about, by its short name, the part after the scope (`repokit` for `@camocado/repokit`). Left out, with its parentheses, for a change across the repo: `chore: bump effect`.
+- **The rest** says what the change does, in the operator's domain language.
+
+## Body
 
 If `gh` refuses for lack of permission on the target repo, don't retry. Tell the operator, then write the PR to `pr-<branch>.md` in your outbox, with any `/` in the branch name as `-`: `# <title>` on the first line, then the body. Give the operator its path.
 

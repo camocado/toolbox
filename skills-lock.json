@@ -7,20 +7,6 @@
       "source": "camocado/skills",
       "sourceType": "github"
     },
-    "area-create": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "748efdb58b656498426067f7b33cfe1025add2a0a47edb11641a45b82ad31656",
-      "skillPath": "skills/core/area-create/SKILL.md",
-      "source": "camocado/skills",
-      "sourceType": "github"
-    },
-    "areas": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "a689bd8fef07b13e4bfeb77e3eb250253672b316155725483f4e5ddb9ce77d13",
-      "skillPath": "skills/core/areas/SKILL.md",
-      "source": "camocado/skills",
-      "sourceType": "github"
-    },
     "code-review": {
       "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
       "computedHash": "4adcc25d4d4f82de3adf1c2aee1f8e4f541fadf605b6455181c4ff52ea545010",
@@ -36,8 +22,8 @@
       "sourceType": "github"
     },
     "diagnosing-bugs": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "a22e7bcdb80dd9d62ccafaa441fc17c0d19ef209456945b84e96a118339500d0",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "ae8827ba21b32543a9f0c383d6be3cd7f212c476341ab5d838dec923635ac038",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -78,8 +64,8 @@
       "sourceType": "github"
     },
     "implement": {
-      "commit": "82e0fa18f1d2c107a3c58b9ec8c38f5716638aac",
-      "computedHash": "284bee36f08273a1d4e76d6c99f885145721e369f51adebe35be059006013ee6",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "2ec98922130477b89a7bd972c60705610000791b6fe7b7d276ccc96693f8cd5d",
       "skillPath": "skills/engineering/implement/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -92,8 +78,8 @@
       "sourceType": "github"
     },
     "improve-codebase-architecture": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "7673c70276e789e790819a6802c34ee1260b2ac208435ef97bc174e7c5cb85f5",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "e50c1f203ac2250a10b2c26382578f8d15a3aead07dd3f13f4a633f7b5e9c3a7",
       "skillPath": "skills/engineering/improve-codebase-architecture/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -127,8 +113,8 @@
       "sourceType": "github"
     },
     "pr": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "ef73730c321e184c5f4d71b0dcfa08a4d4229907f15ec0d116bd60c3289cc6fa",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "d4a14cab935f33b49b75a4751e001298ab6f2ba4017aab1f7670874a7677b202",
       "skillPath": "skills/engineering/pr/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -316,8 +302,8 @@
       "sourceType": "github"
     },
     "tdd": {
-      "commit": "dbb3eb46629973aa0603460fa523342314f4d9e4",
-      "computedHash": "b26b764ab7fae287ea2ab5c9e8e8fc472478854eddb8a2609f05d4997728adba",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "2f44778c5fadfdb01a875c88dbc1ce8878bb76d6e96e3d2513e46a32ad59e707",
       "skillPath": "skills/engineering/tdd/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -358,15 +344,15 @@
       "sourceType": "github"
     },
     "typescript": {
-      "commit": "e7e155f02e4a656e996e5fdccba928f36a9167bc",
-      "computedHash": "c8fe96baa7645829b71c91d7199591e3e7d31e651c0934eefd398b662b20660b",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "d720396c008bac6955d55a71ff26185036cd226bd0ac1b435482ea27aabd1ca9",
       "skillPath": "skills/stack-typescript/typescript/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
     },
     "typescript-effect": {
-      "commit": "40e34ea3555bbe3b03340f2d3bcfd9ef81872107",
-      "computedHash": "7481f09d43d8572c8cf5b49398140dc3f54809810854fdd25d73891f2455e40c",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "fd56b559d31226c971d746be0e67d7ee2321557eafe9fd2e99e0aef7f3b7de8b",
       "skillPath": "skills/stack-typescript/typescript-effect/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -379,8 +365,8 @@
       "sourceType": "github"
     },
     "use-issue-tracker": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "1386859cb1e985e56e89a4d50d50e29e4710639988e0ef8344f1cc94f798b78c",
+      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
+      "computedHash": "536f5536b6d9e070a1894bff0498744defa48c16d917d8797431e24bbbebcb5f",
       "skillPath": "skills/engineering/use-issue-tracker/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
