@@ -1,7 +1,7 @@
 import * as SinceTags from "#src/internal/rules/since-tags";
 import * as Tester from "./utils/tester.ts";
 
-/** An Effect Library: it has `exports`, and lists `effect`. */
+/** A Public Effect Library: it has `exports`, lists `effect`, and isn't private. */
 const pkg = Tester.inPackage({
   name: "@acme/a",
   exports: { "./*": "./src/*.ts" },
@@ -16,6 +16,14 @@ const testFile = pkg("test", "Ask.test.ts");
 
 /** A Library that doesn't list `effect`, whose docs needn't take Effect's form. */
 const plainPkg = Tester.inPackage({ name: "@acme/plain", exports: { "./*": "./src/*.ts" } });
+
+/** A private Effect Library, which is never versioned. */
+const privatePkg = Tester.inPackage({
+  name: "@repo/a",
+  private: true,
+  exports: { "./*": "./src/*.ts" },
+  peerDependencies: { effect: "^4.0.0" },
+});
 
 /** An app: no `exports`, so no public modules. */
 const app = Tester.inPackage({ name: "app" })("src", "Main.ts");
@@ -60,6 +68,9 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     // A Library that isn't Effect code, its public modules and entry points alike.
     { code: UNTAGGED, filename: plainPkg("src", "Ask.ts") },
     { code: UNTAGGED, filename: plainPkg("src", "index.ts") },
+    // A private Library, which never ships, so has no version to give.
+    { code: UNTAGGED, filename: privatePkg("src", "Ask.ts") },
+    { code: UNTAGGED, filename: privatePkg("src", "index.ts") },
     // An export marked @internal, which the build strips.
     { code: `${HEADER}/** @internal */\nexport const answer = 42;`, filename: publicModule },
     // A class's members, which docgen doesn't hold to @since either.
