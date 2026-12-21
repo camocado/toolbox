@@ -79,28 +79,27 @@ export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (opt
 });
 
 /**
- * Holds in the Draft the removal of the entry for the Usage docs of the
- * package `packageName`, in `dir`, from its folder in the root's `ai-docs/`,
- * which would lead nowhere once the package is gone. What else that folder
- * holds a person wrote, so it stays. Fails with `RepoError.RouterUnreadable`
- * before it holds anything when that router has no block it can read.
+ * Holds in the Draft the removal of the folder of the package `packageName`
+ * in the root's `ai-docs/`, which is about working on it, and its entry in
+ * `ai-docs/+router.md`: once the package is gone, neither leads anywhere, and
+ * git keeps what they said. Fails with `RepoError.RouterUnreadable` before it
+ * holds anything when that router has no block it can read.
  *
  * @internal
  */
 export const planRemove = Effect.fn("UsageDocs.planRemove")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
-  /** The package's folder, absolute. */
-  readonly dir: string;
-  /** Its `package.json` name. */
+  /** The package's `package.json` name. */
   readonly packageName: string;
 }) {
-  const { root, dir, packageName } = options;
+  const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const { folder } = linkingRouters({ path, root, packageName });
-  const file = path.join(folder, AiDocsRouter.FILE);
+  const { docs, folder } = linkingRouters({ path, ...options });
+  const file = path.join(docs, AiDocsRouter.FILE);
   yield* AiDocsRouter.ensureReadable(file);
-  yield* AiDocsRouter.removeEntry({ file, folder: path.dirname(routerIn({ path, dir })) });
+  yield* draft.remove(folder);
+  yield* AiDocsRouter.removeEntry({ file, folder });
 });
 
 /**

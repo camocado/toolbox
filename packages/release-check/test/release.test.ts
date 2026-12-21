@@ -794,6 +794,18 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
               ...["exec", "tar", "-xOf", path.join(packs, tarball), "package/package.json"],
             ]);
             expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
+
+            // Its removal changes only Markdown beside the install, which a Repo may have vp fmt
+            // ignore, as this one does, and leaves no AI docs of it behind.
+            yield* fs.writeFileString(
+              path.join(root, "vite.config.ts"),
+              'export default { run: { cache: true }, fmt: { ignorePatterns: ["**/*.md"] } };\n',
+            );
+            const removed = yield* rk([
+              ...["pkg", "rm", "@acme-public/lib-public", "--auto-confirm", "--no-input"],
+            ]);
+            expect(removed, removed.stderr).toMatchObject({ exitCode: 0 });
+            expect(yield* fs.exists(path.join(root, "ai-docs/lib-public"))).toBe(false);
           }).pipe(ownRepo),
       );
     });

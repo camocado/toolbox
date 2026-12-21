@@ -1072,34 +1072,35 @@ layer(NodeServices.layer)((it) => {
     );
 
     describe("a package with a folder in ai-docs/", () => {
-      const folder = "/repo/ai-docs/foo/+router.md";
-      const NOTES = "- [NOTES.md](./NOTES.md): notes on foo.";
-      const USAGE = "- [Usage docs](../../packages/foo/ai-docs/+router.md): its own.";
+      const root = "/repo/ai-docs/+router.md";
+      const FOO = "- [foo/](./foo/+router.md): foo.";
+      const OTHER = "- [GLOSSARY.md](./GLOSSARY.md): terms.";
 
-      it.effect("removes the entry that leads to its Usage docs, and keeps the rest", () =>
+      it.effect("deletes that folder and its entry in ai-docs/+router.md, and nothing else", () =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory({
             files: {
               ...TestRepo.PACKAGES,
+              [root]: `# AI Docs\n\n${block(OTHER, FOO)}`,
               "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
-              [folder]: `# foo\n\n${block(NOTES, USAGE)}`,
+              "/repo/ai-docs/foo/+router.md": `# foo\n\n${block("- [NOTES.md](./NOTES.md): notes.")}`,
             },
           });
           const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
           expect(outcome.code).toBe(0);
-          expect(yield* repo.draft.readFileString(folder)).toBe(`# foo\n\n${block(NOTES)}`);
-          expect(yield* repo.draft.exists("/repo/ai-docs/foo/NOTES.md")).toBe(true);
+          expect(yield* repo.draft.exists("/repo/ai-docs/foo")).toBe(false);
+          expect(yield* repo.draft.readFileString(root)).toBe(`# AI Docs\n\n${block(OTHER)}`);
         }),
       );
 
-      it.effect("refuses, deleting nothing, when that folder's router has no block", () =>
+      it.effect("refuses, deleting nothing, when ai-docs/+router.md has no block", () =>
         Effect.gen(function* () {
           const { commits, repo } = yield* inMemory({
-            files: { ...TestRepo.PACKAGES, [folder]: `# foo\n\n${USAGE}\n` },
+            files: { ...TestRepo.PACKAGES, [root]: `# AI Docs\n\n${FOO}\n` },
           });
           const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
           expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain("ai-docs/foo/+router.md has no router block");
+          expect(outcome.stderr).toContain("ai-docs/+router.md has no router block");
           expect(yield* commits).toEqual([]);
         }),
       );
