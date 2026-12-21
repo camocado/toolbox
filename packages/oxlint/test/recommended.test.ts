@@ -1,54 +1,13 @@
-import { spawnSync } from "node:child_process";
-import * as fs from "node:fs";
-import * as os from "node:os";
-import * as path from "node:path";
-import { expect, it, onTestFinished } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
+import * as LintRepo from "./utils/lintRepo.ts";
 
-const packageDir = path.join(import.meta.dirname, "..");
-
-/** What `vp lint` reports, one problem a line, in a Repo on `recommended` holding `files`, by path. */
-const lint = (files: Readonly<Record<string, string>>) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-recommended-"));
-  onTestFinished(() => fs.rmSync(dir, { recursive: true }));
-  const write = (file: string, text: string) => {
-    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    fs.writeFileSync(path.join(dir, file), text);
-  };
-  write("package.json", JSON.stringify({ name: "repo", type: "module" }));
-  write(
-    "vite.config.ts",
-    // With options of its own, as a Repo's config has: they add to recommended's.
-    'import { recommended } from "@camocado/oxlint";\nexport default { lint: { extends: [recommended], plugins: [], options: { denyWarnings: true } } };\n',
-  );
-  for (const [file, text] of Object.entries(files)) write(file, text);
-  fs.mkdirSync(path.join(dir, "node_modules", "@camocado"), { recursive: true });
-  fs.symlinkSync(packageDir, path.join(dir, "node_modules", "@camocado", "oxlint"));
-  fs.symlinkSync(
-    fs.realpathSync(path.join(packageDir, "node_modules", "vite-plus")),
-    path.join(dir, "node_modules", "vite-plus"),
-  );
-  const { status, stdout, stderr } = spawnSync("vp", ["lint", "-f", "unix", "packages", "apps"], {
-    cwd: dir,
-    encoding: "utf8",
-  });
-  const lines = stdout.split("\n").filter((line) => line !== "");
-  const problems = lines.filter((line) => /^(?:packages|apps)\/[^:]+:\d+:\d+: /.test(line));
-  // A run that failed to start prints why, wherever it prints it, and fails with no problem:
-  // so every line but the problems is their count, and it fails only for them.
-  expect({ status, stderr, rest: lines.filter((line) => !problems.includes(line)) }).toEqual({
-    status: problems.length === 0 ? 0 : 1,
-    stderr: "",
-    rest:
-      problems.length === 0
-        ? []
-        : [`${problems.length} problem${problems.length === 1 ? "" : "s"}`],
-  });
-  return problems;
-};
+/** A Repo's config on `recommended`, with options of its own, as a Repo's has: they add to its. */
+const CONFIG =
+  'import { recommended } from "@camocado/oxlint";\nexport default { lint: { extends: [recommended], plugins: [], options: { denyWarnings: true } } };\n';
 
 /** The files `recommended` reports for their names, in a Repo holding `files`. */
 const misnamed = (files: ReadonlyArray<string>) =>
-  lint(Object.fromEntries(files.map((file) => [file, "export const x = 1;\n"])))
+  LintRepo.lint(CONFIG, Object.fromEntries(files.map((file) => [file, "export const x = 1;\n"])))
     .filter((line) => line.includes("unicorn(filename-case)"))
     .map((line) => line.replace(/^.*?((?:packages|apps)\/[^:]+):.*$/, "$1"))
     .toSorted();
@@ -110,7 +69,7 @@ it("recommended names a test in its module's case and a helper in camelCase", ()
 });
 
 it("recommended reports a comment that turns off a rule with nothing to silence", () => {
-  const problems = lint({
+  const problems = LintRepo.lint(CONFIG, {
     "packages/lib/src/Draft.ts":
       "// oxlint-disable-next-line camocado/test-files -- it reports nothing here\nexport const x = 1;\n",
   });

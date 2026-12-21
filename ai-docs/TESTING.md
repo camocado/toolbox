@@ -11,7 +11,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A library's public API | Everything the library promises, through its exported modules | `packages/clikit/test/Draft.test.ts` imports `@camocado/clikit/Draft` |
 | A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
 | An internal module, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/model.test.ts` |
-| A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint-plugin/test/` |
+| A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
 
 **A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports `#src/` says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint). A CLI exports no modules, so its command tests carry one too.
@@ -44,7 +44,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 Every TypeScript file under a `test/` folder is one of two kinds:
 
-- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint plugin's rule tests are kebab-case, as their rules' files are.
+- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint plugin's rule tests are kebab-case, as their rules' files are; its tests of a public module, such as `Presets.test.ts`, take the module's name.
 - **A helper**: in `test/utils/`, where Vitest doesn't look for tests, named in camelCase.
 
 Data a test reads, such as a fake package, goes in `test/fixtures/`.

@@ -31,7 +31,7 @@ export const inPackage = (
   manifest: object | undefined,
   linked: Readonly<Record<string, object>> = {},
 ) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-plugin-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-"));
   afterAll(() => fs.rmSync(dir, { recursive: true }));
   if (manifest !== undefined) {
     fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
