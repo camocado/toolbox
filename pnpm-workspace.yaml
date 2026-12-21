@@ -57,9 +57,10 @@ pmOnFail: ignore
 
 # Which platforms' builds of native tools (vite-plus, @effect/tsgo, tsrs) an
 # install puts in node_modules. The Mac and the Docker sandbox share one
-# node_modules, so each install holds both ARM builds, darwin and linux. `current`
-# adds the build for the machine installing, so an x64 CI runner installs too,
-# and nothing else is fetched on ARM.
+# node_modules, so each install holds both arm64 builds, darwin and linux.
+# `current` adds the installing machine's OS, CPU and libc to each list, and pnpm
+# fetches every combination: an x64 CI runner gets the x64 builds (darwin's too)
+# and installs, while an arm64 machine fetches nothing more.
 supportedArchitectures:
   os: [current, darwin, linux]
   cpu: [current, arm64]

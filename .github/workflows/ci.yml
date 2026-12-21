@@ -21,7 +21,8 @@ concurrency:
 
 jobs:
   check:
-    # arm64, as the development machines are.
+    # arm64, as the development machines are. Only the release check tests what a
+    # consumer installs, so only it runs on x64 too, in `release-check-x64`.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -46,12 +47,12 @@ jobs:
       - name: Test
         run: vp run test
 
-  # The release check on Intel, where `check` runs it on ARM: the Public
+  # The release check on x64, where `check` runs it on arm64: the Public
   # packages are installed and run from their tarballs as an x64 consumer
   # would. Beside `check`, not after it. `current` in `supportedArchitectures`
   # lets this runner install the Repo.
   release-check-x64:
-    name: Release check (Intel Linux)
+    name: Release check (x64 Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
