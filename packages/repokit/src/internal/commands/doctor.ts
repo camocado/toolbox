@@ -1,8 +1,9 @@
 /**
  * `doctor`, every check repokit has as one run. A new check is added here too.
  */
-import { Effect, Schema } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";

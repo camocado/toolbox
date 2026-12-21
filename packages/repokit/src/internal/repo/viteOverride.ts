@@ -6,7 +6,7 @@
  * `@effect/vitest` is given another, built on Vite itself, and a test that
  * shares a layer fails reading `config` of undefined.
  */
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import { isObject } from "./json.ts";

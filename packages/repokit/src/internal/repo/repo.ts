@@ -7,19 +7,17 @@
  * decide in between whether to confirm. Every read goes through the Draft too,
  * so a later step of a run sees what an earlier one changed.
  */
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  type PlatformError,
-  Ref,
-  Schema,
-  Option,
-  type Stdio,
-} from "effect";
-import type { ChildProcessSpawner } from "effect/process";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Option from "effect/Option";
+import type * as Stdio from "effect/Stdio";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";

@@ -8,7 +8,13 @@
  *
  * @since 1.0.0
  */
-import { Array, Context, Effect, type PlatformError, Ref, Result, Schema } from "effect";
+import * as Array from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { CheckName } from "./internal/checkNames.ts";
 import * as DraftWatch from "./internal/draftWatch.ts";
 import * as JsonEdits from "./internal/jsonEdits.ts";
@@ -133,7 +139,7 @@ export interface Service {
  * **Example** (A rule that fixes, and one a person has to)
  *
  * ```ts
- * import { Effect } from "effect"
+ * import * as Effect from "effect/Effect"
  * import * as Findings from "@camocado/clikit/Findings"
  * import * as Json from "@camocado/clikit/Json"
  *

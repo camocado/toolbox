@@ -3,7 +3,7 @@
  * gives other packages every module in `src/`, `src/internal/` included, unless
  * `./internal/*` is blocked beside it.
  */
-import type { Schema } from "effect";
+import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 
 const MODULES = "./*";

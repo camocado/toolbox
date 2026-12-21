@@ -1,7 +1,10 @@
 /**
  * Finding and reading source files on the disk.
  */
-import { Effect, FileSystem, Path, PathFilter } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as PathFilter from "effect/PathFilter";
 import { fileSystemFailed } from "./fileSystem.ts";
 
 /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */

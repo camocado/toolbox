@@ -1,7 +1,7 @@
 /**
  * `jsdoc check`, for the JSDoc comments in each package's `src/`.
  */
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import { check } from "./jsdoc/check.ts";
 import * as Options from "./options.ts";
 

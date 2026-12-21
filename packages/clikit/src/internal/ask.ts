@@ -1,5 +1,13 @@
-import { Console, Effect, type FileSystem, Layer, type Path, type Terminal } from "effect";
-import { type Command, type Param, Prompt as EffectPrompt, TerminalCapabilities } from "effect/cli";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
+import type * as Terminal from "effect/Terminal";
+import type * as Command from "effect/cli/Command";
+import type * as Param from "effect/cli/Param";
+import * as EffectPrompt from "effect/cli/Prompt";
+import * as TerminalCapabilities from "effect/cli/TerminalCapabilities";
 import * as CliKitError from "../CliKitError.ts";
 import * as Ask from "../Ask.ts";
 import * as CommandToRun from "./commandToRun.ts";

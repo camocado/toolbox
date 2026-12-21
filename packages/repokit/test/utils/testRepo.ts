@@ -9,7 +9,11 @@
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Members from "#src/internal/repo/members";
 import * as Model from "#src/internal/repo/model";
 import * as Repo from "#src/internal/repo/repo";

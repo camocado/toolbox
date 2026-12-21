@@ -1,7 +1,7 @@
 /**
  * `ai-doc area`, for the Repo's areas of work: `ai-doc area add` and `ai-doc area rm`.
  */
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import * as Options from "../options.ts";
 import { add } from "./area/add.ts";
 import { rm } from "./area/rm.ts";

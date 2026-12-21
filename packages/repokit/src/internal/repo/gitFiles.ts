@@ -1,5 +1,6 @@
-import { Array, Effect } from "effect";
-import { ChildProcess } from "effect/process";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as Subprocess from "@camocado/clikit/Subprocess";
 
 /**

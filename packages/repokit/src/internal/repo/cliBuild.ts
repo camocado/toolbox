@@ -7,7 +7,7 @@
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
  */
-import type { Schema } from "effect";
+import type * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";

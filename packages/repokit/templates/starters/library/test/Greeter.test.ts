@@ -1,6 +1,6 @@
 import { expect, layer } from "@effect/vitest";
-import { Greeter } from "@starter/library";
-import { Effect } from "effect";
+import * as Greeter from "@starter/library/Greeter";
+import * as Effect from "effect/Effect";
 import sample from "./fixtures/sample.json" with { type: "json" };
 
 /** Every test in the block gets the service from one shared layer. */

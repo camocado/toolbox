@@ -2,7 +2,8 @@
  * How the commands that set the Repo's settings end: one commit, one Result
  * and one text, whichever command ran.
  */
-import { Effect, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Repo from "../repo/repo.ts";
 import * as Settings from "../repo/settings.ts";

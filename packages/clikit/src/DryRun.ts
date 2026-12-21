@@ -3,8 +3,9 @@
  *
  * @since 1.0.0
  */
-import { Context } from "effect";
-import { Command, Flag } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 /**
  * Whether the current run previews its changes.
@@ -37,8 +38,8 @@ export const flag = Flag.Boolean("dry-run").pipe(
  * **Example** (Previewing an update)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Command } from "effect/cli"
+ * import * as Effect from "effect/Effect"
+ * import * as Command from "effect/cli/Command"
  * import * as DryRun from "@camocado/clikit/DryRun"
  *
  * declare const preview: Effect.Effect<void>

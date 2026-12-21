@@ -6,8 +6,11 @@
  * its fields, which it also gives as Effect's `userMessage`, so `Command.run`
  * prints it under its `ERROR` heading. All exit 1, Effect's default.
  */
-import { Effect, PlatformError, Predicate, Schema } from "effect";
-import { CliError } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
 import * as Settings from "./settings.ts";
 
 const TypeId = "~@camocado/repokit/RepoError";

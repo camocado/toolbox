@@ -1,5 +1,6 @@
-import { Effect, Schema } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/cli/Command";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";

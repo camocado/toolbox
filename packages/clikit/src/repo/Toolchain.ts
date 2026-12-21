@@ -3,19 +3,18 @@
  *
  * @since 1.0.0
  */
-import {
-  Context,
-  Effect,
-  type FileSystem,
-  Layer,
-  Option,
-  Path,
-  type PlatformError,
-  Schema,
-  type Stdio,
-} from "effect";
-import { CliError } from "effect/cli";
-import type { ChildProcess, ChildProcessSpawner } from "effect/process";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
+import type * as Stdio from "effect/Stdio";
+import * as CliError from "effect/cli/CliError";
+import type * as ChildProcess from "effect/process/ChildProcess";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";

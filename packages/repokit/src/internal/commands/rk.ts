@@ -3,8 +3,8 @@
  * build configs, its settings in `.rk/settings.json`, the examples in its doc
  * comments, and its AI docs.
  */
-import type { Layer } from "effect";
-import { Command } from "effect/cli";
+import type * as Layer from "effect/Layer";
+import * as Command from "effect/cli/Command";
 import type * as Repo from "../repo/repo.ts";
 import { aiDoc } from "./aiDoc.ts";
 import { config } from "./config.ts";

@@ -13,8 +13,8 @@
  * **Example** (Starting a CLI)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Command } from "effect/cli"
+ * import * as Effect from "effect/Effect"
+ * import * as Command from "effect/cli/Command"
  * import * as CliKit from "@camocado/clikit/CliKit"
  *
  * declare const cli: Command.Command<"rk", {}, {}, never, never>
@@ -26,8 +26,11 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Layer, Stdio } from "effect";
-import { Command } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stdio from "effect/Stdio";
+import * as Command from "effect/cli/Command";
 import * as BuiltIns from "./internal/builtIns.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Formatter from "./internal/formatter.ts";
@@ -57,7 +60,8 @@ import * as Style from "./Style.ts";
  * **Example** (Showing a path relative to the root)
  *
  * ```ts
- * import { Effect, Path } from "effect"
+ * import * as Effect from "effect/Effect"
+ * import * as Path from "effect/Path"
  * import * as CliKit from "@camocado/clikit/CliKit"
  *
  * const show = Effect.fn("show")(function* (file: string) {
@@ -106,7 +110,7 @@ export type RootMarker =
  * **Example** (The root command)
  *
  * ```ts
- * import { Command } from "effect/cli"
+ * import * as Command from "effect/cli/Command"
  * import * as CliKit from "@camocado/clikit/CliKit"
  *
  * declare const pkg: Command.Command<"pkg", {}, {}, never, never>

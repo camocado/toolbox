@@ -2,9 +2,12 @@
  * The CLI as the `bin` runs it: over the real toolchain and Node.
  */
 import { fileURLToPath } from "node:url";
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Effect, Layer, Path } from "effect";
-import { Command } from "effect/cli";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Command from "effect/cli/Command";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";

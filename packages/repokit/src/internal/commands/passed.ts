@@ -2,7 +2,7 @@
  * The line a check prints when it finds nothing: `[pass]`, then what holds and
  * for how many.
  */
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import * as PlanOutput from "./planOutput.ts";
 
 /** @internal */

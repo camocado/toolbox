@@ -1,10 +1,11 @@
-import { type Option } from "effect";
-import { Argument, Flag } from "effect/cli";
+import type * as Option from "effect/Option";
+import * as Argument from "effect/cli/Argument";
+import * as Flag from "effect/cli/Flag";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../../repo/repo.ts";
 import * as Workspaces from "../../repo/workspaces.ts";
 import * as Choices from "../choices.ts";
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 
 /** @internal */
 export const targetArgument = Argument.String("target").pipe(

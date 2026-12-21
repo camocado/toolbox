@@ -7,7 +7,11 @@
  * What is there already is kept: a router and `.gitignore` only gain what
  * they lack. The one line replaced is a deleted area's, by a new one of its name.
  */
-import { Array, Effect, Option, Path, Schema } from "effect";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as AreaFiles from "./areaFiles.ts";
 import * as Clean from "./clean.ts";

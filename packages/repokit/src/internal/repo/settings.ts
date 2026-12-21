@@ -5,7 +5,8 @@
  * `rk init` writes them, `rk config` changes them, and every command but
  * `init` needs them.
  */
-import { Context, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Schema from "effect/Schema";
 
 /**
  * The settings file, from the Repo's root, which it marks: the nearest folder

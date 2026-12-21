@@ -2,7 +2,12 @@
  * The rules of `ai-doc check`: what the AI docs point at is there, and each
  * router links to what is beside it. Where the AI docs are is a convention.
  */
-import { Array, Effect, Option, Path, PathFilter, Result } from "effect";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PathFilter from "effect/PathFilter";
+import * as Result from "effect/Result";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Clean from "./clean.ts";

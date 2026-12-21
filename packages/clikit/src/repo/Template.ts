@@ -4,7 +4,10 @@
  *
  * @since 1.0.0
  */
-import { Effect, FileSystem, Path, type PlatformError } from "effect";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 
 /**
  * Each file's text in `dir`, an absolute path, by its path from there, with `/`
@@ -15,7 +18,7 @@ import { Effect, FileSystem, Path, type PlatformError } from "effect";
  * **Example** (Writing a template under a new name)
  *
  * ```ts
- * import { Effect } from "effect"
+ * import * as Effect from "effect/Effect"
  * import * as Draft from "@camocado/clikit/Draft"
  * import * as Template from "@camocado/clikit/repo/Template"
  *

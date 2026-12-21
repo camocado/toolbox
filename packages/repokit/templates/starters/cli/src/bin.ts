@@ -4,10 +4,12 @@
  *
  * @since 1.0.0
  */
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as CliKit from "@camocado/clikit/CliKit";
-import { Effect, Layer } from "effect";
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Command from "effect/cli/Command";
 import packageJson from "../package.json" with { type: "json" };
 import { cli } from "./internal/cli.ts";
 

@@ -24,8 +24,13 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Option } from "effect";
-import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as CliError from "effect/cli/CliError";
+import type * as Command from "effect/cli/Command";
+import * as Param from "effect/cli/Param";
+import * as EffectPrompt from "effect/cli/Prompt";
 import * as CliKitError from "./CliKitError.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Ansi from "./internal/ansi.ts";
@@ -100,7 +105,7 @@ const marked = <Kind extends Param.ParamKind, A>(
  * **Example** (A flag every run needs)
  *
  * ```ts
- * import { Flag } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const template = Flag.String("template").pipe(Flag.optional, Ask.ifMissing)
@@ -136,7 +141,7 @@ export const ifMissing = <Kind extends Param.ParamKind, A>(
  * **Example** (A flag only some runs need)
  *
  * ```ts
- * import { Flag } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const registry = Flag.String("registry").pipe(Flag.optional, Ask.conditionally)
@@ -218,7 +223,8 @@ export class Ask extends Context.Service<Ask, Service>()("@camocado/clikit/Ask")
  * **Example** (Asking for a number)
  *
  * ```ts
- * import { Flag, Prompt as EffectPrompt } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
+ * import * as EffectPrompt from "effect/cli/Prompt"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const port = Flag.Int("port").pipe(Flag.optional, Ask.ifMissing)
@@ -316,8 +322,8 @@ const effectOptions = <
  * **Example** (Asking for a missing name)
  *
  * ```ts
- * import { Option } from "effect"
- * import { Argument } from "effect/cli"
+ * import * as Option from "effect/Option"
+ * import * as Argument from "effect/cli/Argument"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const nameArgument = Argument.String("name").pipe(Argument.optional, Ask.ifMissing)
@@ -457,8 +463,9 @@ const givenOrPicked = Effect.fnUntraced(function* <B, A, E, R, V>(
  * **Example** (Choosing a template)
  *
  * ```ts
- * import { Effect, Option } from "effect"
- * import { Flag } from "effect/cli"
+ * import * as Effect from "effect/Effect"
+ * import * as Option from "effect/Option"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const templateFlag = Flag.String("template").pipe(Flag.optional, Ask.ifMissing)
@@ -550,8 +557,8 @@ const valuesExpected = (bound: "at least" | "at most", limit: number) =>
  * **Example** (Choosing at least one package)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Flag } from "effect/cli"
+ * import * as Effect from "effect/Effect"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const packageFlag = Flag.String("package").pipe(Flag.atLeast(0), Ask.ifMissing)
@@ -630,7 +637,7 @@ export interface ConfirmOptions
  * **Example** (Confirming a removal)
  *
  * ```ts
- * import { Flag } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing)
@@ -678,7 +685,7 @@ export interface ConfirmToggleOptions
  * **Example** (Confirming a deletion)
  *
  * ```ts
- * import { Flag } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing)
@@ -736,7 +743,7 @@ const yesOrNo = (value: string) =>
  * **Example** (Confirming a deletion that can't be undone)
  *
  * ```ts
- * import { Flag } from "effect/cli"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const autoConfirm = Flag.Boolean("auto-confirm").pipe(Flag.withDefault(false), Ask.ifMissing)
@@ -794,8 +801,8 @@ export interface ToggleOptions
  * **Example** (Asking whether to watch)
  *
  * ```ts
- * import { Option } from "effect"
- * import { Flag } from "effect/cli"
+ * import * as Option from "effect/Option"
+ * import * as Flag from "effect/cli/Flag"
  * import * as Ask from "@camocado/clikit/Ask"
  *
  * const watch = Flag.Boolean("watch").pipe(Flag.optional, Ask.ifMissing)

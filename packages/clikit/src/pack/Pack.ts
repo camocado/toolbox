@@ -14,7 +14,9 @@
  */
 import * as Fs from "node:fs";
 import * as Path from "node:path";
-import { Effect, Result, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import type { PackUserConfig, TsdownPlugin } from "vite-plus/pack";
 import type * as PackageJson from "../repo/PackageJson.ts";
 

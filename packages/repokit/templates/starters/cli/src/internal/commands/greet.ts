@@ -4,8 +4,10 @@
  * Replace it with something real.
  */
 import * as Output from "@camocado/clikit/Output";
-import { Effect, Schema } from "effect";
-import { Argument, Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
 
 /** What the command gives back: the whole of its JSON. */
 const Greeting = Schema.Struct({

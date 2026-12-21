@@ -2,7 +2,9 @@
  * How the commands that plan and commit show what they did: the Result's text,
  * and the advice `Output.command` prints after it.
  */
-import { Effect, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Style from "@camocado/clikit/Style";
 import * as Plan from "../repo/plan.ts";

@@ -1,4 +1,5 @@
-import { CliConfig, GlobalFlag } from "effect/cli";
+import * as CliConfig from "effect/cli/CliConfig";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
 
 /**
  * Effect's built-in global flags a CliKit CLI offers: `--help`, `--version`

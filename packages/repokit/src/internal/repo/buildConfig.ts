@@ -1,4 +1,5 @@
-import type { Path, Schema } from "effect";
+import type * as Path from "effect/Path";
+import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 
 /**

@@ -3,7 +3,7 @@
  * they ask anything: the compiler a public package's `build` script runs is
  * installed. Each declares it on the command, so it runs before the handler.
  */
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Repo from "../../repo/repo.ts";
 import * as RepoError from "../../repo/repoError.ts";

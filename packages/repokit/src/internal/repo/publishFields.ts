@@ -3,7 +3,8 @@
  * build in `dist/`, here and on npm alike, so nothing in `publishConfig` swaps
  * them, and repokit's defaults.
  */
-import { Record, type Schema } from "effect";
+import * as Record from "effect/Record";
+import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 
 /** Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`. */

@@ -4,7 +4,7 @@
  * Draft, then commits them, or under `--dry-run` only reports them, and returns
  * a Result printed as text or JSON. Packages from npm are the package manager's.
  */
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import { add } from "./dep/add.ts";
 import { rm } from "./dep/rm.ts";
 import * as Options from "./options.ts";

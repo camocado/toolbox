@@ -8,7 +8,10 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Layer, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { format } from "./internal/format.ts";
 
 const TypeId = "~@starter/library/Greeter";
@@ -47,7 +50,7 @@ export interface Service {
  * **Example** (Greeting someone)
  *
  * ```ts
- * import { Effect } from "effect"
+ * import * as Effect from "effect/Effect"
  * import * as Greeter from "@starter/library/Greeter"
  *
  * const program = Effect.gen(function* () {

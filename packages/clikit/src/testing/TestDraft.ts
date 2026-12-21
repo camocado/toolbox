@@ -4,7 +4,9 @@
  *
  * @since 1.0.0
  */
-import { Effect, Layer, Ref } from "effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Draft from "../Draft.ts";
 import * as HeldChanges from "../internal/heldChanges.ts";
 import * as Paths from "../internal/paths.ts";
@@ -75,7 +77,7 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
  * **Example** (A test's Draft)
  *
  * ```ts
- * import { TestDraft } from "@camocado/clikit/testing"
+ * import * as TestDraft from "@camocado/clikit/testing/TestDraft"
  *
  * const layer = TestDraft.layer({ files: { "/repo/README.md": "# Repo" } })
  * ```

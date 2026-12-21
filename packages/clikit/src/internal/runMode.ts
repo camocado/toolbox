@@ -6,8 +6,11 @@
  * the raw arguments, which settles whether to prompt before any command runs,
  * since Effect hands parsed flags only to the command it runs.
  */
-import { Effect, Option } from "effect";
-import { Flag, GlobalFlag, Primitive } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Primitive from "effect/cli/Primitive";
 import { splitAtEnd } from "./arguments.ts";
 
 const JSON_FLAG = "json";

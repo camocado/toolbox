@@ -3,7 +3,7 @@
  *
  * @since 1.0.0
  */
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 
 /**
  * One change to files, as a Result reports it: a file created or updated, or a

@@ -1,5 +1,10 @@
-import { Effect, Equal, Option, Record, Schema } from "effect";
-import { Command, Flag } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Option from "effect/Option";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Change from "@camocado/clikit/Change";
 import * as Confirmation from "@camocado/clikit/Confirmation";

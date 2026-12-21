@@ -1,7 +1,11 @@
 /**
  * Reading and writing the settings file, through the Draft.
  */
-import { Effect, Option, Path, Schema, Struct } from "effect";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Json from "@camocado/clikit/Json";
 import * as RepoError from "./repoError.ts";

@@ -3,7 +3,7 @@
  * a module of its own in `commands/`.
  */
 import * as CliKit from "@camocado/clikit/CliKit";
-import { Command } from "effect/cli";
+import * as Command from "effect/cli/Command";
 import { greet } from "./commands/greet.ts";
 
 /**

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Graph, pipe } from "effect";
+import * as Graph from "effect/Graph";
+import * as Function from "effect/Function";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Repo from "@camocado/clikit/repo/Repo";
@@ -59,7 +60,10 @@ describe("DependencyGraph", () => {
       dependents.map((one) => one.package.manifest.name);
     const where = ({ field }: PackageJson.Dependency) => field === "dependencies";
     const ofCore = DependencyGraph.dependents("core");
-    expect(pipe(packages, DependencyGraph.make({ where }), ofCore, names)).toEqual(["ui"]);
-    expect(pipe(packages, DependencyGraph.make(), ofCore, names).sort()).toEqual(["app", "ui"]);
+    expect(Function.pipe(packages, DependencyGraph.make({ where }), ofCore, names)).toEqual(["ui"]);
+    expect(Function.pipe(packages, DependencyGraph.make(), ofCore, names).sort()).toEqual([
+      "app",
+      "ui",
+    ]);
   });
 });

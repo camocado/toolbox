@@ -1,4 +1,5 @@
-import { Effect, Path } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as Change from "../Change.ts";
 import * as CliKit from "../CliKit.ts";
 import * as Style from "../Style.ts";

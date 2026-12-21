@@ -4,7 +4,7 @@
  * apply only to its own files, so the `exports` map still decides what other
  * packages reach; public packages publish the field empty.
  */
-import type { Schema } from "effect";
+import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 
 /** @internal */

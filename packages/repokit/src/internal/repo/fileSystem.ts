@@ -1,4 +1,5 @@
-import { Effect, type PlatformError } from "effect";
+import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import * as RepoError from "./repoError.ts";
 
 /**

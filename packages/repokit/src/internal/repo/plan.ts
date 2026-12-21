@@ -14,7 +14,9 @@
  * messages shown to people (relative to the root). Planners take the platform's
  * `Path` service from context, the same one the disk work uses.
  */
-import { Effect, Path, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";

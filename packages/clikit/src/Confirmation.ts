@@ -4,8 +4,9 @@
  *
  * @since 1.0.0
  */
-import { Effect } from "effect";
-import { Flag, Param } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Flag from "effect/cli/Flag";
+import * as Param from "effect/cli/Param";
 import * as Ask from "./Ask.ts";
 import { DryRun } from "./DryRun.ts";
 import { ReplaceWhenAsked } from "./internal/commandToRun.ts";
@@ -51,8 +52,10 @@ export interface ConfirmOptions extends Pick<
  * **Example** (Confirming a removal)
  *
  * ```ts
- * import { Command } from "effect/cli"
- * import { Ask, Confirmation, DryRun } from "@camocado/clikit"
+ * import * as Command from "effect/cli/Command"
+ * import * as Ask from "@camocado/clikit/Ask"
+ * import * as Confirmation from "@camocado/clikit/Confirmation"
+ * import * as DryRun from "@camocado/clikit/DryRun"
  *
  * const remove = Command.make(
  *   "rm",
