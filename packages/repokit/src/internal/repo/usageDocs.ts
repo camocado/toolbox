@@ -17,11 +17,9 @@ import * as Fragments from "./fragments.ts";
 import * as Manifest from "./manifest.ts";
 import * as Packages from "./packages.ts";
 
-const { FILE: ROUTER } = AiDocsRouter;
-
 /** The router of the Usage docs of the package in `dir`, absolute. */
 const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
-  path.join(dir, Fragments.USAGE_DOCS, ROUTER);
+  path.join(dir, Fragments.USAGE_DOCS, AiDocsRouter.FILE);
 
 /**
  * Reports the public package in `dir` when it has no Usage docs router, which
@@ -42,6 +40,41 @@ export const check = Effect.fnUntraced(function* (dir: string) {
         "write them, starting there, for an agent using the package in another Repo",
       ),
     });
+  }
+});
+
+/** The routers in the root's `ai-docs/` that lead to the Usage docs of `packageName`, absolute. */
+const linkingRouters = (options: {
+  readonly path: Path.Path;
+  readonly root: string;
+  readonly packageName: string;
+}) => {
+  const { path, root, packageName } = options;
+  const docs = path.join(root, Clean.AI_DOCS_FOLDER);
+  const folder = path.join(docs, Packages.splitName(packageName).unscoped);
+  return {
+    docs,
+    folder,
+    routers: [path.join(folder, AiDocsRouter.FILE), path.join(docs, AiDocsRouter.FILE)],
+  };
+};
+
+/**
+ * Fails with `RepoError.RouterUnreadable` when a router `plan` would add an
+ * entry to has no block it can read, for a planner to run before it holds
+ * anything.
+ *
+ * @internal
+ */
+export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (options: {
+  /** The Repo's root, absolute. */
+  readonly root: string;
+  /** The package's `package.json` name, as it is published. */
+  readonly packageName: string;
+}) {
+  const path = yield* Path.Path;
+  for (const router of linkingRouters({ path, ...options }).routers) {
+    yield* AiDocsRouter.ensureReadable(router);
   }
 });
 
@@ -88,13 +121,12 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     );
   }
 
-  const docs = path.join(root, Clean.AI_DOCS_FOLDER);
   const { unscoped } = Packages.splitName(packageName);
-  const folder = path.join(docs, unscoped);
+  const { docs, folder } = linkingRouters({ path, root, packageName });
   const fromRoot = BuildConfig.toPosix({ path, relative: path.relative(root, dir) });
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
   yield* AiDocsRouter.addEntry({
-    file: path.join(folder, ROUTER),
+    file: path.join(folder, AiDocsRouter.FILE),
     whenMissing: AiDocsRouter.make({
       title: unscoped,
       intro: `\`${fromRoot}\`, the Public package \`${packageName}\`: what working on it in this Repo needs. What an agent using it in another Repo needs is in its Usage docs, which ship with it.`,
@@ -106,7 +138,7 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     entry: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
   });
   yield* AiDocsRouter.addEntry({
-    file: path.join(docs, ROUTER),
+    file: path.join(docs, AiDocsRouter.FILE),
     whenMissing: AiDocsRouter.make({
       title: "AI Docs",
       intro:
@@ -116,6 +148,6 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     }),
     folder,
     existing: "kept",
-    entry: `- [${unscoped}/](./${unscoped}/${ROUTER}): \`${packageName}\`. Open before working on it.`,
+    entry: `- [${unscoped}/](./${unscoped}/${AiDocsRouter.FILE}): \`${packageName}\`. Open before working on it.`,
   });
 });

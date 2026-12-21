@@ -1,7 +1,7 @@
 /**
- * Adding an area, `work/<area>/`: its files, its line in `work/index.md`, and
+ * Adding an area, `work/<area>/`: its files, its entry in `work/index.md`, and
  * the lines of `.gitignore` every area needs. And removing one: its folder and
- * its line, leaving what every area shares. The AI docs' convention already
+ * its entry, leaving what every area shares. The AI docs' convention already
  * covers every area, so neither changes the settings.
  *
  * What is there already is kept: `work/index.md` only gains the area's entry,
@@ -138,14 +138,15 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   });
 
   const router = path.join(root, WORK, AiDocsRouter.FILE);
-  // A router of the Repo's own may not link to a glossary, so it gets none.
+  yield* AiDocsRouter.ensureReadable(router);
+  // A router of the Repo's own may not link to a glossary, so the glossary comes only with rk's.
   if (!(yield* draft.exists(router))) {
-    yield* add(AreaFiles.work, path.join(root, WORK));
+    yield* add({ "GLOSSARY.md": AreaFiles.workGlossary }, path.join(root, WORK));
   }
   // An entry an area of this name, deleted since, left there is out of date.
   yield* AiDocsRouter.addEntry({
     file: router,
-    whenMissing: "",
+    whenMissing: AreaFiles.workRouter,
     folder: area.dir,
     entry: entryFor(area.name, purpose),
     existing: "replaced",
@@ -161,7 +162,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
 
 /**
  * Holds in the Draft the removal of `area`'s folder, everything in it, and its
- * line in `work/index.md`. What every area shares, in `.gitignore`, stays.
+ * entry in `work/index.md`. What every area shares, in `.gitignore`, stays.
  *
  * @internal
  */
@@ -172,10 +173,12 @@ export const planRemove = Effect.fn("Areas.planRemove")(function* (options: {
   const { root, area } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
+  const router = path.join(root, WORK, AiDocsRouter.FILE);
+  yield* AiDocsRouter.ensureReadable(router);
   // One removal, not one for each file: it is reported, and held, as the folder.
   yield* draft.remove(area.dir);
   yield* AiDocsRouter.removeEntry({
-    file: path.join(root, WORK, AiDocsRouter.FILE),
+    file: router,
     folder: area.dir,
   });
 });

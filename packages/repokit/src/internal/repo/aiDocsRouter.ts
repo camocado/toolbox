@@ -7,11 +7,12 @@
  * `<!-- router -->` and `<!-- /router -->`, one entry for each thing, a list
  * item that links to it and says what it holds and when to open it.
  *
- * The block is what is checked and changed: links elsewhere in a router are
- * prose. An entry is found by where its links lead, however they are written,
- * and a new one goes after the last entry that links to a router, or else
- * after the last entry, or else first in the block. What a person wrote
- * around the block is kept as it is.
+ * The block is all a router is held to, and all a command changes: links
+ * elsewhere in it are prose. An entry is found by where its links lead,
+ * however they are written, and a new one goes after the last entry that
+ * links to a router, or else after the last entry, or else first in the
+ * block. A command refuses a router whose block it can't read, before it
+ * changes anything, rather than guess where its entries are.
  */
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
@@ -20,6 +21,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./markdown.ts";
+import * as RepoError from "./repoError.ts";
 
 /**
  * The name of a folder's router: lowercase, so it stands apart from the
@@ -43,6 +45,28 @@ export const OPEN = "<!-- router -->";
  */
 export const CLOSE = "<!-- /router -->";
 
+/** A block as it should be, for a message to show. */
+const EXAMPLE = [
+  OPEN,
+  "- [GLOSSARY.md](./GLOSSARY.md): terms used here. Read before naming a concept.",
+  "- [guides/](./guides/index.md): how to do each task. Open before starting one.",
+  CLOSE,
+].join("\n");
+
+/**
+ * Whether `target`, absolute, is `folder`, absolute, or inside it.
+ *
+ * @internal
+ */
+export const isWithin = (options: {
+  readonly path: Path.Path;
+  readonly target: string;
+  readonly folder: string;
+}) => {
+  const { path, target, folder } = options;
+  return target === folder || target.startsWith(`${folder}${path.sep}`);
+};
+
 /**
  * Whether `to`, absolute, leads to `folder`, absolute: to the folder itself, or
  * to a router in it at any depth.
@@ -55,14 +79,14 @@ export const leadsTo = (options: {
   readonly folder: string;
 }) => {
   const { path, to, folder } = options;
-  return to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === FILE);
+  return to === folder || (isWithin({ path, target: to, folder }) && path.basename(to) === FILE);
 };
 
 /** The heading of a router's description. */
-const DESCRIPTION = "## Description";
+const DESCRIPTION_HEADING = "## Description";
 
-/** The heading of a router's block. */
-const ENTRIES = "## Router";
+/** The heading the block sits under. */
+const ROUTER_HEADING = "## Router";
 
 /**
  * The text of a new router: its title; `intro`, what its folder is, which rk
@@ -84,39 +108,72 @@ export const make = (options: {
   return `${[
     `# ${title}`,
     intro,
-    DESCRIPTION,
+    DESCRIPTION_HEADING,
     ...description,
     `<!-- ${hint} -->`,
-    ENTRIES,
+    ROUTER_HEADING,
     [OPEN, ...entries, CLOSE].join("\n"),
   ].join("\n\n")}\n`;
 };
 
+/** A line inside a router's block. */
+interface Inside {
+  /** Its index among the router's lines. */
+  readonly at: number;
+  readonly text: string;
+  /** Where each of its links leads, absolute. */
+  readonly targets: ReadonlyArray<string>;
+}
+
 /**
- * Where a router's block is, by the index of the line of each marker; or that
- * it has none, or one that can't be read.
+ * A router's block, read: the lines of the router, and where the block is in
+ * them, with each line inside it; or that it has none, or one that can't be
+ * read.
  *
  * @internal
  */
 export type Block = Data.TaggedEnum<{
-  Found: { readonly open: number; readonly close: number };
+  Found: {
+    readonly lines: ReadonlyArray<string>;
+    /** The index of the line that closes it. */
+    readonly close: number;
+    readonly inside: ReadonlyArray<Inside>;
+  };
   Missing: {};
   Broken: { readonly problem: string };
 }>;
 const Block = Data.taggedEnum<Block>();
 
-/** The indexes of the lines of `lines` that are `marker`. */
-const linesOf = (lines: ReadonlyArray<string>, marker: string) =>
-  lines.flatMap((line, at) => (line.trim() === marker ? [at] : []));
+/** Whether `line` opens or closes a fenced code block. */
+const isFence = (line: string) => /^\s*(```|~~~)/.test(line);
+
+/** The indexes of the lines of `lines`, outside any code fence, that are `marker`. */
+const markersIn = (lines: ReadonlyArray<string>, marker: string) => {
+  let fenced = false;
+  return lines.flatMap((line, at) => {
+    if (isFence(line)) {
+      fenced = !fenced;
+      return [];
+    }
+    return !fenced && line.trim() === marker ? [at] : [];
+  });
+};
 
 /**
- * Where the block is in a router's `lines`.
+ * The block of the router `file`, absolute, whose text is `text`. A marker in a
+ * code fence, as a router showing the format has, is no marker.
  *
  * @internal
  */
-export const blockIn = (lines: ReadonlyArray<string>): Block => {
-  const opens = linesOf(lines, OPEN);
-  const closes = linesOf(lines, CLOSE);
+export const read = (options: {
+  readonly path: Path.Path;
+  readonly file: string;
+  readonly text: string;
+}): Block => {
+  const { path, file, text } = options;
+  const lines = text.split("\n");
+  const opens = markersIn(lines, OPEN);
+  const closes = markersIn(lines, CLOSE);
   const [open] = opens;
   const [close] = closes;
   if (open === undefined && close === undefined) {
@@ -130,39 +187,64 @@ export const blockIn = (lines: ReadonlyArray<string>): Block => {
       problem: `has a router block without both ${OPEN} and, after it, ${CLOSE}`,
     });
   }
-  return Block.Found({ open, close });
+  const inside = lines.slice(open + 1, close).map((line, offset) => ({
+    at: open + 1 + offset,
+    text: line,
+    targets: Markdown.pointersIn(line)
+      .links.flatMap(Markdown.pathOf)
+      .map((to) => path.resolve(path.dirname(file), to)),
+  }));
+  return Block.Found({ lines, close, inside });
 };
 
 /** An entry: a list item that leads with a link, then says what it holds. */
 const ENTRY = /^- \[[^\]]+\]\([^)]+\): \S/;
 
 /**
- * Each line in a router's block, `inside`, that isn't an entry. A blank line is
- * none: it is only space.
+ * Each line of a block that isn't an entry. A blank line is none: it is only
+ * space.
  *
  * @internal
  */
-export const notEntries = (inside: ReadonlyArray<string>) =>
-  inside.filter((line) => line.trim() !== "" && !ENTRY.test(line));
+export const notEntries = (inside: ReadonlyArray<Inside>) =>
+  inside.map(({ text }) => text).filter((line) => line.trim() !== "" && !ENTRY.test(line));
 
-/** A router being changed: where it is, and its text. */
-interface Router {
-  readonly path: Path.Path;
-  /** Absolute. */
-  readonly file: string;
-  readonly text: string;
-}
+/** The router `file`, absolute, read from the Draft, when it is there. */
+const readFile = Effect.fnUntraced(function* (file: string) {
+  const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
+  if (!(yield* draft.exists(file))) {
+    return Option.none();
+  }
+  const text = yield* draft.readFileString(file);
+  return Option.some({ text, block: read({ path, file, text }) });
+});
 
-/** Where each link in `line` of `router` leads, absolute. */
-const targetsOf = (router: Router, line: string) =>
-  Markdown.pointersIn(line)
-    .links.flatMap(Markdown.pathOf)
-    .map((to) => router.path.resolve(router.path.dirname(router.file), to));
+/** The refusal for the router `file`, whose block is `block`, unless it was found. */
+const refusalFor = (file: string, block: Block) =>
+  block._tag === "Found"
+    ? Effect.void
+    : Effect.fail(
+        RepoError.RouterUnreadable.make({
+          file,
+          problem: block._tag === "Missing" ? "has no router block" : block.problem,
+          example: EXAMPLE,
+        }),
+      );
 
-/** Whether `line` of `router` is an entry for `folder`, absolute. */
-const isEntryFor = (router: Router, line: string, folder: string) =>
-  ENTRY.test(line) &&
-  targetsOf(router, line).some((to) => leadsTo({ path: router.path, to, folder }));
+/**
+ * Fails with `RepoError.RouterUnreadable` when the router `file`, absolute, is
+ * there and has no block that can be read. A planner runs it on each router it
+ * will change before it holds anything.
+ *
+ * @internal
+ */
+export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function* (file: string) {
+  const found = yield* readFile(file);
+  if (Option.isSome(found)) {
+    yield* refusalFor(file, found.value.block);
+  }
+});
 
 /**
  * What to do with an entry the router already has for the folder: keep it, as
@@ -170,50 +252,38 @@ const isEntryFor = (router: Router, line: string, folder: string) =>
  */
 type Existing = "kept" | "replaced";
 
-/**
- * The router's text with `entry` for `folder`, by `existing` when it has one.
- * A router with no block gains one, at its end, under `## Router`; one with a
- * block that can't be read is left as it is, for `ai-doc check` to report.
- */
-const withEntry = (
-  router: Router,
-  options: { readonly folder: string; readonly entry: string; readonly existing: Existing },
-) => {
-  const { folder, entry, existing } = options;
-  const lines = router.text.trimEnd().split("\n");
-  return Block.$match(blockIn(lines), {
-    Broken: () => router.text,
-    Missing: () =>
-      `${router.text.trim() === "" ? "" : `${lines.join("\n")}\n\n`}${ENTRIES}\n\n${OPEN}\n${entry}\n${CLOSE}\n`,
-    Found: ({ open, close }) => {
-      const inside = (at: number) => at > open && at < close;
-      const found = Array.findFirstIndex(
-        lines,
-        (line, at) => inside(at) && isEntryFor(router, line, folder),
-      );
-      if (Option.isSome(found)) {
-        return existing === "kept" ? router.text : `${lines.with(found.value, entry).join("\n")}\n`;
-      }
-      const isEntryAt = (line: string, at: number) => inside(at) && ENTRY.test(line);
-      const after = Array.findLastIndex(
-        lines,
-        (line, at) =>
-          isEntryAt(line, at) &&
-          targetsOf(router, line).some((to) => router.path.basename(to) === FILE),
-      ).pipe(
-        Option.orElse(() => Array.findLastIndex(lines, isEntryAt)),
-        Option.getOrElse(() => open),
-      );
-      return `${lines.toSpliced(after + 1, 0, entry).join("\n")}\n`;
-    },
-  });
+/** The lines of a router whose block is `block`, with `entry` for `folder`, by `existing`. */
+const withEntry = (options: {
+  readonly path: Path.Path;
+  readonly block: Block & { readonly _tag: "Found" };
+  readonly folder: string;
+  readonly entry: string;
+  readonly existing: Existing;
+}) => {
+  const { path, block, folder, entry, existing } = options;
+  const { lines, inside, close } = block;
+  // Any line that leads there, even one that isn't a well-formed entry, so no second one is added.
+  const found = inside.find(({ targets }) => targets.some((to) => leadsTo({ path, to, folder })));
+  if (found !== undefined) {
+    return existing === "kept" ? lines : lines.with(found.at, entry);
+  }
+  const entries = inside.filter(({ text }) => ENTRY.test(text));
+  const after = Array.findLast(entries, ({ targets }) =>
+    targets.some((to) => path.basename(to) === FILE),
+  ).pipe(
+    Option.orElse(() => Array.last(entries)),
+    Option.map(({ at }) => at + 1),
+    Option.getOrElse(() => close),
+  );
+  return lines.toSpliced(after, 0, entry);
 };
 
 /**
  * Holds in the Draft the router `file`, absolute, with `entry` for `folder`,
  * absolute, in its block: a new one when it has none, and one it has kept or
  * replaced by `existing`. A router that isn't there is created from
- * `whenMissing`.
+ * `whenMissing`. Fails with `RepoError.RouterUnreadable` for one there whose
+ * block can't be read.
  *
  * @internal
  */
@@ -227,18 +297,24 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   const { file, whenMissing, ...change } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const exists = yield* draft.exists(file);
-  const text = exists ? yield* draft.readFileString(file) : whenMissing;
-  const edited = withEntry({ path, file, text }, change);
-  if (!exists || edited !== text) {
+  const found = yield* readFile(file);
+  const { text, block } = Option.getOrElse(found, () => ({
+    text: whenMissing,
+    block: read({ path, file, text: whenMissing }),
+  }));
+  if (block._tag !== "Found") {
+    return yield* refusalFor(file, block);
+  }
+  const edited = withEntry({ path, block, ...change }).join("\n");
+  if (Option.isNone(found) || edited !== text) {
     yield* draft.writeFileString(file, edited);
   }
 });
 
 /**
- * Holds in the Draft the router `file`, absolute, without the entries in its
- * block for `folder`, absolute. A router that isn't there, or has no block it
- * can read, is left so.
+ * Holds in the Draft the router `file`, absolute, without the lines in its
+ * block that lead to `folder`, absolute. A router that isn't there is left so;
+ * one whose block can't be read fails with `RepoError.RouterUnreadable`.
  *
  * @internal
  */
@@ -249,21 +325,20 @@ export const removeEntry = Effect.fn("AiDocsRouter.removeEntry")(function* (opti
   const { file, folder } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  if (!(yield* draft.exists(file))) {
+  const found = yield* readFile(file);
+  if (Option.isNone(found)) {
     return;
   }
-  const text = yield* draft.readFileString(file);
-  const router = { path, file, text };
-  const lines = text.split("\n");
-  const block = blockIn(lines);
+  const { text, block } = found.value;
   if (block._tag !== "Found") {
-    return;
+    return yield* refusalFor(file, block);
   }
-  const kept = lines
-    .filter(
-      (line, at) => !(at > block.open && at < block.close && isEntryFor(router, line, folder)),
-    )
-    .join("\n");
+  const gone = new Set(
+    block.inside
+      .filter(({ targets }) => targets.some((to) => leadsTo({ path, to, folder })))
+      .map(({ at }) => at),
+  );
+  const kept = block.lines.filter((_, at) => !gone.has(at)).join("\n");
   if (kept !== text) {
     yield* draft.writeFileString(file, kept);
   }

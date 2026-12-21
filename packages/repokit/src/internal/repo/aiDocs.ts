@@ -18,7 +18,6 @@ import * as Manifest from "./manifest.ts";
 import * as Markdown from "./markdown.ts";
 import * as Workspaces from "./workspaces.ts";
 
-const { FILE: ROUTER } = AiDocsRouter;
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
@@ -78,14 +77,16 @@ interface Doc {
 }
 
 /**
- * The package `file`, from the root, ships in: the folder its first
- * `ai-docs/` under `packages/` is in. None for a file elsewhere.
+ * The folder whose Usage docs `file`, from the root, may be: the one the
+ * nearest `ai-docs/` above it is in, under `packages/`. None for a file
+ * elsewhere. They are a package's Usage docs only when a public package's
+ * `package.json` is in that folder (`packageAt`).
  */
-const packageOf = (file: string): Option.Option<string> => {
-  const [first, ...rest] = file.split("/");
-  return Array.findFirstIndex(rest, (one) => one === AI_DOCS_FOLDER).pipe(
-    Option.filter((at) => first === Workspaces.MANAGED && at > 0),
-    Option.map((at) => [first, ...rest.slice(0, at)].join("/")),
+const usageDocsFolderOf = (file: string): Option.Option<string> => {
+  const folders = file.split("/").slice(0, -1);
+  return Array.findLastIndex(folders, (one) => one === AI_DOCS_FOLDER).pipe(
+    Option.filter((at) => folders[0] === Workspaces.MANAGED && at > 1),
+    Option.map((at) => folders.slice(0, at).join("/")),
   );
 };
 
@@ -98,9 +99,10 @@ interface Package {
 }
 
 /**
- * The package in `dir`, from the root, as its manifest says npm packs it; one
- * whose manifest can't be read packs every file. `files` is every file that
- * counts, from the root.
+ * The public package in `dir`, from the root, as its manifest says npm packs
+ * it; none when `dir` holds no manifest, or a private package's, which ships
+ * nothing. One whose manifest can't be read packs every file. `files` is every
+ * file that counts, from the root.
  */
 const packageAt = Effect.fnUntraced(function* (options: {
   readonly root: string;
@@ -111,17 +113,17 @@ const packageAt = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const manifest = path.join(root, dir, "package.json");
-  const text = (yield* draft.exists(manifest))
-    ? yield* Effect.asSome(draft.readFileString(manifest))
-    : Option.none();
-  const packlist = Packlist.fromManifest(
-    text.pipe(
-      Option.flatMap(Manifest.parse),
-      Option.getOrElse((): Manifest.Manifest => ({})),
-    ),
-  );
+  if (!(yield* draft.exists(manifest))) {
+    return Option.none<Package>();
+  }
+  const text = yield* draft.readFileString(manifest);
+  const decoded = Option.getOrElse(Manifest.parse(text), (): Manifest.Manifest => ({}));
+  if (decoded.private === true) {
+    return Option.none<Package>();
+  }
+  const packlist = Packlist.fromManifest(decoded);
   const packs = (file: string) => packlist.includes(file.slice(dir.length + 1));
-  return {
+  return Option.some<Package>({
     dir: path.join(root, dir),
     ships: (target) => {
       const file = BuildConfig.toPosix({ path, relative: path.relative(root, target) });
@@ -129,7 +131,7 @@ const packageAt = Effect.fnUntraced(function* (options: {
         file === dir || packs(file) || files.some((one) => one.startsWith(`${file}/`) && packs(one))
       );
     },
-  } satisfies Package;
+  });
 });
 
 /** Links and images lead to a file or folder in the Repo. */
@@ -142,8 +144,6 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const isUnder = ({ target, folder }: { readonly target: string; readonly folder: string }) =>
-    target === folder || target.startsWith(`${folder}${path.sep}`);
   const pointing = [
     ...pointers.links.map((url) => ({ url, says: "links to" })),
     ...pointers.images.map((url) => ({ url, says: "shows the image" })),
@@ -152,13 +152,18 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     for (const to of Markdown.pathOf(url)) {
       const target = path.resolve(dir, to);
       // Outside the Repo, what is there differs by machine.
-      if (!isUnder({ target, folder: root })) {
+      if (!AiDocsRouter.isWithin({ path, target, folder: root })) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
-      } else if (Option.exists(shipsIn, ({ dir: folder }) => !isUnder({ target, folder }))) {
+      } else if (
+        Option.exists(
+          shipsIn,
+          ({ dir: folder }) => !AiDocsRouter.isWithin({ path, target, folder }),
+        )
+      ) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the package`,
@@ -219,8 +224,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   const { location, dir, text } = doc;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const lines = text.split("\n");
-  const block = AiDocsRouter.blockIn(lines);
+  const block = AiDocsRouter.read({ path, file: location, text });
   if (block._tag !== "Found") {
     // Without a block to read, what it lists is unknown, so nothing it lacks is reported.
     return yield* findings.report({
@@ -231,8 +235,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
       ),
     });
   }
-  const inside = lines.slice(block.open + 1, block.close);
-  for (const line of AiDocsRouter.notEntries(inside)) {
+  for (const line of AiDocsRouter.notEntries(block.inside)) {
     yield* findings.report({
       location,
       problem: `has a line in its router block that isn't an entry: ${line.trim()}`,
@@ -242,11 +245,9 @@ const checkRouter = Effect.fnUntraced(function* (options: {
     });
   }
   // Only the block's links list what is beside it: a link elsewhere is prose.
-  const linked = Markdown.pointersIn(inside.join("\n"))
-    .links.flatMap(Markdown.pathOf)
-    .map((to) => path.resolve(dir, to));
+  const linked = block.inside.flatMap(({ targets }) => targets);
   const inDir = files
-    .filter((file) => file.startsWith(`${dir}${path.sep}`))
+    .filter((file) => file !== dir && AiDocsRouter.isWithin({ path, target: file, folder: dir }))
     .map((file) => path.relative(dir, file).split(path.sep));
   const beside = Array.dedupe(
     inDir.flatMap(([first = "", ...deeper]) => {
@@ -255,7 +256,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
         const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
-      return !isMarkdown(first) || first === ROUTER || linked.includes(target)
+      return !isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
@@ -301,10 +302,10 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
   const docs = files.filter(isMarkdown).filter(isAiDoc);
   const folders = yield* Effect.filter(SKILL_FOLDERS.map(inRoot), (folder) => draft.exists(folder));
 
-  const packages = new Map<string, Package>();
+  const packages = new Map<string, Option.Option<Package>>();
   for (const file of docs) {
     const location = inRoot(file);
-    const shipsIn = yield* packageOf(file).pipe(
+    const shipsIn = yield* usageDocsFolderOf(file).pipe(
       Option.map((dir) =>
         Effect.gen(function* () {
           const known = packages.get(dir) ?? (yield* packageAt({ root, dir, files }));
@@ -313,6 +314,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
         }),
       ),
       Effect.transposeOption,
+      Effect.map(Option.flatten),
     );
     const text = yield* draft.readFileString(location);
     const doc: Doc = {
@@ -324,7 +326,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
     };
     yield* checkPaths({ root, doc });
     yield* checkSkills({ folders, doc });
-    if (path.basename(location) === ROUTER) {
+    if (path.basename(location) === AiDocsRouter.FILE) {
       yield* checkRouter({ doc, files: files.map(inRoot) });
     }
   }

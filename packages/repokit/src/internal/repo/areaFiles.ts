@@ -19,23 +19,28 @@ const titleOf = (name: Model.AreaName) =>
 const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
 
 /**
- * The files of `work/` itself. Its glossary says what an area's folders are
- * for, once, so neither router repeats it. Each area's entry goes in its
- * router, after the glossary's.
+ * The router of `work/` itself, which the first area's entry is added to. It
+ * links to the glossary, `workGlossary`, which comes with it.
  *
  * @internal
  */
-export const work: Files = {
-  [AiDocsRouter.FILE]: AiDocsRouter.make({
-    title: "Work",
-    intro: `The work in this Repo that isn't code, by area: each area is a folder here, \`work/<area>/\`, with its own AI docs in \`_ai-docs/\`, and its own ${AREA_FOLDERS}, which the glossary describes. What every area shares is here: open an area's router before working in that area.`,
-    description: [],
-    hint: "Say what work this Repo holds beyond its code, and what an agent should know before working in any area.",
-    entries: [
-      "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area, the folders each area has among them. Read before an area's own glossary.",
-    ],
-  }),
-  "GLOSSARY.md": `# Work
+export const workRouter = AiDocsRouter.make({
+  title: "Work",
+  intro: `The work in this Repo that isn't code, by area: each area is a folder here, \`work/<area>/\`, with its own AI docs in \`_ai-docs/\`, and its own ${AREA_FOLDERS}, which the glossary describes. What every area shares is here: open an area's router before working in that area.`,
+  description: [],
+  hint: "Say what work this Repo holds beyond its code, and what an agent should know before working in any area.",
+  entries: [
+    "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area, the folders each area has among them. Read before an area's own glossary.",
+  ],
+});
+
+/**
+ * The glossary of `work/` itself. It says what an area's folders are for, once,
+ * so neither router repeats it.
+ *
+ * @internal
+ */
+export const workGlossary = `# Work
 
 ## Language
 
@@ -50,8 +55,7 @@ _Avoid_: output, exports
 **Temp folder**:
 An area's \`_tmp/\`: throwaway files from agents' sessions, such as drafts and one-off scripts. Nothing in it is knowledge, git keeps none of it, and \`rk ai-doc clean\` empties it.
 _Avoid_: scratch, cache
-`,
-};
+`;
 
 /**
  * The files of the area named `name`, in `work/<name>/`, whose router says it

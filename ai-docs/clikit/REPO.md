@@ -3,6 +3,7 @@
 `packages/clikit/src/repo`, imported as `@camocado/clikit/repo/<Module>` ([ADR-0006](../_adrs/0006-repo-primitives-are-a-clikit-submodule.md)): primitives for a CLI that works in a Repo, whatever its conventions. Each module's doc comment says what it holds.
 
 - **What belongs here**: a module a CLI with different conventions could use unchanged. It names no folder, scope, setting, flag or command, and every edit goes through the Draft. repokit's conventions stay in repokit.
+- **What npm packs from a package** (`Packlist`) is here, though only repokit asks it today: it depends on a manifest and npm's rules alone, which every CLI shares. It reads no disk, so a check gives it the manifest it has already read.
 - **A package manager** is a module exporting one `PackageManager`, so another is one new module and one entry in the list a CLI gives `Toolchain.layer`.
 - **`VitePlus.pnpm` lists packages with `vp pm ls`**, not `vp ls`: under `vpr` the Repo's own `vp` comes first on the path, and it lacks the short form.
 - **Filesystem failures** are Effect's `PlatformError`, which has no `userMessage`: a CLI names them its own way, as repokit's `RepoError.draftFailed` does.

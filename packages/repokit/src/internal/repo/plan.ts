@@ -843,6 +843,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   // Found by its name, so this is it.
   const from: string = input.name;
   const to = `${publicScope}/${from.split("/").pop() ?? folder}`;
+  yield* UsageDocs.ensureRouters({ root: repo.root, packageName: to });
 
   const { sources } = yield* Members.Members;
   for (const file of yield* sources) {
@@ -910,6 +911,9 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const taken = members.find(({ manifest }) => manifest.name === packageName);
   if (taken !== undefined) {
     return yield* RepoError.NameTaken.make({ packageName, dir: taken.dir });
+  }
+  if (visibility === "public") {
+    yield* UsageDocs.ensureRouters({ root, packageName });
   }
 
   if (link) {

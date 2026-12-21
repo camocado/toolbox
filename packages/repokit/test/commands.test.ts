@@ -2539,14 +2539,14 @@ layer(NodeServices.layer)((it) => {
         after: `# AI Docs\n\n## Router\n\n${block(FOO_ENTRY)}\n## Notes\n\ntext\n`,
       },
       {
-        name: "in a block at the end, under ## Router, when the router has none",
-        before: "# AI Docs\n\ntext\n",
-        after: `# AI Docs\n\ntext\n\n## Router\n\n${block(FOO_ENTRY)}`,
+        name: "first in the block, past the format a code fence shows",
+        before: `# AI Docs\n\n\`\`\`md\n${block("- [x](./x/): x.")}\`\`\`\n\n${block()}`,
+        after: `# AI Docs\n\n\`\`\`md\n${block("- [x](./x/): x.")}\`\`\`\n\n${block(FOO_ENTRY)}`,
       },
       {
-        name: "nowhere when the block can't be read",
-        before: "# AI Docs\n\n<!-- router -->\n",
-        after: "# AI Docs\n\n<!-- router -->\n",
+        name: "nowhere new when a malformed line already leads there",
+        before: `# AI Docs\n\n${block("- [foo/](./foo/index.md)")}`,
+        after: `# AI Docs\n\n${block("- [foo/](./foo/index.md)")}`,
       },
     ])("puts the package's entry in ai-docs/index.md $name", ({ before, after }) =>
       Effect.gen(function* () {
@@ -2554,6 +2554,48 @@ layer(NodeServices.layer)((it) => {
         const { repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, [router]: before } });
         expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
         expect(yield* repo.draft.readFileString(router)).toBe(after);
+      }),
+    );
+
+    it.effect(
+      "refuses a router it would change with no block, showing one, and writes nothing",
+      () =>
+        Effect.gen(function* () {
+          const router = "/repo/ai-docs/index.md";
+          const { commits, repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              [router]: "# AI Docs\n\n## Router\n\n- [a/](./a/index.md): a.\n",
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            [
+              "ai-docs/index.md has no router block, and rk adds and removes entries only inside one: put its entries in a block, like this, then run this again",
+              "",
+              "<!-- router -->",
+              "- [GLOSSARY.md](./GLOSSARY.md): terms used here. Read before naming a concept.",
+              "- [guides/](./guides/index.md): how to do each task. Open before starting one.",
+              "<!-- /router -->",
+            ].join("\n"),
+          );
+          expect(yield* commits).toEqual([]);
+        }),
+    );
+
+    it.effect.each([
+      { name: "ai-docs/index.md", file: "/repo/ai-docs/index.md" },
+      { name: "the package's folder there", file: "/repo/ai-docs/foo/index.md" },
+    ])("refuses $name with a block it can't read, and writes nothing", ({ file }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, [file]: "# AI Docs\n\n<!-- router -->\n" },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("has a router block without both");
+        expect(yield* commits).toEqual([]);
       }),
     );
 
@@ -5034,6 +5076,7 @@ layer(NodeServices.layer)((it) => {
             {
               others: {
                 "packages/a/README.md": "",
+                "packages/tooling/b/package.json": JSON.stringify({ name: "@acme/b" }),
                 "packages/tooling/b/ai-docs/B.md":
                   "[x](../../../../ai-docs/A.md) [x](../../../a/README.md) [x](../../gone.md) ![x](../../../a/README.md)",
               },
@@ -5052,12 +5095,42 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
+      it.effect.each([
+        {
+          name: "a private package's ai-docs/, which ships nowhere",
+          others: { "packages/a/package.json": JSON.stringify({ name: "@repo/a", private: true }) },
+          doc: "packages/a/ai-docs/A.md",
+        },
+        {
+          name: "an ai-docs/ beside no manifest, deeper in a package",
+          others: { "packages/a/package.json": JSON.stringify({ name: "@acme/a" }) },
+          doc: "packages/a/test/fixtures/ai-docs/A.md",
+        },
+      ])("are not $name, which may link to the Repo's docs", ({ others, doc }) =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs(
+            { "A.md": "" },
+            {
+              others: {
+                ...others,
+                [doc]: "[x](/repo/ai-docs/A.md)".replace(
+                  "/repo/",
+                  "../".repeat(doc.split("/").length - 1),
+                ),
+              },
+            },
+          );
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+
       it.effect("take a link to the package's README, a file beside them, or a heading", () =>
         Effect.gen(function* () {
           const repo = yield* withDocs(
             {},
             {
               others: {
+                "packages/a/package.json": JSON.stringify({ name: "@acme/a" }),
                 "packages/a/README.md": "",
                 "packages/a/ai-docs/A.md": "[x](../README.md) [x](./B.md#part) [x](#part)",
                 "packages/a/ai-docs/B.md": "",
@@ -5774,17 +5847,25 @@ layer(NodeServices.layer)((it) => {
         before: `# Ours\n\n${block("- [GLOSSARY.md](./GLOSSARY.md): terms.")}`,
         after: `# Ours\n\n${block("- [GLOSSARY.md](./GLOSSARY.md): terms.", FINANCE)}`,
       },
-      {
-        name: "no block",
-        before: "# Ours\n\ntext\n",
-        after: `# Ours\n\ntext\n\n## Router\n\n${block(FINANCE)}`,
-      },
     ])("a work/index.md with $name only gains the area's entry", ({ before, after }) =>
       Effect.gen(function* () {
         const { at, fs, read, run } = yield* repoOnRealDisk({ "work/index.md": before });
         expect((yield* run(add("finance", "money."))).code).toBe(0);
         expect(yield* read("work/index.md")).toBe(after);
         expect(yield* fs.exists(at("work/GLOSSARY.md"))).toBe(false);
+      }),
+    );
+
+    it.effect("refuses a work/index.md with no block, and creates nothing", () =>
+      Effect.gen(function* () {
+        const { at, fs, read, run } = yield* repoOnRealDisk({
+          "work/index.md": "# Ours\n\ntext\n",
+        });
+        const outcome = yield* run(add("finance", "money."));
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("work/index.md has no router block");
+        expect(yield* read("work/index.md")).toBe("# Ours\n\ntext\n");
+        expect(yield* fs.exists(at("work/finance"))).toBe(false);
       }),
     );
 
@@ -5827,6 +5908,19 @@ layer(NodeServices.layer)((it) => {
       "work/_adrs/0001-one.md": "# One\n",
     };
     const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
+
+    it.effect("refuses a work/index.md with no block, and deletes nothing", () =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk({
+          ...FILES,
+          "work/index.md": "# Work\n\n- [finance/](./finance/_ai-docs/index.md): money.\n",
+        });
+        const outcome = yield* run(rm("finance", "--auto-confirm"));
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("work/index.md has no router block");
+        expect(yield* fs.exists(at("work/finance/_tmp/draft.md"))).toBe(true);
+      }),
+    );
 
     it.effect(
       "removes the area's entries in the block however they link, and leaves the router's other lines",

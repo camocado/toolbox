@@ -195,6 +195,33 @@ export class InvalidAreaName extends Schema.TaggedError<InvalidAreaName>(
 }
 
 /**
+ * A router a command would add an entry to, or remove one from, that has no
+ * block it can read: written by hand, or changed since. The command changes
+ * nothing, and says what a block looks like.
+ *
+ * @internal
+ */
+export class RouterUnreadable extends Schema.TaggedError<RouterUnreadable>(
+  `${TypeId}/RouterUnreadable`,
+)("RouterUnreadable", {
+  /** The router, absolute. */
+  file: Schema.String,
+  /** What is wrong with its block, as `ai-doc check` says it. */
+  problem: Schema.String,
+  /** A block as it should be, to show. */
+  example: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.file} ${this.problem}, and rk adds and removes entries only inside one: put its entries in a block, like this, then run this again\n\n${this.example}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A name given for an area that no folder in `work/` is.
  *
  * **Details**

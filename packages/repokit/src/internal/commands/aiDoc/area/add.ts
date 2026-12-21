@@ -40,7 +40,7 @@ const nameArgument = Argument.String("name").pipe(
 const purposeFlag = Flag.String("purpose").pipe(
   Flag.withMetavar("purpose"),
   Flag.withDescription(
-    "What the area holds and when an agent should open it, for its line in work/index.md (prompts when omitted)",
+    "What the area holds and when an agent should open it, for its entry in work/index.md (prompts when omitted)",
   ),
   Flag.optional,
   Ask.ifMissing,
@@ -84,7 +84,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "Add an area of work, work/<name>/, with its AI docs, inbox, outbox and temp folder, and its line in work/index.md",
+    "Add an area of work, work/<name>/, with its AI docs, inbox, outbox and temp folder, and its entry in work/index.md",
   ),
   Options.examples([
     {
