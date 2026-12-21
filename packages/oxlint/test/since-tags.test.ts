@@ -50,9 +50,9 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `${HEADER}/** @since 1.0.0 */\nexport class Asker {\n  /** Asks. */\n  ask() {}\n}`,
       filename: publicModule,
     },
-    // Overload signatures after the first: the first declaration of a name carries its tag.
+    // Overloads: each signature carries its own tag, and the implementation after them none.
     {
-      code: `${HEADER}/** @since 1.0.0 */\nexport function ask(a: string): string;\n/** Asks a number. */\nexport function ask(a: number): number;\nexport function ask(a: unknown) {\n  return a;\n}`,
+      code: `${HEADER}/** @since 1.0.0 */\nexport function ask(a: string): string;\n/** @since 1.0.0 */\nexport function ask(a: number): number;\nexport function ask(a: unknown) {\n  return a;\n}`,
       filename: publicModule,
     },
   ],
@@ -81,6 +81,23 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `${HEADER}/** An answer. */\nexport type Answer = string;`,
       filename: publicModule,
       errors: [missing("Answer")],
+    },
+    {
+      code: `${HEADER}/** Questions. */\nexport namespace Questions {}`,
+      filename: publicModule,
+      errors: [missing("Questions")],
+    },
+    // An overload signature without its own tag.
+    {
+      code: `${HEADER}/** @since 1.0.0 */\nexport function ask(a: string): string;\n/** Asks a number. */\nexport function ask(a: number): number;\nexport function ask(a: unknown) {\n  return a;\n}`,
+      filename: publicModule,
+      errors: [missing("ask")],
+    },
+    // @internal written in prose, rather than as a tag, skips nothing.
+    {
+      code: `${HEADER}/** Not @internal, whatever it looks like. */\nexport const answer = 42;`,
+      filename: publicModule,
+      errors: [missing("answer")],
     },
     // Re-exports, by name, as a namespace and all at once, and a list of local names.
     {
@@ -119,7 +136,12 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       filename: publicModule,
       errors: [missing("The module")],
     },
-    // A tag with no version, on an export or the header.
+    // A tag with no version, on an export or the header, or with a word for one.
+    {
+      code: `${HEADER}/**\n * The answer.\n *\n * @since next\n */\nexport const answer = 42;`,
+      filename: publicModule,
+      errors: [noVersion("answer")],
+    },
     {
       code: `${HEADER}/**\n * The answer.\n *\n * @since\n */\nexport const answer = 42;`,
       filename: publicModule,

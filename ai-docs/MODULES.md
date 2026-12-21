@@ -38,6 +38,8 @@ The tag goes on each export, never on the module's header: TypeScript reads a he
 
 ## Public exports carry `@since`
 
-`camocado/since-tags` in `@camocado/oxlint` holds a public module to the `typescript` skill's `references/COMMENTS.md`: its header, and each export's doc comment, end in `@since <version>`, the version the export first ships in. Re-exports count. A bare `@since` is reported too. It skips an export marked `@internal`, class and interface members, and every declaration of an overloaded function after the first, which carries the tag for them all. Internal modules, entry points, tests, apps and CLIs have no public modules, so it reads none of them.
+`camocado/since-tags` in `@camocado/oxlint` holds a public module to the `typescript` skill's `references/COMMENTS.md`: its header, and each export's doc comment, carry `@since <version>`, such as `@since 1.0.0`, the version the export first ships in. Re-exports count, and so does each overload signature. A `@since` with no version, or a word for one, is reported too. It skips an export tagged `@internal`, class and interface members, and an overloaded function's implementation, which no editor shows.
+
+It reads only public modules, as `Modules.moduleAt` finds them. Entry points (`index.ts`) are left out for now, though COMMENTS.md asks a `@since` of each `export * as X` in them.
 
 The header is the first doc comment above the first statement. When that statement is an export, the doc comment right above it is the export's own, so a module with no imports needs two.

@@ -11,14 +11,19 @@
 import { defineRule, type Comment, type ESTree, type Location } from "vite-plus/lint/plugins";
 import * as Modules from "../modules.ts";
 
-/** Whether `comment` is a doc comment, `/** … *\/`. */
 const isDoc = (comment: Comment) => comment.type === "Block" && comment.value.startsWith("*");
 
-/** What a doc comment says of `@since`: a version, a bare tag, or nothing. */
+/** A tag, as a line of a doc comment starts with it. */
+const tag = (name: string) => new RegExp(`^[\\s*]*@${name}\\b(.*)$`, "m");
+const SINCE = tag("since");
+const INTERNAL = tag("internal");
+const VERSION = /^\s+\d+\.\d+\.\d+/;
+
+/** What a doc comment says of `@since`: a version such as `1.0.0`, the tag without one, or nothing. */
 const sinceIn = (comment: Comment | null): "version" | "bare" | "none" => {
-  if (comment === null) return "none";
-  if (/@since[ \t]+[^\s*]/.test(comment.value)) return "version";
-  return /@since\b/.test(comment.value) ? "bare" : "none";
+  const since = comment === null ? null : SINCE.exec(comment.value);
+  if (since === null) return "none";
+  return VERSION.test(since[1] ?? "") ? "version" : "bare";
 };
 
 /** Where a module with no header is reported. */
@@ -44,9 +49,11 @@ const headerOf = (
 ): Comment | null => {
   const first = program.body[0];
   if (first === undefined) return program.comments.find(isDoc) ?? null;
-  const own = EXPORTS.has(first.type) ? docOf(first) : null;
+  const firstExportsDoc = EXPORTS.has(first.type) ? docOf(first) : null;
   return (
-    program.comments.find((one) => isDoc(one) && one.end <= first.start && one !== own) ?? null
+    program.comments.find(
+      (comment) => isDoc(comment) && comment.end <= first.start && comment !== firstExportsDoc,
+    ) ?? null
   );
 };
 
@@ -56,9 +63,11 @@ const headerOf = (
  */
 const namesOf = (node: ESTree.ExportNamedDeclaration, text: (node: ESTree.Node) => string) => {
   const declaration = node.declaration;
-  if (declaration === null) return node.specifiers.map((one) => text(one.exported)).join(", ");
+  if (declaration === null) {
+    return node.specifiers.map((specifier) => text(specifier.exported)).join(", ");
+  }
   if (declaration.type === "VariableDeclaration") {
-    return declaration.declarations.map((one) => text(one.id)).join(", ");
+    return declaration.declarations.map((declarator) => text(declarator.id)).join(", ");
   }
   // Only `export default` leaves a function or class unnamed, but their type allows it here too.
   return declaration.id === null ? "The export" : text(declaration.id);
@@ -87,7 +96,6 @@ export const rule = defineRule({
       const last = context.sourceCode.getCommentsBefore(node).at(-1);
       return last !== undefined && isDoc(last) ? last : null;
     };
-    /** Reports `doc`, `name`'s, at `loc` unless its `@since` has a version. */
     const report = (doc: Comment | null, loc: Location, name: string) => {
       const since = sinceIn(doc);
       if (since === "version") return;
@@ -97,17 +105,17 @@ export const rule = defineRule({
         data: { name },
       });
     };
-    /** Function names declared so far, so an overload after the first goes unchecked. */
-    const functions = new Set<string>();
+    /** Functions with overload signatures, whose implementation an editor never shows. */
+    const overloaded = new Set<string>();
     const check = (node: ESTree.Node, name: string) => {
       const doc = docOf(node);
-      if (doc !== null && /@internal\b/.test(doc.value)) return;
+      if (doc !== null && INTERNAL.test(doc.value)) return;
       report(doc, node.loc, name);
     };
     return {
       Program(program) {
         isPublic = Modules.moduleAt(context.filename)?.isPublic === true;
-        functions.clear();
+        overloaded.clear();
         if (!isPublic) return;
         const header = headerOf(program, docOf);
         report(header, header?.loc ?? FIRST_LINE, "The module");
@@ -115,13 +123,15 @@ export const rule = defineRule({
       ExportNamedDeclaration(node) {
         if (!isPublic) return;
         const declaration = node.declaration;
+        if (declaration?.type === "TSDeclareFunction" && declaration.id !== null) {
+          overloaded.add(declaration.id.name);
+        }
         if (
-          (declaration?.type === "FunctionDeclaration" ||
-            declaration?.type === "TSDeclareFunction") &&
-          declaration.id !== null
+          declaration?.type === "FunctionDeclaration" &&
+          declaration.id !== null &&
+          overloaded.has(declaration.id.name)
         ) {
-          if (functions.has(declaration.id.name)) return;
-          functions.add(declaration.id.name);
+          return;
         }
         check(
           node,
