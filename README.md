@@ -13,7 +13,7 @@ A Repo of TypeScript packages on Effect 4, Vite+ and TypeScript 7, managed with 
 
 ## Setting up
 
-You need [Vite+](https://viteplus.dev). It installs the Node version in `.node-version` and the pnpm in `package.json`. This Repo installs on an Apple Silicon Mac, and on arm64 or x64 Linux with glibc. CI runs every check on arm64 Linux, and the release check on x64 Linux and Windows too, so the Public packages are tested where they install.
+You need [Vite+](https://viteplus.dev). It installs the Node version in `.node-version` and the pnpm in `package.json`. This Repo installs on an Apple Silicon Mac, and on arm64 or x64 Linux with glibc. CI runs every check on arm64 Linux, and the release check on x64 Linux too. On Windows it runs by hand, as the "Release check (Windows)" workflow.
 
 ```sh
 vp install
