@@ -90,7 +90,7 @@ const SET_UP = {
  * What a package made public adds to a Repo with no `ai-docs/`: the routers
  * that lead from there to its Usage docs, in the folder of its unscoped name.
  */
-const USAGE_DOCS_LINKS = (name: string) => [
+const usageDocsLinks = (name: string) => [
   { _tag: "Create", path: `/repo/ai-docs/${name}/ROUTER.md` },
   { _tag: "Create", path: "/repo/ai-docs/ROUTER.md" },
 ];
@@ -1441,7 +1441,7 @@ layer(NodeServices.layer)((it) => {
           ...created,
           create("tsconfig.build.json"),
           create("ai-docs/ROUTER.md"),
-          ...USAGE_DOCS_LINKS("widget"),
+          ...usageDocsLinks("widget"),
         ],
         manifest: {
           name: "@acme/widget",
@@ -1745,7 +1745,7 @@ layer(NodeServices.layer)((it) => {
       const publicCli = {
         visibility: "public",
         files: [...privateFiles, "bin/bin.mjs", "vite.config.ts", "ai-docs/ROUTER.md"],
-        inRoot: USAGE_DOCS_LINKS("my-cli"),
+        inRoot: usageDocsLinks("my-cli"),
         manifest: {
           ...shared,
           name: "@acme/my-cli",
@@ -2151,7 +2151,7 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect(
-      "writes a starter for its Usage docs, linked from ai-docs/, as ai-doc check wants",
+      "writes a stub router for its Usage docs, linked from ai-docs/, as ai-doc check wants",
       () =>
         Effect.gen(function* () {
           const { commits, repo } = yield* inMemory();
@@ -2298,7 +2298,7 @@ layer(NodeServices.layer)((it) => {
       { _tag: "Update", path: "/repo/packages/foo/package.json" },
       { _tag: "Create", path: "/repo/packages/foo/tsconfig.build.json" },
       { _tag: "Create", path: "/repo/packages/foo/ai-docs/ROUTER.md" },
-      ...USAGE_DOCS_LINKS("foo"),
+      ...usageDocsLinks("foo"),
     ];
 
     it.effect("renames the package into the public scope, and says so", () =>
@@ -2417,6 +2417,28 @@ layer(NodeServices.layer)((it) => {
           ]);
           expect(yield* repo.draft.readFileString(own)).toBe("# Foo\n");
         }),
+    );
+
+    it.effect("leaves pkg check and ai-doc check nothing to find", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+        const written = yield* Effect.forEach(
+          (yield* commits).flatMap(({ changes }) => changes),
+          ({ path }) =>
+            Effect.map(repo.draft.readFileString(path), (text) => [path, text] as const),
+        );
+        const after = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
+        });
+        for (const command of [
+          ["pkg", "check"],
+          ["ai-doc", "check"],
+        ]) {
+          const outcome = yield* run(after.repo, command);
+          expect({ command, stderr: outcome.stderr }).toEqual({ command, stderr: "" });
+        }
+      }),
     );
 
     it.effect("on a package that is already public, succeeds and changes nothing", () =>

@@ -2,7 +2,7 @@
  * A public package's Usage docs: its own `ai-docs/`, beside its
  * `package.json`, which ships with it, and the folder of the root `ai-docs/`
  * that links to them. They are written by hand, so `pkg check` only reports a
- * public package with none. `pkg add` and `pkg make-public` write a starter
+ * public package with none. `pkg add` and `pkg make-public` write a stub
  * router and link it from the root's `ai-docs/`, where what is already there
  * only gains lines, as an area's router does in `areas.ts`.
  */
@@ -20,7 +20,8 @@ import * as Packages from "./packages.ts";
 const ROUTER = "ROUTER.md";
 
 /** The router of the Usage docs of the package in `dir`, absolute. */
-const routerIn = (path: Path.Path, dir: string) => path.join(dir, Fragments.USAGE_DOCS, ROUTER);
+const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
+  path.join(dir, Fragments.USAGE_DOCS, ROUTER);
 
 /**
  * Reports the public package in `dir` when it has no Usage docs router, which
@@ -32,7 +33,7 @@ export const check = Effect.fnUntraced(function* (dir: string) {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const router = routerIn(path, dir);
+  const router = routerIn({ path, dir });
   if (!(yield* draft.exists(router))) {
     yield* findings.report({
       location: router,
@@ -45,19 +46,19 @@ export const check = Effect.fnUntraced(function* (dir: string) {
 });
 
 /**
- * `router` with `line`, unless a line there already links to `target`. It goes
- * after the last line that links to a folder's router, as a list item, or else
- * at the end: in the list that ends the file, if one does.
+ * A router's `text` with `line`, unless a line there already links to
+ * `target`. It goes after the last line that links to a folder's router, as a
+ * list item, or else at the end: in the list that ends the file, if one does.
  */
 const withLine = (options: {
-  readonly router: string;
+  readonly text: string;
   readonly target: string;
   readonly line: string;
 }) => {
-  const { router, target, line } = options;
-  const lines = router.trimEnd().split("\n");
+  const { text, target, line } = options;
+  const lines = text.trimEnd().split("\n");
   if (lines.some((one) => one.includes(`](${target})`))) {
-    return router;
+    return text;
   }
   const after = Array.findLastIndex(
     lines,
@@ -71,18 +72,18 @@ const withLine = (options: {
 };
 
 /**
- * Holds `text` in `file` in the Draft, `edit`ed, when that changes it; `text`
- * is the file's own when it exists, and `missing` when it doesn't.
+ * Holds `file` in the Draft, `edit`ed, when that changes it: its own text when
+ * it exists, and `whenMissing` when it doesn't.
  */
 const editFile = Effect.fnUntraced(function* (options: {
   readonly file: string;
-  readonly missing: string;
+  readonly whenMissing: string;
   readonly edit: (text: string) => string;
 }) {
-  const { file, missing, edit } = options;
+  const { file, whenMissing, edit } = options;
   const draft = yield* Draft.Draft;
   const exists = yield* draft.exists(file);
-  const text = exists ? yield* draft.readFileString(file) : missing;
+  const text = exists ? yield* draft.readFileString(file) : whenMissing;
   const edited = edit(text);
   if (!exists || edited !== text) {
     yield* draft.writeFileString(file, edited);
@@ -90,7 +91,7 @@ const editFile = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * Holds in the Draft a starter router for the Usage docs of `packageName`, in
+ * Holds in the Draft a stub router for the Usage docs of `packageName`, in
  * `dir`, unless it has one, and the lines that lead to it from the root's
  * `ai-docs/`: its line in the package's folder there, named for its unscoped
  * name, and that folder's in `ai-docs/ROUTER.md`. Each router is created when
@@ -109,7 +110,7 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const { root, dir, packageName } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const router = routerIn(path, dir);
+  const router = routerIn({ path, dir });
   if (!(yield* draft.exists(router))) {
     yield* draft.writeFileString(
       router,
@@ -124,10 +125,10 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
   yield* editFile({
     file: path.join(folder, ROUTER),
-    missing: `# ${unscoped}\n\n\`${fromRoot}\`, the Public package \`${packageName}\`.\n`,
+    whenMissing: `# ${unscoped}\n\n\`${fromRoot}\`, the Public package \`${packageName}\`.\n`,
     edit: (text) =>
       withLine({
-        router: text,
+        text,
         target: usage,
         line: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
       }),
@@ -135,10 +136,10 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const own = `./${unscoped}/${ROUTER}`;
   yield* editFile({
     file: path.join(docs, ROUTER),
-    missing: "# AI Docs\n",
+    whenMissing: "# AI Docs\n",
     edit: (text) =>
       withLine({
-        router: text,
+        text,
         target: own,
         line: `- [${unscoped}/](${own}): \`${packageName}\`. Open before working on it.`,
       }),

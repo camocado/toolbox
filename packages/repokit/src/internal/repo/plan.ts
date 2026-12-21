@@ -793,7 +793,7 @@ const ensurePublishable = (
 /**
  * The step `pkg add --public` and `pkg make-public` share: drop `private` from
  * the member's manifest, then sync so it gains everything a public package
- * carries, and give it a starter for the Usage docs `check` asks of it.
+ * carries, and give it a stub router for the Usage docs `check` asks of it.
  */
 const publish = Effect.fnUntraced(function* (options: {
   readonly dir: string;

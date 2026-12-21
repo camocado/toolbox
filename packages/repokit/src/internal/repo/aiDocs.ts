@@ -113,7 +113,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const isUnder = (target: string, folder: string) =>
+  const isUnder = ({ target, folder }: { readonly target: string; readonly folder: string }) =>
     target === folder || target.startsWith(`${folder}${path.sep}`);
   const pointing = [
     ...pointers.links.map((url) => ({ url, says: "links to" })),
@@ -123,13 +123,13 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     for (const to of pathOf(url)) {
       const target = path.resolve(dir, to);
       // Outside the Repo, what is there differs by machine.
-      if (!isUnder(target, root)) {
+      if (!isUnder({ target, folder: root })) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
-      } else if (Option.exists(shipsIn, (dir) => !isUnder(target, dir))) {
+      } else if (Option.exists(shipsIn, (folder) => !isUnder({ target, folder }))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the package`,
