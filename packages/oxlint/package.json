@@ -12,7 +12,8 @@
     "dist/**/*.js",
     "dist/**/*.js.map",
     "dist/**/*.d.ts",
-    "dist/**/*.d.ts.map"
+    "dist/**/*.d.ts.map",
+    "ai-docs/"
   ],
   "type": "module",
   "imports": {
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:effect",
+    "effect": "catalog:effect",
     "vite-plus": "catalog:tooling"
   },
   "peerDependencies": {

@@ -15,6 +15,7 @@ What `pkg check` holds a package to depends on where it is and what kind it is. 
 - **A public CLI** has a `bin` and only `./package.json` in its `exports`, and builds with Vite+ Pack into one bundle, run by the stub `bin/bin.mjs` from `templates/build/`. Its Pack options are CliKit's `Pack.cli`, so `pkg check` requires `@camocado/clikit` among its dependencies. Its Vite config is its own once written: rk writes `vite.config.ts` only when there is none under any name Vite reads. A config without `pack: Pack.cli` fails `vp pack` with no input files, so rk doesn't check for it. The build writes `THIRD_PARTY_NOTICES.md`, since Rolldown writes only the legal comments inline.
 - **A private CLI** runs from its source: its `bin` leads to `src/bin.ts`, which Node runs as TypeScript, with no build, stub or Vite config ([ADR-0002](../_adrs/0002-public-packages-ship-what-they-run.md)).
 - **A public Library** builds with the Repo's `tsCompiler`, per module. Its build clears `dist/` and compiles in one shell command, so Vite+ caches them together. During `vpr dev` a deleted module can still be imported until the next full build.
+- **Either public kind ships its Usage docs** as written, from its own `ai-docs/`: `files` lists `ai-docs/`, and no build step touches them, so what `ai-doc check` reads here is what ships ([ADR-0007](../_adrs/0007-every-repo-has-one-layout.md)).
 
 ## Rules a person resolves
 

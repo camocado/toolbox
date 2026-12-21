@@ -99,8 +99,8 @@
       "sourceType": "github"
     },
     "mode-engineering": {
-      "commit": "82e0fa18f1d2c107a3c58b9ec8c38f5716638aac",
-      "computedHash": "a2123e446a5dfdfb28dd63d1c0514775805d28e7d5be3e2611a5d815bc4b7fda",
+      "commit": "03c85bd2840164e2ad9868906066e4c04f79066b",
+      "computedHash": "6df7a73f7ff6c794919a8622f48f80193de17ce92e0cb8998ea501a9a3171ef4",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

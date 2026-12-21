@@ -5,10 +5,11 @@
  * `@since` tells a consumer which version an export needs, and once the
  * export ships the tag never changes. Effect's packages hold every export to
  * it, and so do ours: see `COMMENTS.md` in the `typescript` skill. It reads
- * a Public Effect Library's public modules, as `Modules.moduleAt` finds them,
- * and its entry points: only a published package has versions to name, and
- * only Effect code takes Effect's form of docs. The rest it leaves alone,
- * internal modules included, whose exports carry `@internal`.
+ * a Public Library's public modules, as `Modules.moduleAt` finds them, and
+ * its entry points, whatever the Library is written in: only a published
+ * package has versions to name, and only a Library's are imported. The rest
+ * it leaves alone: a CLI's and an app's modules, files outside `src/` such
+ * as examples, and internal modules, whose exports carry `@internal`.
  */
 import * as path from "node:path";
 import { defineRule, type Comment, type ESTree, type Location } from "vite-plus/lint/plugins";
@@ -154,7 +155,6 @@ export const rule = defineRule({
         const listing = owner === undefined ? undefined : Packages.listingOf(owner);
         checked =
           listing?.published === true &&
-          listing.listsEffect &&
           (Modules.moduleAt(context.filename)?.isPublic === true ||
             Modules.isLibraryEntryPoint(context.filename));
         overloaded.clear();

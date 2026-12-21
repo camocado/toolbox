@@ -1439,6 +1439,7 @@ layer(NodeServices.layer)((it) => {
             "dist/**/*.js.map",
             "dist/**/*.d.ts",
             "dist/**/*.d.ts.map",
+            "ai-docs/",
           ],
           exports: {
             "./package.json": "./package.json",
@@ -1739,6 +1740,7 @@ layer(NodeServices.layer)((it) => {
             "dist/bin.mjs.map",
             "src/**/*.ts",
             "THIRD_PARTY_NOTICES.md",
+            "ai-docs/",
           ],
           scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
           publishConfig: { access: "public" },
@@ -2993,7 +2995,7 @@ layer(NodeServices.layer)((it) => {
           rule: "files",
           json: { files: ["src/**/*.ts", "dist/**/*.js", "dist/**/*.d.ts", "templates/"] },
           finds: [
-            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
           ],
           fixed: {
             files: [
@@ -3003,14 +3005,23 @@ layer(NodeServices.layer)((it) => {
               "dist/bin.mjs",
               "dist/bin.mjs.map",
               "THIRD_PARTY_NOTICES.md",
+              "ai-docs/",
             ],
           },
         },
         {
-          rule: "files without the third-party notices",
-          json: { files: ["bin/bin.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
+          rule: "files without its Usage docs",
+          json: {
+            files: [
+              "bin/bin.mjs",
+              "dist/bin.mjs",
+              "dist/bin.mjs.map",
+              "src/**/*.ts",
+              "THIRD_PARTY_NOTICES.md",
+            ],
+          },
           finds: [
-            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/ and its third-party notices",
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
           ],
           fixed: {
             files: [
@@ -3019,6 +3030,24 @@ layer(NodeServices.layer)((it) => {
               "dist/bin.mjs.map",
               "src/**/*.ts",
               "THIRD_PARTY_NOTICES.md",
+              "ai-docs/",
+            ],
+          },
+        },
+        {
+          rule: "files without the third-party notices",
+          json: { files: ["bin/bin.mjs", "dist/bin.mjs", "dist/bin.mjs.map", "src/**/*.ts"] },
+          finds: [
+            "  [packages/c/package.json]: files don't hold the stub, the bundle, its map, src/, its third-party notices and its Usage docs",
+          ],
+          fixed: {
+            files: [
+              "bin/bin.mjs",
+              "dist/bin.mjs",
+              "dist/bin.mjs.map",
+              "src/**/*.ts",
+              "THIRD_PARTY_NOTICES.md",
+              "ai-docs/",
             ],
           },
         },
@@ -3330,6 +3359,24 @@ layer(NodeServices.layer)((it) => {
           finds: [
             "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
             '    scripts.build is "tsrs -b tsconfig.build.json"; it should be "(rm -rf ./dist && tsrs -b tsconfig.build.json)"',
+          ],
+        },
+        {
+          rule: "files without its Usage docs",
+          files: {
+            [MANIFEST]: libraryManifest({
+              files: [
+                "src/**/*.ts",
+                "dist/**/*.js",
+                "dist/**/*.js.map",
+                "dist/**/*.d.ts",
+                "dist/**/*.d.ts.map",
+              ],
+            }),
+          },
+          finds: [
+            "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
+            '    files is missing "ai-docs/"',
           ],
         },
         {
@@ -4627,25 +4674,31 @@ layer(NodeServices.layer)((it) => {
         "work/finance/_outbox/G.md": broken,
       };
 
-      it.effect("ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone", () =>
-        Effect.gen(function* () {
-          const others = {
-            ...elsewhere,
-            "work/GLOSSARY.md": broken,
-            "work/_adrs/0001-a.md": broken,
-            "work/finance/_ai-docs/D.md": broken,
-          };
-          const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
-          expect(yield* findingsIn(repo)).toEqual(
-            [
-              "ai-docs/A.md",
-              "ai-docs/sub/B.md",
-              "work/GLOSSARY.md",
-              "work/_adrs/0001-a.md",
-              "work/finance/_ai-docs/D.md",
-            ].map(gone),
-          );
-        }),
+      it.effect(
+        "ai-docs/, each package's ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone",
+        () =>
+          Effect.gen(function* () {
+            const others = {
+              ...elsewhere,
+              "packages/a/ai-docs/C.md": broken,
+              "packages/tooling/b/ai-docs/H.md": broken,
+              "work/GLOSSARY.md": broken,
+              "work/_adrs/0001-a.md": broken,
+              "work/finance/_ai-docs/D.md": broken,
+            };
+            const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
+            expect(yield* findingsIn(repo)).toEqual(
+              [
+                "ai-docs/A.md",
+                "ai-docs/sub/B.md",
+                "packages/a/ai-docs/C.md",
+                "packages/tooling/b/ai-docs/H.md",
+                "work/GLOSSARY.md",
+                "work/_adrs/0001-a.md",
+                "work/finance/_ai-docs/D.md",
+              ].map(gone),
+            );
+          }),
       );
 
       it.effect("nothing in a Repo with neither ai-docs/ nor work/", () =>

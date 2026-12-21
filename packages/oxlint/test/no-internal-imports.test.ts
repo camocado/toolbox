@@ -36,7 +36,7 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
       errors: [
         {
           message:
-            "'#src/internal/json' reaches into src/: test a Library through its public modules and a CLI through its commands (ai-docs/TESTING.md). Where a test needs an internal module, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
+            "'#src/internal/json' reaches into src/: test a Library through its public modules and a CLI through its commands (node_modules/@camocado/oxlint/ai-docs/RULES.md). Where a test needs an internal module, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
         },
       ],
     },

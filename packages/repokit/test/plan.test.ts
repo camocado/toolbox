@@ -731,6 +731,7 @@ describe("Plan.check", () => {
       "dist/**/*.js.map",
       "dist/**/*.d.ts",
       "dist/**/*.d.ts.map",
+      "ai-docs/",
     ]);
     expect(manifest?.publishConfig.access).toBe("public");
   });

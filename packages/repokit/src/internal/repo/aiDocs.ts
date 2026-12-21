@@ -12,22 +12,25 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
+import * as Workspaces from "./workspaces.ts";
 
 const ROUTER = "ROUTER.md";
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
-/** The folders AI docs are in, from the root: none to check when neither is there. */
-const FOLDERS = [AI_DOCS_FOLDER, WORK];
+/** The folders AI docs are in, from the root: none to check when none is there. */
+const FOLDERS = [AI_DOCS_FOLDER, Workspaces.MANAGED, WORK];
 
 /**
- * Where a Repo's AI docs are, from the root: `ai-docs/`, and in `work/` what
- * every area shares and each area's `_ai-docs/`, but not what agents produce
- * there. Each pattern covers what it matches and everything under it.
+ * Where a Repo's AI docs are, from the root: `ai-docs/`, a package's own
+ * `ai-docs/`, its Usage docs, at any depth under `packages/`, and in `work/`
+ * what every area shares and each area's `_ai-docs/`, but not what agents
+ * produce there. Each pattern covers what it matches and everything under it.
  *
  * @internal
  */
 export const PATTERNS = [
   `${AI_DOCS_FOLDER}/*`,
+  `${Workspaces.MANAGED}/**/${AI_DOCS_FOLDER}/*`,
   `${WORK}/*.md`,
   `${WORK}/_adrs/*`,
   `${WORK}/*/_ai-docs/*`,

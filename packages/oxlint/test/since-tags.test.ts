@@ -1,7 +1,7 @@
 import * as SinceTags from "#src/internal/rules/since-tags";
 import * as Tester from "./utils/tester.ts";
 
-/** A Public Effect Library: it has `exports`, lists `effect`, and isn't private. */
+/** A Public Library: it has `exports`, and isn't private. */
 const pkg = Tester.inPackage({
   name: "@acme/a",
   exports: { "./*": "./src/*.ts" },
@@ -14,7 +14,7 @@ const nestedEntryPoint = pkg("src", "testing", "index.ts");
 const internalEntryPoint = pkg("src", "internal", "index.ts");
 const testFile = pkg("test", "Ask.test.ts");
 
-/** A Library that doesn't list `effect`, whose docs needn't take Effect's form. */
+/** A Public Library that doesn't list `effect`: its versions matter to a consumer all the same. */
 const plainPkg = Tester.inPackage({ name: "@acme/plain", exports: { "./*": "./src/*.ts" } });
 
 /** A private Effect Library, which is never versioned. */
@@ -74,9 +74,8 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     { code: UNTAGGED, filename: testFile },
     { code: UNTAGGED, filename: app },
     { code: UNTAGGED, filename: cli },
-    // A Library that isn't Effect code, its public modules and entry points alike.
-    { code: UNTAGGED, filename: plainPkg("src", "Ask.ts") },
-    { code: UNTAGGED, filename: plainPkg("src", "index.ts") },
+    // An example in a Library's Usage docs, outside src/: it ships, but nothing imports it.
+    { code: UNTAGGED, filename: pkg("ai-docs", "Widget.ts") },
     // A private Library, which never ships, so has no version to give.
     { code: UNTAGGED, filename: privatePkg("src", "Ask.ts") },
     { code: UNTAGGED, filename: privatePkg("src", "index.ts") },
@@ -94,6 +93,17 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     },
   ],
   invalid: [
+    // A Library that isn't Effect code, its public modules and entry points alike.
+    {
+      code: UNTAGGED,
+      filename: plainPkg("src", "Ask.ts"),
+      errors: [missing("The module"), missing("answer")],
+    },
+    {
+      code: UNTAGGED,
+      filename: plainPkg("src", "index.ts"),
+      errors: [missing("The module"), missing("answer")],
+    },
     {
       code: `${HEADER}/** The answer. */\nexport const answer = 42;`,
       filename: publicModule,
