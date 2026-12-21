@@ -32,7 +32,7 @@ export const rule = defineRule({
     docs: { description: "A package's tests import none of its internal modules as #src/." },
     messages: {
       internal:
-        "'{{specifier}}' reaches into src/: test a Library through its public modules and a CLI through its commands (ai-docs/TESTING.md). Where a test needs an internal module, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
+        "'{{specifier}}' reaches into src/: test a Library through its public modules and a CLI through its commands (node_modules/@camocado/oxlint/ai-docs/RULES.md). Where a test needs an internal module, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
     },
   },
   createOnce(context) {
