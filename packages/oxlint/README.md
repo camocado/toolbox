@@ -1,0 +1,58 @@
+# @camocado/oxlint
+
+oxlint rules for a Repo of TypeScript packages on Effect, as the `camocado` plugin. They keep packages apart, keep public modules public, keep tests running, and hold Effect code to the form Effect's own modules use.
+
+## Installing it
+
+It runs in oxlint through Vite+, so install it beside `vite-plus`:
+
+```sh
+pnpm add -D @camocado/oxlint vite-plus
+```
+
+## Turning it on
+
+Extend `recommended` in your lint config. It loads the plugin, turns on every rule, and names files by whether a module is public:
+
+```ts
+// oxlint.config.ts
+import { recommended } from "@camocado/oxlint";
+import type { OxlintConfig } from "vite-plus/lint";
+
+export default { extends: [recommended] } satisfies OxlintConfig;
+```
+
+Then import it as the `lint` block of `vite.config.ts`, and run `vp lint`:
+
+```ts
+// vite.config.ts
+import { defineConfig } from "vite-plus";
+import lint from "./oxlint.config.ts";
+
+export default defineConfig({ lint });
+```
+
+A config of your own can also take the pieces this Repo's is built from: `Presets.allOff`, `RestrictedImports` and `RestrictedProperties`. See [this Repo's `oxlint.config.ts`](https://github.com/camocado/toolbox/blob/main/oxlint.config.ts).
+
+## The rules
+
+| Rule | Catches |
+| --- | --- |
+| `no-relative-package-imports` | A relative import that leaves its package, rather than reaching the other package by name |
+| `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or one in a public Library's `src/` that doesn't install with it |
+| `no-private-imports` | A public package's `src/` importing a private package, which nobody can install |
+| `namespace-imports` | A file taking more than one export from a module of its own package by name, rather than as a namespace |
+| `no-internal-in-public-types` | A public module's exported declaration naming a type from an internal module, which the build strips |
+| `since-tags` | An export of a public Library's public module, or the module's header, without `@since` |
+| `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
+| `effect-ids` | A type ID or context key not named for its module, as Effect's are |
+| `type-id-identity` | Data under a type ID, which only marks what a value is |
+| `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it |
+| `no-internal-imports` | A test importing its package's internal modules as `#src/` without saying why |
+| `disable-reasons` | A comment that turns a rule off without saying why after `--` |
+
+Each rule's message says how to fix what it reports.
+
+## License
+
+MIT

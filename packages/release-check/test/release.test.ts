@@ -149,6 +149,61 @@ const addPackage = Effect.fnUntraced(function* (options: {
   expect(JSON.parse(added.stdout)).toMatchObject({ packageName: name, kind });
 });
 
+/**
+ * Type-checks `files` as a consumer's own check does, from a tsconfig in
+ * `<folder>` under the consumer's root, with every declaration checked.
+ */
+const typechecks = Effect.fnUntraced(function* (options: {
+  readonly folder: string;
+  readonly files: ReadonlyArray<string>;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root, vp } = yield* Consumer.Consumer;
+  const dir = path.join(root, options.folder);
+  yield* fs.makeDirectory(dir, { recursive: true });
+  const tsconfig = path.join(dir, "tsconfig.json");
+  yield* fs.writeFileString(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        module: "nodenext",
+        target: "es2025",
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+        types: [],
+      },
+      files: options.files,
+    }),
+  );
+  const checked = yield* vp(["exec", "tsrs", "-p", tsconfig]);
+  expect(`${checked.stdout}${checked.stderr}`.replaceAll(root, "")).toBe("");
+  expect(checked.exitCode).toBe(0);
+});
+
+/** The heading in clikit's README whose first TypeScript block is the whole example CLI. */
+const README_EXAMPLE_HEADING = "## A small CLI";
+
+/**
+ * Writes the example CLI in clikit's installed README to `todo.ts` in the
+ * consumer's root, as a reader copies it, and gives its path.
+ */
+const writeReadmeExample = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { root } = yield* Consumer.Consumer;
+  const readme = yield* fs.readFileString(
+    path.join(root, "node_modules/@camocado/clikit/README.md"),
+  );
+  const section = readme.split(README_EXAMPLE_HEADING)[1] ?? "";
+  const example = /```ts\n([\s\S]*?)```/.exec(section)?.[1];
+  expect(example, `a ts block under ${README_EXAMPLE_HEADING}`).toBeDefined();
+  const file = path.join(root, "todo.ts");
+  yield* fs.writeFileString(file, example ?? "");
+  return file;
+});
+
 /** Typechecks `packages/<folder>` and runs its tests. */
 const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
   const path = yield* Path.Path;
@@ -192,6 +247,22 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
               name,
               license: "MIT",
               mit: true,
+            });
+          }
+        }),
+      );
+
+      it.effect("each carry a README, headed with the package's name", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, packages } = yield* Consumer.Consumer;
+          for (const name of packages) {
+            const readme = path.join(root, "node_modules", name, "README.md");
+            const text = (yield* fs.exists(readme)) ? yield* fs.readFileString(readme) : "";
+            expect({ name, heading: text.split("\n", 1)[0] }).toEqual({
+              name,
+              heading: `# ${name}`,
             });
           }
         }),
@@ -809,9 +880,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
 
       it.effect("has declarations that type-check without skipLibCheck", () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const { root, packages, vp } = yield* Consumer.Consumer;
+          const { root, packages } = yield* Consumer.Consumer;
           const libraries = packages.filter((name) => name !== REPOKIT);
           const files: Array<string> = [];
           for (const name of libraries) {
@@ -821,26 +891,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
             }
           }
           expect(files.length).toBeGreaterThan(0);
-          // A consumer's own check, with each shipped declaration checked, as skipLibCheck skips it.
-          const dir = path.join(root, "declarations-check");
-          yield* fs.makeDirectory(dir, { recursive: true });
-          yield* fs.writeFileString(
-            path.join(dir, "tsconfig.json"),
-            JSON.stringify({
-              compilerOptions: {
-                module: "nodenext",
-                target: "es2025",
-                strict: true,
-                noEmit: true,
-                skipLibCheck: false,
-                types: [],
-              },
-              files,
-            }),
-          );
-          const checked = yield* vp(["exec", "tsrs", "-p", path.join(dir, "tsconfig.json")]);
-          expect(`${checked.stdout}${checked.stderr}`.replaceAll(root, "")).toBe("");
-          expect(checked.exitCode).toBe(0);
+          // Each shipped declaration checked, as skipLibCheck skips it.
+          yield* typechecks({ folder: "declarations-check", files });
         }).pipe(ownRepo),
       );
 
@@ -945,6 +997,50 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
             packageManager: "pnpm",
             root: { name: "consumer" },
           });
+        }).pipe(ownRepo),
+      );
+    });
+
+    describe("clikit's README, from node_modules", () => {
+      it.effect("has an example CLI that type-checks", () =>
+        Effect.gen(function* () {
+          // Node strips the types without checking them, so a consumer's own check does.
+          yield* typechecks({ folder: "readme-check", files: [yield* writeReadmeExample] });
+        }).pipe(ownRepo),
+      );
+
+      it.effect("has an example CLI whose --dry-run writes nothing", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, node } = yield* Consumer.Consumer;
+          const example = yield* writeReadmeExample;
+          const todo = path.join(root, "todo.json");
+          // As JSON, since its text is styled whenever the terminal takes colour.
+          const preview = yield* node([example, "add", "Write the README", "--dry-run", "--json"]);
+          expect(preview, preview.stderr).toMatchObject({ exitCode: 0, stderr: "" });
+          expect(JSON.parse(preview.stdout)).toMatchObject({
+            dryRun: true,
+            changes: [{ _tag: "Create", path: todo }],
+          });
+          expect(yield* fs.exists(todo)).toBe(false);
+        }).pipe(ownRepo),
+      );
+
+      it.effect("has an example CLI that adds a task to todo.json", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, node } = yield* Consumer.Consumer;
+          const example = yield* writeReadmeExample;
+          const todo = path.join(root, "todo.json");
+          const added = yield* node([example, "add", "Write the README", "--json"]);
+          expect(added, added.stderr).toMatchObject({ exitCode: 0, stderr: "" });
+          expect(JSON.parse(added.stdout)).toMatchObject({
+            dryRun: false,
+            changes: [{ _tag: "Create", path: todo }],
+          });
+          expect(JSON.parse(yield* fs.readFileString(todo))).toEqual(["Write the README"]);
         }).pipe(ownRepo),
       );
     });
