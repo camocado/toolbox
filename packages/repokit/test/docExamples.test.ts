@@ -1,3 +1,4 @@
+/* oxlint-disable camocado/no-internal-imports -- Finding doc examples and mapping compiler errors back to them, over a table of source texts. */
 import { describe, expect, it } from "@effect/vitest";
 import * as DocExamples from "#src/internal/repo/docExamples";
 

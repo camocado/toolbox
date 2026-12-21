@@ -1,3 +1,4 @@
+/* oxlint-disable camocado/no-internal-imports -- It builds the real Repo service and its Starters, which are repokit's own, for the command tests to run over. */
 /**
  * A Repo held in memory, for testing the commands that work in one: the real
  * `Repo`, planners and refusals included, so what a command asks for is what
@@ -169,7 +170,12 @@ export const STARTER_FILES = {
     "test/Greeter.test.ts",
     "test/fixtures/sample.json",
   ],
-  cli: ["src/bin.ts", "src/internal/cli.ts", "src/internal/commands/greet.ts", "test/cli.test.ts"],
+  cli: [
+    "src/bin.ts",
+    "src/internal/cli.ts",
+    "src/internal/commands/greet.ts",
+    "test/commands.test.ts",
+  ],
 } satisfies Record<Model.NewKind, ReadonlyArray<string>>;
 
 /** The Starter for `kind`, read from the real disk as repokit reads it. */

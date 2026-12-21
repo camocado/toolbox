@@ -39,8 +39,9 @@ export const rule = defineRule({
       Program(node) {
         const owner = Packages.ownerOf(path.dirname(context.filename));
         if (owner === undefined) return;
-        const file = path.relative(owner, context.filename).split(path.sep).join("/");
-        const [folder, inTest] = file.split("/");
+        const segments = Packages.segmentsIn(owner, context.filename);
+        const file = segments.join("/");
+        const [folder, inTest] = segments;
         if (folder !== "test" || inTest === undefined) return;
         if (NON_TEST_FOLDERS.has(inTest) || TEST.test(file)) return;
         context.report({ node, messageId: "neither", data: { file } });

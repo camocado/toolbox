@@ -21,7 +21,7 @@ import * as Packages from "../packages.ts";
 const publicSrcOf = (filename: string): string | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
-  const [root, ...folders] = path.relative(owner, path.dirname(filename)).split(path.sep);
+  const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
   if (root !== "src" || folders.includes("internal") || !Packages.listingOf(owner).hasExports) {
     return undefined;
   }

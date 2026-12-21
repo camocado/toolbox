@@ -1,3 +1,4 @@
+/* oxlint-disable camocado/no-internal-imports -- The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply. */
 /**
  * The planners below `rk`, for what a run of it can't show cheaply: a rule's
  * table of Repos, layouts a command test would need a Repo built for each,
