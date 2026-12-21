@@ -60,13 +60,6 @@ export interface PackageListing {
   readonly shipped: ReadonlySet<string>;
   /** Packages only in `devDependencies`, which install for its own development alone. */
   readonly devOnly: ReadonlySet<string>;
-  /**
-   * Whether `effect` installs with it, in `dependencies`,
-   * `peerDependencies` or `optionalDependencies`, so its `src/` is Effect code. Listed only in
-   * `devDependencies`, for its tests or docs, it isn't: its published `src/`
-   * can't import it.
-   */
-  readonly shipsEffect: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -105,7 +98,6 @@ export const listingOf = (dir: string): PackageListing => {
     isCli,
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
-    shipsEffect: shipped.has("effect"),
   };
   listings.set(dir, listing);
   return listing;
