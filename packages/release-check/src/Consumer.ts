@@ -130,10 +130,15 @@ const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
  */
 const TOOL_PACKAGES = ["tsrs", "@effect/tsgo", "vite-plus"];
 
+/** The package `vp` is installed from. */
+const VITE_PLUS = "vite-plus";
+
 const Manifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
   private: Schema.optional(Schema.Boolean),
+  /** Each bin's script, or, as one path, the script of the one bin named after the package. */
+  bin: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
 });
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
 
@@ -163,6 +168,18 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
   ).pipe(
     Effect.mapError((cause) => StepFailed.make({ step: labelOf(command), output: String(cause) })),
   );
+});
+
+/**
+ * A temporary directory, removed when the scope closes, by its real path. On
+ * Windows the temp folder can be an 8.3 short name, such as `RUNNER~1`, where
+ * CliKit's root and Node's module paths are the long one: a Repo under the short
+ * name loads some modules twice, once by each.
+ */
+const tempDirectory = Effect.fnUntraced(function* (prefix: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix });
+  return yield* fs.realPath(dir);
 });
 
 /** Run one setup step, failing with its output when it exits non-zero. */
@@ -215,7 +232,7 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
       });
     }
   }
-  const packs = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-packs-" });
+  const packs = yield* tempDirectory("release-check-packs-");
   const tarballs = new Map<string, string>();
   for (const [index, pkg] of packages.entries()) {
     // One directory per package, so its tarball is the only file there.
@@ -318,13 +335,44 @@ const installAlone = Effect.fnUntraced(function* (options: {
   if (tarball === undefined) {
     return yield* StepFailed.make({ step: `pack ${name}`, output: "no tarball" });
   }
-  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-alone-" });
+  const dir = yield* tempDirectory("release-check-alone-");
   yield* fs.writeFileString(
     path.join(dir, "package.json"),
     `${JSON.stringify({ name: "alone", private: true, dependencies: { [name]: `file:${tarball}` } }, null, 2)}\n`,
   );
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: dir }));
   return dir;
+});
+
+/**
+ * The script a package installed in `dir` runs as `bin`, by its manifest. It is
+ * run with `node`, as the shim in `node_modules/.bin` does: on Windows that shim
+ * is a `.cmd` file, which a process can't be started from without a shell.
+ */
+const binScript = Effect.fnUntraced(function* (options: {
+  readonly dir: string;
+  readonly name: string;
+  readonly bin: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const installed = path.join(options.dir, "node_modules", options.name);
+  const text = yield* fs.readFileString(path.join(installed, "package.json"));
+  const { name, bin } = yield* decodeManifest(text);
+  const script =
+    typeof bin === "string"
+      ? // A bin given as one path is named after the package, without its scope.
+        name.replace(/^@[^/]+\//, "") === options.bin
+        ? bin
+        : undefined
+      : bin?.[options.bin];
+  if (script === undefined) {
+    return yield* StepFailed.make({
+      step: `find ${options.bin} in ${options.name}`,
+      output: `its package.json has no bin named ${options.bin}`,
+    });
+  }
+  return path.join(installed, script);
 });
 
 /** This Repo's root: this module is at `packages/release-check/src`. */
@@ -404,7 +452,7 @@ export const makeRepo = Effect.gen(function* () {
   const path = yield* Path.Path;
   const { packages, rkAlone, layout } = yield* Packed;
 
-  const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
+  const consumer = yield* tempDirectory("release-check-repo-");
   for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
@@ -412,8 +460,11 @@ export const makeRepo = Effect.gen(function* () {
   }
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
-  const bin = path.join(rkAlone, "node_modules/.bin/rk");
-  yield* run(ChildProcess.make(bin, ["init", ...SETTINGS, "--no-input"], { cwd: consumer }));
+  const rkScript = yield* binScript({ dir: rkAlone, name: REPOKIT, bin: "rk" });
+  const vpScript = yield* binScript({ dir: consumer, name: VITE_PLUS, bin: "vp" });
+  yield* run(
+    ChildProcess.make("node", [rkScript, "init", ...SETTINGS, "--no-input"], { cwd: consumer }),
+  );
   const inConsumer = (command: ChildProcess.StandardCommand) =>
     ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({
@@ -421,14 +472,13 @@ export const makeRepo = Effect.gen(function* () {
     packages,
     rkAlone,
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
-      return yield* inConsumer(ChildProcess.make(bin, args, { cwd: consumer }));
+      return yield* inConsumer(ChildProcess.make("node", [rkScript, ...args], { cwd: consumer }));
     }),
     node: Effect.fn("Consumer.node")(function* (args: ReadonlyArray<string>) {
       return yield* inConsumer(ChildProcess.make("node", args, { cwd: consumer }));
     }),
     vp: Effect.fn("Consumer.vp")(function* (args: ReadonlyArray<string>) {
-      const vp = path.join(consumer, "node_modules/.bin/vp");
-      return yield* inConsumer(ChildProcess.make(vp, args, { cwd: consumer }));
+      return yield* inConsumer(ChildProcess.make("node", [vpScript, ...args], { cwd: consumer }));
     }),
   });
 });

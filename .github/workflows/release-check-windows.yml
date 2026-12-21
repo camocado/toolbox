@@ -1,0 +1,43 @@
+# The release check on Windows: the Public packages are installed and run from
+# their tarballs as a consumer there would. Not on PRs or pushes: each throwaway
+# Repo's install takes 5 to 11 seconds on Windows, so the job takes about seven
+# minutes where CI takes one. A release workflow calls it before a Release, and
+# it runs by hand on any branch, such as one that changes paths or how processes start.
+#
+# Versions come from the Repo, as in ci.yml. Every third-party Action is pinned
+# to a full commit SHA, with its tag beside it.
+name: Release check (Windows)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  release-check-windows:
+    name: Release check (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76 # v1.22.0
+        with:
+          version-file: package.json
+          node-version-file: .node-version
+          cache: true
+          run-install: false
+
+      - name: Install
+        run: vp install --frozen-lockfile
+
+      # The release check packs what the build wrote.
+      - name: Build
+        run: vp run build
+
+      - name: Release check
+        run: vp test run packages/release-check

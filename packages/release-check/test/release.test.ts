@@ -34,6 +34,14 @@ const REPOKIT = "@camocado/repokit";
 // Each test runs real processes, such as an install or a build, which can pass the 5-second default on CI.
 vi.setConfig({ testTimeout: 60_000 });
 
+/**
+ * On Windows the tests run one at a time. Each `pnpm install` of a throwaway
+ * Repo takes 5 to 11 seconds there, against well under one on Linux, so twenty
+ * at once on a CI runner pass the timeout; one at a time, the slowest test
+ * takes about 15.
+ */
+const CONCURRENT = process.platform !== "win32";
+
 /** Every file under `dir`, relative to it. */
 const filesUnder = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -212,7 +220,7 @@ const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
   yield* succeeds(["test", "run", `packages/${folder}`]);
 });
 
-layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: true })(
+layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: CONCURRENT })(
   "release check",
   (it) => {
     describe("the tarballs", () => {
@@ -437,7 +445,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
             });
             const built = yield* buildCli("broken-dependency");
             expect(built.exitCode).not.toBe(0);
-            expect(built.stdout + built.stderr).toContain(
+            // As `/` paths, whatever separator the platform names files with.
+            expect((built.stdout + built.stderr).replaceAll("\\", "/")).toContain(
               `broken-dependency/node_modules/broken/package.json ${problem}`,
             );
           }).pipe(ownRepo),
@@ -776,7 +785,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
             "--no-input",
           ]);
           expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-          const created = yield* fs.readDirectory(path.join(root, "work"), { recursive: true });
+          const created = (yield* fs.readDirectory(path.join(root, "work"), { recursive: true }))
+            // As `/` paths, whatever separator the platform lists them with.
+            .map((file) => file.split(path.sep).join("/"));
           expect(created).toEqual(
             expect.arrayContaining([
               "ROUTER.md",
