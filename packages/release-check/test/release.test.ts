@@ -68,7 +68,7 @@ const writeUsageDocs = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* fs.makeDirectory(path.join(dir, "ai-docs"), { recursive: true });
-  yield* fs.writeFileString(path.join(dir, "ai-docs/index.md"), "# Usage docs\n");
+  yield* fs.writeFileString(path.join(dir, "ai-docs/+router.md"), "# Usage docs\n");
 });
 
 /**
@@ -252,11 +252,11 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         }),
       );
 
-      it.effect("each carry their Usage docs, starting at ai-docs/index.md", () =>
+      it.effect("each carry their Usage docs, starting at ai-docs/+router.md", () =>
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            const router = yield* installedHas({ name, dir: "ai-docs/index.md" });
+            const router = yield* installedHas({ name, dir: "ai-docs/+router.md" });
             expect({ name, router }).toEqual({ name, router: true });
           }
         }),
@@ -814,9 +814,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             .map((file) => file.split(path.sep).join("/"));
           expect(created).toEqual(
             expect.arrayContaining([
-              "index.md",
+              "+router.md",
               "GLOSSARY.md",
-              "finance/_ai-docs/index.md",
+              "finance/_ai-docs/+router.md",
               "finance/_ai-docs/GLOSSARY.md",
               "finance/_inbox/.gitkeep",
               "finance/_outbox/.gitkeep",

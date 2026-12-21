@@ -1,10 +1,10 @@
 /**
- * Adding an area, `work/<area>/`: its files, its entry in `work/index.md`, and
+ * Adding an area, `work/<area>/`: its files, its entry in `work/+router.md`, and
  * the lines of `.gitignore` every area needs. And removing one: its folder and
  * its entry, leaving what every area shares. The AI docs' convention already
  * covers every area, so neither changes the settings.
  *
- * What is there already is kept: `work/index.md` only gains the area's entry,
+ * What is there already is kept: `work/+router.md` only gains the area's entry,
  * through `AiDocsRouter`, and `.gitignore` what it lacks. The one entry replaced is
  * a deleted area's, by a new one of its name.
  */
@@ -90,7 +90,7 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
   return { name, dir: path.join(options.root, WORK, name) } satisfies Area;
 });
 
-/** An area's entry in `work/index.md`. */
+/** An area's entry in `work/+router.md`. */
 const entryFor = (name: Model.AreaName, purpose: Model.AreaPurpose) =>
   `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.FILE}): ${purpose}`;
 
@@ -162,7 +162,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
 
 /**
  * Holds in the Draft the removal of `area`'s folder, everything in it, and its
- * entry in `work/index.md`. What every area shares, in `.gitignore`, stays.
+ * entry in `work/+router.md`. What every area shares, in `.gitignore`, stays.
  *
  * @internal
  */

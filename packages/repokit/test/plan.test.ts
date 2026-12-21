@@ -85,7 +85,7 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
           ...(buildConfig === undefined
             ? []
             : [[posix.join(at(dir), "tsconfig.build.json"), buildConfig]]),
-          ...(json["private"] === true ? [] : [[posix.join(at(dir), "ai-docs/index.md"), ""]]),
+          ...(json["private"] === true ? [] : [[posix.join(at(dir), "ai-docs/+router.md"), ""]]),
         ]),
       ),
     },

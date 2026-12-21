@@ -73,7 +73,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     engines: { node: ">=26" },
     ...json,
   }),
-  [`${ROOT}/packages/${folder}/ai-docs/index.md`]: usageDocs(folder),
+  [`${ROOT}/packages/${folder}/ai-docs/+router.md`]: usageDocs(folder),
   [`${ROOT}/packages/${folder}/bin/bin.mjs`]: buildTemplate("bin.mjs"),
   [`${ROOT}/packages/${folder}/vite.config.ts`]: buildTemplate("vite.config.ts"),
 });
@@ -126,7 +126,7 @@ export const publicPackage = (
     engines: { node: ">=26" },
     ...options.json,
   }),
-  [`${ROOT}/packages/${folder}/ai-docs/index.md`]: usageDocs(folder),
+  [`${ROOT}/packages/${folder}/ai-docs/+router.md`]: usageDocs(folder),
   [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
     compilerOptions: libraryCompilerOptions,
     references: (options.references ?? []).map((to) => ({

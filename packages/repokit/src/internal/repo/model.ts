@@ -182,7 +182,7 @@ export const decodeAreaName = (input: string): Effect.Effect<AreaName, RepoError
 
 /**
  * What an area holds and when to open it, on one line: the end of its entry
- * in `work/index.md`.
+ * in `work/+router.md`.
  *
  * @internal
  */

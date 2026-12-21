@@ -1,5 +1,5 @@
 /**
- * The router of a folder of AI docs, its `index.md`: one structure, which every
+ * The router of a folder of AI docs, its `+router.md`: one structure, which every
  * command that writes, changes or checks a router reads here. Under its title
  * a router says in a line or two what its folder is; its `## Description` says
  * what the folder is for, which is the operator's to rewrite or expand; and
@@ -24,12 +24,13 @@ import * as Markdown from "./markdown.ts";
 import * as RepoError from "./repoError.ts";
 
 /**
- * The name of a folder's router: lowercase, so it stands apart from the
- * folder's other docs, which are capital case.
+ * The name of a folder's router: `+` lists it first in its folder, and
+ * lowercase stands it apart from the folder's other docs, which are capital
+ * case.
  *
  * @internal
  */
-export const FILE = "index.md";
+export const FILE = "+router.md";
 
 /**
  * The line that opens a router's block.
@@ -49,7 +50,7 @@ export const CLOSE = "<!-- /router -->";
 const EXAMPLE = [
   OPEN,
   "- [GLOSSARY.md](./GLOSSARY.md): terms used here. Read before naming a concept.",
-  "- [guides/](./guides/index.md): how to do each task. Open before starting one.",
+  "- [guides/](./guides/+router.md): how to do each task. Open before starting one.",
   CLOSE,
 ].join("\n");
 

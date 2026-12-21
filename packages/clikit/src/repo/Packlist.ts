@@ -27,7 +27,7 @@ import type * as PackageJson from "./PackageJson.ts";
 export interface Packlist {
   /**
    * Whether npm packs `file`, by its path from the package's folder with `/`
-   * between segments, such as `ai-docs/index.md`.
+   * between segments, such as `ai-docs/+router.md`.
    */
   readonly includes: (file: string) => boolean;
 }
@@ -80,7 +80,7 @@ const filterOf = (files: ReadonlyArray<string>) =>
  * import * as Packlist from "@camocado/clikit/repo/Packlist"
  *
  * const packlist = Packlist.fromManifest({ files: ["dist", "ai-docs/"] })
- * const shipped = packlist.includes("ai-docs/index.md")
+ * const shipped = packlist.includes("ai-docs/+router.md")
  * // => true
  * const left = packlist.includes("test/fixtures/a.json")
  * // => false

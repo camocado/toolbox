@@ -4,7 +4,7 @@ import * as Packlist from "@camocado/clikit/repo/Packlist";
 describe("Packlist", () => {
   it.each([
     { file: "dist/index.js", includes: true },
-    { file: "ai-docs/index.md", includes: true },
+    { file: "ai-docs/+router.md", includes: true },
     { file: "ai-docs/deep/A.md", includes: true },
     { file: "src/a.ts", includes: true },
     { file: "src/a.test.ts", includes: false },

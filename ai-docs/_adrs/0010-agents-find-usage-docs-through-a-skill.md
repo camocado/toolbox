@@ -11,4 +11,4 @@ An agent in a Repo that installs a Public package reads its Usage docs from `nod
 ## Consequences
 
 - The skill is written only to `.agents/skills/`. When `.claude/skills` doesn't lead there, `rk skill check` reports it and fixes nothing: `rk` creates no links in a Repo.
-- The path the skill names, `node_modules/@camocado/<package>/ai-docs/index.md`, is a contract every version keeps (it was `ROUTER.md` until routers were renamed `index.md`, before any version shipped), and the release check reads it from installed tarballs.
+- The path the skill names, `node_modules/@camocado/<package>/ai-docs/+router.md`, is a contract every version keeps (it was `ROUTER.md`, then `index.md`, until routers were named `+router.md`, before any version shipped), and the release check reads it from installed tarballs.
