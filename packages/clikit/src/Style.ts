@@ -29,8 +29,10 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Layer } from "effect";
-import { TerminalCapabilities } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as TerminalCapabilities from "effect/cli/TerminalCapabilities";
 import * as Ansi from "./internal/ansi.ts";
 
 /**

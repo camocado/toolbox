@@ -3,9 +3,13 @@
  *
  * @since 1.0.0
  */
-import { Effect, Path, Predicate, Record, Schema } from "effect";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import * as Yaml from "effect/encoding/Yaml";
-import { ChildProcess } from "effect/process";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as Draft from "../Draft.ts";
 import { listedPackages } from "../internal/pnpmPackages.ts";
 import * as Subprocess from "../Subprocess.ts";

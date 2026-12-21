@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import * as Effect from "effect/Effect";
 import type * as Draft from "@camocado/clikit/Draft";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 

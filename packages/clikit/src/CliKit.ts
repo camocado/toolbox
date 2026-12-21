@@ -26,8 +26,11 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Layer, Stdio } from "effect";
-import { Command } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stdio from "effect/Stdio";
+import * as Command from "effect/cli/Command";
 import * as BuiltIns from "./internal/builtIns.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Formatter from "./internal/formatter.ts";

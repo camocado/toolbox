@@ -3,7 +3,13 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, FileSystem, Glob, Layer, Path, type PlatformError } from "effect";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Glob from "effect/Glob";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import * as Draft from "../Draft.ts";

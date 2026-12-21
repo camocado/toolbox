@@ -6,8 +6,11 @@
  *
  * @since 1.0.0
  */
-import { Effect, Function, Predicate, Schema } from "effect";
-import { CliError } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Function from "effect/Function";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
 import * as Draft from "../Draft.ts";
 import * as Json from "../Json.ts";
 import { isObject } from "../internal/jsonText.ts";

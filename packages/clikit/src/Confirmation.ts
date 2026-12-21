@@ -4,8 +4,9 @@
  *
  * @since 1.0.0
  */
-import { Effect } from "effect";
-import { Flag, Param } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Flag from "effect/cli/Flag";
+import * as Param from "effect/cli/Param";
 import * as Ask from "./Ask.ts";
 import { DryRun } from "./DryRun.ts";
 import { ReplaceWhenAsked } from "./internal/commandToRun.ts";

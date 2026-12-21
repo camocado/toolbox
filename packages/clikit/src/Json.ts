@@ -13,8 +13,11 @@
  *
  * @since 1.0.0
  */
-import { Effect, Equal, Option, Schema } from "effect";
-import { CliError } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
 import * as Draft from "./Draft.ts";
 import * as JsonEdits from "./internal/jsonEdits.ts";
 import * as JsonText from "./internal/jsonText.ts";

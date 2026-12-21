@@ -12,7 +12,13 @@
  * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
  * held in memory.
  */
-import { Array, type Cause, Data, Effect, Option, type PlatformError, Ref } from "effect";
+import * as Array from "effect/Array";
+import type * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import type * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
 import * as Change from "../Change.ts";
 import type * as Draft from "../Draft.ts";
 import { DryRun } from "../DryRun.ts";

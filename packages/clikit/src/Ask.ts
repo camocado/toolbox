@@ -24,8 +24,13 @@
  *
  * @since 1.0.0
  */
-import { Context, Effect, Option } from "effect";
-import { CliError, type Command, Param, Prompt as EffectPrompt } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as CliError from "effect/cli/CliError";
+import type * as Command from "effect/cli/Command";
+import * as Param from "effect/cli/Param";
+import * as EffectPrompt from "effect/cli/Prompt";
 import * as CliKitError from "./CliKitError.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
 import * as Ansi from "./internal/ansi.ts";

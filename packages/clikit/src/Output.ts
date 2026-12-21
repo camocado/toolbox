@@ -12,7 +12,9 @@
  *
  * @since 1.0.0
  */
-import { Console, Effect, Schema } from "effect";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as RunMode from "./internal/runMode.ts";
 import * as Spacer from "./internal/spacing.ts";
 

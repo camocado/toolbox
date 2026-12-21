@@ -6,8 +6,13 @@
  * `MissingInput` and `CheckFailed` print the command they suggest with the
  * arguments as given.
  */
-import { Effect, Layer, Path, Schema } from "effect";
-import { CliError, CliOutput, TerminalCapabilities } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
+import * as CliOutput from "effect/cli/CliOutput";
+import * as TerminalCapabilities from "effect/cli/TerminalCapabilities";
 import * as CliKitError from "../CliKitError.ts";
 
 const isMissingInput = Schema.is(CliKitError.MissingInput);

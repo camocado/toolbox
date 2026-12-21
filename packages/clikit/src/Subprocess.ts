@@ -3,8 +3,10 @@
  *
  * @since 1.0.0
  */
-import { Effect, Stdio, Stream } from "effect";
-import { ChildProcess } from "effect/process";
+import * as Effect from "effect/Effect";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as CliKitError from "./CliKitError.ts";
 
 /**

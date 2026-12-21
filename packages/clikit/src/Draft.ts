@@ -18,17 +18,15 @@
  *
  * @since 1.0.0
  */
-import {
-  type Cause,
-  Context,
-  Effect,
-  FileSystem,
-  Function,
-  Layer,
-  Path,
-  type PlatformError,
-  type Schema,
-} from "effect";
+import type * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Function from "effect/Function";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import type * as Schema from "effect/Schema";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";

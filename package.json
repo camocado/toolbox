@@ -17,6 +17,7 @@
     "@camocado/oxlint": "workspace:*",
     "@camocado/repokit": "workspace:*",
     "@effect/tsgo": "catalog:tooling",
+    "@repo/bench": "workspace:*",
     "@types/node": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",

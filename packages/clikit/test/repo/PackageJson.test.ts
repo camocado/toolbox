@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, pipe } from "effect";
+import * as Effect from "effect/Effect";
+import * as Function from "effect/Function";
 import type * as Draft from "@camocado/clikit/Draft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as InMemory from "../utils/inMemory.ts";
@@ -101,7 +102,7 @@ describe("PackageJson", () => {
     });
 
     it("can be piped", () => {
-      expect(pipe(manifest, PackageJson.dependencies(["devDependencies"]))).toEqual([
+      expect(Function.pipe(manifest, PackageJson.dependencies(["devDependencies"]))).toEqual([
         { field: "devDependencies", name: "b", specifier: "2" },
       ]);
     });

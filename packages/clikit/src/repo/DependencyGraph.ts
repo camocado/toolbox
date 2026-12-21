@@ -5,7 +5,9 @@
  *
  * @since 1.0.0
  */
-import { Function, Graph, Option } from "effect";
+import * as Function from "effect/Function";
+import * as Graph from "effect/Graph";
+import * as Option from "effect/Option";
 import * as PackageJson from "./PackageJson.ts";
 import type * as Repo from "./Repo.ts";
 

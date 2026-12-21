@@ -4,8 +4,13 @@
  * its path's words are, and which flags and how many positional arguments
  * they give it.
  */
-import { Array, Effect, Option, String } from "effect";
-import { type Command, CommandSpec, Primitive } from "effect/cli";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as String from "effect/String";
+import type * as Command from "effect/cli/Command";
+import * as CommandSpec from "effect/cli/CommandSpec";
+import * as Primitive from "effect/cli/Primitive";
 
 /**
  * The arguments before a bare `--`, and the rest from it on, which are all positional.

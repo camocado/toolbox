@@ -3,8 +3,9 @@
  *
  * @since 1.0.0
  */
-import { Context } from "effect";
-import { Command, Flag } from "effect/cli";
+import * as Context from "effect/Context";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
 
 /**
  * Whether the current run previews its changes.

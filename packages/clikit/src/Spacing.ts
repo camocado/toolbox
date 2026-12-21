@@ -28,7 +28,10 @@
  *
  * @since 1.0.0
  */
-import { Context, Layer, Option, Schema } from "effect";
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 /**
  * The settings `Spacing` holds. Each padding and gap is a count of blank

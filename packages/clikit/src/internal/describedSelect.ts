@@ -6,8 +6,11 @@
  * One layout gives both what is drawn and how many rows to erase, measured
  * without its styles, so a description may be styled.
  */
-import { Data, Effect, Option, Terminal } from "effect";
-import { Prompt as EffectPrompt } from "effect/cli";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Terminal from "effect/Terminal";
+import * as EffectPrompt from "effect/cli/Prompt";
 import * as Ansi from "./ansi.ts";
 
 /** How far apart the longest title and the descriptions are. */

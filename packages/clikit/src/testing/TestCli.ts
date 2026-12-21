@@ -4,21 +4,19 @@
  *
  * @since 1.0.0
  */
-import {
-  ConfigProvider,
-  Console,
-  Effect,
-  type Exit,
-  Formatter,
-  Layer,
-  Path,
-  Runtime,
-  Sink,
-  Stdio,
-  Terminal,
-} from "effect";
-import { TerminalCapabilities } from "effect/cli";
-import { TestTerminal } from "effect/testing";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import type * as Exit from "effect/Exit";
+import * as Formatter from "effect/Formatter";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Runtime from "effect/Runtime";
+import * as Sink from "effect/Sink";
+import * as Stdio from "effect/Stdio";
+import * as Terminal from "effect/Terminal";
+import * as TerminalCapabilities from "effect/cli/TerminalCapabilities";
+import * as TestTerminal from "effect/testing/TestTerminal";
 
 /**
  * The command line of a run, and what it sees of the machine.

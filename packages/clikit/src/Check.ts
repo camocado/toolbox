@@ -9,8 +9,14 @@
  *
  * @since 1.0.0
  */
-import { Console, Effect, Option, Ref, Stdio } from "effect";
-import { Command, Flag, Param } from "effect/cli";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Stdio from "effect/Stdio";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as Param from "effect/cli/Param";
 import * as Ask from "./Ask.ts";
 import * as CliKitError from "./CliKitError.ts";
 import type * as Draft from "./Draft.ts";
