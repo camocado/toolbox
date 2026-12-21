@@ -40,9 +40,7 @@ export const rule = defineRule({
     return Specifiers.everySpecifier({
       onFile: () => {
         const owner = Packages.ownerOf(path.dirname(context.filename));
-        inTest =
-          owner !== undefined &&
-          path.relative(owner, context.filename).split(path.sep)[0] === "test";
+        inTest = owner !== undefined && Packages.segmentsIn(owner, context.filename)[0] === "test";
       },
       check: (specifier, node) => {
         if (inTest && INTERNAL.test(specifier)) {

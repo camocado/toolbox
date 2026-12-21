@@ -27,6 +27,16 @@ export const ownerOf = (dir: string): string | undefined => {
 };
 
 /**
+ * Where `filename` is in the package at `owner`: its folders from the
+ * package's root, then its own name. `src/` and `test/` are a package's own
+ * when they are the first.
+ *
+ * @internal
+ */
+export const segmentsIn = (owner: string, filename: string): ReadonlyArray<string> =>
+  path.relative(owner, filename).split(path.sep);
+
+/**
  * What the rules read of a `package.json`: its name, whether it is published,
  * has `exports` or is a CLI, and the packages it lists, by whether they
  * install with it.
@@ -105,8 +115,7 @@ export const ships = (options: {
   readonly listing: PackageListing;
   readonly filename: string;
 }): boolean =>
-  options.listing.published &&
-  path.relative(options.owner, options.filename).startsWith(`src${path.sep}`);
+  options.listing.published && segmentsIn(options.owner, options.filename)[0] === "src";
 
 /**
  * Whether the package at `owner` resolves `name` to a private package: the
