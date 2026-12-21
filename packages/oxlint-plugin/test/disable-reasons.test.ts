@@ -13,6 +13,11 @@ Tester.tester.run("disable-reasons", DisableReasons.rule, {
     { code: code("/* oxlint-disable no-console -- a CLI prints */"), filename },
     { code: code("export const y = 1; // oxlint-disable-line no-console -- it prints"), filename },
     { code: code("// eslint-disable-next-line no-console -- it prints the report"), filename },
+    // A reason that wraps onto the next line.
+    {
+      code: code("/* oxlint-disable no-console -- a CLI prints\n   what it was asked for */"),
+      filename,
+    },
     // Comments that silence nothing: turning a rule back on, and ordinary text.
     { code: code("/* oxlint-enable no-console */"), filename },
     { code: code("// The oxlint-disable comments in this file say why."), filename },

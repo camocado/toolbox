@@ -16,7 +16,7 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
     // The test's own helpers and data.
     { code: `import * as TestRepo from "./utils/testRepo.ts";`, filename: testFile },
     { code: `import * as Sample from "#fixtures/sample";`, filename: testFile },
-    // src/ is not this rule's concern: no-restricted-imports keeps #src/ out of it.
+    // A module in src/ is not this rule's concern.
     { code: `import * as Json from "#src/internal/json";`, filename: internalModule },
     // A test/ folder that isn't its package's own, such as one inside src/.
     {

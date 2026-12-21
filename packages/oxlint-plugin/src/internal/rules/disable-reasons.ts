@@ -14,8 +14,8 @@ import { defineRule } from "vite-plus/lint/plugins";
 /** A comment that turns rules off, by its text. */
 const DISABLE = /^(?:oxlint|eslint)-disable(?:-line|-next-line)?(?:\s|$)/;
 
-/** The reason, after the `--` that separates it from the rules. */
-const REASON = /(?:^|\s)--\s*(\S.*)?$/;
+/** The reason, after the `--` that separates it from the rules, on as many lines as it takes. */
+const REASON = /(?:^|\s)--\s*(\S.*)?$/s;
 
 /**
  * The rule, for a plugin's `rules`.

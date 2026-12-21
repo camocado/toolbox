@@ -17,7 +17,8 @@ const lint = (files: Readonly<Record<string, string>>) => {
   write("package.json", JSON.stringify({ name: "repo", type: "module" }));
   write(
     "vite.config.ts",
-    'import { recommended } from "@camocado/oxlint";\nexport default { lint: { extends: [recommended], plugins: [] } };\n',
+    // With options of its own, as a Repo's config has: they add to recommended's.
+    'import { recommended } from "@camocado/oxlint";\nexport default { lint: { extends: [recommended], plugins: [], options: { denyWarnings: true } } };\n',
   );
   for (const [file, text] of Object.entries(files)) write(file, text);
   fs.mkdirSync(path.join(dir, "node_modules", "@camocado"), { recursive: true });
@@ -26,16 +27,22 @@ const lint = (files: Readonly<Record<string, string>>) => {
     fs.realpathSync(path.join(packageDir, "node_modules", "vite-plus")),
     path.join(dir, "node_modules", "vite-plus"),
   );
-  const { stdout } = spawnSync("vp", ["lint", "-f", "unix", "packages", "apps"], {
+  const { status, stdout, stderr } = spawnSync("vp", ["lint", "-f", "unix", "packages", "apps"], {
     cwd: dir,
     encoding: "utf8",
   });
   const lines = stdout.split("\n").filter((line) => line !== "");
   const problems = lines.filter((line) => /^(?:packages|apps)\/[^:]+:\d+:\d+: /.test(line));
-  // Every other line is the count: a run that failed to start prints why instead, and no problem.
-  expect(lines.filter((line) => !problems.includes(line))).toEqual(
-    problems.length === 0 ? [] : [`${problems.length} problem${problems.length === 1 ? "" : "s"}`],
-  );
+  // A run that failed to start prints why, wherever it prints it, and fails with no problem:
+  // so every line but the problems is their count, and it fails only for them.
+  expect({ status, stderr, rest: lines.filter((line) => !problems.includes(line)) }).toEqual({
+    status: problems.length === 0 ? 0 : 1,
+    stderr: "",
+    rest:
+      problems.length === 0
+        ? []
+        : [`${problems.length} problem${problems.length === 1 ? "" : "s"}`],
+  });
   return problems;
 };
 

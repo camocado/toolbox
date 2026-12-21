@@ -14,7 +14,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint-plugin/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
 
-**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test file that imports `#src/` says why it tests below the seam, in a disable comment at its top (see Held by lint). A CLI exports no modules, so its command tests carry one too.
+**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports `#src/` says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint). A CLI exports no modules, so its command tests carry one too.
 
 ## What a test checks
 
