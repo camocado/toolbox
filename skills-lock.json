@@ -29,8 +29,8 @@
       "sourceType": "github"
     },
     "domain-modeling": {
-      "commit": "0446ce3209919b0d2db6b626a855495ad4a4f153",
-      "computedHash": "1b5b04a36bf28db8c02c584e4330cd7116f844007d88f99572f2c24e1ce9cd8c",
+      "commit": "0b10beb490a45801942583a2641ca84d6df53f8f",
+      "computedHash": "f22dc870ae6186ca079fe48952a98b8479eee54a8e121946751cfcb0315506f1",
       "skillPath": "skills/core/domain-modeling/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
