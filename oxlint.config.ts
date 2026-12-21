@@ -59,23 +59,17 @@ const SRC_IMPORTERS: Readonly<Record<string, string>> = {
   "**/test/cli.test.ts":
     "The cli Starter's test, and each CLI's copy of it: a CLI exports no modules, so the command it runs is in src/.",
   "packages/repokit/test/commands.test.ts":
-    "repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/.",
+    "repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/. Its type-level check that every RepoError gives a userMessage is there too.",
   "packages/repokit/test/utils/testRepo.ts":
     "It builds the real Repo service and its Starters, which are repokit's own, for the command tests to run over.",
   "packages/repokit/test/utils/testSettings.ts":
     "It gives a test's Repo its settings, of repokit's own Settings type.",
-  "packages/repokit/test/Toolchain.test.ts":
-    "The one run on the real toolchain, pnpm and vp, under the Repo service: too slow to repeat through each command.",
-  "packages/repokit/test/repo.test.ts":
-    "The Repo service on a real disk, where the command tests hold the Repo in memory.",
   "packages/repokit/test/plan.test.ts":
     "The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply.",
   "packages/repokit/test/model.test.ts":
-    "The package name and scope decoders over a table of inputs.",
+    "The new package name decoder's refusals, over a table of inputs.",
   "packages/repokit/test/docExamples.test.ts":
     "Finding doc examples and mapping compiler errors back to them, over a table of source texts.",
-  "packages/repokit/test/errors.test.ts":
-    "Type-level: every RepoError class gives a userMessage, which no run of rk can show.",
   "packages/repokit/test/settingsSchema.test.ts":
     "The JSON Schema repokit ships matches the Effect Schema it comes from, which no run of rk shows.",
 };
