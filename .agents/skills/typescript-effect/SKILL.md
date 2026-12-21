@@ -28,8 +28,22 @@ packages share that version. Inside the package:
 - `src/`: the module source, to confirm a signature or import path before you use it
 
 `AGENTS.md` and `ai-docs/` show application code. Where they differ from `src/`, follow `src/`.
-Each error passes its module's type ID as its identifier, `` `${TypeId}/<Tag>` ``, and carries it
-as `readonly [TypeId] = TypeId`, as in `src/cli/CliError.ts`.
+Library code follows `src/`'s own patterns for identity:
+
+- **A type ID** is an unexported `"~<package>/<Module>[/<Name>]"` const, as in `src/Chunk.ts`. A
+  type-ID property marks identity, `typeof TypeId` or a variance struct, never data.
+- **An error** passes its module's type ID as its identifier, `` `${TypeId}/<Tag>` ``, and carries
+  it as `readonly [TypeId] = TypeId`, as in `src/cli/CliError.ts`. A module whose errors are
+  exported as a union exports a guard that checks for the type ID, as `isCliError` does.
+- **A context key** is `"<package>/<Module>[/<Name>]"`, named for the public module it serves,
+  even when it is defined in `internal/`, as `"effect/Clock"` is.
+- **`<Module>`** is the public module's path under `src/`, such as `cli/Prompt`. In an internal
+  module, it is the public module the key serves.
+- **No brand type argument** on an error or a data class, though the language service suggests
+  `{ readonly brand: unique symbol }`. For an error the type ID does the brand's job with a
+  property that exists at runtime: two errors with one tag and the same fields, from two modules,
+  are told apart by their modules' type IDs. A data class has no such member, so a plain object
+  passes for one: construct it with its `.make`, or decode it, never as a literal.
 
 Check these before guessing:
 
@@ -78,7 +92,8 @@ This skill is read after [[typescript]], and its rules still hold in Effect code
 - Use `Effect.fnUntraced` only for internal helpers where stack-frame/span metadata is intentionally unnecessary.
 - Prefer `Context.Service` for application services when the codebase has not standardized on another current service-tag style.
 - Name the tag class after its module and its shape `Service`, as Effect's own packages do: `class UserRepo extends Context.Service<UserRepo, Service>()(...)`, imported as `import * as UserRepo`.
-- When a module of yours exports a name an Effect import also has, such as an `Ask.Prompt` beside Effect's `Prompt`, import Effect's under an `Effect` prefix (`import { Prompt as EffectPrompt } from "effect/cli"`), so a reader sees which is Effect's primitive. Never another alias, such as `CliPrompt`.
+- Import another package's modules by their own path, as namespaces, never from a barrel such as `effect` or `effect/cli`: `import * as Prompt from "effect/cli/Prompt"`. Wherever code runs unbundled (tests, an unbundled CLI, a consumer without a bundler), Node loads every module a barrel re-exports: one CLI started in 434 ms with barrel imports and 208 ms by path. The `effect` root's functions are called through its `Function` module: `Function.pipe(…)`. Effect's own examples import from barrels; this rule wins.
+- When a module of yours exports a name an Effect import also has, such as an `Ask.Prompt` beside Effect's `Prompt`, import Effect's under an `Effect` prefix (`import * as EffectPrompt from "effect/cli/Prompt"`), so a reader sees which is Effect's primitive. Never another alias, such as `CliPrompt`.
 - Build real service implementations as a `make` effect returning `UserRepo.of({ ... })`, provided by `Layer.effect(UserRepo, make)`.
 - Model records with `Schema.Struct(...)` plus a same-name `interface`.
 - Model typed Effect errors with `Schema.TaggedError`.

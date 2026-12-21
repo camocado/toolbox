@@ -18,27 +18,32 @@ A test drives the code through a seam and checks what can be seen there. Each be
 
 ## What a test checks
 
-- **One behaviour.** Assertions about different things are different tests.
-- **Wording, where a person reads it.** A test that runs a CLI checks each message's exact text once, in the test about that message. Other tests check the code, or the part of the text that tells them apart. Colour is checked in a test about colour, never as escape codes elsewhere.
-- **An error by its type, below a CLI.** Code that handles an error branches on its tag, not its message: `expect(error).toMatchObject({ _tag: "InvalidScope" })`.
-- **An expected value from the requirement**, written out, never worked out the way the code works it out.
+The `tdd` skill's rules, with one more: colour is checked in a test about colour, never as escape codes in another.
 
 ## Fakes and helpers
 
-Fake only what the code reaches outside itself for: the disk, the terminal, a process, the clock. Use the real code for the rest.
+Fake only what the code reaches outside itself for: the disk, the terminal, a process, the clock. Use the real code for the rest. Effect's own fakes are in the `typescript-effect` skill's `references/TESTING.md`.
 
 | Need | Use |
 | --- | --- |
 | Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
 | A run of a CLI | `TestCli.run`, from the same |
-| A file system, or the part of one a test needs | `FileSystem.layerNoop({ … })`, from `effect`: what is left out is an empty disk, where every read fails as `NotFound` and making anything is a defect |
-| Part of a service of our own | `Layer.mock(Service)({ … })`, from `effect`: a member left out fails as `UnimplementedError` when called |
-| The clock, or time passing | `TestClock`, from `effect/testing` |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |
 | What only a disk or the real tools show: git, symlinks, empty folders, pnpm and vp | A command test on the real disk, never a test below the CLI: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts` |
 
-A helper's file is named in camelCase for what it gives, as an internal module is (#239), such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
+A helper's file is named in camelCase for what it gives, as an internal module is, such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
+
+## Tests for a CLI
+
+`TestCli.run(program, options)`, from `@camocado/clikit/testing`, runs a CLI in-process. `program` is what the entry point runs, short of the platform: `Command.run` with `CliKit.withRunMode`, `CliKit.layer` and the CLI's own layers. `TestCli.ts` documents its options and what it gives back.
+
+- **Provide the platform to the test, never to the program**, usually with `layer(NodeServices.layer)` around the block: provided to the program, it would replace the scripted terminal and arguments.
+- **A failed run doesn't fail the test**: assert on `code`.
+- **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over the real `Repo` in memory (`packages/repokit/test/utils/testRepo.ts`). Replace a method only to force what the files can't, such as what a compiler found.
+- **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`: without it, a cold cache sends pnpm to the registry, which can outlast the 5s timeout.
+
+See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
 
 ## File names
 

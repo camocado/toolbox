@@ -40,6 +40,8 @@ When the shape of that interface is itself in question (how deep the module is, 
 ## Rules
 
 - **A hard test is a design signal.** When a test is hard to write, change the design before you reach for a mock. Hard-to-supply inputs usually mean logic and I/O are tangled: separate them, so the logic takes plain values. Mocks belong only at system boundaries ([mocking.md](mocking.md)).
+- **One behaviour per test.** Assertions about different things are different tests.
+- **Wording once.** Text a person reads is checked exactly once, in the test about that message. Other tests check the error's type or tag, or the part of the text that tells cases apart, so rewording a message breaks one test.
 - **A test per behaviour.** Add a test when you add a behaviour. Extracting a class or module while refactoring adds no test file: its behaviour is already covered at the seam.
 - **TDD is for feedback.** When the loop isn't telling you anything for a piece of work, such as pure wiring or a mechanical move, build that piece without it, and name the piece and the reason in your report. The technique is a way of getting feedback, not a measure of professionalism.
 

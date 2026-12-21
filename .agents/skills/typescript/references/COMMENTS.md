@@ -59,7 +59,7 @@ An example is code: it typechecks against the package, as a test would. Nothing 
 
 **Categories.** Free text that groups a module's docs. Use the names Effect's packages use most: `models`, `schemas`, `constructors`, `combinators`, `getters`, `guards`, `services`, `layers`, `errors`, `constants`, `decoding`, `encoding`, `converting`, `transforming`, `formatting`, `parsing`, `running`. Where none fits, `utils`.
 
-**`@since`** is the version the export first shipped in, and never changes after.
+**`@internal` goes on each export, never on the header**: TypeScript reads a header comment as the first import's, and `stripInternal` drops the import with it.
 
 ## Internal modules
 

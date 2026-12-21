@@ -11,11 +11,9 @@ Issues for this repo live in its GitHub Issues. Drive them with the `gh` CLI, ru
 
 ## Before the first write of a session
 
-1. **Repo context.** Read `ai-docs/ISSUE-TRACKER.md`: this repo's target repo and notes. This skill defines the workflow; the file adds what's specific to the repo. If the file is missing, the repo isn't set up yet: follow [SETUP.md](SETUP.md), then come back.
+1. **Target repo.** `gh repo view --json nameWithOwner,isFork`. When it isn't a fork, that's the target. In a fork, `gh` can target the upstream parent, so `ai-docs/ISSUE-TRACKER.md` names the target on its `**Repo:**` line, and the two must match: when the file is missing, follow [SETUP.md](SETUP.md); on a mismatch, stop and tell the operator. If `gh repo view` fails, stop and tell the operator what's missing (a GitHub remote, or `gh` access).
 2. **`gh` version.** `gh --version` must be 2.94 or later, the first with native sub-issues and blocking. On anything older, stop and tell the operator to upgrade `gh`.
-3. **Target repo.** Only when the file says `Fork: yes`: in a fork, `gh` can target the upstream parent, so `gh repo view --json nameWithOwner` must match the file's `Repo` line. On a mismatch, stop and tell the operator.
-
-Done when all three have run once this session.
+Done when both have run once this session.
 
 ## Labels
 

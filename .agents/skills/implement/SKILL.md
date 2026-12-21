@@ -14,4 +14,4 @@ Run typechecking regularly, single test files regularly, and the full test suite
 
 Once done, review the work with [[code-review]]. A finding whose fix leaves its test red is a bug: work it with [[diagnosing-bugs]].
 
-Commit your work to the current branch.
+Commit your work to the current branch, each message in the form [[pr]]'s "Title and commits" gives.

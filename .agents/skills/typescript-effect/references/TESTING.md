@@ -14,6 +14,8 @@ Use a v4-compatible `@effect/vitest` version. `TestClock` is under
 `effect/testing`, not the root `effect` barrel or the old `effect/TestClock` path.
 
 - Use `it.effect` by default.
+- Fake a file system with `FileSystem.layerNoop({ … })`: what is left out is an empty disk, where every read fails as `NotFound` and making anything is a defect.
+- Fake part of a service with `Layer.mock(Service)({ … })`: a member left out fails as `UnimplementedError` when called.
 - Use `it.live` only when real time or live runtime services are the behavior under test.
 - Use test layers and `ConfigProvider` rather than global mutation.
 - Use `TestClock.setTime` / `TestClock.adjust` for sleeps, schedules, retries, leases, and timeouts.

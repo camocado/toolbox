@@ -29,19 +29,6 @@ The `exports` map enforces the split, not convention:
 
 `@repo/pkg/internal/thing` and `@repo/pkg/index` fail to resolve. The `null` entries win over `./*` because a longer literal prefix beats a wildcard, so the block holds in any order. Other packages get no way around it. The package's own tests reach its internals through its `imports` field instead; see [`TSCONFIG.md`](./TSCONFIG.md).
 
-### The boundary guard
-
-Each package's tests carry a type-only guard that the block still works:
-
-```ts
-// @ts-expect-error internals are not importable across the package boundary
-export type BoundaryGuard = typeof import("@repo/pkg/internal/format");
-```
-
-If `exports` stops blocking internals, the suppression goes unused and the typecheck fails with `TS2578`. It is type-only so nothing resolves at runtime, and exported so `noUnusedLocals` leaves it alone.
-
-Renaming `src/internal` means renaming the `"./internal/*": null` entry in the same commit: miss it and `./*` matches the new directory, every internal becomes public, and only the guard notices.
-
 ### Scope
 
 Private workspace packages use a constant scope such as `@repo/*` rather than the project name, so a scaffolded repo renames nothing and no import is ever half-renamed. A published package moves to the repo's npm scope.
