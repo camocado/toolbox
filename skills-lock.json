@@ -1,5 +1,4 @@
 {
-  "version": 2,
   "skills": {
     "architect": {
       "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
@@ -359,8 +358,8 @@
       "sourceType": "github"
     },
     "typescript": {
-      "commit": "75babe3c47ec62bf6d212bb89af2cb360a441ff8",
-      "computedHash": "e84f1a58fdd8b3fc80fcdd66236978bf59de83aed9778e0db34da615a4d736d4",
+      "commit": "e7e155f02e4a656e996e5fdccba928f36a9167bc",
+      "computedHash": "c8fe96baa7645829b71c91d7199591e3e7d31e651c0934eefd398b662b20660b",
       "skillPath": "skills/stack-typescript/typescript/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -414,5 +413,6 @@
       "source": "camocado/skills",
       "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
