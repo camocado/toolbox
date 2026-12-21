@@ -2160,35 +2160,39 @@ layer(NodeServices.layer)((it) => {
           expect((yield* text("packages/widget/ai-docs/ROUTER.md")).split("\n")).toEqual([
             "# @acme/widget",
             "",
-            "The Usage docs of `@acme/widget`, for an agent using it in another Repo, which reads them from `node_modules/@acme/widget/ai-docs/`, so they match the version installed. They say what the package is for, when to reach for it, and how to use it well; each module's doc comment is its reference.",
+            "The Usage docs of `@acme/widget`, for an agent using it in another Repo, which reads them from `node_modules/@acme/widget/ai-docs/`. They ship with the package, so each link leads to a file it ships.",
             "",
-            "They ship with the package, so each link leads to a file it ships. Each entry says what it holds and when to open it.",
+            "## Description",
             "",
-            "<!-- rk wrote this description as a start. Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry here for each. -->",
+            "<!-- Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry for each. -->",
+            "",
+            "## Router",
             "",
           ]);
-          expect(yield* text("ai-docs/widget/ROUTER.md")).toBe(
-            [
-              "# widget",
-              "",
-              "`packages/widget`, the Public package `@acme/widget`. These docs are for working on it in this Repo: why it is built the way it is, and what no one file of it shows.",
-              "",
-              "What an agent using it in another Repo needs is in its Usage docs, in the package, which ship with it. Each entry says what it holds and when to open it.",
-              "",
-              "<!-- rk wrote this description as a start. Say what the package is for, how it is built, and what an agent should know before changing it. -->",
-              "",
-              "- [Usage docs](../../packages/widget/ai-docs/ROUTER.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
-              "",
-            ].join("\n"),
-          );
+          expect((yield* text("ai-docs/widget/ROUTER.md")).split("\n")).toEqual([
+            "# widget",
+            "",
+            "`packages/widget`, the Public package `@acme/widget`: what working on it in this Repo needs. What an agent using it in another Repo needs is in its Usage docs, which ship with it.",
+            "",
+            "## Description",
+            "",
+            "<!-- Say what the package is for, how it is built, and what an agent should know before changing it. -->",
+            "",
+            "## Router",
+            "",
+            "- [Usage docs](../../packages/widget/ai-docs/ROUTER.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
+            "",
+          ]);
           expect((yield* text("ai-docs/ROUTER.md")).split("\n")).toEqual([
             "# AI Docs",
             "",
-            "What agents know about this Repo and its code, beyond what the code and its doc comments say: the terms it uses, the decisions behind it, and a folder for each package with docs of its own. Nothing here ships with a package.",
+            "What agents know about this Repo and its code, beyond what the code and its doc comments say. Nothing here ships with a package. Start here, and open only what the task needs.",
             "",
-            "Each entry says what it holds and when to open it. Start here, and open only what the task needs.",
+            "## Description",
             "",
-            "<!-- rk wrote this description as a start. Say what this Repo is for, how it is laid out, and what an agent should know before working in it. -->",
+            "<!-- Say what this Repo is for, how it is laid out, and what an agent should know before working in it. -->",
+            "",
+            "## Router",
             "",
             "- [widget/](./widget/ROUTER.md): `@acme/widget`. Open before working on it.",
             "",
@@ -2477,6 +2481,47 @@ layer(NodeServices.layer)((it) => {
           ({ path }: { path: string }) => path,
         );
         expect(changed.filter((path: string) => path.startsWith("/repo/ai-docs/"))).toEqual([]);
+      }),
+    );
+
+    it.effect("describes the package in its routers by its manifest's description", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { description: "Foos the bar." }),
+          },
+        });
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+        for (const file of ["packages/foo/ai-docs/ROUTER.md", "ai-docs/foo/ROUTER.md"]) {
+          const text = yield* repo.draft.readFileString(`/repo/${file}`);
+          expect({ file, description: text.split("\n").slice(4, 9) }).toEqual({
+            file,
+            description: [
+              "## Description",
+              "",
+              "Foos the bar.",
+              "",
+              expect.stringMatching(/^<!-- rk wrote this from the package's description\. /),
+            ],
+          });
+        }
+      }),
+    );
+
+    it.effect("puts the first entry under a router's ## Router, before what follows it", () =>
+      Effect.gen(function* () {
+        const router = "/repo/ai-docs/ROUTER.md";
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            [router]: "# AI Docs\n\n## Router\n\n## Notes\n\ntext\n",
+          },
+        });
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+        expect(yield* repo.draft.readFileString(router)).toBe(
+          "# AI Docs\n\n## Router\n\n- [foo/](./foo/ROUTER.md): `@acme/foo`. Open before working on it.\n\n## Notes\n\ntext\n",
+        );
       }),
     );
 
@@ -5406,13 +5451,15 @@ layer(NodeServices.layer)((it) => {
     const ROUTER = [
       "# Work",
       "",
-      "The work in this Repo that isn't code, by area: each area is a folder here, `work/<area>/`, with its own AI docs in `_ai-docs/`, and `_inbox/` for files that come in to be worked on, `_outbox/` for finished files a person takes out to act on, and `_tmp/` for throwaway files. Git keeps none of what is in them.",
+      "The work in this Repo that isn't code, by area: each area is a folder here, `work/<area>/`, with its own AI docs in `_ai-docs/`, and its own `_inbox/`, `_outbox/` and `_tmp/`, which the glossary describes. What every area shares is here: open an area's router before working in that area.",
       "",
-      "What every area shares is here, such as the glossary below. Each entry says what it holds and when to open it: open an area's router before working in that area.",
+      "## Description",
       "",
-      "<!-- rk wrote this description as a start. Say what work this Repo holds beyond its code, and what an agent should know before working in any area. -->",
+      "<!-- Say what work this Repo holds beyond its code, and what an agent should know before working in any area. -->",
       "",
-      "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area. Read before an area's own glossary.",
+      "## Router",
+      "",
+      "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area, the folders each area has among them. Read before an area's own glossary.",
       `- [finance/](./finance/_ai-docs/ROUTER.md): ${PURPOSE}`,
       "",
     ].join("\n");
@@ -5434,15 +5481,37 @@ layer(NodeServices.layer)((it) => {
           ].toSorted(),
         );
         expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
-        expect(yield* read("work/GLOSSARY.md")).toBe("# Work\n\n## Language\n");
+        // What an area's folders are for, said once for every area.
+        expect((yield* read("work/GLOSSARY.md")).split("\n")).toEqual([
+          "# Work",
+          "",
+          "## Language",
+          "",
+          "**Inbox**:",
+          "An area's `_inbox/`: files that come in to be worked on, such as a filled-in questionnaire. Git keeps none of them, and `rk ai-doc clean` empties it.",
+          "_Avoid_: input, uploads",
+          "",
+          "**Outbox**:",
+          "An area's `_outbox/`: finished files a person takes out of the work to act on, such as one to send or sign, and deletes once acted on. Git keeps none of them, and `rk ai-doc clean` empties it.",
+          "_Avoid_: output, exports",
+          "",
+          "**Temp folder**:",
+          "An area's `_tmp/`: throwaway files from agents' sessions, such as drafts and one-off scripts. Nothing in it is knowledge, git keeps none of it, and `rk ai-doc clean` empties it.",
+          "_Avoid_: scratch, cache",
+          "",
+        ]);
         expect((yield* read("work/finance/_ai-docs/ROUTER.md")).split("\n")).toEqual([
           "# Finance",
           "",
-          "The AI docs of the finance area, `work/finance/`: invoices and tax. Open for anything about money.",
+          "The AI docs of the finance area, `work/finance/`. It has its own `_inbox/`, `_outbox/` and `_tmp/` folders for work in this area.",
           "",
-          "Beside this folder are the area's `_inbox/` for files that come in to be worked on, `_outbox/` for finished files a person takes out to act on, and `_tmp/` for throwaway files. Git keeps none of what is in them. What every area shares is in `work/`'s router. Each entry says what it holds and when to open it.",
+          "## Description",
           "",
-          "<!-- rk wrote this description from the purpose the area was added with. Say more of what the finance area is for, who it serves, and what an agent should know before working in it. -->",
+          "invoices and tax. Open for anything about money.",
+          "",
+          "<!-- rk wrote this from the purpose the area was added with. Say more of what the finance area is for, who it serves, and what an agent should know before working in it. -->",
+          "",
+          "## Router",
           "",
           "- [GLOSSARY.md](./GLOSSARY.md): terms specific to finance. Read before naming a concept here.",
           "",

@@ -6,7 +6,9 @@
  * router and give it an entry in the root's `ai-docs/`, through `Routers`.
  */
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as BuildConfig from "./buildConfig.ts";
@@ -16,6 +18,11 @@ import * as Packages from "./packages.ts";
 import * as Routers from "./routers.ts";
 
 const { ROUTER } = Routers;
+
+/** As much of a manifest as says what its package is for. */
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({ description: Schema.optional(Schema.String) }),
+);
 
 /** The router of the Usage docs of the package in `dir`, absolute. */
 const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
@@ -64,16 +71,24 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const router = routerIn({ path, dir });
+  const manifestText = yield* draft.readFileString(path.join(dir, "package.json"));
+  const manifest = Schema.decodeOption(Manifest)(manifestText);
+  // What the package says it is for, as npm shows it: none to give when it says nothing.
+  const description = manifest.pipe(
+    Option.flatMap(({ description }) => Option.fromUndefinedOr(description)),
+    Option.filter((text) => text.trim() !== ""),
+    Option.toArray,
+  );
+  const fromManifest =
+    description.length === 0 ? "" : "rk wrote this from the package's description. ";
   if (!(yield* draft.exists(router))) {
     yield* draft.writeFileString(
       router,
       Routers.make({
         title: packageName,
-        description: [
-          `The Usage docs of \`${packageName}\`, for an agent using it in another Repo, which reads them from \`node_modules/${packageName}/ai-docs/\`, so they match the version installed. They say what the package is for, when to reach for it, and how to use it well; each module's doc comment is its reference.`,
-          "They ship with the package, so each link leads to a file it ships. Each entry says what it holds and when to open it.",
-        ],
-        hint: "rk wrote this description as a start. Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry here for each.",
+        intro: `The Usage docs of \`${packageName}\`, for an agent using it in another Repo, which reads them from \`node_modules/${packageName}/ai-docs/\`. They ship with the package, so each link leads to a file it ships.`,
+        description,
+        hint: `${fromManifest}Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry for each.`,
       }),
     );
   }
@@ -87,11 +102,9 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     file: path.join(folder, ROUTER),
     whenMissing: Routers.make({
       title: unscoped,
-      description: [
-        `\`${fromRoot}\`, the Public package \`${packageName}\`. These docs are for working on it in this Repo: why it is built the way it is, and what no one file of it shows.`,
-        "What an agent using it in another Repo needs is in its Usage docs, in the package, which ship with it. Each entry says what it holds and when to open it.",
-      ],
-      hint: "rk wrote this description as a start. Say what the package is for, how it is built, and what an agent should know before changing it.",
+      intro: `\`${fromRoot}\`, the Public package \`${packageName}\`: what working on it in this Repo needs. What an agent using it in another Repo needs is in its Usage docs, which ship with it.`,
+      description,
+      hint: `${fromManifest}Say what the package is for, how it is built, and what an agent should know before changing it.`,
     }),
     folder: path.dirname(router),
     existing: "kept",
@@ -101,11 +114,10 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     file: path.join(docs, ROUTER),
     whenMissing: Routers.make({
       title: "AI Docs",
-      description: [
-        "What agents know about this Repo and its code, beyond what the code and its doc comments say: the terms it uses, the decisions behind it, and a folder for each package with docs of its own. Nothing here ships with a package.",
-        "Each entry says what it holds and when to open it. Start here, and open only what the task needs.",
-      ],
-      hint: "rk wrote this description as a start. Say what this Repo is for, how it is laid out, and what an agent should know before working in it.",
+      intro:
+        "What agents know about this Repo and its code, beyond what the code and its doc comments say. Nothing here ships with a package. Start here, and open only what the task needs.",
+      description: [],
+      hint: "Say what this Repo is for, how it is laid out, and what an agent should know before working in it.",
     }),
     folder,
     existing: "kept",

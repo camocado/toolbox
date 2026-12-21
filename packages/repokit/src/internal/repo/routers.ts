@@ -1,12 +1,16 @@
 /**
  * Routers, the `ROUTER.md` of a folder of AI docs: one structure, which every
- * command that writes or changes a router does here. A router opens with a
- * description of what its folder holds and who it is for, then lists what is
- * in the folder, one entry for each thing, a list item that links to it and
- * says what it holds and when to open it. An entry is found by where its links
- * lead, however they are written, and a new one goes after the last entry
- * that links to a router, or else after the last entry. What a person wrote
- * around the entries is kept as it is.
+ * command that writes or changes a router does here. Under its title a router
+ * says in a line or two what its folder is; its `## Description` says what
+ * the folder is for, which is the operator's to rewrite or expand; and its
+ * `## Router` lists what is in the folder, one entry for each thing, a list
+ * item that links to it and says what it holds and when to open it.
+ *
+ * An entry is found by where its links lead, however they are written, and a
+ * new one goes after the last entry that links to a router, or else after the
+ * last entry, or else under `## Router`. What a person wrote around the
+ * entries is kept as it is, and a router without the two sections, written by
+ * hand, still takes entries.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -37,23 +41,38 @@ export const leadsTo = (options: {
   return to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === ROUTER);
 };
 
+/** The heading of a router's description. */
+const DESCRIPTION = "## Description";
+
+/** The heading of a router's entries. */
+const ENTRIES = "## Router";
+
 /**
- * The text of a new router: its title; its description, a paragraph or more
- * on what its folder holds and who it is for; a hint, to the person who will
- * rewrite or expand that description, as an HTML comment, which no link
- * reader takes for a link; and its entries.
+ * The text of a new router: its title; `intro`, what its folder is, which rk
+ * knows; its description, what the folder is for, as far as rk knows it, and a
+ * hint, to the person who will rewrite or expand it, as an HTML comment, which
+ * no link reader takes for a link; and its entries.
  *
  * @internal
  */
 export const make = (options: {
   readonly title: string;
-  readonly description: readonly [string, ...Array<string>];
+  readonly intro: string;
+  /** Paragraphs; none when rk knows nothing of the folder's purpose, so the hint stands alone. */
+  readonly description: ReadonlyArray<string>;
   readonly hint: string;
   readonly entries?: ReadonlyArray<string>;
 }) => {
-  const { title, description, hint, entries = [] } = options;
-  const blocks = [`# ${title}`, ...description, `<!-- ${hint} -->`];
-  return `${[...blocks, ...(entries.length === 0 ? [] : [entries.join("\n")])].join("\n\n")}\n`;
+  const { title, intro, description, hint, entries = [] } = options;
+  return `${[
+    `# ${title}`,
+    intro,
+    DESCRIPTION,
+    ...description,
+    `<!-- ${hint} -->`,
+    ENTRIES,
+    ...(entries.length === 0 ? [] : [entries.join("\n")]),
+  ].join("\n\n")}\n`;
 };
 
 /** Whether `line` is an entry: a list item. */
@@ -100,7 +119,15 @@ const withEntry = (
       isEntry(line) && targetsOf(router, line).some((to) => router.path.basename(to) === ROUTER),
   ).pipe(Option.orElse(() => Array.findLastIndex(lines, isEntry)));
   return Option.match(after, {
-    onNone: () => (router.text.trim() === "" ? `${entry}\n` : `${lines.join("\n")}\n\n${entry}\n`),
+    onNone: () =>
+      Option.match(
+        Array.findFirstIndex(lines, (line) => line.trimEnd() === ENTRIES),
+        {
+          onNone: () =>
+            router.text.trim() === "" ? `${entry}\n` : `${lines.join("\n")}\n\n${entry}\n`,
+          onSome: (at) => `${lines.toSpliced(at + 1, 0, "", entry).join("\n")}\n`,
+        },
+      ),
     onSome: (at) => `${lines.toSpliced(at + 1, 0, entry).join("\n")}\n`,
   });
 };
