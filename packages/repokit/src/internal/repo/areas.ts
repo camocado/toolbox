@@ -5,7 +5,7 @@
  * covers every area, so neither changes the settings.
  *
  * What is there already is kept: `work/ROUTER.md` only gains the area's entry,
- * through `Routers`, and `.gitignore` what it lacks. The one entry replaced is
+ * through `AiDocsRouter`, and `.gitignore` what it lacks. The one entry replaced is
  * a deleted area's, by a new one of its name.
  */
 import * as Effect from "effect/Effect";
@@ -17,7 +17,7 @@ import * as AreaFiles from "./areaFiles.ts";
 import * as Clean from "./clean.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repoError.ts";
-import * as Routers from "./routers.ts";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 
 const WORK = Clean.AREAS_FOLDER;
 
@@ -92,7 +92,7 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
 
 /** An area's entry in `work/ROUTER.md`. */
 const entryFor = (name: Model.AreaName, purpose: Model.AreaPurpose) =>
-  `- [${name}/](./${name}/_ai-docs/${Routers.ROUTER}): ${purpose}`;
+  `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.ROUTER}): ${purpose}`;
 
 /** `gitignore` with what keeps all but the `.gitkeep` of each area's folders out of git. */
 const withIgnored = (gitignore: string) => {
@@ -137,13 +137,13 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     }
   });
 
-  const router = path.join(root, WORK, Routers.ROUTER);
+  const router = path.join(root, WORK, AiDocsRouter.ROUTER);
   // A router of the Repo's own may not link to a glossary, so it gets none.
   if (!(yield* draft.exists(router))) {
     yield* add(AreaFiles.work, path.join(root, WORK));
   }
   // An entry an area of this name, deleted since, left there is out of date.
-  yield* Routers.addEntry({
+  yield* AiDocsRouter.addEntry({
     file: router,
     whenMissing: "",
     folder: area.dir,
@@ -174,5 +174,8 @@ export const planRemove = Effect.fn("Areas.planRemove")(function* (options: {
   const path = yield* Path.Path;
   // One removal, not one for each file: it is reported, and held, as the folder.
   yield* draft.remove(area.dir);
-  yield* Routers.removeEntry({ file: path.join(root, WORK, Routers.ROUTER), folder: area.dir });
+  yield* AiDocsRouter.removeEntry({
+    file: path.join(root, WORK, AiDocsRouter.ROUTER),
+    folder: area.dir,
+  });
 });

@@ -3,7 +3,7 @@
  * `package.json`, which ships with it, and the folder of the root `ai-docs/`
  * that links to them. They are written by hand, so `pkg check` only reports a
  * public package with none. `pkg add` and `pkg make-public` write a stub
- * router and give it an entry in the root's `ai-docs/`, through `Routers`.
+ * router and give it an entry in the root's `ai-docs/`, through `AiDocsRouter`.
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -15,9 +15,9 @@ import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Fragments from "./fragments.ts";
 import * as Packages from "./packages.ts";
-import * as Routers from "./routers.ts";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 
-const { ROUTER } = Routers;
+const { ROUTER } = AiDocsRouter;
 
 /** As much of a manifest as says what its package is for. */
 const Manifest = Schema.fromJsonString(
@@ -84,7 +84,7 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   if (!(yield* draft.exists(router))) {
     yield* draft.writeFileString(
       router,
-      Routers.make({
+      AiDocsRouter.make({
         title: packageName,
         intro: `The Usage docs of \`${packageName}\`, for an agent using it in another Repo, which reads them from \`node_modules/${packageName}/ai-docs/\`. They ship with the package, so each link leads to a file it ships.`,
         description,
@@ -98,9 +98,9 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const folder = path.join(docs, unscoped);
   const fromRoot = BuildConfig.toPosix({ path, relative: path.relative(root, dir) });
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
-  yield* Routers.addEntry({
+  yield* AiDocsRouter.addEntry({
     file: path.join(folder, ROUTER),
-    whenMissing: Routers.make({
+    whenMissing: AiDocsRouter.make({
       title: unscoped,
       intro: `\`${fromRoot}\`, the Public package \`${packageName}\`: what working on it in this Repo needs. What an agent using it in another Repo needs is in its Usage docs, which ship with it.`,
       description,
@@ -110,9 +110,9 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
     existing: "kept",
     entry: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
   });
-  yield* Routers.addEntry({
+  yield* AiDocsRouter.addEntry({
     file: path.join(docs, ROUTER),
-    whenMissing: Routers.make({
+    whenMissing: AiDocsRouter.make({
       title: "AI Docs",
       intro:
         "What agents know about this Repo and its code, beyond what the code and its doc comments say. Nothing here ships with a package. Start here, and open only what the task needs.",

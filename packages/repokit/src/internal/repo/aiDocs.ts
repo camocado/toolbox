@@ -15,10 +15,10 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Markdown from "./markdown.ts";
-import * as Routers from "./routers.ts";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 import * as Workspaces from "./workspaces.ts";
 
-const { ROUTER } = Routers;
+const { ROUTER } = AiDocsRouter;
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
@@ -73,6 +73,7 @@ interface Doc {
    * package doesn't ship works here, and breaks once it is installed.
    */
   readonly shipsIn: Option.Option<Package>;
+  readonly text: string;
   readonly pointers: Markdown.Pointers;
 }
 
@@ -242,17 +243,45 @@ const checkSkills = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** A router links to every other Markdown file, and every folder, in its folder. */
+/**
+ * A router has one block, of entries alone, which links to every other
+ * Markdown file, and every folder, in its folder.
+ */
 const checkRouter = Effect.fnUntraced(function* (options: {
   readonly doc: Doc;
   /** Every file that counts, absolute. */
   readonly files: ReadonlyArray<string>;
 }) {
   const { doc, files } = options;
-  const { location, dir, pointers } = doc;
+  const { location, dir, text } = doc;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const linked = pointers.links.flatMap(Markdown.pathOf).map((to) => path.resolve(dir, to));
+  const lines = text.split("\n");
+  const block = AiDocsRouter.blockIn(lines);
+  if (block._tag !== "Found") {
+    // Without a block to read, what it lists is unknown, so nothing it lacks is reported.
+    return yield* findings.report({
+      location,
+      problem: block._tag === "Missing" ? "has no router block" : block.problem,
+      fix: Findings.manual(
+        `list what is beside it, one entry a line, between ${AiDocsRouter.OPEN} and ${AiDocsRouter.CLOSE}`,
+      ),
+    });
+  }
+  const inside = lines.slice(block.open + 1, block.close);
+  for (const line of AiDocsRouter.notEntries(inside)) {
+    yield* findings.report({
+      location,
+      problem: `has a line in its router block that isn't an entry: ${line.trim()}`,
+      fix: Findings.manual(
+        "make it - [name](link): what it holds and when to open it, or move it out of the block",
+      ),
+    });
+  }
+  // Only the block's links list what is beside it: a link elsewhere is prose.
+  const linked = Markdown.pointersIn(inside.join("\n"))
+    .links.flatMap(Markdown.pathOf)
+    .map((to) => path.resolve(dir, to));
   const inDir = files
     .filter((file) => file.startsWith(`${dir}${path.sep}`))
     .map((file) => path.relative(dir, file).split(path.sep));
@@ -260,7 +289,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
     inDir.flatMap(([first = "", ...deeper]) => {
       const target = path.join(dir, first);
       if (deeper.length > 0) {
-        const isLinked = linked.some((to) => Routers.leadsTo({ path, to, folder: target }));
+        const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
       return !isMarkdown(first) || first === ROUTER || linked.includes(target)
@@ -327,6 +356,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
       location,
       dir: path.dirname(location),
       shipsIn,
+      text,
       pointers: Markdown.pointersIn(text),
     };
     yield* checkPaths({ root, doc });

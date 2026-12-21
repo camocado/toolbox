@@ -6,6 +6,7 @@ A package with docs of its own has a folder here, with its own `ROUTER.md`. A Pu
 
 What holds outside this repo goes in a skill, not here ([ADR-0009](./_adrs/0009-what-holds-elsewhere-goes-in-a-skill.md)).
 
+<!-- router -->
 - [GLOSSARY.md](./GLOSSARY.md): terms specific to this repo. Read before naming a concept.
 - [EFFECT-PATTERNS.md](./EFFECT-PATTERNS.md): which Effect file, and which file here, shows each Effect pattern: errors, type IDs, context keys, imports. Read before writing Effect code.
 - [TESTING.md](./TESTING.md): where a test sits, what it checks, how a CLI is tested, and how test files and helpers are named. Read before writing, moving or removing a test.
@@ -16,3 +17,4 @@ What holds outside this repo goes in a skill, not here ([ADR-0009](./_adrs/0009-
 - [_adrs/](./_adrs/): decisions that are hard to reverse, and why. Read those touching your work.
 - [_tmp/](./_tmp/): throwaway files from agents' sessions, ignored by git. Put drafts and one-off scripts here; nothing in it is knowledge.
 - [_outbox/](./_outbox/): finished files for a person to take and act on, ignored by git. Put one here when it is ready, and leave deleting it to the operator.
+<!-- /router -->

@@ -3,10 +3,10 @@
  * that come with the first area. Each is text by its path inside its folder,
  * with `/` between segments; a `.gitkeep` is empty, so git keeps its folder.
  * Each router has a description a person can rewrite or have an agent
- * expand, as every router `rk` writes does (`Routers.make`).
+ * expand, as every router `rk` writes does (`AiDocsRouter.make`).
  */
 import type * as Model from "./model.ts";
-import * as Routers from "./routers.ts";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 
 /** A folder's files: each one's text, by its path inside the folder. */
 type Files = Readonly<Record<string, string>>;
@@ -26,7 +26,7 @@ const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
  * @internal
  */
 export const work: Files = {
-  [Routers.ROUTER]: Routers.make({
+  [AiDocsRouter.ROUTER]: AiDocsRouter.make({
     title: "Work",
     intro: `The work in this Repo that isn't code, by area: each area is a folder here, \`work/<area>/\`, with its own AI docs in \`_ai-docs/\`, and its own ${AREA_FOLDERS}, which the glossary describes. What every area shares is here: open an area's router before working in that area.`,
     description: [],
@@ -66,7 +66,7 @@ export const area = (options: {
   const { name, purpose } = options;
   const title = titleOf(name);
   return {
-    [`_ai-docs/${Routers.ROUTER}`]: Routers.make({
+    [`_ai-docs/${AiDocsRouter.ROUTER}`]: AiDocsRouter.make({
       title,
       intro: `The AI docs of the ${name} area, \`work/${name}/\`. It has its own ${AREA_FOLDERS} folders for work in this area.`,
       description: [purpose],

@@ -47,7 +47,7 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 /** The router of `@acme/<folder>`'s Usage docs. */
-const usageDocs = (folder: string) => `# @acme/${folder}\n`;
+const usageDocs = (folder: string) => `# @acme/${folder}\n\n<!-- router -->\n<!-- /router -->\n`;
 
 /**
  * A public CLI's files in `packages/<folder>`, already as `pkg check` wants

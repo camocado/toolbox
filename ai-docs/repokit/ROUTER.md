@@ -2,8 +2,10 @@
 
 `packages/repokit`, the `rk` CLI built on CliKit and its `repo` submodule, and where this Repo's conventions live: commands under `src/internal/commands/`, the planners, settings and rules under `src/internal/repo/`, and the files its commands copy under `templates/`. Each command's `--help` says what it does; these files hold why, and what no one file shows.
 
+<!-- router -->
 - [SETTINGS.md](./SETTINGS.md): `.rk/settings.json`, `rk init` and `rk config`, and how rk finds the Repo. Open before changing a setting or a command that reads one.
 - [PACKAGES.md](./PACKAGES.md): the rules `pkg check` holds packages to, the kinds of package and how each builds, and what `pkg add` makes. Open before changing a `pkg` or `dep` command or a rule.
 - [PLANNERS.md](./PLANNERS.md): how a command that changes files plans, commits and runs tools, and how repokit's checks report. Open before adding or changing a planner, a check or `doctor`.
 - [AI-DOCS.md](./AI-DOCS.md): `ai-doc check`, `area add`, `area rm` and `clean`. Open before changing an `ai-doc` command.
 - [Usage docs](../../packages/repokit/ai-docs/ROUTER.md): repokit's, in the package, which ship with it, for agents running `rk` in another Repo. Open before changing a command's behaviour, and keep them in step.
+<!-- /router -->
