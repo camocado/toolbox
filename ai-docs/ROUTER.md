@@ -4,7 +4,7 @@ What agents know about this repo and its code. Each entry says what it holds and
 
 A package with docs of its own has a folder here, with its own `ROUTER.md`. TypeScript in a doc goes in a `.ts` file beside it, linked from the doc: `ai-docs/` is a workspace package, so `vpr check` typechecks and lints it. A package such code imports goes in `ai-docs/package.json`.
 
-What holds outside this repo goes in a skill, not here.
+What holds outside this repo goes in a skill, not here ([ADR-0009](./_adrs/0009-what-holds-elsewhere-goes-in-a-skill.md)).
 
 - [GLOSSARY.md](./GLOSSARY.md): terms specific to this repo. Read before naming a concept.
 - [EFFECT-PATTERNS.md](./EFFECT-PATTERNS.md): which Effect file, and which file here, shows each Effect pattern: errors, type IDs, context keys, imports. Read before writing Effect code.
