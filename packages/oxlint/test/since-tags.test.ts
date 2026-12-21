@@ -1,12 +1,21 @@
 import * as SinceTags from "#src/internal/rules/since-tags";
 import * as Tester from "./utils/tester.ts";
 
-/** A package with public modules: it has `exports`. */
-const pkg = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.ts" } });
+/** An Effect Library: it has `exports`, and lists `effect`. */
+const pkg = Tester.inPackage({
+  name: "@acme/a",
+  exports: { "./*": "./src/*.ts" },
+  peerDependencies: { effect: "^4.0.0" },
+});
 const publicModule = pkg("src", "Ask.ts");
 const internalModule = pkg("src", "internal", "ask.ts");
 const entryPoint = pkg("src", "index.ts");
+const nestedEntryPoint = pkg("src", "testing", "index.ts");
+const internalEntryPoint = pkg("src", "internal", "index.ts");
 const testFile = pkg("test", "Ask.test.ts");
+
+/** A Library that doesn't list `effect`, whose docs needn't take Effect's form. */
+const plainPkg = Tester.inPackage({ name: "@acme/plain", exports: { "./*": "./src/*.ts" } });
 
 /** An app: no `exports`, so no public modules. */
 const app = Tester.inPackage({ name: "app" })("src", "Main.ts");
@@ -37,12 +46,20 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     // A header above an export with none between them: two doc comments, the first the header's.
     { code: `${HEADER}/** @since 1.0.0 */\nexport const answer = 42;`, filename: publicModule },
     { code: `${HEADER}import * as Draft from "./Draft.ts";\n`, filename: publicModule },
-    // Files with no public module: internal modules, entry points, tests, apps and CLIs.
+    // An entry point's header and namespaces, each with its own @since.
+    {
+      code: `${HEADER}/**\n * Drafting.\n *\n * @since 1.0.0\n */\nexport * as Draft from "./Draft.ts";`,
+      filename: entryPoint,
+    },
+    // Files with no public module: internal modules and entry points, tests, apps and CLIs.
     { code: UNTAGGED, filename: internalModule },
-    { code: UNTAGGED, filename: entryPoint },
+    { code: UNTAGGED, filename: internalEntryPoint },
     { code: UNTAGGED, filename: testFile },
     { code: UNTAGGED, filename: app },
     { code: UNTAGGED, filename: cli },
+    // A Library that isn't Effect code, its public modules and entry points alike.
+    { code: UNTAGGED, filename: plainPkg("src", "Ask.ts") },
+    { code: UNTAGGED, filename: plainPkg("src", "index.ts") },
     // An export marked @internal, which the build strips.
     { code: `${HEADER}/** @internal */\nexport const answer = 42;`, filename: publicModule },
     // A class's members, which docgen doesn't hold to @since either.
@@ -124,6 +141,17 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `${HEADER}/** Asks. */\nexport default function () {}`,
       filename: publicModule,
       errors: [missing("default")],
+    },
+    // A Library's entry points, at its root or in a folder, as its public modules are.
+    {
+      code: `/** Drafting. */\nexport * as Draft from "./Draft.ts";`,
+      filename: entryPoint,
+      errors: [missing("The module"), missing("Draft")],
+    },
+    {
+      code: `${HEADER}/** Test support. */\nexport * as TestDraft from "./TestDraft.ts";`,
+      filename: nestedEntryPoint,
+      errors: [missing("TestDraft")],
     },
     // The header: above the imports, and apart from the first export's own doc comment.
     {

@@ -40,6 +40,6 @@ The tag goes on each export, never on the module's header: TypeScript reads a he
 
 `camocado/since-tags` in `@camocado/oxlint` holds a public module to the `typescript` skill's `references/COMMENTS.md`: its header, and each export's doc comment, carry `@since <version>`, such as `@since 1.0.0`, the version the export first ships in. Re-exports count, and so does each overload signature. A `@since` with no version, or a word for one, is reported too. It skips an export tagged `@internal`, class and interface members, and an overloaded function's implementation, which no editor shows.
 
-It reads only public modules, as `Modules.moduleAt` finds them. Entry points (`index.ts`) are left out for now, though COMMENTS.md asks a `@since` of each `export * as X` in them.
+It reads only Effect Libraries, those whose `package.json` lists `effect`, since the format is Effect's: their public modules, as `Modules.moduleAt` finds them, and their entry points, `index.ts` at the root of `src/` or of a folder outside `internal/`, where each `export * as X` carries its own. `@camocado/oxlint` isn't Effect code, so it is left alone. The Library Starter's manifest doesn't list `effect` where it sits, but the Library `rk pkg add` makes from it does, so the Starter's files carry the tags too.
 
 The header is the first doc comment above the first statement. When that statement is an export, the doc comment right above it is the export's own, so a module with no imports needs two.

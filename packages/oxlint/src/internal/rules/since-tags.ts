@@ -4,12 +4,16 @@
  *
  * `@since` tells a consumer which version an export needs, and once the
  * export ships the tag never changes. Effect's packages hold every export to
- * it, and so do ours: see `COMMENTS.md` in the `typescript` skill. Which
- * modules are public is `Modules.moduleAt`'s to say; the rule leaves the
- * rest alone, internal modules included, whose exports carry `@internal`.
+ * it, and so do ours: see `COMMENTS.md` in the `typescript` skill. It reads
+ * an Effect Library's public modules, as `Modules.moduleAt` finds them, and
+ * its entry points: a package whose docs take Effect's form because it is
+ * Effect code. The rest it leaves alone, internal modules included, whose
+ * exports carry `@internal`.
  */
+import * as path from "node:path";
 import { defineRule, type Comment, type ESTree, type Location } from "vite-plus/lint/plugins";
 import * as Modules from "../modules.ts";
+import * as Packages from "../packages.ts";
 
 const isDoc = (comment: Comment) => comment.type === "Block" && comment.value.startsWith("*");
 
@@ -90,7 +94,8 @@ export const rule = defineRule({
     },
   },
   createOnce(context) {
-    let isPublic = false;
+    /** Whether this file is one the rule reads: see the module's header. */
+    let checked = false;
     /** The doc comment right before `node`, oxlint having no `getJSDocComment`. */
     const docOf = (node: ESTree.Node) => {
       const last = context.sourceCode.getCommentsBefore(node).at(-1);
@@ -114,14 +119,19 @@ export const rule = defineRule({
     };
     return {
       Program(program) {
-        isPublic = Modules.moduleAt(context.filename)?.isPublic === true;
+        const owner = Packages.ownerOf(path.dirname(context.filename));
+        checked =
+          owner !== undefined &&
+          Packages.listingOf(owner).listsEffect &&
+          (Modules.moduleAt(context.filename)?.isPublic === true ||
+            Modules.isLibraryEntryPoint(context.filename));
         overloaded.clear();
-        if (!isPublic) return;
+        if (!checked) return;
         const header = headerOf(program, docOf);
         report(header, header?.loc ?? FIRST_LINE, "The module");
       },
       ExportNamedDeclaration(node) {
-        if (!isPublic) return;
+        if (!checked) return;
         const declaration = node.declaration;
         if (declaration?.type === "TSDeclareFunction" && declaration.id !== null) {
           overloaded.add(declaration.id.name);
@@ -139,12 +149,12 @@ export const rule = defineRule({
         );
       },
       ExportAllDeclaration(node) {
-        if (!isPublic) return;
+        if (!checked) return;
         const text = context.sourceCode.getText(node.exported ?? node);
         check(node, text.replace(/;$/, ""));
       },
       ExportDefaultDeclaration(node) {
-        if (!isPublic) return;
+        if (!checked) return;
         check(node, "default");
       },
     };
