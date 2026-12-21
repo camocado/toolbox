@@ -19,10 +19,16 @@ const BARRELS = new Set([
 const ROOT_FUNCTIONS = new Set(["absurd", "cast", "flow", "hole", "identity", "pipe"]);
 const IMPORT = /^import(\s+type)?\s*\{([^}]*)\}\s*from\s*"([^"]+)";?[ \t]*$/gm;
 
+// Only the module's own imports change: those in its header, the comments, blank lines and imports
+// before its first other statement. An import later on is in a string, such as a script a test writes.
+const HEADER = /^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|import\b[^;]*;)*/;
+const headerEnd = (text) => HEADER.exec(text)[0].length;
+
 let changed = 0;
 for (const file of process.argv.slice(2)) {
   const source = readFileSync(file, "utf8");
-  const next = source.replace(IMPORT, (whole, declType, list, spec) => {
+  const end = headerEnd(source);
+  const header = source.slice(0, end).replace(IMPORT, (whole, declType, list, spec) => {
     if (!BARRELS.has(spec)) return whole;
     const lines = [];
     const functions = [];
@@ -44,13 +50,14 @@ for (const file of process.argv.slice(2)) {
     }
     return lines.join("\n");
   });
-  if (next === source) continue;
-  // Drop a line the rewrite duplicated, such as a second `import * as Effect from "effect/Effect"`.
-  const deduped = next
+  // Drop an import the rewrite duplicated, such as a second `import * as Effect from "effect/Effect"`.
+  const deduped = header
     .split("\n")
     .filter((line, i, all) => !(line.startsWith("import") && all.indexOf(line) !== i))
     .join("\n");
-  writeFileSync(file, deduped);
+  const next = deduped + source.slice(end);
+  if (next === source) continue;
+  writeFileSync(file, next);
   changed++;
 }
 console.log(`changed ${changed} file(s)`);

@@ -61,6 +61,9 @@ describe("DependencyGraph", () => {
     const where = ({ field }: PackageJson.Dependency) => field === "dependencies";
     const ofCore = DependencyGraph.dependents("core");
     expect(Function.pipe(packages, DependencyGraph.make({ where }), ofCore, names)).toEqual(["ui"]);
-    expect(Function.pipe(packages, DependencyGraph.make(), ofCore, names).sort()).toEqual(["app", "ui"]);
+    expect(Function.pipe(packages, DependencyGraph.make(), ofCore, names).sort()).toEqual([
+      "app",
+      "ui",
+    ]);
   });
 });
