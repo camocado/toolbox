@@ -22,7 +22,7 @@ concurrency:
 jobs:
   check:
     # arm64, as the development machines are. Only the release check tests what a
-    # consumer installs, so only it runs on x64 too, in `release-check-x64`.
+    # consumer installs, so only it runs on x64 and Windows too, in `release-check`.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -47,13 +47,22 @@ jobs:
       - name: Test
         run: vp run test
 
-  # The release check on x64, where `check` runs it on arm64: the Public
-  # packages are installed and run from their tarballs as an x64 consumer
+  # The release check on the platforms `check` doesn't run on: the Public
+  # packages are installed and run from their tarballs as a consumer there
   # would. Beside `check`, not after it. `current` in `supportedArchitectures`
-  # lets this runner install the Repo.
-  release-check-x64:
-    name: Release check (x64 Linux)
-    runs-on: ubuntu-24.04
+  # lets each runner install the Repo. Branch protection requires each by its
+  # name, as Release check (<name>).
+  release-check:
+    name: Release check (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: x64 Linux
+            runs-on: ubuntu-24.04
+          - name: Windows
+            runs-on: windows-latest
+    runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
