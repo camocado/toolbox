@@ -1,6 +1,6 @@
 # toolbox
 
-A pnpm monorepo on Effect 4, Vite+ and TypeScript 7, and the tools that keep it in order. I built it for my own Repos. Use it if you like how they're laid out, and expect its APIs to change until the packages' first Release.
+A Repo of TypeScript packages on Effect 4, Vite+ and TypeScript 7, managed with pnpm, and the CLIs and lint rules that keep it in order. I built it for my own Repos. Use it if you like how they're laid out, and expect its APIs to change until the packages' first Release.
 
 ## Packages
 
@@ -13,7 +13,7 @@ A pnpm monorepo on Effect 4, Vite+ and TypeScript 7, and the tools that keep it 
 
 ## Setting up
 
-You need [Vite+](https://viteplus.dev). It installs the Node version in `.node-version` and the pnpm in `package.json`. Installing needs an arm64 machine, on macOS or Linux (`supportedArchitectures` in `pnpm-workspace.yaml`).
+You need [Vite+](https://viteplus.dev). It installs the Node version in `.node-version` and the pnpm in `package.json`. Installing needs an arm64 machine, on macOS or on Linux with glibc (`supportedArchitectures` in `pnpm-workspace.yaml`).
 
 ```sh
 vp install

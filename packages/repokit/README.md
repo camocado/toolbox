@@ -1,6 +1,6 @@
 # @camocado/repokit
 
-`rk`, the CLI that manages a Repo: a pnpm monorepo of TypeScript packages, run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, and checks the AI docs. `rk doctor` runs every check, so CI can fail on what it finds.
+`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, and checks the AI docs. `rk doctor` runs every check, so CI can fail on what it finds.
 
 `rk` works with one layout, so a Repo laid out another way has to move its folders first:
 
@@ -47,7 +47,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | --- | --- |
 | `rk pkg add @acme/widget --kind library --visibility private` | Creates a package, a Library or a CLI, with its config and a Starter's source and tests |
 | `rk dep add @acme/widget @acme/core` | Has one package depend on another |
-| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, and the packages that depend on it with it |
+| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, in every package that depends on it too |
 | `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
 | `rk doctor` | Runs every check, and fails listing each Finding |
 

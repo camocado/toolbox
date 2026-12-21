@@ -1,6 +1,6 @@
 # @camocado/clikit
 
-CliKit is a base for building command-line tools on Effect's `effect/cli`. Effect parses the command line, prints help and runs the handler. CliKit adds what a CLI's commands all need, whatever they do:
+CliKit is the base a CLI on Effect's `effect/cli` is built on. Effect parses the command line, prints help and runs the handler. CliKit adds what a CLI's commands all need, whatever they do:
 
 - **A run mode for every command.** `--json` prints the Result as one JSON value on stdout. `--no-input` never prompts: a missing answer fails, naming the flag to pass. Agents and CI can then run the CLI as people do.
 - **Questions that work with `--no-input`.** `Ask` asks for a flag or argument only when it wasn't given, and only when someone can answer.
@@ -90,7 +90,7 @@ Three submodules are left out of the root, so a CLI that doesn't import one bund
 
 | Import | Holds |
 | --- | --- |
-| `@camocado/clikit/repo` | Primitives for a CLI that works in a pnpm monorepo: its packages and their `package.json` and `tsconfig.json`, the dependency graph, the tools it uses, and files to copy from a folder of templates |
+| `@camocado/clikit/repo` | Primitives for a CLI that works in a Repo: its packages and their `package.json` and `tsconfig.json`, the dependency graph, its Toolchain, and the files of a folder for the CLI to copy |
 | `@camocado/clikit/pack` | `Pack.cli`, the options for bundling a CLI into one file with Vite+, used in its `vite.config.ts`. It needs `vite-plus` |
 | `@camocado/clikit/testing` | `TestCli`, which runs a CLI in-process and gives back its exit code and what it showed; `TestDraft`, a Draft in memory; and `TestPnpm`, which keeps a Repo made for a test on one pnpm |
 
