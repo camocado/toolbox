@@ -33,16 +33,30 @@ describe("TsConfig", () => {
     }),
   );
 
-  it.effect("sets its references and an option, and keeps comments", () =>
+  it.effect("sets its references, and keeps comments", () =>
+    Effect.gen(function* () {
+      const text = yield* edited(TsConfig.setReferences(FILE, ["../core/tsconfig.build.json"]));
+      expect(text).toBe(`{
+  // Emits the package.
+  "extends": "./base.json",
+  "compilerOptions": {
+    "strict": true // always
+  },
+  "references": [
+    { "path": "../core/tsconfig.build.json" }
+  ]
+}
+`);
+    }),
+  );
+
+  it.effect("sets an option, and keeps comments", () =>
     Effect.gen(function* () {
       const text = yield* edited(
-        Effect.gen(function* () {
-          yield* TsConfig.setReferences(FILE, ["../core/tsconfig.build.json"]);
-          yield* TsConfig.edit(FILE, (json) => ({
-            ...json,
-            compilerOptions: { strict: true, noEmit: true },
-          }));
-        }),
+        TsConfig.edit(FILE, (json) => ({
+          ...json,
+          compilerOptions: { strict: true, noEmit: true },
+        })),
       );
       expect(text).toBe(`{
   // Emits the package.
@@ -51,9 +65,7 @@ describe("TsConfig", () => {
     "strict": true, // always
     "noEmit": true
   },
-  "references": [
-    { "path": "../core/tsconfig.build.json" }
-  ]
+  "references": []
 }
 `);
     }),

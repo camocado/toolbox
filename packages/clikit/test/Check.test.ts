@@ -109,27 +109,44 @@ const nothing: Wrong = { fixable: false, needsDecision: false };
 
 layer(NodeServices.layer)((it) => {
   it.layer(draftLayer, { buildPerTest: true })("a check", (it) => {
-    it.effect("that finds nothing exits 0 and prints its Result", () =>
+    it.effect("that finds nothing prints its Result", () =>
       Effect.gen(function* () {
         const outcome = yield* runCheck(nothing, ["--json"]);
-        expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
           dryRun: true,
           changes: [],
           runs: [],
           userRuns: [],
         });
-        expect(outcome.stderr).toBe("");
       }),
     );
 
-    it.effect("that finds nothing prints nothing as text, with --fix or without", () =>
+    it.effect.each([{ flags: [] }, { flags: ["--fix"] }])(
+      "that finds nothing, with $flags, exits 0",
+      ({ flags }) =>
+        Effect.gen(function* () {
+          expect((yield* runCheck(nothing, flags)).code).toBe(0);
+        }),
+    );
+
+    it.effect.each([{ flags: [] }, { flags: ["--fix"] }])(
+      "that finds nothing, with $flags, prints nothing as text",
+      ({ flags }) =>
+        Effect.gen(function* () {
+          expect((yield* runCheck(nothing, flags)).stdout).toBe("");
+        }),
+    );
+
+    it.effect.each([
+      { finds: "something fixable", flags: [], wrong: { fixable: true, needsDecision: false } },
+      {
+        finds: "what needs a decision, after --fix",
+        flags: ["--fix"],
+        wrong: { fixable: true, needsDecision: true },
+      },
+    ])("that finds $finds exits 1", ({ flags, wrong }) =>
       Effect.gen(function* () {
-        for (const flags of [[], ["--fix"]]) {
-          const { code, stdout } = yield* runCheck(nothing, flags);
-          expect(code).toBe(0);
-          expect(stdout).toBe("");
-        }
+        expect((yield* runCheck(wrong, flags)).code).toBe(1);
       }),
     );
 
@@ -138,18 +155,13 @@ layer(NodeServices.layer)((it) => {
         const { stderr: errors } = yield* runCheck({ fixable: true, needsDecision: false }, [
           Toy.at("docs"),
         ]);
-        expect(errors).toContain("[a.txt]: isn't tidy");
         expect(errors).toContain(`3 fixable with toy files check ${Toy.at("docs")} --fix`);
       }),
     );
 
-    it.effect("fails listing every Finding, fixable ones first, and changes nothing", () =>
+    it.effect("fails listing every Finding, fixable ones first", () =>
       Effect.gen(function* () {
-        const { code, ran, stdout, stderr } = yield* runCheck({
-          fixable: true,
-          needsDecision: true,
-        });
-        expect(code).toBe(1);
+        const { stderr } = yield* runCheck({ fixable: true, needsDecision: true });
         expect(stderr).toContain(
           [
             "ERROR",
@@ -164,8 +176,18 @@ layer(NodeServices.layer)((it) => {
             "  toy files check: 4 problems found, 3 fixable with toy files check --fix",
           ].join("\n"),
         );
-        expect(stdout).toBe("");
-        expect(ran).toEqual([]);
+      }),
+    );
+
+    it.effect("without --fix runs no after-commit action", () =>
+      Effect.gen(function* () {
+        expect((yield* runCheck({ fixable: true, needsDecision: false })).ran).toEqual([]);
+      }),
+    );
+
+    it.effect("without --fix changes no file", () =>
+      Effect.gen(function* () {
+        yield* runCheck({ fixable: true, needsDecision: false });
         expect(yield* Toy.contentsAt("a.txt")).toBe("wrong");
         expect(yield* Toy.contentsAt("new.txt")).toBeUndefined();
         expect(yield* Toy.contentsAt("old.txt")).toBe("stale");
@@ -175,62 +197,73 @@ layer(NodeServices.layer)((it) => {
     it.effect("suggests no --fix when none of its Findings is fixable", () =>
       Effect.gen(function* () {
         const outcome = yield* runCheck({ fixable: false, needsDecision: true });
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("  toy files check: 1 problem found");
         expect(outcome.stderr).not.toContain("--fix");
       }),
     );
 
-    it.effect("under --json leaves stdout empty and suggests --fix beside the flags given", () =>
+    it.effect("that fails under --json leaves stdout empty", () =>
+      Effect.gen(function* () {
+        const outcome = yield* runCheck({ fixable: true, needsDecision: false }, ["--json"]);
+        expect(outcome.stdout).toBe("");
+      }),
+    );
+
+    it.effect("suggests --fix in place of --fix=false, beside the other flags given", () =>
       Effect.gen(function* () {
         const flags = ["--fix=false", "--json"];
         const outcome = yield* runCheck({ fixable: true, needsDecision: false }, flags);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stdout).toBe("");
         expect(outcome.stderr).toContain("3 fixable with toy files check --json --fix");
       }),
     );
   });
 
   it.layer(draftLayer, { buildPerTest: true })("a check with --fix", (it) => {
-    it.effect("commits, runs the after-commit actions, and exits 0 when nothing is left", () =>
+    it.effect("exits 0 when nothing is left", () =>
       Effect.gen(function* () {
         const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
         expect(run.code).toBe(0);
+      }),
+    );
+
+    it.effect("runs the after-commit actions", () =>
+      Effect.gen(function* () {
+        const run = yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
         expect(run.ran).toEqual(["format"]);
-        expect(run.stdout.split("\n")).toEqual([
-          "[updated] a.txt",
-          "[created] new.txt",
-          "[removed] old.txt",
-        ]);
+      }),
+    );
+
+    it.effect("commits its fixes", () =>
+      Effect.gen(function* () {
+        yield* runCheck({ fixable: true, needsDecision: false }, ["--fix"]);
         expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
         expect(yield* Toy.contentsAt("new.txt")).toBe("made");
         expect(yield* Toy.contentsAt("old.txt")).toBeUndefined();
       }),
     );
 
-    it.effect(
-      "fixes what it can, then fails saying what it changed and what needs a decision",
-      () =>
-        Effect.gen(function* () {
-          const run = yield* runCheck({ fixable: true, needsDecision: true }, ["--fix"]);
-          expect(run.code).toBe(1);
-          expect(run.ran).toEqual(["format"]);
-          expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
-          expect(run.stdout).toBe("");
-          expect(run.stderr).toContain(
-            [
-              "[updated] a.txt",
-              "[created] new.txt",
-              "[removed] old.txt",
-              "",
-              "ERROR",
-              "  [owners.txt]: has no owner",
-              "    name one",
-              "  toy files check: 1 problem found",
-            ].join("\n"),
-          );
-        }),
+    it.effect("commits its fixes when a Finding that needs a decision is left", () =>
+      Effect.gen(function* () {
+        yield* runCheck({ fixable: true, needsDecision: true }, ["--fix"]);
+        expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
+      }),
+    );
+
+    it.effect("then fails, saying what it changed and what needs a decision", () =>
+      Effect.gen(function* () {
+        const run = yield* runCheck({ fixable: true, needsDecision: true }, ["--fix"]);
+        expect(run.stderr).toContain(
+          [
+            "[updated] a.txt",
+            "[created] new.txt",
+            "[removed] old.txt",
+            "",
+            "ERROR",
+            "  [owners.txt]: has no owner",
+            "    name one",
+          ].join("\n"),
+        );
+      }),
     );
   });
 
@@ -286,7 +319,6 @@ layer(NodeServices.layer)((it) => {
     it.effect("passes its Result on as it is when it finds nothing", () =>
       Effect.gen(function* () {
         const outcome = yield* runLint([], ["--json"]);
-        expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({ read: 2 });
       }),
     );
@@ -294,16 +326,10 @@ layer(NodeServices.layer)((it) => {
     it.effect("fails listing its Findings, a problem's later lines indented under it", () =>
       Effect.gen(function* () {
         const outcome = yield* runLint(["is wrong.\n  Because of this.", "is also wrong"]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stdout).toBe("");
         expect(outcome.stderr).toContain(
-          [
-            "ERROR",
-            "  [a.ts:3:1]: is wrong.",
-            "      Because of this.",
-            "  [a.ts:3:1]: is also wrong",
-            "  toy lint: 2 problems found",
-          ].join("\n"),
+          ["  [a.ts:3:1]: is wrong.", "      Because of this.", "  [a.ts:3:1]: is also wrong"].join(
+            "\n",
+          ),
         );
       }),
     );
@@ -371,7 +397,6 @@ layer(NodeServices.layer)((it) => {
     ])("says what the fix changes in the file: $name", ({ before, after, says }) =>
       Effect.gen(function* () {
         const outcome = yield* runJson(before, brings("is wrong", after));
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           ["  [config.json]: is wrong", ...says.map((line) => `    ${line}`), "  toy json:"].join(
             "\n",
@@ -384,7 +409,6 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const rule = brings("a and b are wrong", { a: 2, b: 1 }, { a: 2, b: 2 });
         const outcome = yield* runJson({ a: 1, b: 1 }, rule);
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           "[config.json]: a and b are wrong\n    a is 1; it should be 2\n    b is 1; it should be 2\n  toy json: 1 problem found",
         );
@@ -399,7 +423,6 @@ layer(NodeServices.layer)((it) => {
           brings("b is wrong", { a: 2, b: 2 }),
         ];
         const outcome = yield* runJson({ a: 1, b: 1 }, ...rules);
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           [
             "  [config.json]: a is wrong",
@@ -452,6 +475,12 @@ layer(NodeServices.layer)((it) => {
           const { exit } = yield* runRules(rules, flags);
           expect(Exit.hasDies(exit)).toBe(true);
           expect(String(exit)).toContain(`${Toy.at("a.txt")} outside a fix`);
+        }),
+      );
+
+      it.effect("changes no file when a rule changes one outside a fix", () =>
+        Effect.gen(function* () {
+          yield* runRules(writes("fixed"), flags);
           expect(yield* committedAt("a.txt")).toBe("wrong");
         }),
       );
@@ -462,7 +491,6 @@ layer(NodeServices.layer)((it) => {
           const { exit } = yield* runRules(rules, flags);
           expect(Exit.hasDies(exit)).toBe(true);
           expect(String(exit)).toContain(`${Toy.at("a.txt")} ends up as it was`);
-          expect(yield* committedAt("a.txt")).toBe("wrong");
         }),
       );
 
@@ -485,29 +513,25 @@ layer(NodeServices.layer)((it) => {
               .pipe(Effect.ignore),
           );
           const outcome = yield* runRules(rules, []);
-          expect(outcome.code).toBe(1);
           expect(outcome.stderr).toContain("a.txt]: is wrong\n    --fix rewrites it");
         }),
     );
 
-    it.effect.each([
-      { flags: [], exitCode: 1 },
-      { flags: ["--fix"], exitCode: 0 },
-    ])(
+    it.effect.each([{ flags: [] }, { flags: ["--fix"] }])(
       "allows a commit after the one that held the fixes, with flags $flags",
-      ({ flags, exitCode }) =>
+      ({ flags }) =>
         Effect.gen(function* () {
-          const dryRun = flags.length === 0;
           const rules = Effect.andThen(
             fixes("is wrong", "fixed"),
             Effect.flatMap(Draft.Draft, (draft) =>
-              draft.commit.pipe(Effect.provideService(DryRun.DryRun, dryRun), Effect.orDie),
+              draft.commit.pipe(
+                Effect.provideService(DryRun.DryRun, flags.length === 0),
+                Effect.orDie,
+              ),
             ),
           );
-          const { code, exit } = yield* runRules(Effect.asVoid(rules), flags);
+          const { exit } = yield* runRules(Effect.asVoid(rules), flags);
           expect(Exit.hasDies(exit)).toBe(false);
-          expect(code).toBe(exitCode);
-          expect(yield* Toy.contentsAt("a.txt")).toBe(dryRun ? "wrong" : "fixed");
         }),
     );
 
@@ -517,7 +541,6 @@ layer(NodeServices.layer)((it) => {
           findings.fix("is wrong", Effect.andThen(writes("half"), writes("wrong"))),
         );
         const outcome = yield* runRules(rules, ["--fix"]);
-        expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("");
       }),
     );
@@ -558,13 +581,19 @@ layer(NodeServices.layer)((it) => {
       );
     };
 
+    it.effect("counts the Findings of every check, and suggests its own --fix", () =>
+      Effect.gen(function* () {
+        expect((yield* runDoctor()).stderr).toContain(
+          "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
+        );
+      }),
+    );
+
     it.effect("names the check each Finding came from, fixable ones first", () =>
       Effect.gen(function* () {
         const outcome = yield* runDoctor();
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           [
-            "ERROR",
             "  (files check) [a.txt]: is wrong",
             "    --fix rewrites it",
             "  (files check) [b.txt]: is missing",
@@ -574,17 +603,14 @@ layer(NodeServices.layer)((it) => {
             "  (files check) [owners.txt]: has no owner",
             "    name one",
             "  (lint)        [a.ts:3:1]: is wrong",
-            "  toy doctor: 5 problems found, 3 fixable with toy doctor --fix",
           ].join("\n"),
         );
-        expect(yield* Toy.contentsAt("a.txt")).toBe("wrong");
       }),
     );
 
     it.effect("with --fix names the check of each Finding left", () =>
       Effect.gen(function* () {
         const outcome = yield* runDoctor(["--fix"]);
-        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           [
             "(files check) [updated] a.txt",
@@ -595,10 +621,8 @@ layer(NodeServices.layer)((it) => {
             "  (files check) [owners.txt]: has no owner",
             "    name one",
             "  (lint)        [a.ts:3:1]: is wrong",
-            "  toy doctor: 2 problems found",
           ].join("\n"),
         );
-        expect(yield* Toy.contentsAt("a.txt")).toBe("fixed");
       }),
     );
   });

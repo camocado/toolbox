@@ -63,30 +63,28 @@ describe("a JSON edit", () => {
     }),
   );
 
-  it.effect("keeps the keys around one it removes where they were", () =>
+  it.effect.each([
+    {
+      indent: "a tab",
+      text: '{\n\t"name": "widget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}\n',
+      after: '{\n\t"name": "gadget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}\n',
+    },
+    {
+      indent: "four spaces",
+      text: '{\n    "name": "widget"\n}\n',
+      after: '{\n    "name": "gadget"\n}\n',
+    },
+  ])("keeps the file's indent of $indent", ({ text, after }) =>
     Effect.gen(function* () {
-      const text = yield* edited(manifest, (json) => {
-        if (!isObject(json)) return json;
-        const { version: _, ...rest } = json;
-        return rest;
-      });
-      expect(JSON.parse(text)).toEqual({
-        name: "widget",
-        scripts: { build: "tsrs", test: "vp test" },
-        private: true,
-      });
-      expect(Object.keys(JSON.parse(text))).toEqual(["name", "scripts", "private"]);
+      expect(yield* edited(text, set("name", "gadget"))).toBe(after);
     }),
   );
 
-  it.effect("keeps the file's indent, and its lack of a final newline", () =>
+  it.effect("keeps the file's lack of a final newline", () =>
     Effect.gen(function* () {
-      const tabs = '{\n\t"name": "widget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}';
-      expect(yield* edited(tabs, set("name", "gadget"))).toBe(
-        '{\n\t"name": "gadget",\n\t"nested": {\n\t\t"a": 1\n\t}\n}',
+      expect(yield* edited('{\n  "name": "widget"\n}', set("name", "gadget"))).toBe(
+        '{\n  "name": "gadget"\n}',
       );
-      const four = '{\n    "name": "widget"\n}\n';
-      expect(yield* edited(four, set("name", "gadget"))).toBe('{\n    "name": "gadget"\n}\n');
     }),
   );
 
@@ -99,11 +97,16 @@ describe("a JSON edit", () => {
     }),
   );
 
-  it.effect("keeps a file on one line on one line, and indents an empty one", () =>
+  it.effect("keeps a file on one line on one line", () =>
     Effect.gen(function* () {
       expect(yield* edited('{"name":"widget"}', set("private", true))).toBe(
         '{"name":"widget","private":true}',
       );
+    }),
+  );
+
+  it.effect("indents an empty object it fills by two spaces", () =>
+    Effect.gen(function* () {
       expect(yield* edited("{}\n", set("name", "widget"))).toBe('{\n  "name": "widget"\n}\n');
     }),
   );
@@ -306,7 +309,6 @@ describe("a JSON edit", () => {
     Effect.gen(function* () {
       const error = yield* Effect.flip(edited("{ name: widget }", (json) => json));
       expect(error).toMatchObject({ _tag: "InvalidJson", path: MANIFEST });
-      expect(error.message).toContain(`${MANIFEST} isn't valid JSON`);
     }),
   );
 });

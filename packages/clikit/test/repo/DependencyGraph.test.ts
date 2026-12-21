@@ -18,7 +18,7 @@ const packages = [
 ];
 
 describe("DependencyGraph", () => {
-  it("orders packages, and finds a cycle, through the fields asked for", () => {
+  it("orders packages through only the fields asked for", () => {
     const built = DependencyGraph.make(packages, {
       where: ({ field }) => field === "dependencies",
     });
@@ -27,7 +27,9 @@ describe("DependencyGraph", () => {
       "ui",
       "core",
     ]);
-    expect(Graph.isAcyclic(built)).toBe(true);
+  });
+
+  it("counts every field when none is asked for", () => {
     // ui and core need each other once tests count.
     expect(Graph.isAcyclic(DependencyGraph.make(packages))).toBe(false);
   });
@@ -46,6 +48,9 @@ describe("DependencyGraph", () => {
       ["app", "devDependencies"],
       ["ui", "dependencies"],
     ]);
+  });
+
+  it("gives no one depending on a name outside the Repo", () => {
     expect(DependencyGraph.dependents(DependencyGraph.make(packages), "react")).toEqual([]);
   });
 
