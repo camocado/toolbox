@@ -16,6 +16,7 @@
  */
 import { createRequire } from "node:module";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -162,6 +163,16 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
     }),
   ).pipe(
     Effect.mapError((cause) => StepFailed.make({ step: labelOf(command), output: String(cause) })),
+    // DIAGNOSTIC (#263): how long each step takes on Windows. Remove before merging.
+    Effect.timed,
+    Effect.tap(([duration, result]) =>
+      Effect.sync(() =>
+        process.stderr.write(
+          `[release-check] step ${Duration.toMillis(duration)}ms exit ${result.exitCode}: ${labelOf(command)}\n`,
+        ),
+      ),
+    ),
+    Effect.map(([, result]) => result),
   );
 });
 

@@ -32,7 +32,9 @@ const ownRepo = <A, E, R>(self: Effect.Effect<A, E, R>) =>
 const REPOKIT = "@camocado/repokit";
 
 // Each test runs real processes, such as an install or a build, which can pass the 5-second default on CI.
-vi.setConfig({ testTimeout: 60_000 });
+// DIAGNOSTIC (#263): one test at a time on Windows, with room to finish, to time each step.
+const WINDOWS = process.platform === "win32";
+vi.setConfig({ testTimeout: WINDOWS ? 600_000 : 60_000, hookTimeout: WINDOWS ? 120_000 : 10_000 });
 
 /** Every file under `dir`, relative to it. */
 const filesUnder = Effect.fnUntraced(function* (dir: string) {
@@ -212,7 +214,7 @@ const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
   yield* succeeds(["test", "run", `packages/${folder}`]);
 });
 
-layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: true })(
+layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: !WINDOWS })(
   "release check",
   (it) => {
     describe("the tarballs", () => {
