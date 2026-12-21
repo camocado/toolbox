@@ -17,4 +17,6 @@ const times = Array.from({ length: runs }, () => run([]).ms).sort((a, b) => a - 
 const q = (p) => times[Math.round(p * (times.length - 1))].toFixed(0);
 const hook = fileURLToPath(new URL("./count-hook.mjs", import.meta.url));
 const modules = run(["--import", hook]).stderr.match(/MODULES .*/)?.[0];
-console.log(`runs=${runs} median=${q(0.5)}ms p25=${q(0.25)} p75=${q(0.75)} min=${q(0)} max=${q(1)} ${modules}`);
+console.log(
+  `runs=${runs} median=${q(0.5)}ms p25=${q(0.25)} p75=${q(0.75)} min=${q(0)} max=${q(1)} ${modules}`,
+);

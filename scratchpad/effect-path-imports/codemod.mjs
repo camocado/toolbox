@@ -32,13 +32,18 @@ for (const file of process.argv.slice(2)) {
     if (!BARRELS.has(spec)) return whole;
     const lines = [];
     const functions = [];
-    for (const raw of list.split(",").map((s) => s.trim()).filter(Boolean)) {
+    for (const raw of list
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)) {
       const m = /^(type\s+)?(\w+)(?:\s+as\s+(\w+))?$/.exec(raw);
       if (!m) throw new Error(`${file}: can't read specifier "${raw}" from "${spec}"`);
       const [, itemType, name, alias] = m;
       const isType = Boolean(declType || itemType);
       if (spec === "effect" && ROOT_FUNCTIONS.has(name)) {
-        functions.push(`${isType && !declType ? "type " : ""}${alias ? `${name} as ${alias}` : name}`);
+        functions.push(
+          `${isType && !declType ? "type " : ""}${alias ? `${name} as ${alias}` : name}`,
+        );
         continue;
       }
       lines.push(`import${isType ? " type" : ""} * as ${alias ?? name} from "${spec}/${name}";`);
@@ -53,7 +58,7 @@ for (const file of process.argv.slice(2)) {
   // Drop an import the rewrite duplicated, such as a second `import * as Effect from "effect/Effect"`.
   const deduped = header
     .split("\n")
-    .filter((line, i, all) => !(line.startsWith("import") && all.indexOf(line) !== i))
+    .filter((line, i, all) => !(/^import .* from ".*";$/.test(line) && all.indexOf(line) !== i))
     .join("\n");
   const next = deduped + source.slice(end);
   if (next === source) continue;
