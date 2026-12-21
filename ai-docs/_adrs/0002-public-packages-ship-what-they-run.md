@@ -16,4 +16,4 @@ A CLI builds to one bundle with every dependency inside, Effect included. A Libr
 - A bundled CLI has its own copy of Effect, so it can't share Effect objects with a Repo's code: `instanceof`, `Schema.is` and service lookups fail between two copies, without an error.
 - Pack with pnpm, never npm, which leaves `workspace:` and `catalog:` ranges as they are.
 
-[CLIKIT.md](../CLIKIT.md) has how each kind is built.
+[repokit/PACKAGES.md](../repokit/PACKAGES.md) has how each kind is built.

@@ -1,0 +1,10 @@
+# Prompting
+
+One mechanism, `Ask`, asked from the handler ([ADR-0001](../_adrs/0001-one-prompting-mechanism.md)). `Ask.ts` documents each question, its marks and its refusals; `Spacing.ts` the blank lines around them.
+
+- **Not Effect's fallbacks.** `withFallbackPrompt`, `withFallbackConfig` and `withDefault` run while the command line parses, the mechanism ADR-0001 doesn't use, and `CommandSpec` reports them as `fallbacks`. A question also asks what no parameter falls back to, such as a confirmation.
+- **A confirmation's strictness is the command's**: `Ask.Confirm` for the convenient one, `Ask.ConfirmToggle` for a change that is hard to undo, `Ask.ConfirmTyped` for one that can't be undone. None takes `initial`, so Enter alone never confirms.
+- **A Select or a switch**: a Select when the answers need explaining, so each is read where it is picked. Neither is a confirmation, which asks leave to act: its no stops the command, and `--auto-confirm` or a dry run skips it.
+- **Extending a prompt** ([ADR-0004](../_adrs/0004-clikit-extends-effect-cli-only-where-effect-cant.md)): use Effect's as it is when it does the job. Wrap it to change the words, the default, the validation or the answer, as `Ask.ConfirmTyped` wraps `Prompt.String`. Draw one on `Prompt.Custom` to change what is drawn or what the keys do, as `internal/describedSelect.ts` does: it then owns its keys, paging and redrawing, and `internal/ansi.ts` measures and wraps.
+- **Styled text**: Effect's prompts count escape codes as width when they erase, so their messages and descriptions stay plain. Only the Select with descriptions, which is CliKit's own, and `textBefore` may be styled.
+- **Spacing** is a `Context.Reference` shaped like Effect's `CliConfig`, not Effect's `Config`, which reads the environment: spacing is the author's choice. It is a module of its own because CliKit's one other setting, `rootMarker`, stays on `CliKit.layer`. A setting with a default that belongs to no module is the time to add a settings module, shaped like `CliConfig`.

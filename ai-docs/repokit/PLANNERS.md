@@ -1,0 +1,18 @@
+# Planners and checks
+
+## Planners
+
+Every command that changes files plans and commits through the Draft. A handler never reads the dry run and never runs a tool itself: it calls a planner, confirms or stops, then commits. `internal/commands/pkg/rm.ts` is a short example.
+
+- **A planner refuses before it holds anything** (`internal/repo/plan.ts`), so a yes is never followed by a refusal, and a commit fails only when the disk or a tool does.
+- **The order of `runRules` matters**: publish fields are derived from `exports`, so internals are blocked first, and the rules that add `exports` for source imports come after. A planner that changes a package ends with the same rules through `sync`, which applies the fixes and drops the Findings. The rules about the Repo itself, the `peers` catalog and the `vite` override, fix nothing, so only `Plan.check` runs them.
+- **Every file is read through the Draft** (`Members`), so a step sees what earlier steps changed, committed or not. A package created this run isn't listed: `Members.at` reads it.
+- **Tools run after the plan, in one place** (`withTools` in `repo.ts`): `vp install` when the plan relinks, then `vp fmt` over each written file. Under `--no-install` both are left to the user, since the format loads config only the install links.
+- **`RepoError.draftFailed`** goes on every handler that commits, so a file the Draft couldn't read or write is printed as `FileSystemFailed`.
+
+## Checks
+
+A new check is its own command, the `check` of its group, and is added to `doctor`, which labels it with the group's name (`Check.named`).
+
+- **A check that finds nothing says what holds**, as `[pass]` lines (`commands/passed.ts`), so a healthy `doctor` run shows each check ran. `Draft.outputText` alone prints nothing for an empty Result.
+- **`pkg check`** runs its rules over every package, and two over the workspace file: the `peers` catalog and the `vite` override.
