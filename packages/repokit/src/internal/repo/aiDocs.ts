@@ -1,6 +1,7 @@
 /**
- * The rules of `ai-doc check`: what the AI docs point at is there, and each
- * router links to what is beside it. Where the AI docs are is a convention.
+ * The rules of `ai-doc check`: what the AI docs point at is there, a package's
+ * Usage docs point at nothing outside it, and each router links to what is
+ * beside it. Where the AI docs are is a convention.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -82,8 +83,25 @@ interface Doc {
   readonly location: string;
   /** The folder it is in, absolute. */
   readonly dir: string;
+  /**
+   * The package it ships in, absolute, when it is one's Usage docs: a link out
+   * of it works here, and breaks once the package is installed.
+   */
+  readonly shipsIn: Option.Option<string>;
   readonly pointers: Markdown.Pointers;
 }
+
+/**
+ * The package `file`, from the root, ships in: the folder its first
+ * `ai-docs/` under `packages/` is in. None for a file elsewhere.
+ */
+const packageOf = (file: string): Option.Option<string> => {
+  const [first, ...rest] = file.split("/");
+  return Array.findFirstIndex(rest, (one) => one === AI_DOCS_FOLDER).pipe(
+    Option.filter((at) => first === Workspaces.MANAGED && at > 0),
+    Option.map((at) => [first, ...rest.slice(0, at)].join("/")),
+  );
+};
 
 /** Links and images lead to a file or folder in the Repo. */
 const checkPaths = Effect.fnUntraced(function* (options: {
@@ -91,10 +109,12 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   readonly doc: Doc;
 }) {
   const { root, doc } = options;
-  const { location, dir, pointers } = doc;
+  const { location, dir, shipsIn, pointers } = doc;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
+  const isUnder = (target: string, folder: string) =>
+    target === folder || target.startsWith(`${folder}${path.sep}`);
   const pointing = [
     ...pointers.links.map((url) => ({ url, says: "links to" })),
     ...pointers.images.map((url) => ({ url, says: "shows the image" })),
@@ -103,11 +123,24 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     for (const to of pathOf(url)) {
       const target = path.resolve(dir, to);
       // Outside the Repo, what is there differs by machine.
-      const isOutside = target !== root && !target.startsWith(`${root}${path.sep}`);
-      if (isOutside || !(yield* draft.exists(target))) {
+      if (!isUnder(target, root)) {
         yield* findings.report({
           location,
-          problem: `${says} ${url}, which ${isOutside ? "is outside the repo" : "doesn't exist"}`,
+          problem: `${says} ${url}, which is outside the repo`,
+          fix: Findings.manual("point it at a file that exists, or remove it"),
+        });
+      } else if (Option.exists(shipsIn, (dir) => !isUnder(target, dir))) {
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which is outside the package`,
+          fix: Findings.manual(
+            "point it at a file in the package, which is all that ships, or remove it",
+          ),
+        });
+      } else if (!(yield* draft.exists(target))) {
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which doesn't exist`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
       }
@@ -215,6 +248,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
     const doc: Doc = {
       location,
       dir: path.dirname(location),
+      shipsIn: Option.map(packageOf(file), inRoot),
       pointers: Markdown.pointersIn(text),
     };
     yield* checkPaths({ root, doc });

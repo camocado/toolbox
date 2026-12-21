@@ -40,6 +40,7 @@ import * as PublishFields from "./publishFields.ts";
 import * as RepoDependencies from "./repoDependencies.ts";
 import * as SourceImports from "./sourceImports.ts";
 import * as Starters from "./starters.ts";
+import * as UsageDocs from "./usageDocs.ts";
 import * as ViteConfigs from "./viteConfigs.ts";
 import * as ViteOverride from "./viteOverride.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
@@ -385,6 +386,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
             Effect.as(false),
           );
     yield* licenseRules({ member, manifest, root });
+    yield* UsageDocs.check(member.dir);
     return addsClikit;
   });
   const held = alone ? members.filter(({ dir }) => dir === created) : members;
@@ -790,12 +792,20 @@ const ensurePublishable = (
 
 /**
  * The step `pkg add --public` and `pkg make-public` share: drop `private` from
- * the member's manifest, then sync so it gains everything a public package carries.
+ * the member's manifest, then sync so it gains everything a public package
+ * carries, and give it a starter for the Usage docs `check` asks of it.
  */
-const publish = Effect.fnUntraced(function* (dir: string) {
+const publish = Effect.fnUntraced(function* (options: {
+  readonly dir: string;
+  /** Its `package.json` name, once public. */
+  readonly packageName: string;
+}) {
+  const { dir, packageName } = options;
   const path = yield* Path.Path;
+  const { root } = yield* Members.Members;
   yield* PackageJson.edit(path.join(dir, "package.json"), ({ private: _private, ...json }) => json);
   yield* sync({ created: dir });
+  yield* UsageDocs.plan({ root, dir, packageName });
 });
 
 /**
@@ -842,7 +852,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
       yield* draft.writeFileString(file, renamed);
     }
   }
-  yield* publish(dir);
+  yield* publish({ dir, packageName: to });
   return { from, to } satisfies MakePublic;
 });
 
@@ -945,7 +955,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     });
   }
   yield* visibility === "public"
-    ? publish(packagePath)
+    ? publish({ dir: packagePath, packageName })
     : sync({ created: packagePath, alone: true });
   return { packageName, packagePath } satisfies Create;
 });

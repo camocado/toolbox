@@ -6,6 +6,7 @@ The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-d
 
 - **Git says which files there are** (`gitFiles.ts`), so an ignored file is never scanned. A Repo with none of `ai-docs/`, `packages/` and `work/` runs no git.
 - **Only inline links are checked**, `[text](path)`, the form AI docs use: Effect's `MarkdownParser` reads a reference link as text. It gives no line for a link either, so a Finding quotes the link as written, to search for.
+- **A package's Usage docs link only inside the package**: a link from its `ai-docs/` to anywhere else in the Repo resolves here, and breaks once the package is installed. The package is the folder the first `ai-docs/` under `packages/` is in, as `PATTERNS` finds them, so its README, at `../README.md`, is in it.
 - **A `ROUTER.md` links to each Markdown file and folder beside it.** A `.ts` file beside it needs no line: the doc that uses it links to it.
 
 ## `area add` and `area rm`

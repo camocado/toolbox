@@ -86,6 +86,15 @@ const SET_UP = {
     '{ "privateScope": "@repo", "publicScope": "@acme", "tsCompiler": "tsrs", "effectTsGo": true }\n',
 };
 
+/**
+ * What a package made public adds to a Repo with no `ai-docs/`: the routers
+ * that lead from there to its Usage docs, in the folder of its unscoped name.
+ */
+const USAGE_DOCS_LINKS = (name: string) => [
+  { _tag: "Create", path: `/repo/ai-docs/${name}/ROUTER.md` },
+  { _tag: "Create", path: "/repo/ai-docs/ROUTER.md" },
+];
+
 /** `@acme/a` depending on `@acme/b`, as `dep add` leaves them. */
 const LINKED = {
   ...TestRepo.PACKAGES,
@@ -1428,7 +1437,12 @@ layer(NodeServices.layer)((it) => {
       {
         visibility: "public",
         name: "@acme/widget",
-        files: [...created, create("tsconfig.build.json")],
+        files: [
+          ...created,
+          create("tsconfig.build.json"),
+          create("ai-docs/ROUTER.md"),
+          ...USAGE_DOCS_LINKS("widget"),
+        ],
         manifest: {
           name: "@acme/widget",
           version: "0.0.0",
@@ -1720,6 +1734,7 @@ layer(NodeServices.layer)((it) => {
       const privateCli = {
         visibility: "private",
         files: privateFiles,
+        inRoot: [],
         manifest: {
           ...shared,
           name: "@repo/my-cli",
@@ -1729,7 +1744,8 @@ layer(NodeServices.layer)((it) => {
       };
       const publicCli = {
         visibility: "public",
-        files: [...privateFiles, "bin/bin.mjs", "vite.config.ts"],
+        files: [...privateFiles, "bin/bin.mjs", "vite.config.ts", "ai-docs/ROUTER.md"],
+        inRoot: USAGE_DOCS_LINKS("my-cli"),
         manifest: {
           ...shared,
           name: "@acme/my-cli",
@@ -1760,15 +1776,19 @@ layer(NodeServices.layer)((it) => {
           (entries): Readonly<Record<string, string>> => Object.fromEntries(entries),
         );
 
-      it.effect.each(clis)("that is $visibility has exactly its files", ({ visibility, files }) =>
-        Effect.gen(function* () {
-          const { commits, repo } = yield* inMemory();
-          expect((yield* run(repo, addCli(visibility))).code).toBe(0);
-          const changes = (yield* commits).flatMap((commit) => commit.changes);
-          expect(changes.map((change) => JSON.stringify(change)).sort()).toEqual(
-            files.map((file) => JSON.stringify({ _tag: "Create", path: `${dir}/${file}` })).sort(),
-          );
-        }),
+      it.effect.each(clis)(
+        "that is $visibility has exactly its files",
+        ({ visibility, files, inRoot }) =>
+          Effect.gen(function* () {
+            const { commits, repo } = yield* inMemory();
+            expect((yield* run(repo, addCli(visibility))).code).toBe(0);
+            const changes = (yield* commits).flatMap((commit) => commit.changes);
+            expect(changes.map((change) => JSON.stringify(change)).sort()).toEqual(
+              [...files.map((file) => ({ _tag: "Create", path: `${dir}/${file}` })), ...inRoot]
+                .map((change) => JSON.stringify(change))
+                .sort(),
+            );
+          }),
       );
 
       it.effect.each(clis)(
@@ -2130,6 +2150,41 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "writes a starter for its Usage docs, linked from ai-docs/, as ai-doc check wants",
+      () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory();
+          expect((yield* addPublic(repo, "@acme/widget")).code).toBe(0);
+          const text = (file: string) => repo.draft.readFileString(`/repo/${file}`);
+          expect(yield* text("packages/widget/ai-docs/ROUTER.md")).toBe(
+            "# @acme/widget\n\nThe Usage docs of `@acme/widget`, for an agent using it in another Repo. They ship with the package, so each link leads to a file in it.\n",
+          );
+          expect(yield* text("ai-docs/widget/ROUTER.md")).toBe(
+            [
+              "# widget",
+              "",
+              "`packages/widget`, the Public package `@acme/widget`.",
+              "",
+              "- [Usage docs](../../packages/widget/ai-docs/ROUTER.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
+              "",
+            ].join("\n"),
+          );
+          expect(yield* text("ai-docs/ROUTER.md")).toBe(
+            "# AI Docs\n\n- [widget/](./widget/ROUTER.md): `@acme/widget`. Open before working on it.\n",
+          );
+          const written = yield* Effect.forEach(
+            (yield* commits).flatMap(({ changes }) => changes),
+            ({ path }) =>
+              Effect.map(repo.draft.readFileString(path), (text) => [path, text] as const),
+          );
+          const after = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
+          });
+          expect((yield* run(after.repo, ["ai-doc", "check"])).stderr).toBe("");
+        }),
+    );
+
     it.effect.each([
       {
         name: "@repo/widget",
@@ -2242,6 +2297,8 @@ layer(NodeServices.layer)((it) => {
     const changes = [
       { _tag: "Update", path: "/repo/packages/foo/package.json" },
       { _tag: "Create", path: "/repo/packages/foo/tsconfig.build.json" },
+      { _tag: "Create", path: "/repo/packages/foo/ai-docs/ROUTER.md" },
+      ...USAGE_DOCS_LINKS("foo"),
     ];
 
     it.effect("renames the package into the public scope, and says so", () =>
@@ -2298,6 +2355,68 @@ layer(NodeServices.layer)((it) => {
         });
         expect((yield* manifest("packages/foo")).name).toBe(dryRun ? "@repo/foo" : "@acme/foo");
       }),
+    );
+
+    it.effect(
+      "links its Usage docs from ai-docs/ROUTER.md after its last line to a folder's router",
+      () =>
+        Effect.gen(function* () {
+          const router = "/repo/ai-docs/ROUTER.md";
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              [router]: [
+                "# AI Docs",
+                "",
+                "- [GLOSSARY.md](./GLOSSARY.md): terms.",
+                "- [a/](./a/ROUTER.md): a.",
+                "- [_adrs/](./_adrs/): decisions.",
+                "",
+              ].join("\n"),
+            },
+          });
+          expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+          expect((yield* repo.draft.readFileString(router)).split("\n")).toEqual([
+            "# AI Docs",
+            "",
+            "- [GLOSSARY.md](./GLOSSARY.md): terms.",
+            "- [a/](./a/ROUTER.md): a.",
+            "- [foo/](./foo/ROUTER.md): `@acme/foo`. Open before working on it.",
+            "- [_adrs/](./_adrs/): decisions.",
+            "",
+          ]);
+        }),
+    );
+
+    it.effect(
+      "keeps the package's own Usage docs, and adds only the lines missing in ai-docs/",
+      () =>
+        Effect.gen(function* () {
+          const own = "/repo/packages/foo/ai-docs/ROUTER.md";
+          const folder = "/repo/ai-docs/foo/ROUTER.md";
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              [own]: "# Foo\n",
+              "/repo/ai-docs/ROUTER.md": "# AI Docs\n\n- [foo/](./foo/ROUTER.md): foo.\n",
+              [folder]: "# foo\n\n- [NOTES.md](./NOTES.md): notes.\n",
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo", "--json"]);
+          expect(outcome.code).toBe(0);
+          const changed = JSON.parse(outcome.stdout).changes.map(
+            ({ path }: { path: string }) => path,
+          );
+          expect(changed.filter((path: string) => path.includes("ai-docs"))).toEqual([folder]);
+          expect((yield* repo.draft.readFileString(folder)).split("\n")).toEqual([
+            "# foo",
+            "",
+            "- [NOTES.md](./NOTES.md): notes.",
+            "- [Usage docs](../../packages/foo/ai-docs/ROUTER.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
+            "",
+          ]);
+          expect(yield* repo.draft.readFileString(own)).toBe("# Foo\n");
+        }),
     );
 
     it.effect("on a package that is already public, succeeds and changes nothing", () =>
@@ -3115,6 +3234,7 @@ layer(NodeServices.layer)((it) => {
                 [`${dir}/package.json`]: cliManifest({
                   bin: { c: "./src/bin.ts", cc: "./src/bin.ts" },
                 }),
+                [`${dir}/ai-docs/ROUTER.md`]: "# @acme/c\n",
               },
               patterns: ["packages/*", "packages/tools/*"],
             });
@@ -3272,6 +3392,38 @@ layer(NodeServices.layer)((it) => {
             files: { ...TestRepo.PACKAGES, ...TestRepo.publicPackage("c") },
           });
           expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);
+        }),
+      );
+    });
+
+    describe("a public package's Usage docs", () => {
+      const ROUTER = "/repo/packages/a/ai-docs/ROUTER.md";
+
+      it.effect("are reported missing, which --fix leaves, and fails", () =>
+        Effect.gen(function* () {
+          const { [ROUTER]: _router, ...files } = TestRepo.PACKAGES;
+          const { commits, repo } = yield* inMemory({ files });
+          const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            [
+              "  [packages/a/ai-docs/ROUTER.md]: a public package has no Usage docs",
+              "    write them, starting there, for an agent using the package in another Repo",
+            ].join("\n"),
+          );
+          expect(problemsIn(outcome.stderr)).toHaveLength(1);
+          expect(yield* commits).toEqual([]);
+        }),
+      );
+
+      it.effect("aren't asked of a Repo with no public package", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: { ...TestRepo.EMPTY, ...TestRepo.privatePackage("foo") },
+          });
+          const outcome = yield* run(repo, ["pkg", "check"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
         }),
       );
     });
@@ -4662,6 +4814,49 @@ layer(NodeServices.layer)((it) => {
       );
     });
 
+    describe("a package's Usage docs, which ship in it", () => {
+      it.effect("find a link that leaves the package, whether or not it leads to a file", () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs(
+            { "A.md": "" },
+            {
+              others: {
+                "packages/a/README.md": "",
+                "packages/tooling/b/ai-docs/B.md":
+                  "[x](../../../../ai-docs/A.md) [x](../../../a/README.md) [x](../../gone.md) ![x](../../../a/README.md)",
+              },
+            },
+          );
+          expect(yield* findingsIn(repo)).toEqual([
+            "[packages/tooling/b/ai-docs/B.md]: links to ../../../../ai-docs/A.md, which is outside the package",
+            "[packages/tooling/b/ai-docs/B.md]: links to ../../../a/README.md, which is outside the package",
+            "[packages/tooling/b/ai-docs/B.md]: links to ../../gone.md, which is outside the package",
+            "[packages/tooling/b/ai-docs/B.md]: shows the image ../../../a/README.md, which is outside the package",
+          ]);
+          const { stderr } = yield* run(repo, ["ai-doc", "check"]);
+          expect(stderr).toContain(
+            "which is outside the package\n    point it at a file in the package, which is all that ships, or remove it",
+          );
+        }),
+      );
+
+      it.effect("take a link to the package's README, a file beside them, or a heading", () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs(
+            {},
+            {
+              others: {
+                "packages/a/README.md": "",
+                "packages/a/ai-docs/A.md": "[x](../README.md) [x](./B.md#part) [x](#part)",
+                "packages/a/ai-docs/B.md": "",
+              },
+            },
+          );
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+    });
+
     describe("scans", () => {
       const broken = "[x](./gone.md)";
       const gone = (file: string) => `[${file}]: links to ./gone.md, which doesn't exist`;
@@ -5844,6 +6039,7 @@ layer(NodeServices.layer)((it) => {
           name: "@acme/foo",
           exports: { ".": "./src/index.ts" },
         }),
+        "packages/foo/ai-docs/ROUTER.md": "# @acme/foo\n",
       };
 
       it.effect("run through a symlink to the Repo, writes under the Repo's real path", () =>
@@ -6004,7 +6200,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("a check that passed is green", () =>
       Effect.gen(function* () {
-        const { repo } = yield* inMemory();
+        const { repo } = yield* inMemory({ files: TestRepo.EMPTY });
         const outcome = yield* run(repo, ["ai-doc", "check"], { colors: true });
         expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("[\x1b[32mpass\x1b[39m] No Markdown files to check");
@@ -6050,6 +6246,9 @@ layer(NodeServices.layer)((it) => {
           heading,
           `  ${yellow("update")} ${code("packages/foo/package.json")}`,
           `  ${green("create")} ${code("packages/foo/tsconfig.build.json")}`,
+          `  ${green("create")} ${code("packages/foo/ai-docs/ROUTER.md")}`,
+          `  ${green("create")} ${code("ai-docs/foo/ROUTER.md")}`,
+          `  ${green("create")} ${code("ai-docs/ROUTER.md")}`,
           ...tools,
         ]);
         expect(removed.stdout.split("\n")).toEqual([
