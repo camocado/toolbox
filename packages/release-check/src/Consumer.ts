@@ -130,10 +130,15 @@ const SETTINGS = ["--private-scope", "@acme", "--public-scope", "@acme-public"];
  */
 const TOOL_PACKAGES = ["tsrs", "@effect/tsgo", "vite-plus"];
 
+/** The package `vp` is installed from. */
+const VITE_PLUS = "vite-plus";
+
 const Manifest = Schema.Struct({
   name: Schema.String,
   version: Schema.String,
   private: Schema.optional(Schema.Boolean),
+  /** Each bin's script, or, as one path, the script of the one bin named after the package. */
+  bin: Schema.optional(Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
 });
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
 
@@ -339,9 +344,6 @@ const installAlone = Effect.fnUntraced(function* (options: {
   return dir;
 });
 
-const BinManifest = Schema.Struct({ bin: Schema.Record(Schema.String, Schema.String) });
-const decodeBinManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(BinManifest));
-
 /**
  * The script a package installed in `dir` runs as `bin`, by its manifest. It is
  * run with `node`, as the shim in `node_modules/.bin` does: on Windows that shim
@@ -356,7 +358,14 @@ const binScript = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const installed = path.join(options.dir, "node_modules", options.name);
   const text = yield* fs.readFileString(path.join(installed, "package.json"));
-  const script = (yield* decodeBinManifest(text)).bin[options.bin];
+  const { name, bin } = yield* decodeManifest(text);
+  const script =
+    typeof bin === "string"
+      ? // A bin given as one path is named after the package, without its scope.
+        name.replace(/^@[^/]+\//, "") === options.bin
+        ? bin
+        : undefined
+      : bin?.[options.bin];
   if (script === undefined) {
     return yield* StepFailed.make({
       step: `find ${options.bin} in ${options.name}`,
@@ -452,7 +461,7 @@ export const makeRepo = Effect.gen(function* () {
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
   const rkScript = yield* binScript({ dir: rkAlone, name: REPOKIT, bin: "rk" });
-  const vpScript = yield* binScript({ dir: consumer, name: "vite-plus", bin: "vp" });
+  const vpScript = yield* binScript({ dir: consumer, name: VITE_PLUS, bin: "vp" });
   yield* run(
     ChildProcess.make("node", [rkScript, "init", ...SETTINGS, "--no-input"], { cwd: consumer }),
   );

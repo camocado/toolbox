@@ -434,7 +434,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
       ]) {
         it.effect(`a CLI's build fails naming a dependency's package.json that ${what}`, () =>
           Effect.gen(function* () {
-            const path = yield* Path.Path;
             const { rk } = yield* Consumer.Consumer;
             const dir = yield* writeCli({
               name: "broken-dependency",
@@ -446,13 +445,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             });
             const built = yield* buildCli("broken-dependency");
             expect(built.exitCode).not.toBe(0);
-            const manifestPath = path.join(
-              "broken-dependency",
-              "node_modules",
-              "broken",
-              "package.json",
+            // As `/` paths, whatever separator the platform names files with.
+            expect((built.stdout + built.stderr).replaceAll("\\", "/")).toContain(
+              `broken-dependency/node_modules/broken/package.json ${problem}`,
             );
-            expect(built.stdout + built.stderr).toContain(`${manifestPath} ${problem}`);
           }).pipe(ownRepo),
         );
       }
