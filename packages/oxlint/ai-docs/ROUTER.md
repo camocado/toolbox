@@ -4,3 +4,4 @@ The Usage docs of `@camocado/oxlint`: oxlint rules, as the `camocado` plugin, th
 
 - [GLOSSARY.md](./GLOSSARY.md): the words the rules' messages use. Read before fixing what a rule reports in one of them.
 - [RULES.md](./RULES.md): for each rule, which fix to pick, and when turning it off is right. Open when `vp lint` reports a `camocado/` rule.
+- [effectForms.ts](./effectForms.ts): a tagged error, a type ID and a context key in the form `tagged-errors`, `effect-ids` and `type-id-identity` want.

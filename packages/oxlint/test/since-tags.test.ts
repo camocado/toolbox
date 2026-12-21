@@ -1,7 +1,7 @@
 import * as SinceTags from "#src/internal/rules/since-tags";
 import * as Tester from "./utils/tester.ts";
 
-/** A Public Effect Library: it has `exports`, lists `effect`, and isn't private. */
+/** A Public Effect Library: it has `exports`, `effect` installs with it, and it isn't private. */
 const pkg = Tester.inPackage({
   name: "@acme/a",
   exports: { "./*": "./src/*.ts" },
@@ -16,6 +16,16 @@ const testFile = pkg("test", "Ask.test.ts");
 
 /** A Library that doesn't list `effect`, whose docs needn't take Effect's form. */
 const plainPkg = Tester.inPackage({ name: "@acme/plain", exports: { "./*": "./src/*.ts" } });
+
+/**
+ * A Library that lists `effect` only in `devDependencies`, for its tests or
+ * docs: `effect` doesn't install with it, so its `src/` isn't Effect code.
+ */
+const devEffectPkg = Tester.inPackage({
+  name: "@acme/dev-effect",
+  exports: { "./*": "./src/*.ts" },
+  devDependencies: { effect: "^4.0.0" },
+});
 
 /** A private Effect Library, which is never versioned. */
 const privatePkg = Tester.inPackage({
@@ -77,6 +87,8 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     // A Library that isn't Effect code, its public modules and entry points alike.
     { code: UNTAGGED, filename: plainPkg("src", "Ask.ts") },
     { code: UNTAGGED, filename: plainPkg("src", "index.ts") },
+    { code: UNTAGGED, filename: devEffectPkg("src", "Ask.ts") },
+    { code: UNTAGGED, filename: devEffectPkg("src", "index.ts") },
     // A private Library, which never ships, so has no version to give.
     { code: UNTAGGED, filename: privatePkg("src", "Ask.ts") },
     { code: UNTAGGED, filename: privatePkg("src", "index.ts") },

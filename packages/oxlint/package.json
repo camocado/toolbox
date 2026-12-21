@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@effect/vitest": "catalog:effect",
+    "effect": "catalog:effect",
     "vite-plus": "catalog:tooling"
   },
   "peerDependencies": {

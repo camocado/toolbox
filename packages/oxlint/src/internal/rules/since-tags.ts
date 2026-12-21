@@ -154,7 +154,7 @@ export const rule = defineRule({
         const listing = owner === undefined ? undefined : Packages.listingOf(owner);
         checked =
           listing?.published === true &&
-          listing.listsEffect &&
+          listing.shipsEffect &&
           (Modules.moduleAt(context.filename)?.isPublic === true ||
             Modules.isLibraryEntryPoint(context.filename));
         overloaded.clear();
