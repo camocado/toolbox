@@ -16,7 +16,6 @@
  */
 import { createRequire } from "node:module";
 import * as Context from "effect/Context";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -163,17 +162,19 @@ const ran = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) 
     }),
   ).pipe(
     Effect.mapError((cause) => StepFailed.make({ step: labelOf(command), output: String(cause) })),
-    // DIAGNOSTIC (#263): how long each step takes on Windows. Remove before merging.
-    Effect.timed,
-    Effect.tap(([duration, result]) =>
-      Effect.sync(() =>
-        process.stderr.write(
-          `[release-check] step ${Duration.toMillis(duration)}ms exit ${result.exitCode}: ${labelOf(command)}\n`,
-        ),
-      ),
-    ),
-    Effect.map(([, result]) => result),
   );
+});
+
+/**
+ * A temporary directory, removed when the scope closes, by its real path. On
+ * Windows the temp folder can be an 8.3 short name, such as `RUNNER~1`, where
+ * CliKit's root and Node's module paths are the long one: a Repo under the short
+ * name loads some modules twice, once by each.
+ */
+const tempDirectory = Effect.fnUntraced(function* (prefix: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* fs.makeTempDirectoryScoped({ prefix });
+  return yield* fs.realPath(dir);
 });
 
 /** Run one setup step, failing with its output when it exits non-zero. */
@@ -226,7 +227,7 @@ const pack = Effect.fnUntraced(function* (packages: ReadonlyArray<Public>) {
       });
     }
   }
-  const packs = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-packs-" });
+  const packs = yield* tempDirectory("release-check-packs-");
   const tarballs = new Map<string, string>();
   for (const [index, pkg] of packages.entries()) {
     // One directory per package, so its tarball is the only file there.
@@ -329,7 +330,7 @@ const installAlone = Effect.fnUntraced(function* (options: {
   if (tarball === undefined) {
     return yield* StepFailed.make({ step: `pack ${name}`, output: "no tarball" });
   }
-  const dir = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-alone-" });
+  const dir = yield* tempDirectory("release-check-alone-");
   yield* fs.writeFileString(
     path.join(dir, "package.json"),
     `${JSON.stringify({ name: "alone", private: true, dependencies: { [name]: `file:${tarball}` } }, null, 2)}\n`,
@@ -442,7 +443,7 @@ export const makeRepo = Effect.gen(function* () {
   const path = yield* Path.Path;
   const { packages, rkAlone, layout } = yield* Packed;
 
-  const consumer = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-repo-" });
+  const consumer = yield* tempDirectory("release-check-repo-");
   for (const [file, contents] of Object.entries(layout)) {
     const full = path.join(consumer, file);
     yield* fs.makeDirectory(path.dirname(full), { recursive: true });
