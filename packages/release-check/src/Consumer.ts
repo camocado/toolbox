@@ -327,6 +327,33 @@ const installAlone = Effect.fnUntraced(function* (options: {
   return dir;
 });
 
+const BinManifest = Schema.Struct({ bin: Schema.Record(Schema.String, Schema.String) });
+const decodeBinManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(BinManifest));
+
+/**
+ * The script a package installed in `dir` runs as `bin`, by its manifest. It is
+ * run with `node`, as the shim in `node_modules/.bin` does: on Windows that shim
+ * is a `.cmd` file, which a process can't be started from without a shell.
+ */
+const binScript = Effect.fnUntraced(function* (options: {
+  readonly dir: string;
+  readonly name: string;
+  readonly bin: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const installed = path.join(options.dir, "node_modules", options.name);
+  const text = yield* fs.readFileString(path.join(installed, "package.json"));
+  const script = (yield* decodeBinManifest(text)).bin[options.bin];
+  if (script === undefined) {
+    return yield* StepFailed.make({
+      step: `find ${options.bin} in ${options.name}`,
+      output: `its package.json has no bin named ${options.bin}`,
+    });
+  }
+  return path.join(installed, script);
+});
+
 /** This Repo's root: this module is at `packages/release-check/src`. */
 const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
@@ -412,8 +439,11 @@ export const makeRepo = Effect.gen(function* () {
   }
   yield* run(ChildProcess.make("pnpm", ["install", "--prefer-offline"], { cwd: consumer }));
 
-  const bin = path.join(rkAlone, "node_modules/.bin/rk");
-  yield* run(ChildProcess.make(bin, ["init", ...SETTINGS, "--no-input"], { cwd: consumer }));
+  const rkScript = yield* binScript({ dir: rkAlone, name: REPOKIT, bin: "rk" });
+  const vpScript = yield* binScript({ dir: consumer, name: "vite-plus", bin: "vp" });
+  yield* run(
+    ChildProcess.make("node", [rkScript, "init", ...SETTINGS, "--no-input"], { cwd: consumer }),
+  );
   const inConsumer = (command: ChildProcess.StandardCommand) =>
     ran(command).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
   return Consumer.of({
@@ -421,14 +451,13 @@ export const makeRepo = Effect.gen(function* () {
     packages,
     rkAlone,
     rk: Effect.fn("Consumer.rk")(function* (args: ReadonlyArray<string>) {
-      return yield* inConsumer(ChildProcess.make(bin, args, { cwd: consumer }));
+      return yield* inConsumer(ChildProcess.make("node", [rkScript, ...args], { cwd: consumer }));
     }),
     node: Effect.fn("Consumer.node")(function* (args: ReadonlyArray<string>) {
       return yield* inConsumer(ChildProcess.make("node", args, { cwd: consumer }));
     }),
     vp: Effect.fn("Consumer.vp")(function* (args: ReadonlyArray<string>) {
-      const vp = path.join(consumer, "node_modules/.bin/vp");
-      return yield* inConsumer(ChildProcess.make(vp, args, { cwd: consumer }));
+      return yield* inConsumer(ChildProcess.make("node", [vpScript, ...args], { cwd: consumer }));
     }),
   });
 });
