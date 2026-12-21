@@ -1004,7 +1004,8 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
  *
  * It refuses a name no managed package has, and a package any member still
  * depends on, managed or not. The entry `create` adds to the root to link a
- * CLI's command goes with it.
+ * CLI's command goes with it, and so does the entry that leads to its Usage
+ * docs from its folder in the root's `ai-docs/`.
  *
  * @internal
  */
@@ -1023,6 +1024,8 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     return yield* RepoError.HasDependents.make({ packageName, dependents });
   }
 
+  // First, as it refuses a router it can't read before anything is held.
+  yield* UsageDocs.planRemove({ root: repo.root, dir: packagePath, packageName });
   yield* draft.remove(packagePath);
   if (links) {
     yield* PackageJson.removeDependency(rootManifest, packageName);

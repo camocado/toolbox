@@ -222,6 +222,13 @@ const UNDESCRIBED =
   "rk listed this when it wrote this router: say what it holds and when to open it.";
 
 /**
+ * `link` as a link's destination, percent-encoded, as `ai-doc check` decodes
+ * it: a file's name may have a space or a parenthesis, which would end one.
+ */
+const destination = (link: string) =>
+  encodeURI(link).replace(/[()]/g, (paren) => (paren === "(" ? "%28" : "%29"));
+
+/**
  * An entry for each thing already in `folder`, absolute, that its router
  * must list, as `ai-doc check` holds it to: each Markdown file but the router,
  * and each folder with something in it, by its router when it has one. A dot
@@ -241,7 +248,7 @@ const entriesBeside = Effect.fnUntraced(function* (folder: string) {
     if (name.endsWith(".md")) {
       entries.push({
         target: path.join(folder, name),
-        entry: `- [${name}](./${name}): ${UNDESCRIBED}`,
+        entry: `- [${name}](${destination(`./${name}`)}): ${UNDESCRIBED}`,
       });
       continue;
     }
@@ -251,7 +258,7 @@ const entriesBeside = Effect.fnUntraced(function* (folder: string) {
       const link = inside.value.includes(FILE) ? `./${name}/${FILE}` : `./${name}/`;
       entries.push({
         target: path.join(folder, name),
-        entry: `- [${name}/](${link}): ${UNDESCRIBED}`,
+        entry: `- [${name}/](${destination(link)}): ${UNDESCRIBED}`,
       });
     }
   }

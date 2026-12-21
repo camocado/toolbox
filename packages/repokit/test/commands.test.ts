@@ -1071,6 +1071,40 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
+    describe("a package with a folder in ai-docs/", () => {
+      const folder = "/repo/ai-docs/foo/+router.md";
+      const NOTES = "- [NOTES.md](./NOTES.md): notes on foo.";
+      const USAGE = "- [Usage docs](../../packages/foo/ai-docs/+router.md): its own.";
+
+      it.effect("removes the entry that leads to its Usage docs, and keeps the rest", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
+              [folder]: `# foo\n\n${block(NOTES, USAGE)}`,
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
+          expect(outcome.code).toBe(0);
+          expect(yield* repo.draft.readFileString(folder)).toBe(`# foo\n\n${block(NOTES)}`);
+          expect(yield* repo.draft.exists("/repo/ai-docs/foo/NOTES.md")).toBe(true);
+        }),
+      );
+
+      it.effect("refuses, deleting nothing, when that folder's router has no block", () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, [folder]: `# foo\n\n${USAGE}\n` },
+          });
+          const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("ai-docs/foo/+router.md has no router block");
+          expect(yield* commits).toEqual([]);
+        }),
+      );
+    });
+
     it.effect("the same refusal under --json leaves stdout empty, its message on stderr", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
@@ -2498,6 +2532,7 @@ layer(NodeServices.layer)((it) => {
             "/repo/ai-docs/_adrs/0001-a.md": "# A\n",
             "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
             "/repo/packages/foo/ai-docs/GUIDE.md": "# Guide\n",
+            "/repo/packages/foo/ai-docs/Getting started (v2).md": "# Getting started\n",
             "/repo/packages/foo/ai-docs/tasks/+router.md": `# Tasks\n\n${block()}`,
           };
           const { commits, repo } = yield* inMemory({ files: { ...TestRepo.PACKAGES, ...docs } });
@@ -2520,7 +2555,9 @@ layer(NodeServices.layer)((it) => {
             "- [Usage docs](../../packages/foo/ai-docs/+router.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
           ]);
           expect(yield* blockOf("/repo/packages/foo/ai-docs/+router.md")).toEqual([
+            // By code point, as rk sorts: capitals before lowercase.
             `- [GUIDE.md](./GUIDE.md): ${listed}`,
+            `- [Getting started (v2).md](./Getting%20started%20%28v2%29.md): ${listed}`,
             `- [tasks/](./tasks/+router.md): ${listed}`,
           ]);
           const written = yield* Effect.forEach(

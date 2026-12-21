@@ -79,6 +79,31 @@ export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (opt
 });
 
 /**
+ * Holds in the Draft the removal of the entry for the Usage docs of the
+ * package `packageName`, in `dir`, from its folder in the root's `ai-docs/`,
+ * which would lead nowhere once the package is gone. What else that folder
+ * holds a person wrote, so it stays. Fails with `RepoError.RouterUnreadable`
+ * before it holds anything when that router has no block it can read.
+ *
+ * @internal
+ */
+export const planRemove = Effect.fn("UsageDocs.planRemove")(function* (options: {
+  /** The Repo's root, absolute. */
+  readonly root: string;
+  /** The package's folder, absolute. */
+  readonly dir: string;
+  /** Its `package.json` name. */
+  readonly packageName: string;
+}) {
+  const { root, dir, packageName } = options;
+  const path = yield* Path.Path;
+  const { folder } = linkingRouters({ path, root, packageName });
+  const file = path.join(folder, AiDocsRouter.FILE);
+  yield* AiDocsRouter.ensureReadable(file);
+  yield* AiDocsRouter.removeEntry({ file, folder: path.dirname(routerIn({ path, dir })) });
+});
+
+/**
  * Holds in the Draft a stub router for the Usage docs of `packageName`, in
  * `dir`, unless it has one, and the lines that lead to it from the root's
  * `ai-docs/`: its line in the package's folder there, named for its unscoped
