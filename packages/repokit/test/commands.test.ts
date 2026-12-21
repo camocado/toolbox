@@ -2172,6 +2172,34 @@ layer(NodeServices.layer)((it) => {
     const addPublic = (repo: InMemory, name: string) =>
       run(repo, ["pkg", "add", name, "--kind", "library", "--visibility", "public"]);
 
+    it.effect("says to build it before its tests, which import it from dist/", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const outcome = yield* addPublic(repo, "@acme/widget");
+        expect(outcome.code).toBe(0);
+        expect(outcome.stderr).toBe(
+          "[next] run vpr build, then vp test: its tests import it by name, from the dist/ a build writes",
+        );
+      }),
+    );
+
+    it.effect("a private library needs no build to test, so says nothing of one", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const outcome = yield* run(repo, [
+          "pkg",
+          "add",
+          "@repo/widget",
+          "--kind",
+          "library",
+          "--visibility",
+          "private",
+        ]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stderr).toBe("");
+      }),
+    );
+
     it.effect("adds a package npm can publish", () =>
       Effect.gen(function* () {
         const { exists, manifest, repo } = yield* inMemory();
@@ -2205,6 +2233,8 @@ layer(NodeServices.layer)((it) => {
             "<!-- Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry for each. -->",
             "",
             "## Router",
+            "",
+            "<!-- An entry, one a line between the markers below: - [GUIDE.md](./GUIDE.md): what it holds and when to open it. Delete this comment once the block has one. -->",
             "",
             "<!-- router -->",
             "<!-- /router -->",
@@ -2546,13 +2576,13 @@ layer(NodeServices.layer)((it) => {
             return inside.split("\n");
           });
           expect(yield* blockOf("/repo/ai-docs/+router.md")).toEqual([
+            FOO_ENTRY,
             `- [GLOSSARY.md](./GLOSSARY.md): ${listed}`,
             `- [_adrs/](./_adrs/): ${listed}`,
-            FOO_ENTRY,
           ]);
           expect(yield* blockOf("/repo/ai-docs/foo/+router.md")).toEqual([
-            `- [NOTES.md](./NOTES.md): ${listed}`,
             "- [Usage docs](../../packages/foo/ai-docs/+router.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
+            `- [NOTES.md](./NOTES.md): ${listed}`,
           ]);
           expect(yield* blockOf("/repo/packages/foo/ai-docs/+router.md")).toEqual([
             // By code point, as rk sorts: capitals before lowercase.
@@ -5739,14 +5769,10 @@ layer(NodeServices.layer)((it) => {
         expect((yield* run(add("finance"))).code).toBe(0);
         const listed =
           "rk listed this when it wrote this router: say what it holds and when to open it.";
-        // The area's entry goes after the last, as none before it leads to a router.
-        expect((yield* read("work/+router.md")).split("\n").slice(-5)).toEqual([
-          `- [NOTES.md](./NOTES.md): ${listed}`,
-          `- [_adrs/](./_adrs/): ${listed}`,
-          `- [finance/](./finance/_ai-docs/+router.md): ${PURPOSE}`,
-          "<!-- /router -->",
-          "",
-        ]);
+        // rk's own entries first, then what it found there.
+        expect(yield* read("work/+router.md")).toBe(
+          routerWith(`- [NOTES.md](./NOTES.md): ${listed}`, `- [_adrs/](./_adrs/): ${listed}`),
+        );
       }),
     );
 

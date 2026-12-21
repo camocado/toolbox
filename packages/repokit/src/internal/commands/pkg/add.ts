@@ -65,9 +65,22 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   ];
 });
 
+/**
+ * How to test a new public Library: its tests import it by name, as a
+ * consumer does, and its `exports` lead to `dist/`, which only a build writes.
+ */
+const howToTest = Effect.fnUntraced(function* (result: AddResult) {
+  const { style, tag } = yield* PlanOutput.show;
+  return result.visibility === "public"
+    ? [
+        `${tag("next", "info")} run ${style.code("vpr build")}, then ${style.code("vp test")}: its tests import it by name, from the dist/ a build writes`,
+      ]
+    : [];
+});
+
 const advice = Effect.fnUntraced(function* (result: AddResult) {
   const tools = yield* PlanOutput.advice(result);
-  return result.kind === "cli" ? [...tools, ...(yield* howToRun(result))] : tools;
+  return [...tools, ...(yield* result.kind === "cli" ? howToRun(result) : howToTest(result))];
 });
 
 /** @internal */

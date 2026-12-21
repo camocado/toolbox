@@ -105,9 +105,14 @@ export interface Template {
   readonly entries?: ReadonlyArray<string>;
 }
 
+/** What a router that starts with no entries shows above its block, until a person deletes it. */
+const EMPTY_HINT =
+  "An entry, one a line between the markers below: - [GUIDE.md](./GUIDE.md): what it holds and when to open it. Delete this comment once the block has one.";
+
 /**
  * The text of a new router from `template`: the hint is an HTML comment, which
- * no link reader takes for a link, and the block holds its entries.
+ * no link reader takes for a link, and the block holds its entries. A block
+ * with none has an example entry above it, in a comment too.
  *
  * @internal
  */
@@ -120,6 +125,7 @@ export const make = (template: Template) => {
     ...description,
     `<!-- ${hint} -->`,
     ROUTER_HEADING,
+    ...(entries.length === 0 ? [`<!-- ${EMPTY_HINT} -->`] : []),
     [OPEN, ...entries, CLOSE].join("\n"),
   ].join("\n\n")}\n`;
 };
@@ -391,9 +397,12 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   const found = yield* readFile(file);
   const { text, block } = Option.isSome(found)
     ? found.value
-    : yield* textOfNew(file, whenMissing, change.folder).pipe(
-        Effect.map((text) => ({ text, block: read({ path, file, text }) })),
-      );
+    : // With the entry already in, so a router created for it never shows the example of an empty one.
+      yield* textOfNew(
+        file,
+        { ...whenMissing, entries: [...(whenMissing.entries ?? []), change.entry] },
+        change.folder,
+      ).pipe(Effect.map((text) => ({ text, block: read({ path, file, text }) })));
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }
