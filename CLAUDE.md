@@ -23,7 +23,7 @@ questions, trade-offs and tickets.
 
 ## AI docs
 
-AI docs live in `ai-docs/`. Start every session at [ai-docs/ROUTER.md](./ai-docs/ROUTER.md).
+AI docs live in `ai-docs/`. Start every session at [ai-docs/index.md](./ai-docs/index.md).
 
 ## Running rk
 

@@ -7,7 +7,7 @@ The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-d
 - **Git says which files there are** (`gitFiles.ts`), so an ignored file is never scanned. A Repo with none of `ai-docs/`, `packages/` and `work/` runs no git.
 - **Only inline links are checked**, `[text](path)`, the form AI docs use: Effect's `MarkdownParser` reads a reference link as text. It gives no line for a link either, so a Finding quotes the link as written, to search for.
 - **A package's Usage docs link only to what it ships**: a link from its `ai-docs/` elsewhere in the Repo, or to a file of the package its `files` field leaves out, resolves here and breaks once the package is installed. The package is the folder the first `ai-docs/` under `packages/` is in, as `PATTERNS` finds them. What it ships is what `files` lists, read from the package's folder as npm reads it, plus what npm always packs: `package.json`, the README and the license. A folder ships when a file in it does. With no `files`, every file ships. This replaced the release check's test on the tarballs, so a link is caught before it is packed.
-- **A `ROUTER.md` has one block, of entries alone, that links to each Markdown file and folder beside it** (see Routers, below). A router with no block, or one it can't read, gets that one Finding and no other: what it lists is unknown. A `.ts` file beside it needs no entry: the doc that uses it links to it. A folder counts as linked by a link to it or to a router in it, as `AiDocsRouter.leadsTo` says. An entry may lead out of the folder, such as a package's folder linking to its Usage docs, so where entries lead isn't checked.
+- **An `index.md` has one block, of entries alone, that links to each Markdown file and folder beside it** (see Routers, below). A router with no block, or one it can't read, gets that one Finding and no other: what it lists is unknown. A `.ts` file beside it needs no entry: the doc that uses it links to it. A folder counts as linked by a link to it or to a router in it, as `AiDocsRouter.leadsTo` says. An entry may lead out of the folder, such as a package's folder linking to its Usage docs, so where entries lead isn't checked.
 
 ## Routers
 
@@ -20,14 +20,14 @@ Every router has one structure, and every command that changes one does it throu
 
   A router written by hand needs only the block. What a person wrote around it is kept as it is.
 - **Nothing is said in two routers**: what every area's `_inbox/`, `_outbox/` and `_tmp/` are for is in `work/GLOSSARY.md`, which `area add` writes with the first area, and the routers only name them.
-- **An entry is found by where its links lead**, read as `ai-doc check` reads links, so `[a](a/)` and `[a/](./a/ROUTER.md#top)` are both the entry for `a/`.
+- **An entry is found by where its links lead**, read as `ai-doc check` reads links, so `[a](a/)` and `[a/](./a/index.md#top)` are both the entry for `a/`.
 - **A new entry goes in the block**: after its last entry that links to a router, or else after its last entry, or else first. A router with no block gains one at its end, under `## Router`; one with a block that can't be read is left for `ai-doc check` to report.
 - **An entry already there is kept or replaced, as the caller says**: Usage docs keep one a person may have written, and `area add` replaces one an area deleted since left, since the purpose it is given is newer.
 
 ## `area add` and `area rm`
 
 - **An area's files are code** (`areaFiles.ts`), not a folder of templates like a Starter: no tool checks a few lines of Markdown where they sit, so a function with its name typed beats a folder of files.
-- **What is already there only gains lines**: `work/ROUTER.md` gains the area's entry, through `AiDocsRouter`, and `.gitignore` what it lacks. The command runs no tool, since a format could change lines of a router that were already there.
+- **What is already there only gains lines**: `work/index.md` gains the area's entry, through `AiDocsRouter`, and `.gitignore` what it lacks. The command runs no tool, since a format could change lines of a router that were already there.
 - **`area rm` keeps what every area shares**: the `.gitignore` lines, and `work/`'s own router and glossary, even once the last area goes.
 
 ## `clean`

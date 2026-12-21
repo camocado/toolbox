@@ -1,10 +1,10 @@
 /**
- * Adding an area, `work/<area>/`: its files, its line in `work/ROUTER.md`, and
+ * Adding an area, `work/<area>/`: its files, its line in `work/index.md`, and
  * the lines of `.gitignore` every area needs. And removing one: its folder and
  * its line, leaving what every area shares. The AI docs' convention already
  * covers every area, so neither changes the settings.
  *
- * What is there already is kept: `work/ROUTER.md` only gains the area's entry,
+ * What is there already is kept: `work/index.md` only gains the area's entry,
  * through `AiDocsRouter`, and `.gitignore` what it lacks. The one entry replaced is
  * a deleted area's, by a new one of its name.
  */
@@ -90,9 +90,9 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
   return { name, dir: path.join(options.root, WORK, name) } satisfies Area;
 });
 
-/** An area's entry in `work/ROUTER.md`. */
+/** An area's entry in `work/index.md`. */
 const entryFor = (name: Model.AreaName, purpose: Model.AreaPurpose) =>
-  `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.ROUTER}): ${purpose}`;
+  `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.FILE}): ${purpose}`;
 
 /** `gitignore` with what keeps all but the `.gitkeep` of each area's folders out of git. */
 const withIgnored = (gitignore: string) => {
@@ -137,7 +137,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     }
   });
 
-  const router = path.join(root, WORK, AiDocsRouter.ROUTER);
+  const router = path.join(root, WORK, AiDocsRouter.FILE);
   // A router of the Repo's own may not link to a glossary, so it gets none.
   if (!(yield* draft.exists(router))) {
     yield* add(AreaFiles.work, path.join(root, WORK));
@@ -161,7 +161,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
 
 /**
  * Holds in the Draft the removal of `area`'s folder, everything in it, and its
- * line in `work/ROUTER.md`. What every area shares, in `.gitignore`, stays.
+ * line in `work/index.md`. What every area shares, in `.gitignore`, stays.
  *
  * @internal
  */
@@ -175,7 +175,7 @@ export const planRemove = Effect.fn("Areas.planRemove")(function* (options: {
   // One removal, not one for each file: it is reported, and held, as the folder.
   yield* draft.remove(area.dir);
   yield* AiDocsRouter.removeEntry({
-    file: path.join(root, WORK, AiDocsRouter.ROUTER),
+    file: path.join(root, WORK, AiDocsRouter.FILE),
     folder: area.dir,
   });
 });

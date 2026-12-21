@@ -18,7 +18,7 @@ import * as Markdown from "./markdown.ts";
 import * as AiDocsRouter from "./aiDocsRouter.ts";
 import * as Workspaces from "./workspaces.ts";
 
-const { ROUTER } = AiDocsRouter;
+const { FILE: ROUTER } = AiDocsRouter;
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
 /** The folders AI docs are in, from the root: none to check when none is there. */

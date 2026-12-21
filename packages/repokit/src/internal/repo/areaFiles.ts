@@ -26,7 +26,7 @@ const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
  * @internal
  */
 export const work: Files = {
-  [AiDocsRouter.ROUTER]: AiDocsRouter.make({
+  [AiDocsRouter.FILE]: AiDocsRouter.make({
     title: "Work",
     intro: `The work in this Repo that isn't code, by area: each area is a folder here, \`work/<area>/\`, with its own AI docs in \`_ai-docs/\`, and its own ${AREA_FOLDERS}, which the glossary describes. What every area shares is here: open an area's router before working in that area.`,
     description: [],
@@ -66,7 +66,7 @@ export const area = (options: {
   const { name, purpose } = options;
   const title = titleOf(name);
   return {
-    [`_ai-docs/${AiDocsRouter.ROUTER}`]: AiDocsRouter.make({
+    [`_ai-docs/${AiDocsRouter.FILE}`]: AiDocsRouter.make({
       title,
       intro: `The AI docs of the ${name} area, \`work/${name}/\`. It has its own ${AREA_FOLDERS} folders for work in this area.`,
       description: [purpose],

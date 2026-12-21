@@ -1,5 +1,5 @@
 /**
- * The router of a folder of AI docs, its `ROUTER.md`: one structure, which every
+ * The router of a folder of AI docs, its `index.md`: one structure, which every
  * command that writes, changes or checks a router reads here. Under its title
  * a router says in a line or two what its folder is; its `## Description` says
  * what the folder is for, which is the operator's to rewrite or expand; and
@@ -22,11 +22,12 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./markdown.ts";
 
 /**
- * The name of a folder's router.
+ * The name of a folder's router: lowercase, so it stands apart from the
+ * folder's other docs, which are capital case.
  *
  * @internal
  */
-export const ROUTER = "ROUTER.md";
+export const FILE = "index.md";
 
 /**
  * The line that opens a router's block.
@@ -54,7 +55,7 @@ export const leadsTo = (options: {
   readonly folder: string;
 }) => {
   const { path, to, folder } = options;
-  return to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === ROUTER);
+  return to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === FILE);
 };
 
 /** The heading of a router's description. */
@@ -198,7 +199,7 @@ const withEntry = (
         lines,
         (line, at) =>
           isEntryAt(line, at) &&
-          targetsOf(router, line).some((to) => router.path.basename(to) === ROUTER),
+          targetsOf(router, line).some((to) => router.path.basename(to) === FILE),
       ).pipe(
         Option.orElse(() => Array.findLastIndex(lines, isEntryAt)),
         Option.getOrElse(() => open),

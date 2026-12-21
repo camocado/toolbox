@@ -49,7 +49,7 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
 ).pipe(
   Check.provide,
   Command.withDescription(
-    "Check every package against the Repo: blocked internals, source imports, public build scripts and configs, build references, and that a public package has Usage docs, at ai-docs/ROUTER.md; that each package is named in the scope of its visibility, and no two share a name; that the peers catalog allows the versions the Repo installs; that vite is overridden with the core Vite+ runs tests on; and that apps are private, with no exports, and nothing depends on one. --fix writes what can be derived. The rest needs a decision",
+    "Check every package against the Repo: blocked internals, source imports, public build scripts and configs, build references, and that a public package has Usage docs, at ai-docs/index.md; that each package is named in the scope of its visibility, and no two share a name; that the peers catalog allows the versions the Repo installs; that vite is overridden with the core Vite+ runs tests on; and that apps are private, with no exports, and nothing depends on one. --fix writes what can be derived. The rest needs a decision",
   ),
   Options.examples([
     { args: "", description: "List what is out of place, and change nothing (CI)" },

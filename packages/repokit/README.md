@@ -61,7 +61,7 @@ rk init --private-scope @acme --public-scope @acme-public
 
 A public Library's JSDoc examples import its build, so build before `rk doctor`.
 
-A Public package ships its Usage docs, for agents using it in another Repo, from its own `ai-docs/`, starting at `ai-docs/ROUTER.md`. `rk pkg add --visibility public` and `rk pkg make-public` write a stub router there, and link it from the Repo's `ai-docs/`. `rk pkg check` reports a Public package without one, and `rk ai-doc check` a link in them to anything the package doesn't ship, which would break once it is installed.
+A Public package ships its Usage docs, for agents using it in another Repo, from its own `ai-docs/`, starting at `ai-docs/index.md`. `rk pkg add --visibility public` and `rk pkg make-public` write a stub router there, and link it from the Repo's `ai-docs/`. `rk pkg check` reports a Public package without one, and `rk ai-doc check` a link in them to anything the package doesn't ship, which would break once it is installed.
 
 Every command takes `--json`, which prints its Result as one JSON value, and `--no-input`, which never prompts and fails naming the flag to pass instead. `rk --help` lists every command, and `rk <command> --help` gives each one's flags, `--dry-run` among them where it has one, and examples.
 

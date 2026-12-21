@@ -33,7 +33,7 @@ vp install
 
 ## For agents
 
-Agents start at [`ai-docs/ROUTER.md`](./ai-docs/ROUTER.md). [`ai-docs/GLOSSARY.md`](./ai-docs/GLOSSARY.md) defines the terms these READMEs use, such as Repo, Library and Draft.
+Agents start at [`ai-docs/index.md`](./ai-docs/index.md). [`ai-docs/GLOSSARY.md`](./ai-docs/GLOSSARY.md) defines the terms these READMEs use, such as Repo, Library and Draft.
 
 ## License
 

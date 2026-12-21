@@ -17,7 +17,7 @@ import * as Fragments from "./fragments.ts";
 import * as Packages from "./packages.ts";
 import * as AiDocsRouter from "./aiDocsRouter.ts";
 
-const { ROUTER } = AiDocsRouter;
+const { FILE: ROUTER } = AiDocsRouter;
 
 /** As much of a manifest as says what its package is for. */
 const Manifest = Schema.fromJsonString(
@@ -54,7 +54,7 @@ export const check = Effect.fnUntraced(function* (dir: string) {
  * Holds in the Draft a stub router for the Usage docs of `packageName`, in
  * `dir`, unless it has one, and the lines that lead to it from the root's
  * `ai-docs/`: its line in the package's folder there, named for its unscoped
- * name, and that folder's in `ai-docs/ROUTER.md`. Each router is created when
+ * name, and that folder's in `ai-docs/index.md`. Each router is created when
  * it is missing.
  *
  * @internal

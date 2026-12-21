@@ -78,7 +78,7 @@ export const rm = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "Delete an area of work, work/<name>/ and everything in it, and its line in work/ROUTER.md",
+    "Delete an area of work, work/<name>/ and everything in it, and its line in work/index.md",
   ),
   Options.examples([
     { args: "finance --auto-confirm", description: "Delete without the confirmation prompt" },
