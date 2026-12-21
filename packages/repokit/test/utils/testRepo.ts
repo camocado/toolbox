@@ -46,7 +46,6 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
   ]),
 );
 
-/** What copies the Usage docs of the package in `packages/<folder>`, as its build runs it first. */
 const copyUsageDocs = (folder: string) =>
   `rm -rf ./ai-docs && cp -R ../../ai-docs/${folder}/usage ./ai-docs`;
 

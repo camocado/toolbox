@@ -46,7 +46,6 @@ export const libraryFiles = [
  */
 export const USAGE_DOCS = "ai-docs";
 
-/** The `files` entry of a public package's Usage docs. */
 const usageDocsFiles = `${USAGE_DOCS}/`;
 
 /**
@@ -130,24 +129,19 @@ export const cliPublish = {
 } satisfies OmitIndexSignature<PackageJson>;
 
 /**
- * What every public CLI's `package.json` is merged with, its Usage docs being
- * at `usageDocs`, from its folder: the build script copies them and runs
- * Vite+ Pack, which bundles it from `src/bin.ts` into `dist/bin.mjs`, in a
- * shell group, so Vite+ caches them as one command and never skips the
- * removal alone; the dev script runs Pack again on every change, it
- * ships `cliFiles` and publishes with `cliPublish`.
+ * The scripts of a public CLI whose Usage docs are at `usageDocs`, from its
+ * folder: the build copies them and runs Vite+ Pack, which bundles it from
+ * `src/bin.ts` into `dist/bin.mjs`, in a shell group, so Vite+ caches them as
+ * one command and never skips the removal alone; the dev script runs Pack
+ * again on every change.
  *
  * @internal
  */
-export const cliManifest = (usageDocs: string) =>
+export const cliScripts = (usageDocs: string) =>
   ({
-    files: cliFiles,
-    scripts: {
-      build: `(${copyUsageDocs(usageDocs)} && vp pack)`,
-      dev: "vp pack --watch --no-clean",
-    },
-    ...cliPublish,
-  }) satisfies OmitIndexSignature<PackageJson>;
+    build: `(${copyUsageDocs(usageDocs)} && vp pack)`,
+    dev: "vp pack --watch --no-clean",
+  }) satisfies PackageJson.Scripts;
 
 /**
  * The `tsconfig.build.json` written into a public Library that lacks one: it

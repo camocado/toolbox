@@ -135,7 +135,7 @@ export const withBuildScript =
       ...json,
       scripts: {
         ...(isObject(scripts) ? scripts : {}),
-        ...Fragments.cliManifest(usageDocs).scripts,
+        ...Fragments.cliScripts(usageDocs),
       },
     };
   };

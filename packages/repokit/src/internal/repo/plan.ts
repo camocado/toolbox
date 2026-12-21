@@ -352,7 +352,6 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     ),
   );
   const settings = yield* Settings.Current;
-  /** Where a public package's Usage docs are, from its folder. */
   const usageDocsOf = (member: Members.Member) =>
     Fragments.usageDocsFrom({ path, root, dir: member.dir });
   const isApp = (member: Members.Member) => Packages.isApp({ root, path, member });
@@ -531,10 +530,10 @@ const fixFields = Effect.fnUntraced(function* (options: {
 
 /**
  * The rules of a public CLI: its manifest's fields, its build copying its
- * Usage docs among them, a Finding for each rule,
- * CliKit among its devDependencies, since its Vite config takes its Pack
- * options from `@camocado/clikit/pack`, the stub its bins run, as rk writes it,
- * and a Vite config, which rk writes only when it has none. It has no build
+ * Usage docs among them, a Finding for each rule, CliKit among its
+ * devDependencies, since its Vite config takes its Pack options from
+ * `@camocado/clikit/pack`, the stub its bins run, as rk writes it, and a Vite
+ * config, which rk writes only when it has none. It has no build
  * config or build references, and may depend on a private package, as a
  * devDependency, since it bundles it. Gives whether it adds CliKit, which
  * only an install links.
