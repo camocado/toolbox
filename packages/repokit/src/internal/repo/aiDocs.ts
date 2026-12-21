@@ -8,14 +8,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PathFilter from "effect/PathFilter";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as Packlist from "@camocado/clikit/repo/Packlist";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
+import * as Manifest from "./manifest.ts";
 import * as Markdown from "./markdown.ts";
-import * as AiDocsRouter from "./aiDocsRouter.ts";
 import * as Workspaces from "./workspaces.ts";
 
 const { FILE: ROUTER } = AiDocsRouter;
@@ -97,39 +97,10 @@ interface Package {
   readonly ships: (target: string) => boolean;
 }
 
-/** What npm packs from a package's folder, whatever its `files` field says. */
-const ALWAYS_SHIPPED = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i;
-
-/** As much of a manifest as says what its package ships. */
-const ShippedFiles = Schema.fromJsonString(
-  Schema.Struct({ files: Schema.String.pipe(Schema.Array, Schema.optional) }),
-);
-
 /**
- * The filter a `files` field gives, from the package's folder, which keeps
- * what it lists and everything in a folder it lists. A pattern that leaves the
- * folder, which npm can't follow either, is left out.
- */
-const filesFilter = (files: ReadonlyArray<string>) =>
-  PathFilter.select(
-    files.flatMap((written) => {
-      const negated = written.startsWith("!");
-      const pattern = (negated ? written.slice(1) : written)
-        .replace(/^\.\//, "")
-        .replace(/\/+$/, "");
-      const rule = Result.try(() =>
-        negated
-          ? PathFilter.exclude(pattern, { subtree: "inherit" })
-          : PathFilter.include(pattern, { subtree: "inherit", dot: true }),
-      );
-      return Result.isSuccess(rule) ? [rule.success] : [];
-    }),
-  );
-
-/**
- * The package in `dir`, from the root, by its manifest's `files`; one with
- * none, or a manifest that can't be read, ships every file. `files` is every
- * file that counts, from the root.
+ * The package in `dir`, from the root, as its manifest says npm packs it; one
+ * whose manifest can't be read packs every file. `files` is every file that
+ * counts, from the root.
  */
 const packageAt = Effect.fnUntraced(function* (options: {
   readonly root: string;
@@ -143,27 +114,19 @@ const packageAt = Effect.fnUntraced(function* (options: {
   const text = (yield* draft.exists(manifest))
     ? yield* Effect.asSome(draft.readFileString(manifest))
     : Option.none();
-  const listed = text.pipe(
-    Option.flatMap(Schema.decodeOption(ShippedFiles)),
-    Option.flatMap(({ files }) => Option.fromUndefinedOr(files)),
+  const packlist = Packlist.fromManifest(
+    text.pipe(
+      Option.flatMap(Manifest.parse),
+      Option.getOrElse((): Manifest.Manifest => ({})),
+    ),
   );
-  const own = (file: string) => file.slice(dir.length + 1);
-  const fileShips = Option.match(listed, {
-    onNone: () => () => true,
-    onSome: (patterns) => {
-      const filter = filesFilter(patterns);
-      return (file: string) =>
-        ALWAYS_SHIPPED.test(own(file)) || !PathFilter.excludes(filter, own(file));
-    },
-  });
+  const packs = (file: string) => packlist.includes(file.slice(dir.length + 1));
   return {
     dir: path.join(root, dir),
     ships: (target) => {
       const file = BuildConfig.toPosix({ path, relative: path.relative(root, target) });
       return (
-        file === dir ||
-        fileShips(file) ||
-        files.some((one) => one.startsWith(`${file}/`) && fileShips(one))
+        file === dir || packs(file) || files.some((one) => one.startsWith(`${file}/`) && packs(one))
       );
     },
   } satisfies Package;

@@ -8,21 +8,16 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 import * as BuildConfig from "./buildConfig.ts";
 import * as Clean from "./clean.ts";
 import * as Fragments from "./fragments.ts";
+import * as Manifest from "./manifest.ts";
 import * as Packages from "./packages.ts";
-import * as AiDocsRouter from "./aiDocsRouter.ts";
 
 const { FILE: ROUTER } = AiDocsRouter;
-
-/** As much of a manifest as says what its package is for. */
-const Manifest = Schema.fromJsonString(
-  Schema.Struct({ description: Schema.optional(Schema.String) }),
-);
 
 /** The router of the Usage docs of the package in `dir`, absolute. */
 const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
@@ -72,7 +67,7 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const path = yield* Path.Path;
   const router = routerIn({ path, dir });
   const manifestText = yield* draft.readFileString(path.join(dir, "package.json"));
-  const manifest = Schema.decodeOption(Manifest)(manifestText);
+  const manifest = Manifest.parse(manifestText);
   // What the package says it is for, as npm shows it: none to give when it says nothing.
   const description = manifest.pipe(
     Option.flatMap(({ description }) => Option.fromUndefinedOr(description)),

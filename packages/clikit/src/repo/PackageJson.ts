@@ -58,6 +58,16 @@ export const PackageJson = Schema.Struct({
   version: Schema.optionalKey(Schema.String),
   /** `true` for a package that is never published. */
   private: Schema.optionalKey(Schema.Boolean),
+  /** What the package is for, in a sentence, as npm shows it. */
+  description: Schema.optionalKey(Schema.String),
+  /** The files npm packs, as patterns from the package's folder; every file when it has none. */
+  files: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  /** The module a consumer gets when nothing in `exports` says otherwise. */
+  main: Schema.optionalKey(Schema.String),
+  /** The command, or each command by its name, and the file it runs. */
+  bin: Schema.optionalKey(
+    Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
+  ),
   /** Each script's command, by its name. */
   scripts: StringRecord,
   /** Dependencies the package needs at run time. */

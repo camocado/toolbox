@@ -29,6 +29,13 @@ export * as Formatter from "./Formatter.ts";
 export * as PackageJson from "./PackageJson.ts";
 
 /**
+ * Which files npm packs from a package, from its manifest.
+ *
+ * @since 1.0.0
+ */
+export * as Packlist from "./Packlist.ts";
+
+/**
  * What a package manager is to a Repo CLI: one shape for each.
  *
  * @since 1.0.0
