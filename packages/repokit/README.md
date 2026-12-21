@@ -1,0 +1,60 @@
+# @camocado/repokit
+
+`rk`, the CLI that manages a Repo: a pnpm monorepo of TypeScript packages, run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, and checks the AI docs. `rk doctor` runs every check, so CI can fail on what it finds.
+
+`rk` works with one layout, so a Repo laid out another way has to move its folders first:
+
+- Packages are under `packages/`, at any depth. Apps are under `apps/`.
+- AI docs are in `ai-docs/` and `work/`.
+
+## What a Repo needs
+
+- Node 26 or later, and pnpm, with the folders of its packages listed in `pnpm-workspace.yaml`, such as `packages/*`.
+- A TypeScript compiler in the root `package.json`: `tsrs` or `typescript`. `@effect/tsgo` beside it is used too.
+- `vite-plus`, which runs the scripts `rk` writes.
+
+`rk pkg add` also needs the following. `rk` doesn't add any of them:
+
+- a `tsconfig.base.json` at the root for each package to extend;
+- `effect`, `@effect/vitest` and `@effect/platform-node` in an `effect` catalog;
+- `effect`'s range in a `peers` catalog;
+- `@types/node` in a `tooling` catalog;
+- `vite@*` overridden to `@voidzero-dev/vite-plus-core`.
+
+[This Repo's `pnpm-workspace.yaml`](https://github.com/camocado/toolbox/blob/main/pnpm-workspace.yaml) has them all.
+
+## Installing it
+
+In the Repo's root:
+
+```sh
+pnpm add -D @camocado/repokit
+```
+
+The examples below run `rk` by name. Run it with `pnpm exec rk`, or `vp exec rk`.
+
+## Setting up
+
+```sh
+rk init --private-scope @acme --public-scope @acme-public
+```
+
+`rk init` writes `.rk/settings.json`, which every other command needs: the Private scope your private packages are named under, the Public scope your Public packages publish under, and the compiler it found in the root `package.json`. Commit the file. Without the flags, `rk init` asks. `rk config` changes the settings later.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `rk pkg add @acme/widget --kind library --visibility private` | Creates a package, a Library or a CLI, with its config and a Starter's source and tests |
+| `rk dep add @acme/widget @acme/core` | Has one package depend on another |
+| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, and the packages that depend on it with it |
+| `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
+| `rk doctor` | Runs every check, and fails listing each Finding |
+
+A public Library's JSDoc examples import its build, so build before `rk doctor`.
+
+Every command takes `--json`, which prints its Result as one JSON value, and `--no-input`, which never prompts and fails naming the flag to pass instead. `rk --help` lists every command, and `rk <command> --help` gives each one's flags, `--dry-run` among them where it has one, and examples.
+
+## License
+
+MIT

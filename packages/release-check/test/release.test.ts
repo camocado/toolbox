@@ -197,6 +197,22 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
         }),
       );
 
+      it.effect("each carry a README, headed with the package's name", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, packages } = yield* Consumer.Consumer;
+          for (const name of packages) {
+            const readme = path.join(root, "node_modules", name, "README.md");
+            const text = (yield* fs.exists(readme)) ? yield* fs.readFileString(readme) : "";
+            expect({ name, heading: text.split("\n", 1)[0] }).toEqual({
+              name,
+              heading: `# ${name}`,
+            });
+          }
+        }),
+      );
+
       it.effect("list the range of effect they accept, not the catalog it is kept in", () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -945,6 +961,65 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: t
             packageManager: "pnpm",
             root: { name: "consumer" },
           });
+        }).pipe(ownRepo),
+      );
+    });
+
+    describe("clikit's README, from node_modules", () => {
+      it.effect("has an example CLI that type-checks and runs as written, with Node", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, node, vp } = yield* Consumer.Consumer;
+          const readme = yield* fs.readFileString(
+            path.join(root, "node_modules/@camocado/clikit/README.md"),
+          );
+          // The README's first TypeScript block is the whole CLI, as a reader copies it.
+          const example = /```ts\n([\s\S]*?)```/.exec(readme)?.[1];
+          expect(example).toBeDefined();
+          yield* fs.writeFileString(path.join(root, "todo.ts"), example ?? "");
+          // Node strips the types without checking them, so a consumer's own check does.
+          const tsconfig = path.join(root, "tsconfig.readme.json");
+          yield* fs.writeFileString(
+            tsconfig,
+            JSON.stringify({
+              compilerOptions: {
+                module: "nodenext",
+                target: "es2025",
+                strict: true,
+                noEmit: true,
+                types: [],
+              },
+              files: ["todo.ts"],
+            }),
+          );
+          const checked = yield* vp(["exec", "tsrs", "-p", tsconfig]);
+          expect(`${checked.stdout}${checked.stderr}`.replaceAll(root, "")).toBe("");
+          expect(checked.exitCode).toBe(0);
+          const todo = path.join(root, "todo.json");
+
+          // As JSON, since its text is styled whenever the terminal takes colour.
+          const preview = yield* node([
+            "todo.ts",
+            "add",
+            "Write the README",
+            "--dry-run",
+            "--json",
+          ]);
+          expect(preview, preview.stderr).toMatchObject({ exitCode: 0, stderr: "" });
+          expect(JSON.parse(preview.stdout)).toMatchObject({
+            dryRun: true,
+            changes: [{ _tag: "Create", path: todo }],
+          });
+          expect(yield* fs.exists(todo)).toBe(false);
+
+          const added = yield* node(["todo.ts", "add", "Write the README", "--json"]);
+          expect(added, added.stderr).toMatchObject({ exitCode: 0, stderr: "" });
+          expect(JSON.parse(added.stdout)).toMatchObject({
+            dryRun: false,
+            changes: [{ _tag: "Create", path: todo }],
+          });
+          expect(JSON.parse(yield* fs.readFileString(todo))).toEqual(["Write the README"]);
         }).pipe(ownRepo),
       );
     });

@@ -1,0 +1,99 @@
+# @camocado/clikit
+
+CliKit is a base for building command-line tools on Effect's `effect/cli`. Effect parses the command line, prints help and runs the handler. CliKit adds what a CLI's commands all need, whatever they do:
+
+- **A run mode for every command.** `--json` prints the Result as one JSON value on stdout. `--no-input` never prompts: a missing answer fails, naming the flag to pass. Agents and CI can then run the CLI as people do.
+- **Questions that work with `--no-input`.** `Ask` asks for a flag or argument only when it wasn't given, and only when someone can answer.
+- **A Draft of file changes.** A command changes files through the `Draft`, which holds every change until it commits, so `--dry-run` shows the same changes a real run would make. `Json.edit` changes a JSON file and keeps its comments and layout.
+- **Checks.** A command that checks changes nothing and fails listing every Finding. `--fix` fixes what it can.
+- **Output that reads the same anywhere.** Results are styled by meaning, with no colour in a pipe or JSON. Paths are shown relative to the CLI's root. Errors are Effect's, with plain-text messages.
+
+Use it for a CLI on Effect that changes files, or that people and agents both run. A CLI that only parses its flags and prints needs `effect/cli` alone.
+
+## Installing it
+
+`effect` is a peer, so the CLI and CliKit share one Effect. Install it and Node's platform package beside CliKit:
+
+```sh
+pnpm add @camocado/clikit effect @effect/platform-node
+```
+
+It needs Node 26 or later, and runs on the minor version of `effect` its `peerDependencies` names.
+
+## A small CLI
+
+`todo add <task>` adds a task to `todo.json`, creating the file when it's missing. The command returns the Draft's Result, so it supports `--dry-run`, `--json` and `--no-input` with no code of its own for them:
+
+```ts
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
+import * as DryRun from "@camocado/clikit/DryRun";
+import * as Json from "@camocado/clikit/Json";
+import * as Output from "@camocado/clikit/Output";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Argument from "effect/cli/Argument";
+import * as Command from "effect/cli/Command";
+
+const add = Command.make(
+  "add",
+  { task: Argument.String("task"), dryRun: DryRun.flag },
+  ({ task }) =>
+    Effect.gen(function* () {
+      const file = (yield* Path.Path).join(yield* CliKit.Root, "todo.json");
+      const draft = yield* Draft.Draft;
+      if (!(yield* draft.exists(file))) {
+        yield* draft.writeFileString(file, "[]\n");
+      }
+      yield* Json.edit(file, (tasks) => (Array.isArray(tasks) ? [...tasks, task] : [task]));
+      return yield* draft.commit;
+    }).pipe(
+      Output.command({
+        result: Draft.Committed,
+        text: Draft.outputText,
+        advice: Draft.outputAdvice,
+      }),
+    ),
+).pipe(Command.withDescription("Add a task to todo.json"), DryRun.provide);
+
+// `CliKit.withRunMode` goes last: it adds `--json` and `--no-input` to every command.
+const cli = Command.make("todo").pipe(
+  Command.withSubcommands([add]),
+  Command.provide(Draft.layerFileSystem),
+  CliKit.withRunMode,
+);
+
+Command.run(cli, { version: "0.1.0" }).pipe(
+  Effect.provide(CliKit.layer()),
+  Effect.provide(NodeServices.layer),
+  NodeRuntime.runMain,
+);
+```
+
+Save it as `todo.ts`, and Node runs it as it is:
+
+```sh
+node todo.ts add "Write the README" --dry-run
+node todo.ts add "Write the README"
+node todo.ts add "Ship it" --json
+```
+
+The first prints what it would create and writes nothing. The second prints `[created] todo.json`. The third prints its Result as JSON.
+
+## Modules
+
+Each module is imported by its own path, such as `@camocado/clikit/Draft`, or as a namespace from the root, `import { Draft } from "@camocado/clikit"`. Each has its own documentation in its doc comments.
+
+Three submodules are left out of the root, so a CLI that doesn't import one bundles none of it:
+
+| Import | Holds |
+| --- | --- |
+| `@camocado/clikit/repo` | Primitives for a CLI that works in a pnpm monorepo: its packages and their `package.json` and `tsconfig.json`, the dependency graph, the tools it uses, and files to copy from a folder of templates |
+| `@camocado/clikit/pack` | `Pack.cli`, the options for bundling a CLI into one file with Vite+, used in its `vite.config.ts`. It needs `vite-plus` |
+| `@camocado/clikit/testing` | `TestCli`, which runs a CLI in-process and gives back its exit code and what it showed; `TestDraft`, a Draft in memory; and `TestPnpm`, which keeps a Repo made for a test on one pnpm |
+
+## License
+
+MIT
