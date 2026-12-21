@@ -68,7 +68,7 @@ it("recommended names public modules in PascalCase and internal ones in camelCas
     "packages/lib/src/run-mode.ts",
     "packages/lib/src/testing/draft.ts",
   ];
-  expect(misnamed([...right, ...wrong])).toEqual(wrong);
+  expect(misnamed([...right, ...wrong])).toEqual(wrong.toSorted());
 });
 
 it("recommended names a test in its module's case and a helper in camelCase", () => {
