@@ -150,7 +150,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     entry: entryFor(area.name, purpose),
     existing: "replaced",
   });
-  yield* add(AreaFiles.area(area.name), area.dir);
+  yield* add(AreaFiles.area({ name: area.name, purpose }), area.dir);
 
   const gitignore = path.join(root, ".gitignore");
   yield* draft.writeFileString(

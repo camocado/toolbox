@@ -13,7 +13,8 @@ The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-d
 
 Every router has one structure, and every command that changes one does it through `internal/repo/routers.ts`: `area add`, `area rm`, and `pkg add` and `pkg make-public` for Usage docs. There are no sections a command looks for, such as a `## Areas`.
 
-- **A router is a list of entries**, one for each thing in its folder: a list item, `- [name](link): what it holds and when to open it`. What a person wrote around the entries is kept as it is.
+- **A router opens with a description**: a paragraph or more on what its folder holds and who it is for, as this Repo's own routers do. A router `rk` writes is built by `Routers.make`, which asks for one, written from what `rk` knows, such as an area's purpose or a package's name and path, and for a hint after it, as an HTML comment, saying how to expand it. The description is the operator's from then on, to rewrite or have an agent expand: no command changes it again.
+- **Then it is a list of entries**, one for each thing in its folder: a list item, `- [name](link): what it holds and when to open it`. What a person wrote around the entries is kept as it is.
 - **An entry is found by where its links lead**, read as `ai-doc check` reads links, so `[a](a/)` and `[a/](./a/ROUTER.md#top)` are both the entry for `a/`.
 - **A new entry goes after the last entry that links to a router**, or else after the last entry, or else at the end.
 - **An entry already there is kept or replaced, as the caller says**: Usage docs keep one a person may have written, and `area add` replaces one an area deleted since left, since the purpose it is given is newer.

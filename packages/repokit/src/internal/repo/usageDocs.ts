@@ -67,7 +67,14 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   if (!(yield* draft.exists(router))) {
     yield* draft.writeFileString(
       router,
-      `# ${packageName}\n\nThe Usage docs of \`${packageName}\`, for an agent using it in another Repo. They ship with the package, so each link leads to a file in it.\n`,
+      Routers.make({
+        title: packageName,
+        description: [
+          `The Usage docs of \`${packageName}\`, for an agent using it in another Repo, which reads them from \`node_modules/${packageName}/ai-docs/\`, so they match the version installed. They say what the package is for, when to reach for it, and how to use it well; each module's doc comment is its reference.`,
+          "They ship with the package, so each link leads to a file it ships. Each entry says what it holds and when to open it.",
+        ],
+        hint: "rk wrote this description as a start. Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry here for each.",
+      }),
     );
   }
 
@@ -78,14 +85,28 @@ export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   const usage = BuildConfig.toPosix({ path, relative: path.relative(folder, router) });
   yield* Routers.addEntry({
     file: path.join(folder, ROUTER),
-    whenMissing: `# ${unscoped}\n\n\`${fromRoot}\`, the Public package \`${packageName}\`.\n`,
+    whenMissing: Routers.make({
+      title: unscoped,
+      description: [
+        `\`${fromRoot}\`, the Public package \`${packageName}\`. These docs are for working on it in this Repo: why it is built the way it is, and what no one file of it shows.`,
+        "What an agent using it in another Repo needs is in its Usage docs, in the package, which ship with it. Each entry says what it holds and when to open it.",
+      ],
+      hint: "rk wrote this description as a start. Say what the package is for, how it is built, and what an agent should know before changing it.",
+    }),
     folder: path.dirname(router),
     existing: "kept",
     entry: `- [Usage docs](${usage}): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.`,
   });
   yield* Routers.addEntry({
     file: path.join(docs, ROUTER),
-    whenMissing: "# AI Docs\n",
+    whenMissing: Routers.make({
+      title: "AI Docs",
+      description: [
+        "What agents know about this Repo and its code, beyond what the code and its doc comments say: the terms it uses, the decisions behind it, and a folder for each package with docs of its own. Nothing here ships with a package.",
+        "Each entry says what it holds and when to open it. Start here, and open only what the task needs.",
+      ],
+      hint: "rk wrote this description as a start. Say what this Repo is for, how it is laid out, and what an agent should know before working in it.",
+    }),
     folder,
     existing: "kept",
     entry: `- [${unscoped}/](./${unscoped}/${ROUTER}): \`${packageName}\`. Open before working on it.`,

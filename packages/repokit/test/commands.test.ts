@@ -2157,22 +2157,42 @@ layer(NodeServices.layer)((it) => {
           const { commits, repo } = yield* inMemory();
           expect((yield* addPublic(repo, "@acme/widget")).code).toBe(0);
           const text = (file: string) => repo.draft.readFileString(`/repo/${file}`);
-          expect(yield* text("packages/widget/ai-docs/ROUTER.md")).toBe(
-            "# @acme/widget\n\nThe Usage docs of `@acme/widget`, for an agent using it in another Repo. They ship with the package, so each link leads to a file in it.\n",
-          );
+          expect((yield* text("packages/widget/ai-docs/ROUTER.md")).split("\n")).toEqual([
+            "# @acme/widget",
+            "",
+            "The Usage docs of `@acme/widget`, for an agent using it in another Repo, which reads them from `node_modules/@acme/widget/ai-docs/`, so they match the version installed. They say what the package is for, when to reach for it, and how to use it well; each module's doc comment is its reference.",
+            "",
+            "They ship with the package, so each link leads to a file it ships. Each entry says what it holds and when to open it.",
+            "",
+            "<!-- rk wrote this description as a start. Say what the package does and when an agent should reach for it, then add a file beside this one for each task an agent does with it, and an entry here for each. -->",
+            "",
+          ]);
           expect(yield* text("ai-docs/widget/ROUTER.md")).toBe(
             [
               "# widget",
               "",
-              "`packages/widget`, the Public package `@acme/widget`.",
+              "`packages/widget`, the Public package `@acme/widget`. These docs are for working on it in this Repo: why it is built the way it is, and what no one file of it shows.",
+              "",
+              "What an agent using it in another Repo needs is in its Usage docs, in the package, which ship with it. Each entry says what it holds and when to open it.",
+              "",
+              "<!-- rk wrote this description as a start. Say what the package is for, how it is built, and what an agent should know before changing it. -->",
               "",
               "- [Usage docs](../../packages/widget/ai-docs/ROUTER.md): its own, in the package, which ship with it, for agents using it in another Repo. Open before changing what it promises, and keep them in step.",
               "",
             ].join("\n"),
           );
-          expect(yield* text("ai-docs/ROUTER.md")).toBe(
-            "# AI Docs\n\n- [widget/](./widget/ROUTER.md): `@acme/widget`. Open before working on it.\n",
-          );
+          expect((yield* text("ai-docs/ROUTER.md")).split("\n")).toEqual([
+            "# AI Docs",
+            "",
+            "What agents know about this Repo and its code, beyond what the code and its doc comments say: the terms it uses, the decisions behind it, and a folder for each package with docs of its own. Nothing here ships with a package.",
+            "",
+            "Each entry says what it holds and when to open it. Start here, and open only what the task needs.",
+            "",
+            "<!-- rk wrote this description as a start. Say what this Repo is for, how it is laid out, and what an agent should know before working in it. -->",
+            "",
+            "- [widget/](./widget/ROUTER.md): `@acme/widget`. Open before working on it.",
+            "",
+          ]);
           const written = yield* Effect.forEach(
             (yield* commits).flatMap(({ changes }) => changes),
             ({ path }) =>
@@ -5386,6 +5406,12 @@ layer(NodeServices.layer)((it) => {
     const ROUTER = [
       "# Work",
       "",
+      "The work in this Repo that isn't code, by area: each area is a folder here, `work/<area>/`, with its own AI docs in `_ai-docs/`, and `_inbox/` for files that come in to be worked on, `_outbox/` for finished files a person takes out to act on, and `_tmp/` for throwaway files. Git keeps none of what is in them.",
+      "",
+      "What every area shares is here, such as the glossary below. Each entry says what it holds and when to open it: open an area's router before working in that area.",
+      "",
+      "<!-- rk wrote this description as a start. Say what work this Repo holds beyond its code, and what an agent should know before working in any area. -->",
+      "",
       "- [GLOSSARY.md](./GLOSSARY.md): terms that mean the same thing in every area. Read before an area's own glossary.",
       `- [finance/](./finance/_ai-docs/ROUTER.md): ${PURPOSE}`,
       "",
@@ -5409,9 +5435,18 @@ layer(NodeServices.layer)((it) => {
         );
         expect(yield* read("work/ROUTER.md")).toBe(ROUTER);
         expect(yield* read("work/GLOSSARY.md")).toBe("# Work\n\n## Language\n");
-        expect(yield* read("work/finance/_ai-docs/ROUTER.md")).toBe(
-          "# Finance\n\n- [GLOSSARY.md](./GLOSSARY.md): terms specific to finance. Read before naming a concept here.\n",
-        );
+        expect((yield* read("work/finance/_ai-docs/ROUTER.md")).split("\n")).toEqual([
+          "# Finance",
+          "",
+          "The AI docs of the finance area, `work/finance/`: invoices and tax. Open for anything about money.",
+          "",
+          "Beside this folder are the area's `_inbox/` for files that come in to be worked on, `_outbox/` for finished files a person takes out to act on, and `_tmp/` for throwaway files. Git keeps none of what is in them. What every area shares is in `work/`'s router. Each entry says what it holds and when to open it.",
+          "",
+          "<!-- rk wrote this description from the purpose the area was added with. Say more of what the finance area is for, who it serves, and what an agent should know before working in it. -->",
+          "",
+          "- [GLOSSARY.md](./GLOSSARY.md): terms specific to finance. Read before naming a concept here.",
+          "",
+        ]);
         expect(yield* read("work/finance/_ai-docs/GLOSSARY.md")).toBe("# Finance\n\n## Language\n");
         expect(yield* read("work/finance/_tmp/.gitkeep")).toBe("");
         expect(yield* read(".gitignore")).toBe(IGNORED);

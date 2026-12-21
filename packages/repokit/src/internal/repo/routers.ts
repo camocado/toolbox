@@ -1,8 +1,9 @@
 /**
  * Routers, the `ROUTER.md` of a folder of AI docs: one structure, which every
- * command that changes a router edits here. A router lists what is in its
- * folder, one entry for each thing, a list item that links to it and says
- * what it holds and when to open it. An entry is found by where its links
+ * command that writes or changes a router does here. A router opens with a
+ * description of what its folder holds and who it is for, then lists what is
+ * in the folder, one entry for each thing, a list item that links to it and
+ * says what it holds and when to open it. An entry is found by where its links
  * lead, however they are written, and a new one goes after the last entry
  * that links to a router, or else after the last entry. What a person wrote
  * around the entries is kept as it is.
@@ -34,6 +35,25 @@ export const leadsTo = (options: {
 }) => {
   const { path, to, folder } = options;
   return to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === ROUTER);
+};
+
+/**
+ * The text of a new router: its title; its description, a paragraph or more
+ * on what its folder holds and who it is for; a hint, to the person who will
+ * rewrite or expand that description, as an HTML comment, which no link
+ * reader takes for a link; and its entries.
+ *
+ * @internal
+ */
+export const make = (options: {
+  readonly title: string;
+  readonly description: readonly [string, ...Array<string>];
+  readonly hint: string;
+  readonly entries?: ReadonlyArray<string>;
+}) => {
+  const { title, description, hint, entries = [] } = options;
+  const blocks = [`# ${title}`, ...description, `<!-- ${hint} -->`];
+  return `${[...blocks, ...(entries.length === 0 ? [] : [entries.join("\n")])].join("\n\n")}\n`;
 };
 
 /** Whether `line` is an entry: a list item. */
