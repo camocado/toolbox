@@ -16,7 +16,7 @@ A **Question** is a prompt a command's handler asks, with `Ask`, when the flag o
   - `Ask.ifMissing`: every run needs it. A refusal names each one still missing, so the caller fixes them all at once.
   - `Ask.conditionally`: only some runs need it, as an earlier answer decides. A refusal names it only when it is the one asked.
 - **Give the Question the same parameter the command declares**, and what it parsed as `provided`.
-- **Ask only with `Ask`.** Effect's `withFallbackPrompt` asks while the command line parses: it can't depend on an earlier answer, and its failure gives no command to run instead.
+- **Effect's `withFallbackPrompt` is no substitute**: it asks while the command line parses: it can't depend on an earlier answer, and its failure gives no command to run instead.
 
 ## Choosing the Question
 

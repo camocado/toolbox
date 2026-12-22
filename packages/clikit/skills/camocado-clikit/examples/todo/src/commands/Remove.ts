@@ -17,7 +17,7 @@ import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
 import * as Tasks from "../internal/tasks.ts";
 
-const TypeId = "~@repo/todo/Remove";
+const TypeId = "~@acme/todo/Remove";
 
 /** The task given isn't in `todo.json`. */
 export class TaskNotFound extends Schema.TaggedError<TaskNotFound>(`${TypeId}/TaskNotFound`)(
@@ -44,10 +44,13 @@ export class TaskNotFound extends Schema.TaggedError<TaskNotFound>(`${TypeId}/Ta
 
 /** What `todo rm` did: a case for each way it can end, so `--json` tells them apart. */
 const RemoveResult = Schema.Union([
+  /** Removed: what the commit changed, and the task. */
   Schema.TaggedStruct("Removed", { ...Draft.Committed.fields, task: Schema.String }),
   /** Declined at the confirmation: a success, with nothing changed. */
   Schema.TaggedStruct("Aborted", { task: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
+/** What `todo rm` did. */
+type RemoveResult = typeof RemoveResult.Type;
 
 const text = RemoveResult.match({
   Removed: (result) => Draft.outputText(result),

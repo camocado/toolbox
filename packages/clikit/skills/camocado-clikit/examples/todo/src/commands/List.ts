@@ -9,7 +9,12 @@ import * as Style from "@camocado/clikit/Style";
 import * as Tasks from "../internal/tasks.ts";
 
 /** What `todo list` gives back: `--json` prints it as it is. */
-const ListResult = Schema.Struct({ tasks: Tasks.Tasks });
+const ListResult = Schema.Struct({
+  /** Every task in `todo.json`, in order. */
+  tasks: Tasks.Tasks,
+});
+/** What `todo list` gives back: `--json` prints it as it is. */
+interface ListResult extends Schema.Schema.Type<typeof ListResult> {}
 
 /** The `list` command. */
 export const list = Command.make("list", {}, () =>

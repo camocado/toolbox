@@ -21,6 +21,8 @@ The examples here are one small CLI, `todo`, which keeps a list of tasks in `tod
 
 Each file is commented where it does something CliKit asks of it.
 
+For a whole CLI on CliKit, with many commands, a Repo, checks and its tests, read repokit's source on GitHub: [packages/repokit](https://github.com/camocado/toolbox/tree/main/packages/repokit). Its commands are in `src/commands/`, and `test/commands.test.ts` runs them over a Repo in memory.
+
 ## Before you start
 
 - **Read the README**, `node_modules/@camocado/clikit/README.md`: how to install CliKit, and a whole CLI in one file.

@@ -84,7 +84,7 @@ With `npx`, and nothing more to install:
 ```json
 {
   "scripts": {
-    "prepare": "npx skills sync -y"
+    "prepare": "npx skills sync -y --no-frozen-lockfile"
   }
 }
 ```
@@ -94,12 +94,12 @@ Or with the skills CLI as a devDependency, `pnpm add -D skills`, so every clone 
 ```json
 {
   "scripts": {
-    "prepare": "skills sync -y"
+    "prepare": "skills sync -y --no-frozen-lockfile"
   }
 }
 ```
 
-Commit the `skills-lock.json` the sync writes. In CI the sync fails when the lock doesn't match the skills installed, so after an upgrade, sync and commit the lock with it.
+The sync writes `skills-lock.json`, with a hash of each skill: commit it. In CI the sync fails when the lock doesn't match the skills installed, as after an upgrade; `--no-frozen-lockfile` lets it update the lock instead.
 
 `rk init` suggests the sync while the skill isn't in `.agents/skills/` or `.claude/skills/`, and leaves running it to you.
 

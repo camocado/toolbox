@@ -14,6 +14,8 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import { cli } from "./Cli.ts";
 
+// A CLI of your own reads its version from its `package.json`, as `rk`'s Starter
+// does: this example has none.
 Command.run(cli, { version: "0.1.0" }).pipe(
   // Without a `rootMarker`, the Root is the folder the CLI runs in. Give one,
   // such as "pnpm-workspace.yaml", for a CLI that works on a project from

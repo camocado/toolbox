@@ -10,8 +10,9 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Json from "@camocado/clikit/Json";
 
-// Each error's tag starts with its module's type ID, as Effect's own errors do.
-const TypeId = "~@repo/todo/Tasks";
+// Each error's tag starts with its module's type ID, as Effect's own errors do: the
+// CLI's package name, here `@acme/todo`, then the module's.
+const TypeId = "~@acme/todo/Tasks";
 
 /** `todo.json` holds something other than a list of tasks. */
 export class InvalidTasks extends Schema.TaggedError<InvalidTasks>(`${TypeId}/InvalidTasks`)(

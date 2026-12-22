@@ -27,7 +27,7 @@ import * as SettingsOutput from "./internal/settingsOutput.ts";
 const INIT = "init";
 
 /** repokit's Package skill, which `init` looks for. */
-const SKILL = "camocado-repokit";
+const REPOKIT_SKILL = "camocado-repokit";
 
 /** Links the Package skills of the Repo's dependencies into it: a person's to run (ADR-0010). */
 const SYNC_SKILLS = "vpx skills sync -y";
@@ -141,7 +141,7 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
  * leaving the suggestion in.
  */
 const advice = Effect.fnUntraced(function* () {
-  const lookup = (yield* Repo.Repo).hasSkill(SKILL);
+  const lookup = (yield* Repo.Repo).hasSkill(REPOKIT_SKILL);
   if (yield* Effect.orElseSucceed(lookup, () => false)) {
     return [];
   }

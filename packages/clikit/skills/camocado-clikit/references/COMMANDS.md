@@ -1,6 +1,6 @@
 # Commands
 
-Starting a CLI, writing its commands, their Results and errors, and bundling it. [Cli.ts](../examples/todo/src/Cli.ts) is the `todo` CLI's root command, [bin.ts](../examples/todo/src/bin.ts) runs it, [List.ts](../examples/todo/src/commands/List.ts) is a command with a Result and Advice after it, and [tasks.ts](../examples/todo/src/internal/tasks.ts) has an error of the CLI's own.
+Starting a CLI, writing its commands, their Results and errors, and bundling it. [Cli.ts](../examples/todo/src/Cli.ts) is the `todo` CLI's root command, [bin.ts](../examples/todo/src/bin.ts) runs it, [List.ts](../examples/todo/src/commands/List.ts) is a command with a Result and Advice after it, lines on what to do next, and [tasks.ts](../examples/todo/src/internal/tasks.ts) has an error of the CLI's own.
 
 ## Who does what
 
@@ -21,7 +21,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 | Print a Result, and what to do next after it | `Output` |
 | Colour a Result's text by what it means | `Style` |
 | Ask for a missing value, or confirm | `Ask` and `Confirmation`, and [ASKING.md](ASKING.md) |
-| Change the blank lines and separator around Questions | `Spacing` |
+| Change the blank lines around a run's Questions, and the line that closes them before the Result | `Spacing` |
 | Change files, or run something once they are written | `Draft`, and [CHANGES.md](CHANGES.md) |
 | Edit a JSON file and keep its comments | `Json` |
 | Add `--dry-run` | `DryRun` |
@@ -41,7 +41,6 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 ## Results
 
-- **A `Console.log` in a handler breaks `--json`**, whose stdout holds one JSON value: `Output.command` prints the Result once.
 - **A command that can end in more than one way returns a tagged union**, a case for each, as `RemoveResult` does in [Remove.ts](../examples/todo/src/commands/Remove.ts), so `--json` tells them apart.
 - **What to do next is Advice**: lines about the Result, given to `Output.command` as `advice`. They go to stderr, after the Result.
 - **Style the text by what each piece means**, with `Style`: a name, an addition, a warning. Colour is off in a pipe and under `--json`.
@@ -50,7 +49,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 ## Errors
 
-- **`[CliError.userMessage]` goes on Effect's own errors too**, as on the CLI's, such as `InvalidTasks` in [tasks.ts](../examples/todo/src/internal/tasks.ts). A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
+- **Effect's own errors need one too**, as the CLI's do, such as `InvalidTasks` in [tasks.ts](../examples/todo/src/internal/tasks.ts). A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
 - **The message is plain text**, never styled, and enough to act on alone: name the choices there are.
 - **Keep paths in the error's fields absolute.** CliKit takes the Root off when it prints the message.
 - **A failure is text on stderr, under `--json` too.** Leave errors out of the Result: a program reads the exit code first.

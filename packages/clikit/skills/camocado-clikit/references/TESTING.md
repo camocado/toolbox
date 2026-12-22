@@ -10,7 +10,7 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 - **Import the CLI's modules as `#src/<path>`**, such as `#src/Cli`, never by a relative path into `src/`. A CLI exports nothing, so a test reaches it through its commands, never an `internal/` module.
 - **Give the platform to the tests, never to the program**, with `layer(NodeServices.layer)` around them: on the program, it takes the place of the scripted terminal and arguments.
 - **A run that fails doesn't fail the test**, so assert on `code`.
-- **`cwd` is the folder the run starts in**, and so the Root, unless the CLI gives a `rootMarker`.
+- **`cwd` is the folder the run starts in**, and so the Root, the folder the CLI shows paths from, unless the CLI gives a `rootMarker`.
 
 ## Files
 

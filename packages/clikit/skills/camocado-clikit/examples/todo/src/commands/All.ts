@@ -24,9 +24,19 @@ const RepoLive = Repo.layer.pipe(
   Layer.provideMerge(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
 );
 
+/** What `todo all` gives back: each package with tasks, the root's first. */
 const AllResult = Schema.Struct({
-  packages: Schema.Array(Schema.Struct({ name: Schema.String, tasks: Tasks.Tasks })),
+  packages: Schema.Array(
+    Schema.Struct({
+      /** Its `package.json` name, or its folder from the root when it has none. */
+      name: Schema.String,
+      /** Its tasks, in order. */
+      tasks: Tasks.Tasks,
+    }),
+  ),
 });
+/** What `todo all` gives back: each package with tasks, the root's first. */
+interface AllResult extends Schema.Schema.Type<typeof AllResult> {}
 
 /** The `all` command. */
 export const all = Command.make("all", {}, () =>

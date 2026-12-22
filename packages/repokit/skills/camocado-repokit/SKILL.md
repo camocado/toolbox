@@ -5,13 +5,13 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 
 # rk
 
-`rk`, from `@camocado/repokit`, manages a **Repo**: TypeScript packages in one repository, installed with pnpm and run by Vite+, its root marked by `.rk/settings.json`. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` right for how each is built, manages which packages depend on each other, and checks the examples in doc comments, the AI docs and the links in Markdown. `rk doctor` runs every check.
+`rk`, from `@camocado/repokit`, manages a **Repo**: TypeScript packages in one repository, installed with pnpm and run by Vite+, its root marked by `.rk/settings.json`. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` right for how each is built, manages which packages depend on each other, and checks the examples in doc comments, the AI docs (the Markdown files that tell agents about the Repo, in `ai-docs/` and `work/`) and the links in Markdown. `rk doctor` runs every check.
 
 `rk --help` lists the commands, and `rk <command> --help` gives each one's flags and examples. The README, `node_modules/@camocado/repokit/README.md`, says what a Repo needs, and how `rk` is installed and set up.
 
 ## Every run
 
-- **Run it as `vp exec rk`, or `pnpm exec rk`**, from anywhere in the Repo. `Could not find .rk/settings.json` means the Repo isn't set up: `rk init` needs its two scopes, which are for the person to choose.
+- **Run it as `vp exec rk`, or `pnpm exec rk`**, from anywhere in the Repo. `Could not find .rk/settings.json` means the Repo isn't set up: `rk init` needs its two scopes, which are for the person to choose: the npm scope its private packages are named under, and the one its Public packages publish under.
 - **Pass `--no-input`.** A question then fails at once, and the error gives the whole command to run instead, with a `<placeholder>` for each value to fill in:
 
   ```text
