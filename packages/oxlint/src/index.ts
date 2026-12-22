@@ -6,8 +6,8 @@
  *
  * The rules keep packages apart: packages reach each other only by name, only
  * when declared, and a public package never through a private one. Two more
- * keep public modules public: a module's file name says whether it is public,
- * and a public one's exported declarations name no internal type. One has a
+ * keep public modules public: a module's file name shows whether it is public,
+ * as where it is decides, and a public one's exported declarations name no internal type. One has a
  * file import its own package's modules as namespaces. Two keep tests
  * running and at their seam: every file in a `test/` folder is a test, a
  * helper or data, and none imports its package's internal modules unless it

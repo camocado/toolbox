@@ -16,10 +16,7 @@ const cli = Tester.inPackage({
 });
 
 /** A package that is neither a Library nor a CLI: its only export is its manifest. */
-const closed = Tester.inPackage({
-  name: "@acme/closed",
-  exports: { "./package.json": "./package.json" },
-})("src", "Ask.ts");
+const closed = Tester.inClosedPackage()("src", "Ask.ts");
 
 /** An app: no `exports`, so no public modules. */
 const app = Tester.inPackage({ name: "app" })("src", "Main.ts");

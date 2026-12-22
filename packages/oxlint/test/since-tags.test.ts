@@ -36,10 +36,7 @@ const cli = Tester.inPackage({
 })("src", "Main.ts");
 
 /** A package that isn't a CLI but exports no module either, so nobody imports one. */
-const closed = Tester.inPackage({
-  name: "@acme/closed",
-  exports: { "./package.json": "./package.json" },
-});
+const closed = Tester.inClosedPackage();
 
 /** An export with neither a header nor @since, which only a public module answers for. */
 const UNTAGGED = `/** The answer. */\nexport const answer = 42;`;
@@ -74,7 +71,7 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `${HEADER}/**\n * Drafting.\n *\n * @since 1.0.0\n */\nexport * as Draft from "./Draft.ts";`,
       filename: entryPoint,
     },
-    // Files with no public module: internal modules and entry points, tests, apps and CLIs.
+    // Files no consumer imports: internal modules and entry points, tests, apps and CLIs.
     { code: UNTAGGED, filename: internalModule },
     { code: UNTAGGED, filename: internalEntryPoint },
     { code: UNTAGGED, filename: testFile },

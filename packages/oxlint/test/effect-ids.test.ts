@@ -40,10 +40,11 @@ const cliInternal = cli("src", "internal", "repo", "members.ts");
 const cliPublic = cli("src", "repo", "Members.ts");
 
 /** A package that isn't a CLI but exports no module either. */
-const closed = withFiles(
-  Tester.inPackage({ name: "@acme/closed", exports: { "./package.json": "./package.json" } }),
-  ["src/repo/Members.ts"],
-)("src", "repo", "Members.ts");
+const closed = withFiles(Tester.inClosedPackage(), ["src/repo/Members.ts"])(
+  "src",
+  "repo",
+  "Members.ts",
+);
 
 const key = (id: string, expected: string) => ({ messageId: "key", data: { id, expected } });
 const typeId = (id: string, expected: string) => ({ messageId: "typeId", data: { id, expected } });

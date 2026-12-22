@@ -1,7 +1,7 @@
 /**
  * The `no-extraneous-dependencies` rule: a file imports only packages its
- * package's `package.json` lists, and what a published Library's `src/`
- * imports must install with it.
+ * package's `package.json` lists, and what a published package's `src/`
+ * imports must install with it, unless the package is a CLI.
  *
  * REMOVE when oxlint ships `import/no-extraneous-dependencies`: turn that on
  * in `recommended` instead, and delete this module and its test. Oxlint had no
@@ -46,7 +46,7 @@ export const rule = defineRule({
     type: "problem",
     docs: {
       description:
-        "A file imports only packages its package.json lists, and a published Library's src/ only those that install with it.",
+        "A file imports only packages its package.json lists, and a published package's src/ only those that install with it, unless it is a CLI.",
     },
     messages: {
       unlisted:

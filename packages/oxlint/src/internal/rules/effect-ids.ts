@@ -7,8 +7,8 @@
  * `Context.Reference` is `"<package>/<Module>[/<Name>]"`. `<Module>` is the
  * module's path under `src/`:
  *
- * - in a public module, its own;
- * - in an internal module, a public module of the package it serves, as
+ * - in a Library's public module, its own;
+ * - in a Library's internal module, the public module it serves, as
  *   Effect's `internal/` declares `"effect/Clock"`, never the internal path;
  * - in a package that exports no modules, such as a CLI, the module's own
  *   namespace, without its source folder: `Members` for `repo/Members.ts`.

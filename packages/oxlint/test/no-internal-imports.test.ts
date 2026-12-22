@@ -14,11 +14,7 @@ const cli = Tester.inPackage({
   exports: { "./package.json": "./package.json" },
 });
 /** A package that isn't a CLI but exports no module either. */
-const closed = Tester.inPackage({
-  name: "@acme/closed",
-  imports,
-  exports: { "./package.json": "./package.json" },
-});
+const closed = Tester.inClosedPackage();
 const app = Tester.inPackage({ name: "@acme/app", private: true, imports });
 const testFile = library("test", "Draft.test.ts");
 const helper = library("test", "utils", "testRepo.ts");
