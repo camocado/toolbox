@@ -28,7 +28,7 @@ const RepoLive = Repo.layer.pipe(
 const AllResult = Schema.Struct({
   packages: Schema.Array(
     Schema.Struct({
-      /** Its `package.json` name, or its folder from the root when it has none. */
+      /** Its `package.json` name, or its folder from the root, `.` for the root itself, when it has none. */
       name: Schema.String,
       /** Its tasks, in order. */
       tasks: Tasks.Tasks,
@@ -50,8 +50,8 @@ export const all = Command.make("all", {}, () =>
       packages,
       ({ manifest, dir }) =>
         Effect.map(Tasks.read(path.join(dir, "todo.json")), (tasks) => ({
-          // Its folder, from the root, for a package with no name.
-          name: manifest.name ?? path.relative(repo.root, dir),
+          // Its folder, from the root, for a package with no name: `.` for the root itself.
+          name: manifest.name ?? (path.relative(repo.root, dir) || "."),
           tasks,
         })),
       { concurrency: 4 },

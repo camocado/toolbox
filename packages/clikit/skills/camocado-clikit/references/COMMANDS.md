@@ -49,7 +49,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 ## Errors
 
-- **Effect's own errors need one too**, as the CLI's do, such as `InvalidTasks` in [tasks.ts](../examples/todo/src/internal/tasks.ts). A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
+- **Every error a person can cause needs a `[CliError.userMessage]`, Effect's own included**, as `InvalidTasks` has in [tasks.ts](../examples/todo/src/internal/tasks.ts). A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
 - **The message is plain text**, never styled, and enough to act on alone: name the choices there are.
 - **Keep paths in the error's fields absolute.** CliKit takes the Root off when it prints the message.
 - **A failure is text on stderr, under `--json` too.** Leave errors out of the Result: a program reads the exit code first.

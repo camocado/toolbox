@@ -202,8 +202,8 @@ catalogs:
       specifier: 26.6.12
       version: 26.6.12
     skills:
-      specifier: 1.12.1
-      version: 1.12.1
+      specifier: 1.12.2
+      version: 1.12.2
     tsrs:
       specifier: 7.1.0
       version: 7.1.0
@@ -236,6 +236,9 @@ importers:
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.12
+      skills:
+        specifier: catalog:tooling
+        version: 1.12.2
       tsrs:
         specifier: catalog:tooling
         version: 7.1.0
@@ -292,7 +295,7 @@ importers:
         version: 4.2.1
       skills:
         specifier: catalog:tooling
-        version: 1.12.1
+        version: 1.12.2
 
   packages/repokit:
     devDependencies:
@@ -1453,8 +1456,8 @@ packages:
     resolution: {integrity: sha512-2wcC/oGxHis/BoHkkPwldgiPSYcpZK3JU28WoMVv55yHJgcZ8rlXvuG9iZggz+sU1d4bRgIGASwyWqjxu3FM0g==}
     engines: {node: '>=18'}
 
-  skills@1.12.1:
-    resolution: {integrity: sha512-m0OKHHFiRXwI5D3TpzeBT8Fvt8fVumEcyLIS05gvN5IVDQ3f2zfbfPxPeBQDRC+7jHNnPks9+1N5P5HHWG+a9Q==}
+  skills@1.12.2:
+    resolution: {integrity: sha512-pXKuBx29GnNqtZcXRmb8tyHhk+IrV62UCLWG0ADeKcsEmlybkWjyy5LG9Lk+JOHBj8g8DmJDj/pKhh/tNoRbeQ==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -2332,7 +2335,7 @@ snapshots:
       mrmime: 2.0.1
       totalist: 3.0.1
 
-  skills@1.12.1:
+  skills@1.12.2:
     dependencies:
       nostics: 1.4.0
       tar: 8.1.12

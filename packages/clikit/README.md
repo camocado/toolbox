@@ -129,6 +129,8 @@ Or with the skills CLI as a devDependency, `pnpm add -D skills`, so every clone 
 }
 ```
 
+In a monorepo where only some packages depend on CliKit, add `-r` to either script too: `skills sync -y -r --no-frozen-lockfile`.
+
 The sync writes `skills-lock.json`, with a hash of each skill: commit it. In CI the sync fails when the lock doesn't match the skills installed, as after an upgrade; `--no-frozen-lockfile` lets it update the lock instead.
 
 ## License

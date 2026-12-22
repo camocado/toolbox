@@ -18,7 +18,7 @@ export default defineConfig({
       rk: { command: "rk", cache: false },
       // Vendored skills from camocado/skills, tracked in skills-lock.json.
       // Edit a skill upstream and pull it in: an update overwrites local edits.
-      skills: { command: "DISABLE_TELEMETRY=1 vpx skills@1.12.1", cache: false },
+      skills: { command: "DISABLE_TELEMETRY=1 skills", cache: false },
     },
   },
 });
