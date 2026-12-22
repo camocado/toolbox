@@ -10,6 +10,7 @@ import * as Output from "@camocado/clikit/Output";
 import type * as Plan from "../repo/Plan.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
+import * as ToolboxSkill from "../repo/ToolboxSkill.ts";
 import { aiDoc } from "./AiDoc.ts";
 import * as AiDocCheck from "./AiDocCheck.ts";
 import { jsdoc } from "./Jsdoc.ts";
@@ -19,6 +20,8 @@ import * as MdCheck from "./MdCheck.ts";
 import * as Options from "./internal/options.ts";
 import { pkg } from "./Pkg.ts";
 import * as PkgCheck from "./PkgCheck.ts";
+import { skill } from "./Skill.ts";
+import * as SkillCheck from "./SkillCheck.ts";
 
 /** What `doctor` fixed, and what its checks read. */
 export const DoctorResult = Schema.Struct({
@@ -33,16 +36,26 @@ export const DoctorResult = Schema.Struct({
 /** What `doctor` fixed, and what its checks read. */
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 
-/** What each check did and covered, labelled with its command group. Only `pkg check` changes files, so the Draft's lines are its own. */
+/**
+ * What each check did and covered, labelled with its command group. `skill
+ * check` changes the toolbox skill alone, so every other change is `pkg check`'s.
+ */
 const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Checked) {
+  const { root } = yield* Repo.Repo;
+  const skillFile = yield* ToolboxSkill.pathIn(root);
+  const changed = (isSkill: boolean): Draft.Committed => ({
+    ...result,
+    changes: result.changes.filter(({ path }) => (path === skillFile) === isSkill),
+  });
   return Check.labelled([
     {
       name: pkg.name,
-      lines: yield* PkgCheck.text(result, checked),
+      lines: yield* PkgCheck.text(changed(false), checked),
     },
     { name: jsdoc.name, lines: yield* JsdocCheck.text(result.examples) },
     { name: aiDoc.name, lines: yield* AiDocCheck.text(result.aiDocs) },
     { name: md.name, lines: yield* MdCheck.text(result.markdown) },
+    { name: skill.name, lines: yield* SkillCheck.text(changed(true)) },
   ]);
 });
 
@@ -55,6 +68,7 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     const examples = yield* JsdocCheck.checkExamples().pipe(Check.named(jsdoc.name));
     const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(aiDoc.name));
     const markdown = yield* repo.checkMarkdown.pipe(Check.named(md.name));
+    yield* repo.checkSkill.pipe(Check.named(skill.name));
     // Last, so a check that can't run leaves nothing written.
     const committed = yield* draft.commit;
     return { ...committed, examples, aiDocs, markdown, checked };

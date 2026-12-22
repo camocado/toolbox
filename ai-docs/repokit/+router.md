@@ -8,5 +8,6 @@
 - [PLANNERS.md](./PLANNERS.md): how a command that changes files plans, commits and runs tools, and how repokit's checks report. Open before adding or changing a planner, a check or `doctor`.
 - [AI-DOCS.md](./AI-DOCS.md): `ai-doc check`, `area add`, `area rm` and `clean`. Open before changing an `ai-doc` command.
 - [MARKDOWN.md](./MARKDOWN.md): `md check`, which files it reads and where their links may lead. Open before changing it.
+- [SKILLS.md](./SKILLS.md): the `camocado-toolbox` skill `rk` writes, and `skill check`. Open before changing the skill's template or the check, or adding a Public package.
 - [Usage docs](../../packages/repokit/ai-docs/+router.md): repokit's, in the package, which ship with it, for agents running `rk` in another Repo. Open before changing a command's behaviour, and keep them in step.
 <!-- /router -->

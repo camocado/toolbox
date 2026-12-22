@@ -1,6 +1,6 @@
 # @camocado/repokit
 
-`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, and checks the AI docs and the links in every Markdown file. `rk doctor` runs every check, so CI can fail on what it finds.
+`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, checks the AI docs and the links in every Markdown file, and keeps a skill that leads agents to the docs of `@camocado/*` packages. `rk doctor` runs every check, so CI can fail on what it finds.
 
 `rk` works with one layout, so a Repo laid out another way has to move its folders first:
 
@@ -49,6 +49,14 @@ rk init --private-scope @acme --public-scope @acme-public
 
 `rk init` writes `.rk/settings.json`, which every other command needs: the Private scope your private packages are named under, the Public scope your Public packages publish under, and the compiler it found in the root `package.json`. Commit the file. Without the flags, `rk init` asks. `rk config` changes the settings later.
 
+It also writes a skill for agents, `.agents/skills/camocado-toolbox/SKILL.md`, which tells them where the docs of each installed `@camocado/*` package are, in `node_modules`. Commit it too. Claude Code reads skills from `.claude/skills`, and `rk` makes no links, so link it yourself, or `rk doctor` reports it:
+
+```sh
+mkdir -p .claude && ln -s ../.agents/skills .claude/skills
+```
+
+`rk` never writes to your `CLAUDE.md` or `AGENTS.md`.
+
 ## Commands
 
 | Command | Does |
@@ -59,6 +67,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
 | `rk ai-doc check` | Lists the skill names and routers in the AI docs that are wrong |
+| `rk skill check --fix` | Writes the `camocado-toolbox` skill when it is missing, or stale after an upgrade, and reports `.claude/skills` when it doesn't lead there |
 | `rk doctor` | Runs every check, and fails listing each Finding |
 
 A public Library's JSDoc examples import its build, so build before `rk doctor`.

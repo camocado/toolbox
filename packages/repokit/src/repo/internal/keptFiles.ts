@@ -13,6 +13,13 @@ import * as Draft from "@camocado/clikit/Draft";
  */
 export const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
 
+/**
+ * The skill rk writes into a Repo, by its name.
+ *
+ * @internal
+ */
+export const TOOLBOX_SKILL = "camocado-toolbox";
+
 /** @internal */
 export const isMarkdown = (file: string) => file.endsWith(".md");
 

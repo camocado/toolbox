@@ -1,7 +1,7 @@
 /**
  * `init`, which sets a Repo up: it finds the compiler settings in the root
  * `package.json`, asks for the rest, and writes the settings file every other
- * command reads.
+ * command reads, and the toolbox skill.
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,6 +19,7 @@ import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/SettingsFile.ts";
+import * as ToolboxSkill from "../repo/ToolboxSkill.ts";
 import * as Options from "./internal/options.ts";
 import * as SettingFlags from "./internal/settingFlags.ts";
 import * as SettingsOutput from "./internal/settingsOutput.ts";
@@ -164,6 +165,8 @@ export const init = Command.make(
         current: current.publicScope,
         found: Effect.map(repo.scopesInUse, (scopes) => scopes.public),
       });
+      // First, so its line isn't between the settings file's and the settings.
+      yield* repo.planSkill;
       return yield* SettingsOutput.commit({
         privateScope,
         publicScope,
@@ -176,7 +179,7 @@ export const init = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    `Set this repo up, run in its root: find its compiler in the root package.json, ask for the other settings, and write them to ${Settings.FILE}, which every other command needs`,
+    `Set this repo up, run in its root: find its compiler in the root package.json, ask for the other settings, and write them to ${Settings.FILE}, which every other command needs, and write the ${ToolboxSkill.NAME} skill, which tells agents where the docs of @camocado/* packages are`,
   ),
   Options.examples([
     { args: "", description: "Answer each question, starting at what is set or in use" },

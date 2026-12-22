@@ -15,4 +15,5 @@ Every command that changes files plans and commits through the Draft. A handler 
 A new check is its own command, the `check` of its group, and is added to `doctor`, which labels it with the group's name (`Check.named`).
 
 - **A check that finds nothing says what holds**, as `[pass]` lines (`commands/internal/passed.ts`), so a healthy `doctor` run shows each check ran. `Draft.outputText` alone prints nothing for an empty Result.
+- **Two checks change files**, `pkg check` and `skill check`, over one Draft. `doctor` tells their changes apart by path, the skill's being one file, so a third that fixes needs a path of its own there too.
 - **`pkg check`** runs its rules over every package, and two over the workspace file: the `peers` catalog and the `vite` override.

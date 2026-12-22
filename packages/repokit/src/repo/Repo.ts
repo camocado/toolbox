@@ -45,6 +45,7 @@ import * as Starters from "./Starters.ts";
 import * as DocExamples from "./internal/docExamples.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
+import * as ToolboxSkill from "./ToolboxSkill.ts";
 import * as Workspaces from "./Workspaces.ts";
 
 /**
@@ -203,6 +204,14 @@ export interface Service {
     LoadError,
     Draft.Draft | Findings.Findings
   >;
+  /** `ToolboxSkill.check`. */
+  readonly checkSkill: Effect.Effect<
+    void,
+    PlatformError.PlatformError,
+    Draft.Draft | Findings.Findings
+  >;
+  /** `ToolboxSkill.plan`, which `init` writes the skill with. */
+  readonly planSkill: Effect.Effect<void, PlatformError.PlatformError, Draft.Draft>;
   /** `Areas.decodeNew` for the area a person named `input`. */
   readonly newArea: (
     input: string,
@@ -502,6 +511,8 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
+    checkSkill: inRepo(ToolboxSkill.check(root)).pipe(Effect.provideContext(context)),
+    planSkill: inRepo(ToolboxSkill.plan(root)),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),

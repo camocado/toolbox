@@ -5,6 +5,7 @@
 - **Where packages and AI docs are is a convention, not a setting** ([ADR-0007](../_adrs/0007-every-repo-has-one-layout.md)).
 - **The file marks the root**, as rk's `rootMarker` ([ADR-0008](../_adrs/0008-settings-file-marks-a-repo.md)). Without it, a bare group fails with `NotSetUp` too.
 - **The Repo loads per command** (`Rk.make`, not `Command.provide` on the root), so a command's check for the settings file, or `init`'s that it isn't inside a Repo, comes before the Repo loads.
+- **`init` writes the `camocado-toolbox` skill too** ([SKILLS.md](./SKILLS.md)), and again when run in a Repo already set up; `config` doesn't.
 - **`init` never takes a suggestion unconfirmed**: a scope in use is only offered as the starting answer, and without a terminal a setting with no answer fails naming its flag.
 - **The compiler settings are read from the root manifest, never asked**: `tsrs` when listed, even beside `typescript`, else `tsc`, and `effectTsGo` when `@effect/tsgo` is listed (`repo/TsCompiler.ts`). The manifest, not `node_modules`, so it works before an install and isn't fooled by a compiler a dependency brings. Nothing falls back to `tsc`.
 - **A missing tool** is reported by `jsdoc check` as a Finding on the settings file, not as a failure, so `doctor` goes on with its other checks.

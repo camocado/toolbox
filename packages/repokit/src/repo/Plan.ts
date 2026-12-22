@@ -34,6 +34,7 @@ import * as CliBuild from "./internal/cliBuild.ts";
 import * as Dependencies from "./internal/dependencies.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as InternalExports from "./internal/internalExports.ts";
+import { keepFile } from "./internal/keepFile.ts";
 import * as NewPackage from "./internal/newPackage.ts";
 import * as Packages from "./Packages.ts";
 import * as PublishFields from "./internal/publishFields.ts";
@@ -474,27 +475,6 @@ const buildTemplate = Effect.fnUntraced(function* (file: string) {
   const path = yield* Path.Path;
   const { templatesDir } = yield* Members.Members;
   return yield* draft.readFileString(path.join(templatesDir, "build", file));
-});
-
-/**
- * Writes `text` into `file` as a fix, whose Finding says whether it was
- * `missing` or `different`. A file that already holds it is left unwritten.
- */
-const keepFile = Effect.fnUntraced(function* (options: {
-  readonly file: string;
-  readonly text: string;
-  readonly missing: string;
-  readonly different: string;
-}) {
-  const { file, text, missing, different } = options;
-  const draft = yield* Draft.Draft;
-  const findings = yield* Findings.Findings;
-  if (!(yield* draft.exists(file))) {
-    return yield* findings.fix(missing, draft.writeFileString(file, text));
-  }
-  if ((yield* draft.readFileString(file)) !== text) {
-    yield* findings.fix(different, draft.writeFileString(file, text));
-  }
 });
 
 /**

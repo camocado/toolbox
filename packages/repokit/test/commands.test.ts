@@ -6571,9 +6571,149 @@ layer(NodeServices.layer)((it) => {
     );
   });
 
+  describe("skill check", () => {
+    const { SKILL } = TestRepo;
+    /** The skill as repokit ships it. */
+    const shipped = Effect.flatMap(FileSystem.FileSystem, (fs) =>
+      fs.readFileString(`${TEMPLATES_DIR}/skills/camocado-toolbox/SKILL.md`),
+    );
+    /** A Repo on the real disk holding `files`, with each of `links` leading where it says. */
+    const linked = Effect.fnUntraced(function* (options: {
+      readonly files?: Readonly<Record<string, string>>;
+      readonly links?: Readonly<Record<string, string>>;
+    }) {
+      const path = yield* Path.Path;
+      const { files = {}, links = {} } = options;
+      const repo = yield* repoOnRealDisk(files);
+      for (const [link, to] of Object.entries(links)) {
+        yield* repo.fs.makeDirectory(path.dirname(repo.at(link)), { recursive: true });
+        yield* repo.fs.symlink(to, repo.at(link));
+      }
+      return repo;
+    });
+    const FOLDER_LINK = { ".claude/skills": "../.agents/skills" };
+
+    it.effect("with the skill current and .claude/skills leading to it, says so", () =>
+      Effect.gen(function* () {
+        const { run } = yield* linked({ files: { [SKILL]: yield* shipped }, links: FOLDER_LINK });
+        const outcome = yield* run(["skill", "check"]);
+        expect(outcome.stderr).toBe("");
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe(
+          "[pass] The camocado-toolbox skill is current, and .claude/skills leads to it",
+        );
+      }),
+    );
+
+    it.effect("reports the skill missing, and --fix writes it", () =>
+      Effect.gen(function* () {
+        // The link leads to a folder that isn't there until the fix writes the skill.
+        const { read, run } = yield* linked({ links: FOLDER_LINK });
+        const found = yield* run(["skill", "check"]);
+        expect(found.code).toBe(1);
+        expect(problemsIn(found.stderr)).toEqual([
+          `  [${SKILL}]: the Repo has no camocado-toolbox skill, which tells agents where the docs of @camocado/* packages are`,
+        ]);
+        const fixed = yield* run(["skill", "check", "--fix"]);
+        expect(fixed.code).toBe(0);
+        expect(fixed.stdout).toContain(`[created] ${SKILL}`);
+        expect(yield* read(SKILL)).toBe(yield* shipped);
+        expect((yield* run(["skill", "check"])).code).toBe(0);
+      }),
+    );
+
+    it.effect("reports a skill that differs from rk's, and --fix rewrites it", () =>
+      Effect.gen(function* () {
+        const { read, run } = yield* linked({ files: { [SKILL]: "older\n" }, links: FOLDER_LINK });
+        const found = yield* run(["skill", "check"]);
+        expect(found.code).toBe(1);
+        expect(problemsIn(found.stderr)).toEqual([
+          `  [${SKILL}]: the camocado-toolbox skill isn't the one this rk writes`,
+        ]);
+        expect(yield* read(SKILL)).toBe("older\n");
+        expect((yield* run(["skill", "check", "--fix"])).code).toBe(0);
+        expect(yield* read(SKILL)).toBe(yield* shipped);
+      }),
+    );
+
+    it.effect("reports .claude/skills not leading to the skill, and --fix links nothing", () =>
+      Effect.gen(function* () {
+        const { at, fs, read, run } = yield* linked({});
+        const outcome = yield* run(["skill", "check", "--fix"]);
+        expect(outcome.code).toBe(1);
+        const [wrote = "", left = ""] = outcome.stderr.split("ERROR");
+        expect(wrote).toContain(`[created] ${SKILL}`);
+        expect(problemsIn(left)).toEqual([
+          "  [.claude/skills]: doesn't lead to .agents/skills/camocado-toolbox, so Claude Code won't see the skill",
+        ]);
+        expect(yield* read(SKILL)).toBe(yield* shipped);
+        expect(yield* fs.exists(at(".claude"))).toBe(false);
+      }),
+    );
+
+    it.effect.each([
+      {
+        what: "the skill's own link",
+        links: { ".claude/skills/camocado-toolbox": "../../.agents/skills/camocado-toolbox" },
+      },
+      { what: "a link of .claude itself", links: { ".claude": ".agents" } },
+    ])("takes $what as leading there, before the skill is written and after", ({ links }) =>
+      Effect.gen(function* () {
+        const { run } = yield* linked({ links });
+        const found = yield* run(["skill", "check"]);
+        expect(problemsIn(found.stderr).map((line) => line.replace(/: .*/, ""))).toEqual([
+          `  [${SKILL}]`,
+        ]);
+        expect((yield* run(["skill", "check", "--fix"])).code).toBe(0);
+      }),
+    );
+
+    it.effect.each([
+      { what: "a copy of the skill", copy: true, links: {} },
+      {
+        what: "a link to another folder",
+        copy: false,
+        links: { ".claude/skills": "../elsewhere" },
+      },
+      { what: "a link to itself", copy: false, links: { ".claude/skills": "skills" } },
+    ])("doesn't take $what as leading there", ({ copy, links }) =>
+      Effect.gen(function* () {
+        const text = yield* shipped;
+        const { run } = yield* linked({
+          files: {
+            [SKILL]: text,
+            ...(copy ? { ".claude/skills/camocado-toolbox/SKILL.md": text } : {}),
+          },
+          links,
+        });
+        const outcome = yield* run(["skill", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(problemsIn(outcome.stderr).map((line) => line.replace(/: .*/, ""))).toEqual([
+          "  [.claude/skills]",
+        ]);
+      }),
+    );
+
+    it.effect("--json gives what --fix changed", () =>
+      Effect.gen(function* () {
+        const { at, run } = yield* linked({ links: FOLDER_LINK });
+        const outcome = yield* run(["skill", "check", "--fix", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({
+          dryRun: false,
+          changes: [{ _tag: "Create", path: at(SKILL) }],
+          runs: [],
+          userRuns: [],
+        });
+      }),
+    );
+  });
+
   describe("doctor", () => {
     const manifest = "/repo/packages/foo/package.json";
-    const draft = TestDraft.layer({ files: { ...SET_UP, [manifest]: "stale" } });
+    const draft = TestDraft.layer({
+      files: { ...TestRepo.TOOLBOX_SKILL, ...SET_UP, [manifest]: "stale" },
+    });
 
     /** A package check that holds a fix, with the format after it. */
     const fixes = Effect.gen(function* () {
@@ -6627,6 +6767,7 @@ layer(NodeServices.layer)((it) => {
             "(jsdoc)  [pass] 1 example in @acme/b typechecks",
             "(ai-doc) [pass] No AI docs to check",
             "(md)     [pass] No Markdown files to check",
+            "(skill)  [pass] The camocado-toolbox skill is current, and .claude/skills leads to it",
           ]);
           expect(outcome.stderr).toBe("");
         }),
@@ -6714,6 +6855,23 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("runs skill check, and --fix writes the skill, listed as its own", () =>
+      Effect.gen(function* () {
+        const skill = `${root}/${TestRepo.SKILL}`;
+        const { [skill]: _, ...files } = TestRepo.EMPTY;
+        const { repo } = yield* inMemory({ files });
+        const found = yield* run(repo, ["doctor"]);
+        expect(found.code).toBe(1);
+        expect(problemsIn(found.stderr).map((line) => line.replace(/\]: .*$/, "]"))).toEqual([
+          `  (skill) [${TestRepo.SKILL}]`,
+        ]);
+        const fixed = yield* run(repo, ["doctor", "--fix"]);
+        expect(fixed.code).toBe(0);
+        expect(fixed.stdout.split("\n")).toContain(`(skill)  [created] ${TestRepo.SKILL}`);
+        expect(yield* repo.draft.exists(skill)).toBe(true);
+      }),
+    );
+
     it.layer(draft, { buildPerTest: true })((it) => {
       it.effect("--fix fixes what it can, then fails on what needs a decision", () =>
         Effect.gen(function* () {
@@ -6746,6 +6904,7 @@ layer(NodeServices.layer)((it) => {
             "(jsdoc)",
             "(ai-doc)",
             "(md)",
+            "(skill)",
           ]);
         }),
       );
@@ -6869,6 +7028,45 @@ layer(NodeServices.layer)((it) => {
         expect((yield* run(["init", ...scopes])).code).toBe(0);
         expect(yield* read(".rk/settings.json")).toContain('"publicScope": "@acme"');
       }),
+    );
+
+    it.effect("init writes the toolbox skill, and neither links to it nor touches CLAUDE.md", () =>
+      Effect.gen(function* () {
+        const claude = "# Mine\n";
+        const { run, read, exists } = yield* folderWith({
+          ...PNPM,
+          ...ROOT_MANIFEST,
+          "CLAUDE.md": claude,
+        });
+        const planned = yield* run(["init", ...scopes, "--dry-run"]);
+        expect(wouldDo(planned.stdout)).toContain(`  create ${TestRepo.SKILL}`);
+        expect(yield* exists(".agents")).toBe(false);
+        expect((yield* run(["init", ...scopes])).code).toBe(0);
+        expect(yield* read(TestRepo.SKILL)).toContain("name: camocado-toolbox");
+        expect(yield* exists(".claude")).toBe(false);
+        expect(yield* exists("AGENTS.md")).toBe(false);
+        expect(yield* read("CLAUDE.md")).toBe(claude);
+      }),
+    );
+
+    it.effect(
+      "init in a Repo set up whose skill is stale updates it, and says the settings stay",
+      () =>
+        Effect.gen(function* () {
+          const { run, read } = yield* folderWith({
+            ...PNPM,
+            ...ROOT_MANIFEST,
+            ".rk/settings.json": SET_UP[SETTINGS_FILE],
+            [TestRepo.SKILL]: "older\n",
+          });
+          const outcome = yield* run(["init"]);
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout.split("\n").slice(0, 2)).toEqual([
+            `[updated] ${TestRepo.SKILL}`,
+            "[unchanged] .rk/settings.json",
+          ]);
+          expect(yield* read(TestRepo.SKILL)).not.toBe("older\n");
+        }),
     );
 
     it.effect(
@@ -7270,6 +7468,8 @@ layer(NodeServices.layer)((it) => {
       { args: ["md"], example: "rk md check" },
       { args: ["md", "check"], example: "rk md check --json" },
       { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
+      { args: ["skill"], example: "rk skill check" },
+      { args: ["skill", "check"], example: "rk skill check --fix" },
       { args: ["doctor"], example: "rk doctor --fix" },
       { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },
     ])("`$args --help` shows an example invocation", ({ args, example }) =>

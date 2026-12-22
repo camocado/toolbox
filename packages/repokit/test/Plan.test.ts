@@ -113,7 +113,7 @@ const inRepo =
         // With the build templates, where repokit's are.
         TestDraft.layer({ files: { ...TestRepo.BUILD, ...repo.files } }),
         Members.layer({
-          templatesDir: at("packages/repokit/templates"),
+          templatesDir: TestRepo.TEMPLATES,
           sources: Effect.succeed(Object.keys(repo.files)),
         }).pipe(Layer.provide(libraryRepo(repo))),
       ]),

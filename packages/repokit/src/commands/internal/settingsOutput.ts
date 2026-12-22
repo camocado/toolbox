@@ -50,9 +50,11 @@ export const text = Effect.fnUntraced(function* (result: Result) {
   ];
   const width = Math.max(...rows.map(([key]) => key.length));
   return [
-    ...(result.changes.length === 0
-      ? [`${show.tag("unchanged", "info")} ${show.path(result.path)}`]
-      : yield* Draft.outputText(result)),
+    ...(yield* Draft.outputText(result)),
+    // `init` may change the toolbox skill alone.
+    ...(result.changes.some(({ path }) => path === result.path)
+      ? []
+      : [`${show.tag("unchanged", "info")} ${show.path(result.path)}`]),
     ...rows.map(([key, value]) => `    ${key.padEnd(width)} ${value}`),
   ];
 });

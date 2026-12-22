@@ -659,6 +659,21 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           }),
       );
 
+      it.effect("init wrote the toolbox skill, which names each package's Usage docs", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root, packages } = yield* Consumer.Consumer;
+          const skill = yield* fs.readFileString(
+            path.join(root, ".agents/skills/camocado-toolbox/SKILL.md"),
+          );
+          const named = skill.match(/node_modules\/\S+\/ai-docs\/\+router\.md/g) ?? [];
+          expect(named.toSorted()).toEqual(
+            packages.map((name) => `node_modules/${name}/ai-docs/+router.md`).toSorted(),
+          );
+        }),
+      );
+
       it.effect("jsdoc check allows an example's unused constant", () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;

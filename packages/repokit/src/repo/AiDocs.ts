@@ -61,6 +61,18 @@ interface Doc {
   readonly pointers: Markdown.Pointers;
 }
 
+/**
+ * Whether a Repo keeps skills in `folder`, absolute. The one rk writes says
+ * nothing of where the rest are.
+ */
+const holdsSkills = Effect.fnUntraced(function* (folder: string) {
+  const draft = yield* Draft.Draft;
+  return (
+    (yield* draft.exists(folder)) &&
+    (yield* draft.readDirectory(folder)).some((name) => name !== KeptFiles.TOOLBOX_SKILL)
+  );
+});
+
 /** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
 const checkSkills = Effect.fnUntraced(function* (options: {
   readonly folders: ReadonlyArray<string>;
@@ -166,9 +178,7 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
 
   const files = yield* KeptFiles.present(options);
   const docs = files.filter(KeptFiles.isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(KeptFiles.SKILL_FOLDERS.map(inRoot), (folder) =>
-    draft.exists(folder),
-  );
+  const folders = yield* Effect.filter(KeptFiles.SKILL_FOLDERS.map(inRoot), holdsSkills);
   for (const file of docs) {
     const location = inRoot(file);
     const text = yield* draft.readFileString(location);

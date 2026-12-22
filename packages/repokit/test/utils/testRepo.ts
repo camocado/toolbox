@@ -17,10 +17,12 @@ import * as Members from "#src/repo/Members";
 import * as Model from "#src/repo/Model";
 import * as Repo from "#src/repo/Repo";
 import * as Starters from "#src/repo/Starters";
+import skillTemplate from "../../templates/skills/camocado-toolbox/SKILL.md?raw";
 import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";
-const TEMPLATES = `${ROOT}/packages/repokit/templates`;
+/** Outside the Repo, as an installed repokit's are: no check of the Repo reads them. */
+export const TEMPLATES = "/repokit/templates";
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
 /** The build templates repokit ships, as they are on the real disk: Vite reads them in. */
@@ -44,6 +46,15 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
     buildTemplate(file),
   ]),
 );
+
+/** Where rk writes the toolbox skill, from the root. */
+export const SKILL = ".agents/skills/camocado-toolbox/SKILL.md";
+
+/** The toolbox skill repokit ships, in its templates and, as rk writes it, in the Repo. */
+export const TOOLBOX_SKILL: Readonly<Record<string, string>> = {
+  [`${TEMPLATES}/skills/camocado-toolbox/SKILL.md`]: skillTemplate,
+  [`${ROOT}/${SKILL}`]: skillTemplate,
+};
 
 /** The router of `@acme/<folder>`'s Usage docs. */
 const usageDocs = (folder: string) => `# @acme/${folder}\n\n<!-- router -->\n<!-- /router -->\n`;
@@ -154,10 +165,11 @@ const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   [`${ROOT}/node_modules/.bin/tsrs`]: "#!/bin/sh\n",
 };
 
-/** The root, its compiler installed, beside the build templates. */
+/** The root, its compiler installed and its toolbox skill current, beside repokit's templates. */
 export const EMPTY: Readonly<Record<string, string>> = {
   ...INSTALLED_COMPILER,
   ...BUILD,
+  ...TOOLBOX_SKILL,
 };
 
 /**
@@ -215,7 +227,9 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
     Layer.provideMerge(
       FileSystem.layerNoop({
-        realPath: Effect.succeed,
+        // `.claude/skills` leads to `.agents/skills`: another link needs a real disk.
+        realPath: (file) =>
+          Effect.succeed(file.replace(`${ROOT}/.claude/skills`, `${ROOT}/.agents/skills`)),
         exists: (file) => Effect.succeed(file in files),
       }),
     ),
@@ -226,7 +240,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     starter: (kind) => Effect.provideContext(starter(kind), disk),
     keptFiles: Effect.succeed(
       Object.keys(files)
-        .filter((file) => !ignored.includes(file))
+        .filter((file) => file.startsWith(`${ROOT}/`) && !ignored.includes(file))
         .map((file) => file.slice(ROOT.length + 1)),
     ),
   }).pipe(Effect.provideContext(services));
