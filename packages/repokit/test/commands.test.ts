@@ -256,6 +256,16 @@ const run = (repo: InMemory, args: ReadonlyArray<string>, machine: Machine = {})
   runIn(Layer.succeed(Repo.Repo, repo.service), args, { draft: repo.draft, ...machine });
 
 /**
+ * Real child processes, and nothing else of Node's: with its `Stdio` too, what
+ * a tool prints would go to the terminal the tests run in, and not to the run's
+ * `stderr`.
+ */
+const realProcesses = Layer.effect(
+  ChildProcessSpawner.ChildProcessSpawner,
+  ChildProcessSpawner.ChildProcessSpawner,
+).pipe(Layer.provide(NodeServices.layer));
+
+/**
  * A Repo on the real disk, set up, holding `files`, each text by its path from
  * the root: only a disk has symlinks, folders with nothing in them, git, and
  * the files repokit ships. `runOn` runs the CLI there over the Repo a layer gives.
@@ -313,7 +323,7 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
   ];
   const repoLayer = Repo.layerAt({ root: disk.dir, templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provide(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
-    Layer.provide(NodeServices.layer),
+    Layer.provide(realProcesses),
   );
   return { ...disk, run: runOn(repoLayer) };
 });
@@ -6560,11 +6570,7 @@ layer(NodeServices.layer)((it) => {
         yield* fs.writeFileString(at(file), text);
       }
       const draft = yield* draftFrom(Draft.layerFileSystem);
-      const spawner = Layer.effect(
-        ChildProcessSpawner.ChildProcessSpawner,
-        ChildProcessSpawner.ChildProcessSpawner,
-      ).pipe(Layer.provide(NodeServices.layer));
-      const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(spawner));
+      const repo = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(realProcesses));
       return {
         dir,
         exists: (file: string) => fs.exists(at(file)),
@@ -6725,7 +6731,7 @@ layer(NodeServices.layer)((it) => {
       const rootManifest = JSON.stringify({ name: "monorepo", private: true, devEngines });
       const { runOn, ...disk } = yield* writtenToDisk({ "package.json": rootManifest, ...files });
       const repoLayer = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(
-        Layer.provide(NodeServices.layer),
+        Layer.provide(realProcesses),
       );
       return { ...disk, run: runOn(repoLayer) };
     });
