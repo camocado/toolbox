@@ -20,29 +20,23 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Markdown from "./markdown.ts";
-import * as RepoError from "./repoError.ts";
+import * as Markdown from "./internal/markdown.ts";
+import * as RepoError from "./RepoError.ts";
 
 /**
  * The name of a folder's router: `+` lists it first in its folder, and
  * lowercase stands it apart from the folder's other docs, which are capital
  * case.
- *
- * @internal
  */
 export const FILE = "+router.md";
 
 /**
  * The line that opens a router's block.
- *
- * @internal
  */
 export const OPEN = "<!-- router -->";
 
 /**
  * The line that closes a router's block.
- *
- * @internal
  */
 export const CLOSE = "<!-- /router -->";
 
@@ -56,8 +50,6 @@ const EXAMPLE = [
 
 /**
  * Whether `target`, absolute, is `folder`, absolute, or inside it.
- *
- * @internal
  */
 export const isWithin = (options: {
   readonly path: Path.Path;
@@ -71,8 +63,6 @@ export const isWithin = (options: {
 /**
  * Whether `to`, absolute, leads to `folder`, absolute: to the folder itself, or
  * to a router in it at any depth.
- *
- * @internal
  */
 export const leadsTo = (options: {
   readonly path: Path.Path;
@@ -93,8 +83,6 @@ const ROUTER_HEADING = "## Router";
  * What rk knows of a new router: its title; `intro`, what its folder is; its
  * description, what the folder is for, as far as rk knows it; a hint, to the
  * person who will rewrite or expand it; and the entries it starts with.
- *
- * @internal
  */
 export interface Template {
   readonly title: string;
@@ -113,8 +101,6 @@ const EMPTY_HINT =
  * The text of a new router from `template`: the hint is an HTML comment, which
  * no link reader takes for a link, and the block holds its entries. A block
  * with none has an example entry above it, in a comment too.
- *
- * @internal
  */
 export const make = (template: Template) => {
   const { title, intro, description, hint, entries = [] } = template;
@@ -143,8 +129,6 @@ interface Inside {
  * A router's block, read: the lines of the router, and where the block is in
  * them, with each line inside it; or that it has none, or one that can't be
  * read.
- *
- * @internal
  */
 export type Block = Data.TaggedEnum<{
   Found: {
@@ -176,8 +160,6 @@ const markersIn = (lines: ReadonlyArray<string>, marker: string) => {
 /**
  * The block of the router `file`, absolute, whose text is `text`. A marker in a
  * code fence, as a router showing the format has, is no marker.
- *
- * @internal
  */
 export const read = (options: {
   readonly path: Path.Path;
@@ -217,8 +199,6 @@ const ENTRY = /^- \[[^\]]+\]\([^)]+\): \S/;
 /**
  * Each line of a block that isn't an entry. A blank line is none: it is only
  * space.
- *
- * @internal
  */
 export const notEntries = (inside: ReadonlyArray<Inside>) =>
   inside.map(({ text }) => text).filter((line) => line.trim() !== "" && !ENTRY.test(line));
@@ -294,8 +274,6 @@ const textOfNew = Effect.fnUntraced(function* (file: string, template: Template,
 /**
  * Holds in the Draft a new router `file`, absolute, from `template`, listing
  * what is already beside it too.
- *
- * @internal
  */
 export const create = Effect.fn("AiDocsRouter.create")(function* (options: {
   readonly file: string;
@@ -333,8 +311,6 @@ const refusalFor = (file: string, block: Block) =>
  * Fails with `RepoError.RouterUnreadable` when the router `file`, absolute, is
  * there and has no block that can be read. A planner runs it on each router it
  * will change before it holds anything.
- *
- * @internal
  */
 export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function* (file: string) {
   const found = yield* readFile(file);
@@ -347,8 +323,6 @@ export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function*
  * Whether the router `file`, absolute, has a line in its block that leads
  * into `folder`, absolute. A router that isn't there, or whose block can't be
  * read, has none.
- *
- * @internal
  */
 export const linksInto = Effect.fn("AiDocsRouter.linksInto")(function* (options: {
   readonly file: string;
@@ -402,8 +376,6 @@ const withEntry = (options: {
  * replaced by `existing`. A router that isn't there is created from
  * `whenMissing`, listing what is already beside it too. Fails with `RepoError.RouterUnreadable` for one there whose
  * block can't be read.
- *
- * @internal
  */
 export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   readonly file: string;
@@ -437,8 +409,6 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
  * Holds in the Draft the router `file`, absolute, without the lines in its
  * block that lead to `folder`, absolute. A router that isn't there is left so;
  * one whose block can't be read fails with `RepoError.RouterUnreadable`.
- *
- * @internal
  */
 export const removeEntry = Effect.fn("AiDocsRouter.removeEntry")(function* (options: {
   readonly file: string;

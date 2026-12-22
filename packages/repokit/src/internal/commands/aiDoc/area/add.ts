@@ -7,9 +7,9 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Model from "../../../repo/model.ts";
-import * as Repo from "../../../repo/repo.ts";
-import * as RepoError from "../../../repo/repoError.ts";
+import * as Model from "../../../../repo/Model.ts";
+import * as Repo from "../../../../repo/Repo.ts";
+import * as RepoError from "../../../../repo/RepoError.ts";
 import * as Options from "../../options.ts";
 import * as PlanOutput from "../../planOutput.ts";
 

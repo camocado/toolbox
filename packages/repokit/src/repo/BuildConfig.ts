@@ -1,17 +1,17 @@
+/**
+ * A Library's build config, `tsconfig.build.json`: its name, the compiler options
+ * it must set, and how a path is written in a config file.
+ */
 import type * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
-import { isObject } from "./json.ts";
+import { isObject } from "./internal/json.ts";
 
 /**
  * The file name of a package's build config.
- *
- * @internal
  */
 export const BUILD_CONFIG = "tsconfig.build.json";
 
-/** Compiler options the Library build requires, including overrides of inherited options.
- * @internal
- */
+/** Compiler options the Library build requires, including overrides of inherited options. */
 export const libraryEmit = {
   noEmit: false,
   rootDir: "src",
@@ -29,8 +29,6 @@ export const libraryEmit = {
 /**
  * A build config that emits JavaScript and external source maps alongside
  * its declarations and their maps.
- *
- * @internal
  */
 export const withLibraryEmit = (json: Schema.JsonObject): Schema.JsonObject => {
   const options = json["compilerOptions"];
@@ -43,8 +41,6 @@ export const withLibraryEmit = (json: Schema.JsonObject): Schema.JsonObject => {
 /**
  * A relative path as written into a config file: `/` between segments on every
  * platform.
- *
- * @internal
  */
 export const toPosix = ({
   path,

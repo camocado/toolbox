@@ -1,4 +1,3 @@
-/* oxlint-disable camocado/no-internal-imports -- The planners' tables of Repos, layouts, Windows paths, generated text and steps of one run, which rk can't show cheaply. */
 /**
  * The planners below `rk`, for what a run of it can't show cheaply: a rule's
  * table of Repos, layouts a command test would need a Repo built for each,
@@ -23,11 +22,11 @@ import * as Repo from "@camocado/clikit/repo/Repo";
 import * as TestRepo from "./utils/testRepo.ts";
 import * as TestToolchain from "./utils/testToolchain.ts";
 import { SETTINGS } from "./utils/testSettings.ts";
-import * as Members from "#src/internal/repo/members";
-import type * as Model from "#src/internal/repo/model";
-import * as Plan from "#src/internal/repo/plan";
-import * as Settings from "#src/internal/repo/settings";
-import type * as Starters from "#src/internal/repo/starters";
+import * as Members from "#src/repo/Members";
+import type * as Model from "#src/repo/Model";
+import * as Plan from "#src/repo/Plan";
+import * as Settings from "#src/repo/Settings";
+import type * as Starters from "#src/repo/Starters";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them

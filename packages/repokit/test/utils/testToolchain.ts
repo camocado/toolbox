@@ -85,7 +85,7 @@ export interface Options {
  *
  * ```ts
  * import * as Layer from "effect/Layer"
- * import * as Repo from "#src/internal/repo/repo"
+ * import * as Repo from "#src/repo/Repo"
  * import * as TestToolchain from "./testToolchain.ts"
  *
  * const repo = Repo.layerAt({ root: "/repo", templatesDir: "/cli/templates" }).pipe(

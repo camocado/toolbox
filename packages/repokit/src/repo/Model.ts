@@ -5,8 +5,8 @@
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as RepoError from "./repoError.ts";
-import * as Settings from "./settings.ts";
+import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
 
 /**
  * A package's directory name in its folder: lowercase kebab-case, no scope.
@@ -15,8 +15,6 @@ import * as Settings from "./settings.ts";
  *
  * Decode a name a person typed with `decodePackageName`, which trims it first
  * and fails with `RepoError.InvalidName`.
- *
- * @internal
  */
 export const PackageName = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)),
@@ -24,8 +22,6 @@ export const PackageName = Schema.String.pipe(
 );
 /**
  * A package's directory name in its folder: lowercase kebab-case, no scope.
- *
- * @internal
  */
 export type PackageName = typeof PackageName.Type;
 
@@ -36,8 +32,6 @@ export type PackageName = typeof PackageName.Type;
  *
  * The input is trimmed first, so an argument and a prompt answer accept the same
  * input. Fails with `RepoError.InvalidName`, which names the input as given.
- *
- * @internal
  */
 export const decodePackageName = (
   input: string,
@@ -55,8 +49,6 @@ export const decodePackageName = (
  *
  * Decode what was typed with `decodePackageRef`, which trims it first and
  * fails with `RepoError.InvalidName`.
- *
- * @internal
  */
 export const PackageRef = Schema.String.pipe(
   Schema.check(Schema.isTrimmed(), Schema.isNonEmpty()),
@@ -64,8 +56,6 @@ export const PackageRef = Schema.String.pipe(
 );
 /**
  * An existing package as a person names it: its `package.json` name.
- *
- * @internal
  */
 export type PackageRef = typeof PackageRef.Type;
 
@@ -76,8 +66,6 @@ export type PackageRef = typeof PackageRef.Type;
  *
  * The input is trimmed first. Fails with `RepoError.InvalidName`, which names
  * the input as given, when nothing is left.
- *
- * @internal
  */
 export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoError.InvalidName> =>
   Schema.decodeEffect(PackageRef)(input.trim()).pipe(
@@ -87,8 +75,6 @@ export const decodePackageRef = (input: string): Effect.Effect<PackageRef, RepoE
 /**
  * A new package's name as a person gives it: bare, such as `widget`, or in a
  * scope, such as `@repo/widget`.
- *
- * @internal
  */
 export interface NewPackageName {
   /**
@@ -109,8 +95,6 @@ export interface NewPackageName {
  * The input is trimmed first. A scope npm wouldn't accept fails with
  * `RepoError.InvalidScope`, naming the scope as given; a name that isn't
  * lowercase kebab-case fails with `RepoError.InvalidName`, naming the input.
- *
- * @internal
  */
 export const decodeNewPackageName = (
   input: string,
@@ -141,8 +125,6 @@ export const decodeNewPackageName = (
  *
  * The input is trimmed, and the `@` is added when it was left off, before it is
  * validated. Fails with `RepoError.InvalidScope`, which names the input as given.
- *
- * @internal
  */
 export const decodeScope = (
   input: string,
@@ -155,8 +137,6 @@ export const decodeScope = (
 
 /**
  * An area's name, which is its folder's in `work/`: lowercase and hyphenated.
- *
- * @internal
  */
 export const AreaName = Schema.String.pipe(
   Schema.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)),
@@ -164,16 +144,12 @@ export const AreaName = Schema.String.pipe(
 );
 /**
  * An area's name, which is its folder's in `work/`: lowercase and hyphenated.
- *
- * @internal
  */
 export type AreaName = typeof AreaName.Type;
 
 /**
  * Decodes an area's name as a person typed it, trimmed first. Fails with
  * `RepoError.InvalidAreaName`, which names the input as given.
- *
- * @internal
  */
 export const decodeAreaName = (input: string): Effect.Effect<AreaName, RepoError.InvalidAreaName> =>
   Schema.decodeEffect(AreaName)(input.trim()).pipe(
@@ -183,8 +159,6 @@ export const decodeAreaName = (input: string): Effect.Effect<AreaName, RepoError
 /**
  * What an area holds and when to open it, on one line: the end of its entry
  * in `work/+router.md`.
- *
- * @internal
  */
 export const AreaPurpose = Schema.String.pipe(
   Schema.check(Schema.isTrimmed(), Schema.isPattern(/^[^\r\n]+$/)),
@@ -192,16 +166,12 @@ export const AreaPurpose = Schema.String.pipe(
 );
 /**
  * What an area holds and when to open it, on one line.
- *
- * @internal
  */
 export type AreaPurpose = typeof AreaPurpose.Type;
 
 /**
  * Decodes an area's purpose as a person typed it, trimmed first. Fails with
  * `RepoError.InvalidAreaPurpose` when nothing is left, or more than one line.
- *
- * @internal
  */
 export const decodeAreaPurpose = (
   input: string,
@@ -213,36 +183,26 @@ export const decodeAreaPurpose = (
 /**
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
- *
- * @internal
  */
 export const Visibility = Schema.Literals(["public", "private"]);
 /**
  * Whether a package is published to npm (`public`) or used only inside the
  * Repo (`private`).
- *
- * @internal
  */
 export type Visibility = typeof Visibility.Type;
 
 /**
  * The kinds of package `pkg add` makes.
- *
- * @internal
  */
 export const NewKind = Schema.Literals(["library", "cli"]);
 /**
  * The kinds of package `pkg add` makes.
- *
- * @internal
  */
 export type NewKind = typeof NewKind.Type;
 
 /**
  * A package as a command offers it to pick: by the name naming it gives back,
  * with what is shown beside it.
- *
- * @internal
  */
 export interface ListedPackage {
   /** What naming it gives back: its `package.json` name, or its folder without one. */
@@ -272,8 +232,6 @@ const relativePath = ({ path, root, listed }: ShowOptions) =>
 /**
  * What a prompt shows beside a package's name: its visibility when `listed`
  * gives it, then its path from the root. None when no package has the name.
- *
- * @internal
  */
 export const describeListed = (options: ShowOptions) => {
   const relative = relativePath(options);
@@ -286,8 +244,6 @@ export const describeListed = (options: ShowOptions) => {
 /**
  * A package as errors show it: `<name> (<path from the root>)`, or its name
  * alone when no package has it.
- *
- * @internal
  */
 export const showListed = (options: ShowOptions) => {
   const { packageName } = options.listed;

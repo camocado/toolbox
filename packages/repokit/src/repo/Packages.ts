@@ -1,18 +1,20 @@
+/**
+ * The packages `rk` works on: which it manages, which are apps, what kind each
+ * is, and finding one by its name.
+ */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { isObject } from "./json.ts";
-import * as Members from "./members.ts";
-import * as Model from "./model.ts";
-import * as RepoError from "./repoError.ts";
-import * as Settings from "./settings.ts";
-import * as Workspaces from "./workspaces.ts";
+import { isObject } from "./internal/json.ts";
+import * as Members from "./Members.ts";
+import * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
+import * as Workspaces from "./Workspaces.ts";
 
 /**
  * The Repo's members at one point of the run, and what their paths are read with.
- *
- * @internal
  */
 export interface Current {
   readonly root: string;
@@ -22,8 +24,6 @@ export interface Current {
 
 /**
  * The Repo's members as the run has left them now.
- *
- * @internal
  */
 export const current = Effect.gen(function* () {
   const { root, all } = yield* Members.Members;
@@ -32,8 +32,6 @@ export const current = Effect.gen(function* () {
 
 /**
  * Every package, wherever it is: never the root itself.
- *
- * @internal
  */
 export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray<Members.Member> =>
   members.filter(({ kind }) => kind === "package");
@@ -41,8 +39,6 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
 /**
  * The packages a command may change, those under `packages/`, and how an
  * error says where they are: never the root itself.
- *
- * @internal
  */
 export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
   among: everywhere(repo).filter(({ dir }) =>
@@ -54,8 +50,6 @@ export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
 /**
  * Whether a member is an app, a package under `apps/`: it is deployed, and
  * nothing may depend on it.
- *
- * @internal
  */
 export const isApp = (
   options: Pick<Current, "root" | "path"> & { readonly member: Members.Member },
@@ -66,8 +60,6 @@ export const isApp = (
 /**
  * The packages whose dependencies a command may change, the managed ones and
  * the apps, and how an error says where they are.
- *
- * @internal
  */
 export const dependencyTargets = (repo: Pick<Current, "members" | "root" | "path">) => ({
   among: [
@@ -79,8 +71,6 @@ export const dependencyTargets = (repo: Pick<Current, "members" | "root" | "path
 
 /**
  * A member's `package.json`, joined with the platform's `path` service.
- *
- * @internal
  */
 export const manifestPath = (options: {
   readonly path: Path.Path;
@@ -89,8 +79,6 @@ export const manifestPath = (options: {
 
 /**
  * Checks whether a member's manifest marks it `private`.
- *
- * @internal
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
 
@@ -100,8 +88,6 @@ const MANIFEST_EXPORT = "./package.json";
 /**
  * What a package is: a CLI is only run, never imported, and a Library is only
  * imported.
- *
- * @internal
  */
 export type Kind = "cli" | "library";
 
@@ -109,8 +95,6 @@ export type Kind = "cli" | "library";
  * A member's kind, from its manifest and never a setting: a CLI has a `bin`
  * and only `./package.json` in its `exports`, and anything else is a Library.
  * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
- *
- * @internal
  */
 export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
   const exports = json["exports"];
@@ -125,8 +109,6 @@ export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
  * The entries of a member's `exports` beside `./package.json`, blocked ones
  * included: `.` for one that is a lone target or conditions, which Node reads
  * as `.` alone. Empty with no `exports`.
- *
- * @internal
  */
 export const otherExports = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
   const exports = json["exports"];
@@ -137,8 +119,6 @@ export const otherExports = ({ json }: Pick<Members.Member, "json">): ReadonlyAr
 
 /**
  * A package name split into its scope, if it has one, and the rest.
- *
- * @internal
  */
 export const splitName = (
   name: string,
@@ -153,8 +133,6 @@ export const splitName = (
  * A new package's full name, in the scope its visibility gives it. Fails with
  * `RepoError.OutsideScope` for one given in another, which `pkg check` would
  * report.
- *
- * @internal
  */
 export const fullName = (options: {
   readonly name: Model.NewPackageName;
@@ -173,8 +151,6 @@ export const fullName = (options: {
 /**
  * The names a member's `bin` runs as: its keys, or for a lone path the
  * package's unscoped name, which npm gives it, or the path when it has none.
- *
- * @internal
  */
 export const binNames = (
   member: Pick<Members.Member, "json" | "manifest">,
@@ -188,8 +164,6 @@ export const binNames = (
 /**
  * The scope a Repo's packages already use, for each visibility; none when no
  * package has one.
- *
- * @internal
  */
 export interface ScopesInUse {
   /** The one most private packages `scopesInUse` counts are named in. */
@@ -215,8 +189,6 @@ const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<S
  * The scopes the Repo's packages already use: those of the managed ones, which
  * `pkg check` holds to a scope, or when they have none, of any other. Never the
  * root's.
- *
- * @internal
  */
 export const scopesInUse = Effect.map(current, (repo): ScopesInUse => {
   const commonest = (picks: (member: Members.Member) => boolean) =>
@@ -248,8 +220,6 @@ const packagesIn = Effect.fnUntraced(function* (options: {
 
 /**
  * The managed packages that `pkg make-public` may convert, sorted by name.
- *
- * @internal
  */
 export const privatePackages = packagesIn({
   among: (repo) => managed(repo).among.filter(isPrivate),
@@ -258,8 +228,6 @@ export const privatePackages = packagesIn({
 /**
  * Every managed package with a name, sorted by it, and whether it is public:
  * what `pkg rm` may delete.
- *
- * @internal
  */
 export const managedPackages = packagesIn({
   among: (repo) => managed(repo).among,
@@ -269,15 +237,11 @@ export const managedPackages = packagesIn({
 /**
  * Every managed package and app with a name, sorted by it: what `dep add` and
  * `dep rm` may change.
- *
- * @internal
  */
 export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(repo).among });
 
 /**
  * A package found by its `package.json` name, with its folder.
- *
- * @internal
  */
 export interface Found {
   readonly member: Members.Member;
@@ -288,8 +252,6 @@ export interface Found {
 /**
  * A member as a person picks it, by its `package.json` name; none for a
  * member without one, which can't be named.
- *
- * @internal
  */
 export const listed = (options: {
   readonly path: Path.Path;
@@ -304,8 +266,6 @@ export const listed = (options: {
  * `UnknownPackage` when none is, listing those `isAvailable` keeps. Names, not
  * folders: a name stays put when a folder moves, and should be unique in the
  * Repo, which `pkg check` reports when it isn't.
- *
- * @internal
  */
 export const find = (
   options: Pick<Current, "root" | "path"> & {

@@ -2,8 +2,8 @@ import type * as Option from "effect/Option";
 import * as Argument from "effect/cli/Argument";
 import * as Flag from "effect/cli/Flag";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../repo/repo.ts";
-import * as Workspaces from "../../repo/workspaces.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as Workspaces from "../../../repo/Workspaces.ts";
 import * as Choices from "../choices.ts";
 import * as Effect from "effect/Effect";
 

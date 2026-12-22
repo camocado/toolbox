@@ -10,7 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import { isObject } from "./json.ts";
-import * as Members from "./members.ts";
+import * as Members from "../Members.ts";
 
 /** The package that stands in for Vite. */
 const CORE = "@voidzero-dev/vite-plus-core";

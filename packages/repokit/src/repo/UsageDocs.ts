@@ -10,12 +10,12 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import * as AiDocsRouter from "./aiDocsRouter.ts";
-import * as BuildConfig from "./buildConfig.ts";
-import * as Clean from "./clean.ts";
-import * as Fragments from "./fragments.ts";
-import * as Manifest from "./manifest.ts";
-import * as Packages from "./packages.ts";
+import * as AiDocsRouter from "./AiDocsRouter.ts";
+import * as BuildConfig from "./BuildConfig.ts";
+import * as Clean from "./Clean.ts";
+import * as Fragments from "./internal/fragments.ts";
+import * as Manifest from "./Manifest.ts";
+import * as Packages from "./Packages.ts";
 
 /** The router of the Usage docs of the package in `dir`, absolute. */
 const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: string }) =>
@@ -24,8 +24,6 @@ const routerIn = ({ path, dir }: { readonly path: Path.Path; readonly dir: strin
 /**
  * Reports the public package in `dir` when it has no Usage docs router, which
  * no fix writes: what an agent using the package needs is a person's to say.
- *
- * @internal
  */
 export const check = Effect.fnUntraced(function* (dir: string) {
   const draft = yield* Draft.Draft;
@@ -63,8 +61,6 @@ const linkingRouters = (options: {
  * Fails with `RepoError.RouterUnreadable` when a router `plan` would add an
  * entry to has no block it can read, for a planner to run before it holds
  * anything.
- *
- * @internal
  */
 export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (options: {
   /** The Repo's root, absolute. */
@@ -87,8 +83,6 @@ export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (opt
  * the same for another package, or written by hand, is left alone, and so is
  * `ai-docs/+router.md`. Fails with `RepoError.RouterUnreadable` before it
  * holds anything when that router has no block it can read.
- *
- * @internal
  */
 export const planRemove = Effect.fn("UsageDocs.planRemove")(function* (options: {
   /** The Repo's root, absolute. */
@@ -121,8 +115,6 @@ export const planRemove = Effect.fn("UsageDocs.planRemove")(function* (options: 
  * `ai-docs/`: its line in the package's folder there, named for its unscoped
  * name, and that folder's in `ai-docs/+router.md`. Each router is created when
  * it is missing.
- *
- * @internal
  */
 export const plan = Effect.fn("UsageDocs.plan")(function* (options: {
   /** The Repo's root, absolute. */

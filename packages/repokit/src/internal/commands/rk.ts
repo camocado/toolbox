@@ -5,7 +5,7 @@
  */
 import type * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
-import type * as Repo from "../repo/repo.ts";
+import type * as Repo from "../../repo/Repo.ts";
 import { aiDoc } from "./aiDoc.ts";
 import { config } from "./config.ts";
 import { dep } from "./dep.ts";

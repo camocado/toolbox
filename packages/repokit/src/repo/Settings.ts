@@ -12,16 +12,12 @@ import * as Schema from "effect/Schema";
  * The settings file, from the Repo's root, which it marks: the nearest folder
  * holding it is the root, whichever package manager the Repo uses. The file and
  * not its folder, so a stray `.rk/` marks nothing.
- *
- * @internal
  */
 export const FILE = ".rk/settings.json";
 
 /**
  * The JSON Schema an editor checks the settings file with, from the file: the
  * one the installed repokit ships, so it matches the `rk` that reads the file.
- *
- * @internal
  */
 export const JSON_SCHEMA = "../node_modules/@camocado/repokit/settings.schema.json";
 
@@ -32,8 +28,6 @@ export const JSON_SCHEMA = "../node_modules/@camocado/repokit/settings.schema.js
  *
  * Decode a scope a person typed with `Model.decodeScope`, which adds a missing
  * `@` first.
- *
- * @internal
  */
 export const Scope = Schema.String.pipe(
   Schema.check(
@@ -46,30 +40,22 @@ export const Scope = Schema.String.pipe(
 );
 /**
  * An npm scope, `@` included, such as `@acme`.
- *
- * @internal
  */
 export type Scope = typeof Scope.Type;
 
 /**
  * The TypeScript compiler the Repo builds and checks with: `tsc`, from the
  * `typescript` package, or `tsrs`.
- *
- * @internal
  */
 export const TsCompiler = Schema.Literals(["tsc", "tsrs"]);
 /**
  * The TypeScript compiler the Repo builds and checks with.
- *
- * @internal
  */
 export type TsCompiler = typeof TsCompiler.Type;
 
 /**
  * The Repo's settings, all of them set. The descriptions are what an editor
  * shows, through the JSON Schema.
- *
- * @internal
  */
 export const Settings = Schema.Struct({
   /** The scope private packages are named under. */
@@ -92,15 +78,11 @@ export const Settings = Schema.Struct({
 });
 /**
  * The Repo's settings, all of them set.
- *
- * @internal
  */
 export interface Settings extends Schema.Schema.Type<typeof Settings> {}
 
 /**
  * The setting that holds the scope a package is named in, by its visibility.
- *
- * @internal
  */
 export const SCOPE_SETTING = {
   public: "publicScope",
@@ -110,8 +92,6 @@ export const SCOPE_SETTING = {
 /**
  * The settings file's contents: the settings, and the JSON Schema it names.
  * `settings.schema.json` is this as a JSON Schema, and a test keeps them alike.
- *
- * @internal
  */
 export const File = Schema.Struct({
   /** The JSON Schema an editor checks the file with. */
@@ -120,16 +100,12 @@ export const File = Schema.Struct({
 });
 /**
  * The settings file's contents.
- *
- * @internal
  */
 export interface File extends Schema.Schema.Type<typeof File> {}
 
 /**
  * The settings of the Repo a command is run in. Every command but `init` is
  * given it, and fails before it starts when the Repo has none.
- *
- * @internal
  */
 export class Current extends Context.Service<Current, Settings>()(
   "@camocado/repokit/Settings/Current",
@@ -138,8 +114,6 @@ export class Current extends Context.Service<Current, Settings>()(
 /**
  * One setting as it reads in the settings file, and where, for a message that
  * tells a person which to change.
- *
- * @internal
  */
 export const asWritten = ({
   key,

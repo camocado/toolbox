@@ -1,6 +1,6 @@
 /* oxlint-disable camocado/no-internal-imports -- Finding doc examples and mapping compiler errors back to them, over a table of source texts. */
 import { describe, expect, it } from "@effect/vitest";
-import * as DocExamples from "#src/internal/repo/docExamples";
+import * as DocExamples from "#src/repo/internal/docExamples";
 
 /** A source file, one line per entry, as `examplesIn` reads it. */
 const source = (...lines: ReadonlyArray<string>) => lines.join("\n");

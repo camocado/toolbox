@@ -7,12 +7,10 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Template from "@camocado/clikit/repo/Template";
-import type * as Model from "./model.ts";
+import type * as Model from "./Model.ts";
 
 /**
  * A Starter, read and ready to copy.
- *
- * @internal
  */
 export interface Starter {
   /** The placeholder its files name their package by, which the copy replaces. */
@@ -33,8 +31,6 @@ const Placeholders = Schema.fromJsonString(
 /**
  * The Starter for a package of `kind`, in repokit's `templatesDir`. One with no
  * manifest to name its placeholders is a defect: repokit ships it.
- *
- * @internal
  */
 export const read = Effect.fn("Starters.read")(function* (options: {
   readonly templatesDir: string;
@@ -57,8 +53,6 @@ export const read = Effect.fn("Starters.read")(function* (options: {
 /**
  * A Starter's files for the package `packageName`, run as `command`, with its
  * placeholders replaced.
- *
- * @internal
  */
 export const filesFor = ({
   starter,

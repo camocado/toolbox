@@ -22,46 +22,40 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as TsConfig from "@camocado/clikit/repo/TsConfig";
-import * as Members from "./members.ts";
-import * as Rename from "./rename.ts";
-import type * as Model from "./model.ts";
-import * as RepoError from "./repoError.ts";
-import * as Settings from "./settings.ts";
-import * as Workspaces from "./workspaces.ts";
-import * as BuildConfig from "./buildConfig.ts";
-import * as Catalogs from "./catalogs.ts";
-import * as CliBuild from "./cliBuild.ts";
-import * as Dependencies from "./dependencies.ts";
-import * as Fragments from "./fragments.ts";
-import * as InternalExports from "./internalExports.ts";
-import * as NewPackage from "./newPackage.ts";
-import * as Packages from "./packages.ts";
-import * as PublishFields from "./publishFields.ts";
-import * as RepoDependencies from "./repoDependencies.ts";
-import * as SourceImports from "./sourceImports.ts";
-import * as Starters from "./starters.ts";
-import * as UsageDocs from "./usageDocs.ts";
-import * as ViteConfigs from "./viteConfigs.ts";
-import * as ViteOverride from "./viteOverride.ts";
-import repokitManifest from "../../../package.json" with { type: "json" };
+import * as Members from "./Members.ts";
+import * as Rename from "./internal/rename.ts";
+import type * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
+import * as Workspaces from "./Workspaces.ts";
+import * as BuildConfig from "./BuildConfig.ts";
+import * as Catalogs from "./internal/catalogs.ts";
+import * as CliBuild from "./CliBuild.ts";
+import * as Dependencies from "./internal/dependencies.ts";
+import * as Fragments from "./internal/fragments.ts";
+import * as InternalExports from "./internal/internalExports.ts";
+import * as NewPackage from "./internal/newPackage.ts";
+import * as Packages from "./Packages.ts";
+import * as PublishFields from "./internal/publishFields.ts";
+import * as RepoDependencies from "./RepoDependencies.ts";
+import * as SourceImports from "./internal/sourceImports.ts";
+import * as Starters from "./Starters.ts";
+import * as UsageDocs from "./UsageDocs.ts";
+import * as ViteConfigs from "./internal/viteConfigs.ts";
+import * as ViteOverride from "./internal/viteOverride.ts";
+import repokitManifest from "../../package.json" with { type: "json" };
 
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
- *
- * @internal
  */
 export const Tool = Schema.Literals(["vp install", "vp fmt"]);
 /**
  * A tool that runs once a command's changes are written, as the operator would type it.
- *
- * @internal
  */
 export type Tool = typeof Tool.Type;
 
 /**
  * The package a command creates or removes, as Results report it too.
- *
- * @internal
  */
 export const PackageTarget = Schema.Struct({
   /** The package's name, scope included. */
@@ -71,22 +65,16 @@ export const PackageTarget = Schema.Struct({
 });
 /**
  * The package a command creates or removes, as Results report it too.
- *
- * @internal
  */
 export interface PackageTarget extends Schema.Schema.Type<typeof PackageTarget> {}
 
 /**
  * What `create` decided: the package it creates.
- *
- * @internal
  */
 export interface Create extends PackageTarget {}
 
 /**
  * What `makePublic` decided: the package's name before and after the rename.
- *
- * @internal
  */
 export interface MakePublic {
   /** The package's name before, in the private scope. */
@@ -97,8 +85,6 @@ export interface MakePublic {
 
 /**
  * What `remove` decided: the package it removes.
- *
- * @internal
  */
 export interface Remove extends PackageTarget {
   /** A public package may also be on npm, which removing it here leaves untouched. */
@@ -710,8 +696,6 @@ const sync = (options: RulesOptions = {}) =>
 
 /**
  * What `check` covered.
- *
- * @internal
  */
 export interface Checked {
   /** How many managed packages the Repo has: those under `packages/`. */
@@ -742,8 +726,6 @@ export interface Checked {
  *
  * An app is private and has no `exports`, and no package, wherever it is,
  * depends on one. One with a `src/` folder has the `#src/*` import.
- *
- * @internal
  */
 export const check = Effect.fn("Plan.check")(function* () {
   yield* Catalogs.checkPeers;
@@ -816,8 +798,6 @@ const publish = Effect.fnUntraced(function* (options: {
 
 /**
  * The input to `makePublic`.
- *
- * @internal
  */
 export interface MakePublicInput {
   /** The package's `package.json` name. */
@@ -833,8 +813,6 @@ export interface MakePublicInput {
  * manifest, drops `private`, and syncs. It refuses a name no managed package
  * has, a package that is already public, and one that depends on an app or on
  * private packages.
- *
- * @internal
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const draft = yield* Draft.Draft;
@@ -865,8 +843,6 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 
 /**
  * The input to `create`.
- *
- * @internal
  */
 export interface CreateInput {
   /** What the new package is. */
@@ -896,8 +872,6 @@ export interface CreateInput {
  * exactly as `makePublic` would. It refuses a directory that is already there,
  * a name another package has, and one given in a scope other than the one its
  * visibility gives it. With `link`, the root's manifest lists it too.
- *
- * @internal
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { kind, starter, visibility, link } = input;
@@ -975,8 +949,6 @@ const jsonText = (json: object) => `${JSON.stringify(json, null, 2)}\n`;
 
 /**
  * The input to `remove`.
- *
- * @internal
  */
 export interface RemoveInput {
   /** The package's `package.json` name. */
@@ -1013,8 +985,6 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
  * CLI's command goes with it, and so do its folder in the root's `ai-docs/`,
  * when that folder's router links into the package, and its entry in
  * `ai-docs/+router.md`.
- *
- * @internal
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;
@@ -1049,8 +1019,6 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
 /**
  * The field `addDependency` writes a Repo dependency into: there is no
  * optional one, since a package in the Repo is never missing.
- *
- * @internal
  */
 export type AddableField = Exclude<PackageJson.DependencyField, "optionalDependencies">;
 
@@ -1059,8 +1027,6 @@ const Unchanged = Schema.TaggedStruct("Unchanged", {});
 
 /**
  * What `addDependency` does to the target's manifest, as Results report it too.
- *
- * @internal
  */
 export const AddChange = Schema.Union([
   /** The dependency is new to the target. */
@@ -1074,15 +1040,11 @@ export const AddChange = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
  * What `addDependency` does to the target's manifest.
- *
- * @internal
  */
 export type AddChange = typeof AddChange.Type;
 
 /**
  * What `removeDependency` does to the target's manifest, as Results report it too.
- *
- * @internal
  */
 export const RemoveChange = Schema.Union([
   /** The dependency is gone from every field that listed it. */
@@ -1091,16 +1053,12 @@ export const RemoveChange = Schema.Union([
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /**
  * What `removeDependency` does to the target's manifest.
- *
- * @internal
  */
 export type RemoveChange = typeof RemoveChange.Type;
 
 /**
  * What both dependency planners say about the two parties: the package whose
  * manifest changes, and the dependency.
- *
- * @internal
  */
 export interface DependencyParties {
   /** The package whose manifest changes. */
@@ -1113,8 +1071,6 @@ export interface DependencyParties {
 
 /**
  * What `addDependency` decided.
- *
- * @internal
  */
 export interface AddDependency extends DependencyParties {
   /** Whether the dependency is published to npm. */
@@ -1125,8 +1081,6 @@ export interface AddDependency extends DependencyParties {
 
 /**
  * What `removeDependency` decided.
- *
- * @internal
  */
 export interface RemoveDependency extends DependencyParties {
   /** What changes in the target's manifest. */
@@ -1135,8 +1089,6 @@ export interface RemoveDependency extends DependencyParties {
 
 /**
  * The input to `addDependency`.
- *
- * @internal
  */
 export interface AddDependencyInput {
   /** The managed package or app that gains the dependency. */
@@ -1189,8 +1141,6 @@ const partiesOf = (options: {
  * - a public target and a private dependency in a field its consumers install,
  *   with `PrivateDependency`;
  * - a cycle through `dependencies` and `peerDependencies`, with `DependencyCycle`.
- *
- * @internal
  */
 export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
   const { field } = input;
@@ -1275,8 +1225,6 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
 
 /**
  * The input to `removeDependency`.
- *
- * @internal
  */
 export interface RemoveDependencyInput {
   /** The managed package or app that loses the dependency. */
@@ -1296,8 +1244,6 @@ export interface RemoveDependencyInput {
  * for one. One the target doesn't list holds nothing. It refuses a target that
  * isn't a managed package or an app, with `UnknownPackage`, and a dependency
  * the target installs from npm, with `InstalledFromNpm`.
- *
- * @internal
  */
 export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   input: RemoveDependencyInput,

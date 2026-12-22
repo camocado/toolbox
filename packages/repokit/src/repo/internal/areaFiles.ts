@@ -5,8 +5,8 @@
  * Each router has a description a person can rewrite or have an agent
  * expand, as every router `rk` writes does (`AiDocsRouter.make`).
  */
-import type * as Model from "./model.ts";
-import * as AiDocsRouter from "./aiDocsRouter.ts";
+import type * as Model from "../Model.ts";
+import * as AiDocsRouter from "../AiDocsRouter.ts";
 
 /** A folder's files: each one's text, by its path inside the folder. */
 type Files = Readonly<Record<string, string>>;

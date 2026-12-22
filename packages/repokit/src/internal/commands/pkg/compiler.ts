@@ -5,10 +5,10 @@
  */
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repoError.ts";
-import * as Settings from "../../repo/settings.ts";
-import * as TsCompiler from "../../repo/tsCompiler.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as RepoError from "../../../repo/RepoError.ts";
+import * as Settings from "../../../repo/Settings.ts";
+import * as TsCompiler from "../../../repo/TsCompiler.ts";
 
 /**
  * Fails with `RepoError.CompilerNotInstalled` when the Repo's compiler isn't

@@ -1,4 +1,3 @@
-/* oxlint-disable camocado/no-internal-imports -- It builds the real Repo service and its Starters, which are repokit's own, for the command tests to run over. */
 /**
  * A Repo held in memory, for testing the commands that work in one: the real
  * `Repo`, planners and refusals included, so what a command asks for is what
@@ -14,10 +13,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Members from "#src/internal/repo/members";
-import * as Model from "#src/internal/repo/model";
-import * as Repo from "#src/internal/repo/repo";
-import * as Starters from "#src/internal/repo/starters";
+import * as Members from "#src/repo/Members";
+import * as Model from "#src/repo/Model";
+import * as Repo from "#src/repo/Repo";
+import * as Starters from "#src/repo/Starters";
 import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";

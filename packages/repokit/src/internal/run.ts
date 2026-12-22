@@ -12,8 +12,8 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Rk from "./commands/rk.ts";
-import * as Repo from "./repo/repo.ts";
-import * as Settings from "./repo/settings.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as Settings from "../repo/Settings.ts";
 
 /**
  * The Repo, with the files this package ships for commands to copy. They are found through the

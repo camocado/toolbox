@@ -9,26 +9,22 @@ import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import type * as Members from "./members.ts";
-import type * as Model from "./model.ts";
-import * as Dependencies from "./dependencies.ts";
-import * as Packages from "./packages.ts";
+import type * as Members from "./Members.ts";
+import type * as Model from "./Model.ts";
+import * as Dependencies from "./internal/dependencies.ts";
+import * as Packages from "./Packages.ts";
 
 /**
  * The specifier a Repo dependency is written with in each field: exact
  * (`workspace:*`, published as the version itself), since every public
  * package releases on one version; but a range for a peer (`workspace:^`,
  * published as `^<version>`), since the consumer's copy is the one shared.
- *
- * @internal
  */
 export const specifierFor = (field: PackageJson.DependencyField) =>
   field === "peerDependencies" ? "workspace:^" : "workspace:*";
 
 /**
  * A package that can be named on one side of a Repo dependency, with its name.
- *
- * @internal
  */
 export interface Candidate {
   readonly member: Members.Member;
@@ -38,8 +34,6 @@ export interface Candidate {
 /**
  * Whether a package gives others something to import or run: without `exports`
  * or `bin`, a dependency on it is no use.
- *
- * @internal
  */
 export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
@@ -68,8 +62,6 @@ const namedOn = (options: Packages.Current & { readonly side: Side }) =>
 /**
  * The packages with a name, sorted by it, in any folder, apps included: never
  * the root.
- *
- * @internal
  */
 export const candidates = (repo: Packages.Current): ReadonlyArray<Candidate> =>
   Packages.everywhere(repo)
@@ -82,8 +74,6 @@ export const candidates = (repo: Packages.Current): ReadonlyArray<Candidate> =>
 /**
  * The package on `side` whose `package.json` name is `name`. Fails as
  * `Packages.find` does.
- *
- * @internal
  */
 export const find = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side; readonly name: string },
@@ -99,8 +89,6 @@ export const find = Effect.fnUntraced(function* (
 
 /**
  * Every entry a manifest lists for `name`, in field order.
- *
- * @internal
  */
 export const entriesFor = (options: {
   readonly manifest: PackageJson.PackageJson;
@@ -111,8 +99,6 @@ export const entriesFor = (options: {
  * The cycle that a new Repo dependency from `target` on `dependency` would
  * close through the fields builds follow, as names from `target` back to it,
  * or `undefined` when there is none.
- *
- * @internal
  */
 export const cycleThrough = (options: {
   readonly members: ReadonlyArray<Members.Member>;
@@ -149,8 +135,6 @@ export const cycleThrough = (options: {
  * package with `exports` or `bin` but an app, the target and those already in
  * that field. Those it would refuse for what the target is, such as a private
  * one for a public target, stay, so the refusal can say why.
- *
- * @internal
  */
 export const addChoices = Effect.fnUntraced(function* (options: {
   readonly target: string;
@@ -174,8 +158,6 @@ export const addChoices = Effect.fnUntraced(function* (options: {
 /**
  * What `dep rm` offers to remove from `target`: its Repo dependencies, in any
  * field, sorted, each with the package it names when there is one.
- *
- * @internal
  */
 export const removeChoices = Effect.fnUntraced(function* (options: { readonly target: string }) {
   const repo = yield* Packages.current;

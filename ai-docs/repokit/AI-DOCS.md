@@ -1,6 +1,6 @@
 # AI-doc commands
 
-The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-docs/`, each package's own `ai-docs/` under `packages/`, its Usage docs, and in `work/` what every area shares and each area's `_ai-docs/`, not what agents produce in an area.
+The AI docs are what `AiDocs.PATTERNS` covers (`repo/AiDocs.ts`): `ai-docs/`, each package's own `ai-docs/` under `packages/`, its Usage docs, and in `work/` what every area shares and each area's `_ai-docs/`, not what agents produce in an area.
 
 ## `ai-doc check`
 
@@ -11,7 +11,7 @@ The AI docs are what `AiDocs.PATTERNS` covers (`internal/repo/aiDocs.ts`): `ai-d
 
 ## Routers
 
-Every router has one structure, and every command that changes one does it through `internal/repo/aiDocsRouter.ts`: `area add`, `area rm`, and `pkg add` and `pkg make-public` for Usage docs. What a command or `ai-doc check` reads is the block alone, so a link in the description is prose, and no heading is looked for.
+Every router has one structure, and every command that changes one does it through `repo/AiDocsRouter.ts`: `area add`, `area rm`, and `pkg add` and `pkg make-public` for Usage docs. What a command or `ai-doc check` reads is the block alone, so a link in the description is prose, and no heading is looked for.
 
 - **Three parts**, as `AiDocsRouter.make` writes every router `rk` creates:
   - **Under the title, a line or two on what the folder is**, which `rk` knows: where it is and who reads it.
@@ -35,7 +35,7 @@ Every router has one structure, and every command that changes one does it throu
 ## `clean`
 
 - **It asks with `Ask.ConfirmTyped`**, as `area rm` does: git ignores what is in the inbox and temp folder, so nothing brings it back. Both plan before asking.
-- **It reads the disk, not the Draft** (`internal/repo/clean.ts`): the Draft can't tell a symlink from what it leads to. A symlink is deleted, never followed.
+- **It reads the disk, not the Draft** (`repo/Clean.ts`): the Draft can't tell a symlink from what it leads to. A symlink is deleted, never followed.
 - **The Draft holds one removal per entry directly in a folder**, not per file: each Draft read goes through every held change, and a temp folder can hold thousands of files.
 - **It reads the folders again before it commits** and fails with `FoldersChanged` when they changed: a subfolder goes whole, so a file an agent added while the question waited would go unlisted.
 

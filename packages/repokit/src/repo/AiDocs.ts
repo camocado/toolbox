@@ -11,12 +11,12 @@ import * as PathFilter from "effect/PathFilter";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
-import * as AiDocsRouter from "./aiDocsRouter.ts";
-import * as BuildConfig from "./buildConfig.ts";
-import * as Clean from "./clean.ts";
-import * as Manifest from "./manifest.ts";
-import * as Markdown from "./markdown.ts";
-import * as Workspaces from "./workspaces.ts";
+import * as AiDocsRouter from "./AiDocsRouter.ts";
+import * as BuildConfig from "./BuildConfig.ts";
+import * as Clean from "./Clean.ts";
+import * as Manifest from "./Manifest.ts";
+import * as Markdown from "./internal/markdown.ts";
+import * as Workspaces from "./Workspaces.ts";
 
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
@@ -28,8 +28,6 @@ const FOLDERS = [AI_DOCS_FOLDER, Workspaces.MANAGED, WORK];
  * `ai-docs/`, its Usage docs, at any depth under `packages/`, and in `work/`
  * what every area shares and each area's `_ai-docs/`, but not what agents
  * produce there. Each pattern covers what it matches and everything under it.
- *
- * @internal
  */
 export const PATTERNS = [
   `${AI_DOCS_FOLDER}/*`,
@@ -44,8 +42,6 @@ const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
 
 /**
  * What `check` covered.
- *
- * @internal
  */
 export interface Checked {
   /** How many Markdown files it read. */
@@ -275,8 +271,6 @@ const checkRouter = Effect.fnUntraced(function* (options: {
  * `Findings`. `keptFiles` is every file in the Repo git doesn't ignore, from
  * the root; it isn't run in a Repo with neither `ai-docs/` nor `work/`, which
  * needs no git.
- *
- * @internal
  */
 export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
   readonly root: string;

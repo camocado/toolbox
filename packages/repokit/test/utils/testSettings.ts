@@ -1,5 +1,4 @@
-/* oxlint-disable camocado/no-internal-imports -- It gives a test's Repo its settings, of repokit's own Settings type. */
-import * as Settings from "#src/internal/repo/settings";
+import * as Settings from "#src/repo/Settings";
 
 /** The settings of a test's Repo, unless the test is about other ones. */
 export const SETTINGS = Settings.Settings.make({
