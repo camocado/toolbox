@@ -50,9 +50,9 @@ export const rule = defineRule({
     },
     messages: {
       unlisted:
-        "'{{specifier}}' is not in this package's package.json: add {{name}} to it, or don't import it.",
+        "'{{specifier}}' is not in this package's package.json, the nearest one above this file: add {{name}} to it, or don't import it. It goes in devDependencies when only tests, config or a CLI's bundle use it; otherwise in peerDependencies when a Library's consumers bring it, such as effect, or else in dependencies.",
       devOnly:
-        "'{{specifier}}' is only in devDependencies, which don't install with this package: move {{name}} to dependencies or peerDependencies, or import only its types with `import type`.",
+        "'{{specifier}}' is only in devDependencies, which don't install with this package: move {{name}} to peerDependencies when a Library's consumers bring it, such as effect, or else to dependencies. When only its types are used, `import type` is enough.",
     },
   },
   createOnce(context) {

@@ -97,7 +97,12 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     {
       code: `import * as Fp from "lodash/fp";`,
       filename: testFile,
-      errors: [{ messageId: "unlisted", data: { specifier: "lodash/fp", name: "lodash" } }],
+      errors: [
+        {
+          message:
+            "'lodash/fp' is not in this package's package.json, the nearest one above this file: add lodash to it, or don't import it. It goes in devDependencies when only tests, config or a CLI's bundle use it; otherwise in peerDependencies when a Library's consumers bring it, such as effect, or else in dependencies.",
+        },
+      ],
     },
     {
       code: `import { recommended } from "@camocado/oxlint";`,
@@ -120,9 +125,14 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
       errors: [{ messageId: "unlisted" }],
     },
     {
-      code: `import { describe } from "vitest";`,
+      code: `import { defineConfig } from "vitest/config";`,
       filename: shipped,
-      errors: [{ messageId: "devOnly", data: { specifier: "vitest", name: "vitest" } }],
+      errors: [
+        {
+          message:
+            "'vitest/config' is only in devDependencies, which don't install with this package: move vitest to peerDependencies when a Library's consumers bring it, such as effect, or else to dependencies. When only its types are used, `import type` is enough.",
+        },
+      ],
     },
     {
       // An inline `type` keeps the import: verbatimModuleSyntax emits `import {} from "vitest"`.
