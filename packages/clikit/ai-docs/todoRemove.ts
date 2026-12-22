@@ -44,8 +44,51 @@ export class TaskNotFound extends Schema.TaggedError<TaskNotFound>(`${TypeId}/Ta
   }
 }
 
-const isText = Schema.is(Schema.String);
-const tasksIn = (json: Schema.Json) => (Array.isArray(json) ? json.filter(isText) : []);
+/** `todo.json` holds something other than a list of tasks. */
+export class InvalidTasks extends Schema.TaggedError<InvalidTasks>(`${TypeId}/InvalidTasks`)(
+  "InvalidTasks",
+  { path: Schema.String },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.path} isn't a list of tasks: make it an array of strings`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/** What `todo.json` holds. */
+export const Tasks = Schema.Array(Schema.String);
+
+/** The tasks in `file`: none when it is missing. */
+const readTasks = Effect.fnUntraced(function* (file: string) {
+  const draft = yield* Draft.Draft;
+  // Checked first: reading a missing file fails with an error that prints as a crash.
+  if (!(yield* draft.exists(file))) {
+    return [];
+  }
+  const json = yield* Json.read(file);
+  return yield* Schema.decodeUnknownEffect(Tasks)(json).pipe(
+    Effect.mapError(() => InvalidTasks.make({ path: file })),
+  );
+});
+
+/** What `todo rm` did: a case for each way it can end, so `--json` tells them apart. */
+const RemoveResult = Schema.Union([
+  Schema.TaggedStruct("Removed", { ...Draft.Committed.fields, task: Schema.String }),
+  /** Declined at the confirmation: nothing was removed. */
+  Schema.TaggedStruct("Aborted", { task: Schema.String }),
+]).pipe(Schema.toTaggedUnion("_tag"));
+
+const text = RemoveResult.match({
+  Removed: (result) => Draft.outputText(result),
+  Aborted: () =>
+    Effect.map(Style.Style, (style): ReadonlyArray<string> => [
+      `[${style.caution("aborted")}] nothing removed`,
+    ]),
+});
 
 // Optional to Effect, since the handler asks for it. The mark goes last in the pipe.
 const taskArgument = Argument.String("task").pipe(
@@ -63,9 +106,7 @@ export const remove = Command.make(
       const draft = yield* Draft.Draft;
       const root = yield* CliKit.Root;
       const file = path.join(root, "todo.json");
-      // Checked first: reading a missing file fails with an error that prints as a crash.
-      const exists = yield* draft.exists(file);
-      const tasks = exists ? yield* Effect.map(Json.read(file), tasksIn) : [];
+      const tasks = yield* readTasks(file);
 
       const task = yield* Ask.Select({
         param: taskArgument,
@@ -85,23 +126,13 @@ export const remove = Command.make(
         provided: autoConfirm,
         message: `Remove "${task}"?`,
       });
-      if (confirmed) {
-        yield* Json.edit(file, (json) => tasksIn(json).filter((one) => one !== task));
+      if (!confirmed) {
+        return RemoveResult.cases.Aborted.make({ task });
       }
-      // Declined, it commits nothing, so the Result has one shape either way.
-      return yield* draft.commit;
-    }).pipe(
-      Output.command({
-        result: Draft.Committed,
-        text: Effect.fnUntraced(function* (result: Draft.Committed) {
-          const style = yield* Style.Style;
-          return result.changes.length === 0
-            ? [`[${style.caution("aborted")}] nothing removed`]
-            : yield* Draft.outputText(result);
-        }),
-        advice: Draft.outputAdvice,
-      }),
-    ),
+      yield* Json.edit(file, () => tasks.filter((one) => one !== task));
+      const committed = yield* draft.commit;
+      return RemoveResult.cases.Removed.make({ ...committed, task });
+    }).pipe(Output.command({ result: RemoveResult, text })),
 ).pipe(
   Command.withDescription("Remove a task from todo.json"),
   // From the command path, so they stay right wherever the command is mounted.

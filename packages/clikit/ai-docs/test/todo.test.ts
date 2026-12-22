@@ -39,6 +39,18 @@ layer(NodeServices.layer)("todo", (it) => {
     }).pipe(Effect.provide(draftOf(["Ship it", "Rest"]))),
   );
 
+  it.effect("rm declined changes nothing, and says so in its Result", () =>
+    Effect.gen(function* () {
+      const { code, stdout } = yield* TestCli.run(program, {
+        args: ["rm", "Ship it", "--json"],
+        cwd,
+        terminal: TestTerminal.inputText("n"),
+      });
+      expect(code).toBe(0);
+      expect(JSON.parse(stdout)).toEqual({ _tag: "Aborted", task: "Ship it" });
+    }).pipe(Effect.provide(draftOf(["Ship it"]))),
+  );
+
   it.effect("rm names everything still missing when nobody can answer", () =>
     Effect.gen(function* () {
       // With no `terminal`, nobody can be asked. A run that fails doesn't fail the test.

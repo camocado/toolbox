@@ -38,4 +38,4 @@ A command asks from its handler, with `Ask`, and only for what wasn't given. [to
 - **Use `Confirmation.confirm`, not the Question alone**: it answers yes under `--auto-confirm`, and in a dry run, which changes nothing. Declare `Confirmation.flag` as `autoConfirm`.
 - **It needs to know whether this is a dry run**, so a command without `--dry-run` that confirms provides that: `Effect.provideService(DryRun.DryRun, false)`.
 - **Look first, then confirm.** Find what would change, and fail on what is wrong, before asking for leave to change it.
-- **A no is a success with nothing changed**, not a failure. Say so in the Result's text.
+- **A no is a success with nothing changed**, not a failure. Give it a case of its own in the Result, such as `Aborted`, and commit nothing.

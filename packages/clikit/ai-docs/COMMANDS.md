@@ -4,14 +4,14 @@ A command is Effect's: `Command.make`, `Flag`, `Argument`, `Command.withDescript
 
 ## Who does what
 
-| Effect does | CliKit does |
-| --- | --- |
-| Parses flags and arguments, and reports a command line that doesn't parse | Asks for what the handler finds missing, and refuses when nobody can answer |
-| Prints help, `--version` and shell completions | Adds `--json` and `--no-input` to every command |
-| Prints an error that has a `userMessage` under `ERROR`, on stderr | Shows the paths in that message relative to the Root |
-| Decides the exit code: 0, 1 for any failure, 130 when interrupted | Prints the Result, as text or JSON |
+Effect keeps these, so leave them to it:
 
-CliKit leaves out Effect's `--wizard` and `--log-level`.
+- **Parsing**: it reports a command line that doesn't parse, with help.
+- **Help**, `--version` and shell completions.
+- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr.
+- **Exit codes**: 0, 130 when interrupted, and 1 for a failure, unless the error sets `Runtime.errorExitCode`. Set that only when a caller acts on the code.
+
+The [README](../README.md) lists what CliKit adds. It leaves out Effect's `--wizard` and `--log-level`.
 
 ## Which module to read
 
@@ -44,9 +44,10 @@ CliKit leaves out Effect's `--wizard` and `--log-level`.
 ## Results
 
 - **Return the Result and print nothing in the handler.** `Output.command` prints it once. A `Console.log` in a handler breaks `--json`, whose stdout holds one JSON value.
+- **A command that can end in more than one way returns a tagged union**, a case for each, as `RemoveResult` does in [todoRemove.ts](./todoRemove.ts), so `--json` tells them apart.
 - **What to do next is Advice**, given to `Output.command` as `advice`, so it goes to stderr after the Result.
 - **Paths are absolute in the Result, and relative to `CliKit.Root` in its text.**
-- **Run other tools with `Subprocess`**, which sends their output to stderr. A process that inherits the CLI's stdout writes into the Result.
+- **Run other tools with `Subprocess`**: `run` shows their output on stderr, and `output` gives it to the handler. A process that inherits the CLI's stdout writes into the Result.
 
 ## Errors
 

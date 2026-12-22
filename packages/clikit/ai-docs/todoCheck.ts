@@ -12,8 +12,9 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
+import { Tasks } from "./todoRemove.ts";
 
-const isTasks = Schema.is(Schema.Array(Schema.String));
+const isTasks = Schema.is(Tasks);
 
 const rules = Effect.fnUntraced(function* (file: string) {
   const draft = yield* Draft.Draft;
@@ -64,4 +65,11 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
     Check.failOnFindings,
     Output.command({ result: Draft.Committed, text: Draft.outputText }),
   ),
-).pipe(Command.withDescription("Check todo.json"), Check.provide);
+).pipe(
+  Command.withDescription("Check todo.json"),
+  Command.withExamples(({ commandPath }) => [
+    { command: commandPath.join(" "), description: "List what is wrong, and change nothing" },
+    { command: [...commandPath, "--fix"].join(" "), description: "Fix what can be fixed" },
+  ]),
+  Check.provide,
+);

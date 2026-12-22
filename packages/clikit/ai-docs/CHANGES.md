@@ -5,9 +5,9 @@
 A command reads and writes files through the `Draft`, then commits it and returns what the commit gives. [todoRemove.ts](./todoRemove.ts) does.
 
 - **Read through the Draft too.** Its reads see what this run has changed. Effect's `FileSystem` reads the disk, where nothing is written yet.
-- **Never write around it.** A file written with `FileSystem` is written in a dry run as well.
+- **Make every write through it.** One made with `FileSystem` happens in a dry run as well.
 - **Commit once, last**, after everything that can fail, so a run that fails leaves nothing written.
-- **Commit even when nothing changed**: the Result keeps one shape, with no changes in it. `Draft.outputText` then prints nothing, so say in the command's own text why there was nothing to do.
+- **Commit even when there was nothing to change**: the Result then has no changes in it. `Draft.outputText` then prints nothing, so say in the command's own text why there was nothing to do.
 - **Paths are absolute.** Join them to `CliKit.Root`.
 - **Something to run once the files are written**, such as an install, is an After-commit action: `draft.afterCommitAction`, before the commit. Run directly, it would run in a dry run, and before the files are there. Queue it only when the run changed something that needs it. Its `leaveToUser` option leaves it to the person, and `Draft.outputAdvice` tells them.
 
@@ -29,7 +29,7 @@ A Check has one handler, with and without `--fix`: [todoCheck.ts](./todoCheck.ts
 - **The fix is the condition.** Give `findings.fix` the change that would put things right, and run it every time: there is a Finding when it changes a file, and none when it doesn't. Don't test for the problem and report it apart from the fix, since the two can come to disagree.
 - **`findings.report` is for what `--fix` can't decide.** Say what to do with `Findings.manual`, or give `Findings.unknown` when the Check can't tell.
 - **A problem says only what is wrong.** What to do goes in the fix.
-- **Never read `fix` in the handler.** Without the flag, the run is a dry run.
+- **Leave `fix` to `Check.provide`**: the handler does the same with and without it, since a run without it is a dry run.
 - **Give it no `--dry-run`**: without `--fix`, it already shows what `--fix` would do.
 - **A Check that changes no files** leaves out `Check.flag`, `Check.provide` and the Draft. It returns a Result of its own, with no `dryRun` or `changes` field.
 - **Several Checks in one command** each go through `Check.named`, share one Draft, and commit once, after the last.

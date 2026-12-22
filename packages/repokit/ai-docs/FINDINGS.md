@@ -4,9 +4,9 @@
 
 ```text
 ERROR
-  (pkg)    [packages/lib/package.json]: exports lead to src/, not to the build in dist/
+  (pkg) [packages/lib/package.json]: exports lead to src/, not to the build in dist/
     exports["."] is "./src/index.ts"; it should be "./dist/index.js"
-  (md)     [ai-docs/+router.md]: links to ./gone.md, which doesn't exist
+  (md)  [ai-docs/+router.md]: links to ./gone.md, which doesn't exist
     point it at a file that exists, or remove it
   rk doctor: 2 problems found, 1 fixable with rk doctor --fix
 ```
@@ -15,7 +15,7 @@ Each is `(check) [location]: problem`, with its fix indented under it. The fixab
 
 ## In order
 
-1. **Run `rk doctor --fix`.** It writes every automatic fix, and lists on stderr the files it changed. It still exits 1 while anything is left.
+1. **Run `rk doctor --fix`.** It writes every automatic fix and lists the files it changed. While anything is left it still exits 1, and that list is on stderr, before the error.
 2. **Read the diff.** A fix makes a package match its kind and visibility. When one looks wrong, such as `exports` leading to `dist/` in a package you meant to keep private, it is `private`, `bin` or `exports` that is wrong: correct that, and undo the fix.
 3. **Fix the rest by hand**, as below.
 4. **Run `rk doctor` until it exits 0.** Fixing one Finding can show another.
@@ -28,25 +28,30 @@ There is no way to turn a rule off. When a Finding seems wrong for the Repo, tel
 | --- | --- |
 | Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields, build and Usage docs its kind needs |
 | Under `apps/` | It is private and has no `exports`, nothing depends on it, and its tests can import its modules as `#src/*` |
-| Anywhere else | A name no other package has, and no dependency on an App |
+| Anywhere else | A name no other package has, and no dependency on an App. The root's Repo dependencies must also be on packages there are |
 
-**`rk` owns these, and `--fix` writes them again**, so don't edit them by hand: a public package's `exports` paths, build and dev scripts, and `publishConfig`, its `LICENSE` and `license` where the root has them, a public Library's Build references, and a public CLI's Stub.
+**`--fix` writes these again**, so change them by hand only to correct what they follow from, such as `private` or a dependency:
 
-**The package owns the rest**: its dependencies, its `tsconfig.json`, its README, its Usage docs, and a CLI's `vite.config.ts` once it is there.
+- in any package: the `exports` entries that block `internal/`, and the `#src/*` import;
+- in a public one: where `exports` lead, the build and dev scripts, `publishConfig`, `engines`, the `files` entries its kind needs, though it keeps any you add, and the `LICENSE` and `license` the root has;
+- in a public Library: its Build references, and what its `tsconfig.build.json` emits;
+- in a public CLI: its `bin`, its Stub, and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
+
+**The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, its Usage docs, and a CLI's `vite.config.ts` once it is there.
 
 ## From `pkg`
+
+A problem that isn't here has one fix, the one its Finding gives.
 
 | Problem | Fix |
 | --- | --- |
 | Has a scope that doesn't match, or none | Rename the package to the name given, in its `package.json`, in every package that depends on it and in every import, then install. Change the setting only when the person wants another scope |
 | `shares the name … with …` | Rename all but one. Which keeps the name is the person's to say when others import it |
-| `no package in the Repo is named that` | Correct the name to the one suggested, or remove the entry with `rk dep rm` |
+| `no package in the Repo is named that` | Correct the name to the one suggested, or remove the entry, with `rk dep rm`, or by hand in the root's `package.json`, which `rk dep rm` doesn't change |
 | Has a `bin` and exports modules, or has no `exports` | For a package that is only run, make `exports` hold only `./package.json`. For one that is imported too, split it into a Library and a CLI that depends on it |
 | `depends on private package …` | Make that package public only when the person wants it published. Otherwise move what is used into the public one, or move the entry to `devDependencies` when only tests use it |
 | Depends on an App, or an App has `exports` | Move what is shared into a package under `packages/`, and depend on that |
-| `an app isn't private` | Set `"private": true` |
 | A private package has a build config or `publishConfig` | Delete it. If it was meant to be public, run `rk pkg make-public` instead |
-| `a CLI has a compiler build config` | Delete it: a CLI is bundled, not compiled |
 | `a public package has no Usage docs` | Write them, for an agent that has only the installed package: `ai-docs/+router.md`, and what it links to. A router that says nothing passes the check and helps nobody |
 | The `peers` catalog doesn't allow a version | A peer range is a promise to consumers, so ask the person: widen it to keep supporting the older versions, or raise it to drop them |
 | `vite isn't overridden with Vite+'s core` | Add the override it gives, at the version of `@voidzero-dev/vite-plus-core` the installed `vite-plus` depends on, and install |
@@ -54,7 +59,7 @@ There is no way to turn a rule off. When a Finding seems wrong for the Repo, tel
 ## From `jsdoc`
 
 - **A compiler error, with its code**: the location is the line of the example in the doc comment. Fix the example, or the code when the example was right.
-- **An example that can't find its own package's module**: a public Library's examples import its build. Build, then check again.
+- **An example that can't find its own package's module**: build, then check again.
 - **An example that isn't meant to compile**: open its fence with `ts skip-check` in place of `ts`. Keep that for a fragment, never for an example that broke.
 - **A tool `isn't in node_modules/.bin`**: install first. When it is still missing, add the package named to the root, or change the setting if the Repo no longer uses that compiler.
 

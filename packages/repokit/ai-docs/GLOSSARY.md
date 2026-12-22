@@ -55,11 +55,11 @@ The starting source and tests `rk pkg add` copies into a new package of one kind
 _Avoid_: template, scaffold, boilerplate
 
 **Stub**:
-The file a public CLI's `bin` runs, `bin/bin.mjs`, which starts its bundle. `rk` writes it.
+The file a public CLI's `bin` runs, `bin/bin.mjs`, which starts its bundle.
 _Avoid_: launcher, wrapper
 
 **Build reference**:
-An entry in a public Library's `tsconfig.build.json` for a public package it builds against. `rk` keeps them in step with its dependencies.
+An entry in a public Library's `tsconfig.build.json` for a public package it builds against.
 _Avoid_: project reference
 
 ### Docs
@@ -93,6 +93,14 @@ _Avoid_: output, response
 **Check**:
 A command that changes nothing and fails listing every Finding, such as `rk doctor`. Those that take `--fix` then fix what they can, and fail only on what is left.
 _Avoid_: lint, verify
+
+**Rule**:
+One thing a Check looks for, with the problem its Findings give.
+_Avoid_: condition, validation
+
+**Dry run**:
+A run given `--dry-run`, which writes and runs nothing, and gives the Result the real run would.
+_Avoid_: preview, simulation
 
 **Finding**:
 What is wrong at a location, and its fix: one `--fix` makes, one a person has to, or none given when `rk` can't tell.
