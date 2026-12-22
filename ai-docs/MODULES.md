@@ -16,7 +16,7 @@ The skill's case rule, public PascalCase and internal camelCase, is enforced by 
 
 ## The package boundary
 
-`rk pkg check` keeps internal modules unreachable: a package that exports `./*` must block `./internal/*`, and the `internal/` of each area, such as `./repo/internal/*`. `--fix` adds the blocks.
+`rk pkg check` keeps internal modules unreachable: a package that exports `./*` must block `./internal/*`, and the `internal/` of each source folder, such as `./repo/internal/*`. `--fix` adds the blocks.
 
 ## Public types name no internal one
 

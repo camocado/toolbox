@@ -3246,11 +3246,11 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    describe("an area's internal/", () => {
+    describe("a source folder's internal/", () => {
       const file = (at: string) => ({ [`/repo/packages/foo/src/${at}`]: "" });
       const OPEN = { ...EXPORTS, "./*": "./src/*.ts" };
       const ROOT_BLOCKED = { ...OPEN, "./internal/*": null, "./index": null };
-      const AREAS = {
+      const FOLDERS = {
         ...file("Draft.ts"),
         ...file("internal/json.ts"),
         ...file("http/Client.ts"),
@@ -3264,7 +3264,7 @@ layer(NodeServices.layer)((it) => {
             files: {
               ...TestRepo.PACKAGES,
               ...TestRepo.privatePackage("foo", { exports: ROOT_BLOCKED, imports: IMPORTS }),
-              ...AREAS,
+              ...FOLDERS,
             },
           });
           const outcome = yield* run(repo, ["pkg", "check"]);
@@ -3279,7 +3279,7 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      const AREAS_BLOCKED = [
+      const FOLDERS_BLOCKED = [
         ["./internal/*", null],
         ["./cli/ui/internal/*", null],
         ["./http/internal/*", null],
@@ -3289,22 +3289,22 @@ layer(NodeServices.layer)((it) => {
         {
           exports: "the root's blocked, after it",
           before: ROOT_BLOCKED,
-          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+          after: [...Object.entries(OPEN), ...FOLDERS_BLOCKED, ["./index", null]],
         },
         {
           exports: "none blocked, after ./*",
           before: { ...OPEN, "./index": null },
-          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+          after: [...Object.entries(OPEN), ...FOLDERS_BLOCKED, ["./index", null]],
         },
         {
           exports: "one opened by name, which it closes",
           before: { ...ROOT_BLOCKED, "./http/internal/*": "./src/http/internal/*.ts" },
-          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+          after: [...Object.entries(OPEN), ...FOLDERS_BLOCKED, ["./index", null]],
         },
         {
           exports: "the root's opened by name, which it closes",
           before: { ...OPEN, "./internal/*": "./src/internal/*.ts", "./index": null },
-          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+          after: [...Object.entries(OPEN), ...FOLDERS_BLOCKED, ["./index", null]],
         },
         {
           exports: "one blocked already, which stays where it is",
@@ -3323,7 +3323,7 @@ layer(NodeServices.layer)((it) => {
             files: {
               ...TestRepo.PACKAGES,
               ...TestRepo.privatePackage("foo", { exports: before, imports: IMPORTS }),
-              ...AREAS,
+              ...FOLDERS,
             },
           });
           expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
@@ -3340,7 +3340,7 @@ layer(NodeServices.layer)((it) => {
             files: {
               ...TestRepo.PACKAGES,
               ...TestRepo.privatePackage("foo", { exports, imports: IMPORTS }),
-              ...AREAS,
+              ...FOLDERS,
             },
           });
           expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);

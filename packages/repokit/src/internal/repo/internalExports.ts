@@ -2,7 +2,7 @@
  * The `exports` entries that keep a package's internal modules its own. `./*`
  * gives other packages every module in `src/`, those in an `internal/` folder
  * included, unless each folder is blocked beside it: the root's as
- * `./internal/*`, and an area's as `./<area>/internal/*`.
+ * `./internal/*`, and a source folder's as `./<folder>/internal/*`.
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -17,7 +17,7 @@ const INTERNAL = "internal";
 const INTERNAL_MODULES = `./${INTERNAL}/*`;
 
 /**
- * The entry that blocks each area's `internal/` in the folder `dir`, absolute,
+ * The entry that blocks each source folder's `internal/` in `dir`, absolute,
  * whose own modules are exported under `prefix`. One inside another needs no
  * entry, as the outer one's covers it.
  */
@@ -33,11 +33,11 @@ const blocksIn = (options: {
     const blocks = yield* Effect.forEach(
       names,
       Effect.fnUntraced(function* (name) {
-        const area = path.join(dir, name);
-        // Only a folder can be read as one: a module is no area.
-        const inside = yield* Effect.option(draft.readDirectory(area));
+        const folder = path.join(dir, name);
+        // Only a folder can be read as one: a module is no source folder.
+        const inside = yield* Effect.option(draft.readDirectory(folder));
         if (Option.isNone(inside)) return [];
-        const deeper = yield* blocksIn({ dir: area, prefix: `${prefix}${name}/` });
+        const deeper = yield* blocksIn({ dir: folder, prefix: `${prefix}${name}/` });
         return inside.value.includes(INTERNAL)
           ? [`${prefix}${name}/${INTERNAL}/*`, ...deeper]
           : deeper;
@@ -48,12 +48,13 @@ const blocksIn = (options: {
   });
 
 /**
- * The `exports` entry that blocks each area's `internal/` in the package at
- * `dir`, absolute, as this run has left it. None without a `src/` folder.
+ * The `exports` entry that blocks each source folder's `internal/` in the
+ * package at `dir`, absolute, as this run has left it. None without a `src/`
+ * folder.
  *
  * @internal
  */
-export const areaBlocks = Effect.fnUntraced(function* (dir: string) {
+export const sourceFolderBlocks = Effect.fnUntraced(function* (dir: string) {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const src = path.join(dir, "src");
@@ -62,10 +63,10 @@ export const areaBlocks = Effect.fnUntraced(function* (dir: string) {
 
 /**
  * A manifest whose `exports`, when they have `./*`, block `./internal/*` and
- * each of `blocks`, as `areaBlocks` gives them. A new block is right after the
- * root's, or after `./*` when that is new too, with every other key where it
- * was. One whose `exports` name each module opens no internal one, and is left
- * alone.
+ * each of `blocks`, as `sourceFolderBlocks` gives them. A new block is right
+ * after the root's, or after `./*` when that is new too, with every other key
+ * where it was. One whose `exports` name each module opens no internal one, and
+ * is left alone.
  *
  * @internal
  */

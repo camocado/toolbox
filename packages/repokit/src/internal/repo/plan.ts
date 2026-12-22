@@ -459,14 +459,14 @@ const licenseRules = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** Fixes a manifest whose `exports` open an `internal/` folder, the root's or an area's. */
+/** Fixes a manifest whose `exports` open an `internal/` folder, the root's or a source folder's. */
 const blockInternals = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
   readonly manifest: string;
 }) {
   const { member, manifest } = options;
   const findings = yield* Findings.Findings;
-  const blocks = yield* InternalExports.areaBlocks(member.dir);
+  const blocks = yield* InternalExports.sourceFolderBlocks(member.dir);
   yield* findings.fix(
     'exports "./*" opens internal modules',
     PackageJson.edit(manifest, (json) => InternalExports.withInternalsBlocked({ json, blocks })),
@@ -732,12 +732,13 @@ export interface Checked {
  * **Details**
  *
  * A package with `exports` has the `#src/*` import its tests use, and one that
- * exports `./*` blocks `./internal/*` and each area's `internal/`. A public Library's `exports` lead to
- * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
- * defaults and a compiler build config with references to the public
- * packages it builds against. A public CLI lists CliKit, whose Pack options
- * it builds with, and has the stub its bins run. What needs a decision, such
- * as a private package that still carries publish fields, is reported.
+ * exports `./*` blocks `./internal/*` and each source folder's `internal/`. A
+ * public Library's `exports` lead to its build in `dist/`, with no
+ * `publishConfig` swap, and it carries repokit's defaults and a compiler build
+ * config with references to the public packages it builds against. A public CLI
+ * lists CliKit, whose Pack options it builds with, and has the stub its bins
+ * run. What needs a decision, such as a private package that still carries
+ * publish fields, is reported.
  *
  * An app is private and has no `exports`, and no package, wherever it is,
  * depends on one. One with a `src/` folder has the `#src/*` import.

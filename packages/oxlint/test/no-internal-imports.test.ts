@@ -77,7 +77,7 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
       ),
       errors: [{ messageId: "publicModule", data: { specifier: "#src/Draft" } }],
     },
-    // An area's internal/ is held as the root's is, and in every package.
+    // A source folder's internal/ is held as the root's is, and in every package.
     {
       code: `import * as Json from "#src/repo/internal/json";`,
       filename: testFile,
