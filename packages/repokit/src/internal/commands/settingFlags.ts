@@ -2,7 +2,7 @@
  * The flag of each setting, declared once for the commands that take them.
  */
 import * as Flag from "effect/cli/Flag";
-import * as Settings from "../repo/settings.ts";
+import * as Settings from "../../repo/Settings.ts";
 
 /**
  * A flag for each setting, by its key, `whenOmitted` ending each description

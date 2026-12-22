@@ -10,8 +10,8 @@
  * - in a public module, its own;
  * - in an internal module, a public module of the package it serves, as
  *   Effect's `internal/` declares `"effect/Clock"`, never the internal path;
- * - in a package with no public modules, such as a CLI, the internal
- *   module's own namespace: `Members` for `internal/repo/members.ts`.
+ * - in a package that exports no modules, such as a CLI, the module's own
+ *   namespace, without its source folder: `Members` for `repo/Members.ts`.
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import * as Modules from "../modules.ts";

@@ -9,10 +9,10 @@ import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import type * as Members from "./members.ts";
-import type * as Model from "./model.ts";
+import type * as Members from "../Members.ts";
+import type * as Model from "../Model.ts";
 import * as Dependencies from "./dependencies.ts";
-import * as Packages from "./packages.ts";
+import * as Packages from "../Packages.ts";
 
 /**
  * The specifier a Repo dependency is written with in each field: exact

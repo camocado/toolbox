@@ -1,4 +1,3 @@
-/* oxlint-disable camocado/no-internal-imports -- repokit is a CLI and exports no modules: rk's commands, and the errors and settings its tests check them by, are in src/. Its type-level check that every RepoError gives a userMessage is there too. */
 import { fileURLToPath } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
@@ -25,10 +24,11 @@ import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+// oxlint-disable-next-line camocado/no-internal-imports -- rk's commands are still in internal/, and running them is what these tests do.
 import * as Rk from "#src/internal/commands/rk";
-import * as RepoError from "#src/internal/repo/repoError";
-import * as Settings from "#src/internal/repo/settings";
-import * as Repo from "#src/internal/repo/repo";
+import * as RepoError from "#src/repo/RepoError";
+import * as Settings from "#src/repo/Settings";
+import * as Repo from "#src/repo/Repo";
 import * as TestRepo from "./utils/testRepo.ts";
 import * as TestToolchain from "./utils/testToolchain.ts";
 

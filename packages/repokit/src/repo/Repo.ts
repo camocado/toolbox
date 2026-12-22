@@ -24,39 +24,35 @@ import * as Draft from "@camocado/clikit/Draft";
 import type * as Json from "@camocado/clikit/Json";
 import type * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
-import * as AiDocs from "./aiDocs.ts";
-import * as Areas from "./areas.ts";
-import * as Clean from "./clean.ts";
-import * as GitFiles from "./gitFiles.ts";
-import * as Members from "./members.ts";
-import type * as Model from "./model.ts";
-import * as RepoError from "./repoError.ts";
-import * as Plan from "./plan.ts";
+import * as AiDocs from "./AiDocs.ts";
+import * as Areas from "./Areas.ts";
+import * as Clean from "./Clean.ts";
+import * as GitFiles from "./internal/gitFiles.ts";
+import * as Members from "./Members.ts";
+import type * as Model from "./Model.ts";
+import * as RepoError from "./RepoError.ts";
+import * as Plan from "./Plan.ts";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
-import type * as Settings from "./settings.ts";
-import { fileSystemFailed } from "./fileSystem.ts";
-import * as Fragments from "./fragments.ts";
-import * as TsCompiler from "./tsCompiler.ts";
-import * as SourceFiles from "./sourceFiles.ts";
-import * as Starters from "./starters.ts";
-import * as DocExamples from "./docExamples.ts";
-import * as Packages from "./packages.ts";
-import * as RepoDependencies from "./repoDependencies.ts";
-import * as Workspaces from "./workspaces.ts";
+import type * as Settings from "./Settings.ts";
+import { fileSystemFailed } from "./internal/fileSystem.ts";
+import * as Fragments from "./internal/fragments.ts";
+import * as TsCompiler from "./TsCompiler.ts";
+import * as SourceFiles from "./internal/sourceFiles.ts";
+import * as Starters from "./Starters.ts";
+import * as DocExamples from "./internal/docExamples.ts";
+import * as Packages from "./Packages.ts";
+import * as RepoDependencies from "./internal/repoDependencies.ts";
+import * as Workspaces from "./Workspaces.ts";
 
 /**
  * Failures reading the Repo from disk.
- *
- * @internal
  */
 export type LoadError = Members.LoadError;
 
 /**
  * Whether a command may install once its changes are written.
- *
- * @internal
  */
 export interface InstallOption {
   /** `false` under `--no-install`: the install, and the format that needs it, are left to the user. */
@@ -65,8 +61,6 @@ export interface InstallOption {
 
 /**
  * The shape of the `Repo` service.
- *
- * @internal
  */
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
@@ -241,30 +235,28 @@ export interface Service {
 
 /**
  * A package whose `src/` has examples in its doc comments, with how many.
- *
- * @internal
  */
 export const PackageExamples = Schema.Struct({
+  /** Its `package.json` name. */
   packageName: Schema.String,
   /** Absolute. */
   packagePath: Schema.String,
+  /** How many examples it has. */
   examples: Schema.Int,
 });
 /**
  * A package whose `src/` has examples in its doc comments, with how many.
- *
- * @internal
  */
 export interface PackageExamples extends Schema.Schema.Type<typeof PackageExamples> {}
 
 /**
  * What `checkExamples` found: each package with examples, and every error in
  * them, in file and line order. No errors means every example typechecks.
- *
- * @internal
  */
 export interface ExamplesChecked {
+  /** Each package with examples. */
   readonly packages: ReadonlyArray<PackageExamples>;
+  /** Every error in them, in file and line order. */
   readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
 }
 
@@ -273,22 +265,16 @@ const EXAMPLES_DIR_PREFIX = ".rk-docs-";
 
 /**
  * The Repo the CLI is working in.
- *
- * @internal
  */
 export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Repo") {}
 
 /**
  * What a CLI brings to `Repo`.
- *
- * @internal
  */
 export interface Options extends Pick<Members.Options, "templatesDir"> {}
 
 /**
  * What `make` works from.
- *
- * @internal
  */
 export interface MakeOptions {
   /** Every file in the Repo git doesn't ignore, from the root. */
@@ -301,8 +287,6 @@ export interface MakeOptions {
 
 /**
  * Builds the `Repo` service over the Repo's `Members`.
- *
- * @internal
  */
 export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const fs = yield* FileSystem.FileSystem;
@@ -528,8 +512,6 @@ export interface RootOptions extends Options {
 /**
  * The Repo rooted at `root`, which must already be its root, on the
  * `Toolchain` given.
- *
- * @internal
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
   Layer.effect(
@@ -552,8 +534,6 @@ export const layerAt = ({ root, ...options }: RootOptions) =>
 /**
  * The tools repokit works with. Vite+ is its own choice of formatter, so it is
  * run whether or not the Repo has it installed yet.
- *
- * @internal
  */
 export const toolchain = Toolchain.layer({
   packageManagers: [VitePlus.pnpm],
@@ -568,8 +548,6 @@ export const toolchain = Toolchain.layer({
  * `Root` is the nearest folder holding the settings file, so a command works
  * from any folder in the Repo. Without one it is the current folder, which
  * `init` sets up; every other command checks for the file first.
- *
- * @internal
  */
 export const layer = (options: Options) =>
   CliKit.Root.pipe(

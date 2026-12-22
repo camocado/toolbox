@@ -6,22 +6,20 @@ import * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as RepoError from "./repoError.ts";
+import * as RepoError from "./RepoError.ts";
 
-/** @internal */
+/** The fields of a `package.json` repokit reads. */
 export const Manifest = Schema.Struct({
   ...PackageJson.PackageJson.fields,
   /** The fields npm replaces when it publishes, such as `exports` mapped to `dist`. */
   publishConfig: Schema.optional(Schema.JsonObject),
 });
-/** @internal */
+/** The fields of a `package.json` repokit reads. */
 export interface Manifest extends Schema.Schema.Type<typeof Manifest> {}
 
 /**
  * The fields repokit reads from a manifest's contents, failing with
  * `RepoError.InvalidManifest`, naming `path`, when one has the wrong shape.
- *
- * @internal
  */
 export const decode = ({
   json,
@@ -37,8 +35,6 @@ export const decode = ({
 /**
  * The manifest in `text`, the contents of a `package.json`; none when it isn't
  * one, for a check that only reads it and leaves reporting that to `pkg check`.
- *
- * @internal
  */
 export const parse: (text: string) => Option.Option<Manifest> = Schema.decodeOption(
   Schema.fromJsonString(Manifest),

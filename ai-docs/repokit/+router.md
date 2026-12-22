@@ -1,6 +1,6 @@
 # repokit
 
-`packages/repokit`, the `rk` CLI built on CliKit and its `repo` submodule, and where this Repo's conventions live: commands under `src/internal/commands/`, the planners, settings and rules under `src/internal/repo/`, and the files its commands copy under `templates/`. Each command's `--help` says what it does; these files hold why, and what no one file shows.
+`packages/repokit`, the `rk` CLI built on CliKit and its `repo` submodule, and where this Repo's conventions live: commands under `src/internal/commands/`, the Repo model, which is the planners, settings and rules, under `src/repo/`, and the files its commands copy under `templates/`. Each command's `--help` says what it does; these files hold why, and what no one file shows.
 
 <!-- router -->
 - [SETTINGS.md](./SETTINGS.md): `.rk/settings.json`, `rk init` and `rk config`, and how rk finds the Repo. Open before changing a setting or a command that reads one.

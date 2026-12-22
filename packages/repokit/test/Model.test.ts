@@ -1,7 +1,6 @@
-/* oxlint-disable camocado/no-internal-imports -- The new package name decoder's refusals, over a table of inputs. */
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Model from "#src/internal/repo/model";
+import * as Model from "#src/repo/Model";
 
 describe("Model.decodeNewPackageName", () => {
   it.effect.each([

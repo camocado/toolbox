@@ -8,24 +8,20 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Json from "@camocado/clikit/Json";
-import * as RepoError from "./repoError.ts";
-import * as Settings from "./settings.ts";
-import { isObject } from "./json.ts";
+import * as RepoError from "./RepoError.ts";
+import * as Settings from "./Settings.ts";
+import { isObject } from "./internal/json.ts";
 
 /** The file's contents while some settings may still be missing. */
 const PartialFile = Settings.File.mapFields(Struct.map(Schema.optionalKey));
 
 /**
  * The settings there are so far: what `init` starts from.
- *
- * @internal
  */
 export interface PartialSettings extends Omit<typeof PartialFile.Type, "$schema"> {}
 
 /**
  * The settings file of the Repo at `root`.
- *
- * @internal
  */
 export const pathIn = (root: string) =>
   Effect.map(Path.Path, (path) => path.join(root, Settings.FILE));
@@ -54,8 +50,6 @@ const decoded = Effect.fnUntraced(function* <A, I>(
  * The settings of the Repo at `root`, each one `given` in place of the file's
  * own; none when it isn't set up. One malformed in the file, given or not, or
  * missing and not given, fails with `RepoError.InvalidSettings`.
- *
- * @internal
  */
 export const read = ({
   root,
@@ -72,8 +66,6 @@ export const read = ({
 /**
  * The settings of the Repo at `root` that are set, which may be none. One that
  * is malformed fails with `RepoError.InvalidSettings`.
- *
- * @internal
  */
 export const readPartial = (root: string) =>
   Effect.map(
@@ -88,8 +80,6 @@ export const readPartial = (root: string) =>
  * Holds `settings` in the settings file of the Repo at `root`, and returns its
  * path. In a file already there, only what differs changes; a new one also
  * names its JSON Schema.
- *
- * @internal
  */
 export const hold = Effect.fn("SettingsFile.hold")(function* (
   root: string,

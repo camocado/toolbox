@@ -4,8 +4,8 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../../repo/repo.ts";
-import * as RepoError from "../../repo/repoError.ts";
+import * as Repo from "../../../repo/Repo.ts";
+import * as RepoError from "../../../repo/RepoError.ts";
 import * as Options from "../options.ts";
 import * as Passed from "../passed.ts";
 

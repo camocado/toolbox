@@ -7,7 +7,7 @@ import * as Result from "effect/Result";
 import * as SemVer from "effect/SemVer";
 import * as SemVerRange from "effect/SemVerRange";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Members from "./members.ts";
+import * as Members from "../Members.ts";
 
 /** The catalog of the ranges a Repo's Libraries accept as peers. */
 const PEERS = "peers";

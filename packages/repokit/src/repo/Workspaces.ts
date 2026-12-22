@@ -6,7 +6,7 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Path from "effect/Path";
-import * as Members from "./members.ts";
+import * as Members from "./Members.ts";
 
 /** What makes a pattern match more than the folders it spells out. */
 const WILDCARD = /[*?[]/;
@@ -16,8 +16,6 @@ const GLOB = /[*?[{(]/;
 
 /**
  * A folder or pattern without the `./` and the `/` a person may write around it.
- *
- * @internal
  */
 export const trimmed = (input: string) => input.replace(/^\.\/(?=.)|\/$/g, "");
 
@@ -32,22 +30,16 @@ const split = (pattern: string) => {
 
 /**
  * The folder every managed package is under, from the root.
- *
- * @internal
  */
 export const MANAGED = "packages";
 
 /**
  * Where the managed packages are, as a message says it.
- *
- * @internal
  */
 export const WHERE = `${MANAGED}/`;
 
 /**
  * Whether the package in `dir` is under `packages/`, at any depth.
- *
- * @internal
  */
 export const isUnderManaged = (options: {
   readonly root: string;
@@ -60,15 +52,11 @@ const APPS = "apps";
 
 /**
  * Where the managed packages and the apps are, as a message says it.
- *
- * @internal
  */
 export const WHERE_WITH_APPS = `${WHERE} or ${APPS}/`;
 
 /**
  * Whether the package in `dir` is under `apps/`, at any depth.
- *
- * @internal
  */
 export const isUnderApps = (options: {
   readonly root: string;
@@ -92,8 +80,6 @@ const isBelow = (options: {
  * The folders under `packages/` a new package can go in, from the root, in
  * the workspace file's order: those a Workspace pattern with a wildcard at its
  * end reaches, whatever the package's name.
- *
- * @internal
  */
 export const newPackageFolders = Effect.gen(function* () {
   const { patterns } = yield* Members.Members;

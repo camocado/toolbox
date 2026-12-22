@@ -1,7 +1,6 @@
-/* oxlint-disable camocado/no-internal-imports -- The JSON Schema repokit ships matches the Effect Schema it comes from, which no run of rk shows. */
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import * as Settings from "#src/internal/repo/settings";
+import * as Settings from "#src/repo/Settings";
 import shipped from "../settings.schema.json" with { type: "json" };
 
 it("the JSON Schema repokit ships is the settings file's Effect Schema", () => {

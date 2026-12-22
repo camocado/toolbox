@@ -12,34 +12,26 @@ import * as Order from "effect/Order";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
-import { fileSystemFailed } from "./fileSystem.ts";
-import type * as RepoError from "./repoError.ts";
+import { fileSystemFailed } from "./internal/fileSystem.ts";
+import type * as RepoError from "./RepoError.ts";
 
 /**
  * The folders `ai-doc clean` empties, each by the name of the flag that chooses it.
- *
- * @internal
  */
 export const FOLDERS = { inbox: "_inbox", outbox: "_outbox", tmp: "_tmp" } as const;
 
 /**
  * A folder `ai-doc clean` empties.
- *
- * @internal
  */
 export type Folder = (typeof FOLDERS)[keyof typeof FOLDERS];
 
 /**
  * Where a Repo keeps its areas, from the root.
- *
- * @internal
  */
 export const AREAS_FOLDER = "work";
 
 /**
  * Where a Repo keeps its own AI docs, from the root.
- *
- * @internal
  */
 export const AI_DOCS_FOLDER = "ai-docs";
 
@@ -48,8 +40,6 @@ const KEPT = ".gitkeep";
 
 /**
  * Everything that goes: each file, and each subfolder with nothing in it.
- *
- * @internal
  */
 export const Contents = Schema.Struct({
   /** Every file and symlink, absolute, however deep. */
@@ -59,8 +49,6 @@ export const Contents = Schema.Struct({
 });
 /**
  * Everything that goes: each file, and each subfolder with nothing in it.
- *
- * @internal
  */
 export interface Contents extends Schema.Schema.Type<typeof Contents> {}
 
@@ -113,8 +101,6 @@ const contentsOf = (
 /**
  * Holds in the Draft the removal of everything in `folders` but each one's own
  * `.gitkeep`, and gives what that is.
- *
- * @internal
  */
 export const plan = Effect.fn("Clean.plan")(function* (options: {
   readonly root: string;

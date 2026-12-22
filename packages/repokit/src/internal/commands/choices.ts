@@ -6,10 +6,10 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Model from "../repo/model.ts";
-import * as Repo from "../repo/repo.ts";
-import * as RepoError from "../repo/repoError.ts";
-import * as Workspaces from "../repo/workspaces.ts";
+import * as Model from "../../repo/Model.ts";
+import * as Repo from "../../repo/Repo.ts";
+import * as RepoError from "../../repo/RepoError.ts";
+import * as Workspaces from "../../repo/Workspaces.ts";
 
 /**
  * Packages as `Ask.Select` offers them.

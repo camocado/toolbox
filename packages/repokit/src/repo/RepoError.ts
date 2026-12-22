@@ -11,15 +11,13 @@ import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
-import * as Settings from "./settings.ts";
+import * as Settings from "./Settings.ts";
 
 const TypeId = "~@camocado/repokit/RepoError";
 
 /**
  * How to write a valid package name, shown wherever a name is rejected:
  * at the prompt as well as after it.
- *
- * @internal
  */
 export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-package";
 
@@ -29,8 +27,6 @@ export const nameHint = "use lowercase kebab-case, e.g. my-package or @repo/my-p
  * **Details**
  *
  * `Model.decodePackageName` fails with it.
- *
- * @internal
  */
 export class InvalidName extends Schema.TaggedError<InvalidName>(`${TypeId}/InvalidName`)(
   "InvalidName",
@@ -55,8 +51,6 @@ export class InvalidName extends Schema.TaggedError<InvalidName>(`${TypeId}/Inva
  * **Details**
  *
  * `Model.decodeScope` fails with it.
- *
- * @internal
  */
 export class InvalidScope extends Schema.TaggedError<InvalidScope>(`${TypeId}/InvalidScope`)(
   "InvalidScope",
@@ -78,8 +72,6 @@ export class InvalidScope extends Schema.TaggedError<InvalidScope>(`${TypeId}/In
 /**
  * A root `package.json` that lists no TypeScript compiler `init` knows, so it
  * can't set `tsCompiler`.
- *
- * @internal
  */
 export class NoCompilerListed extends Schema.TaggedError<NoCompilerListed>(
   `${TypeId}/NoCompilerListed`,
@@ -97,8 +89,6 @@ export class NoCompilerListed extends Schema.TaggedError<NoCompilerListed>(
 /**
  * A root whose package manager lists no Workspace pattern, so it is no
  * monorepo, which is all `init` sets up.
- *
- * @internal
  */
 export class NoWorkspacePatterns extends Schema.TaggedError<NoWorkspacePatterns>(
   `${TypeId}/NoWorkspacePatterns`,
@@ -121,8 +111,6 @@ export class NoWorkspacePatterns extends Schema.TaggedError<NoWorkspacePatterns>
 /**
  * `init` run in a folder inside a Repo that is already set up, where a
  * settings file would cut the folder off from it.
- *
- * @internal
  */
 export class InsideRepo extends Schema.TaggedError<InsideRepo>(`${TypeId}/InsideRepo`)(
   "InsideRepo",
@@ -148,8 +136,6 @@ export class InsideRepo extends Schema.TaggedError<InsideRepo>(`${TypeId}/Inside
 /**
  * A folder given for a new package that isn't one under `packages/` a
  * Workspace pattern puts one in.
- *
- * @internal
  */
 export class UnmanagedFolder extends Schema.TaggedError<UnmanagedFolder>(
   `${TypeId}/UnmanagedFolder`,
@@ -175,8 +161,6 @@ export class UnmanagedFolder extends Schema.TaggedError<UnmanagedFolder>(
  * **Details**
  *
  * `Model.decodeAreaName` fails with it.
- *
- * @internal
  */
 export class InvalidAreaName extends Schema.TaggedError<InvalidAreaName>(
   `${TypeId}/InvalidAreaName`,
@@ -198,8 +182,6 @@ export class InvalidAreaName extends Schema.TaggedError<InvalidAreaName>(
  * A router a command would add an entry to, or remove one from, that has no
  * block it can read: written by hand, or changed since. The command changes
  * nothing, and says what a block looks like.
- *
- * @internal
  */
 export class RouterUnreadable extends Schema.TaggedError<RouterUnreadable>(
   `${TypeId}/RouterUnreadable`,
@@ -227,8 +209,6 @@ export class RouterUnreadable extends Schema.TaggedError<RouterUnreadable>(
  * **Details**
  *
  * Its message lists the areas there are.
- *
- * @internal
  */
 export class UnknownArea extends Schema.TaggedError<UnknownArea>(`${TypeId}/UnknownArea`)(
   "UnknownArea",
@@ -258,8 +238,6 @@ export class UnknownArea extends Schema.TaggedError<UnknownArea>(`${TypeId}/Unkn
  * **Details**
  *
  * `Model.decodeAreaPurpose` fails with it.
- *
- * @internal
  */
 export class InvalidAreaPurpose extends Schema.TaggedError<InvalidAreaPurpose>(
   `${TypeId}/InvalidAreaPurpose`,
@@ -277,8 +255,6 @@ export class InvalidAreaPurpose extends Schema.TaggedError<InvalidAreaPurpose>(
 /**
  * A directory that is already there, so `pkg add` or `ai-doc area add` won't
  * write into it.
- *
- * @internal
  */
 export class AlreadyExists extends Schema.TaggedError<AlreadyExists>(`${TypeId}/AlreadyExists`)(
   "AlreadyExists",
@@ -300,8 +276,6 @@ export class AlreadyExists extends Schema.TaggedError<AlreadyExists>(`${TypeId}/
 /**
  * A name another package of the Repo has, so `pkg add` won't give it to a
  * second one.
- *
- * @internal
  */
 export class NameTaken extends Schema.TaggedError<NameTaken>(`${TypeId}/NameTaken`)("NameTaken", {
   /** The name, scope included. */
@@ -322,8 +296,6 @@ export class NameTaken extends Schema.TaggedError<NameTaken>(`${TypeId}/NameTake
 /**
  * A package that other manifests still list as a dependency, so `pkg rm`
  * refuses it.
- *
- * @internal
  */
 export class HasDependents extends Schema.TaggedError<HasDependents>(`${TypeId}/HasDependents`)(
   "HasDependents",
@@ -348,8 +320,6 @@ export class HasDependents extends Schema.TaggedError<HasDependents>(`${TypeId}/
 /**
  * No folder at or above the one a command was run in holds the settings file,
  * which marks a Repo's root and which every command but `init` needs.
- *
- * @internal
  */
 export class NotSetUp extends Schema.TaggedError<NotSetUp>(`${TypeId}/NotSetUp`)("NotSetUp", {
   /** The folder the command was run in. */
@@ -369,8 +339,6 @@ export class NotSetUp extends Schema.TaggedError<NotSetUp>(`${TypeId}/NotSetUp`)
 
 /**
  * A settings file with a setting missing or malformed.
- *
- * @internal
  */
 export class InvalidSettings extends Schema.TaggedError<InvalidSettings>(
   `${TypeId}/InvalidSettings`,
@@ -397,8 +365,6 @@ export class InvalidSettings extends Schema.TaggedError<InvalidSettings>(
  *
  * The planner raises it, and `pkg make-public` reports it as a success that
  * changes nothing.
- *
- * @internal
  */
 export class RefusedAlreadyPublic extends Schema.TaggedError<RefusedAlreadyPublic>(
   `${TypeId}/RefusedAlreadyPublic`,
@@ -418,8 +384,6 @@ export class RefusedAlreadyPublic extends Schema.TaggedError<RefusedAlreadyPubli
 
 /**
  * A package can't be made public while it depends on private packages.
- *
- * @internal
  */
 export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(
   `${TypeId}/DependsOnPrivate`,
@@ -441,8 +405,6 @@ export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(
 
 /**
  * A package can't be made public while it depends on an app, which nothing may.
- *
- * @internal
  */
 export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/DependsOnApp`)(
   "DependsOnApp",
@@ -465,8 +427,6 @@ export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/De
 
 /**
  * A manifest that isn't JSON, or whose known fields have the wrong shape.
- *
- * @internal
  */
 export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
   `${TypeId}/InvalidManifest`,
@@ -495,8 +455,6 @@ const messageOf = (cause: unknown): string =>
  * **Details**
  *
  * Its message names what was being done, and to which path.
- *
- * @internal
  */
 export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
   `${TypeId}/FileSystemFailed`,
@@ -534,8 +492,6 @@ const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFi
  *
  * Any other failure passes through, as does one that names no path, such as a
  * rejected argument.
- *
- * @internal
  */
 export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.mapError(effect, (error) => {
@@ -555,8 +511,6 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 /**
  * An error the compiler found in an example in a doc comment, at the line and
  * column of the source it came from.
- *
- * @internal
  */
 export interface ExampleFailure {
   /** Absolute path of the source file. */
@@ -574,8 +528,6 @@ export interface ExampleFailure {
 /**
  * The Repo's compiler isn't installed, so a command that writes a public
  * package's `build` script, which runs it, refuses.
- *
- * @internal
  */
 export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalled>(
   `${TypeId}/CompilerNotInstalled`,
@@ -599,8 +551,6 @@ export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalle
 /**
  * The compiler `jsdoc check` ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
- *
- * @internal
  */
 export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId}/CompilerFailed`)(
   "CompilerFailed",
@@ -625,8 +575,6 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
 /**
  * A name that no package in the places a command looks has as its
  * `package.json` name.
- *
- * @internal
  */
 export class UnknownPackage extends Schema.TaggedError<UnknownPackage>(`${TypeId}/UnknownPackage`)(
   "UnknownPackage",
@@ -655,8 +603,6 @@ export class UnknownPackage extends Schema.TaggedError<UnknownPackage>(`${TypeId
 /**
  * A package named as a dependency that gives others nothing to use: its
  * `package.json` has neither `exports` nor `bin`.
- *
- * @internal
  */
 export class NothingToUse extends Schema.TaggedError<NothingToUse>(`${TypeId}/NothingToUse`)(
   "NothingToUse",
@@ -677,8 +623,6 @@ export class NothingToUse extends Schema.TaggedError<NothingToUse>(`${TypeId}/No
 
 /**
  * An app named as a dependency, which nothing may depend on.
- *
- * @internal
  */
 export class AppDependency extends Schema.TaggedError<AppDependency>(`${TypeId}/AppDependency`)(
   "AppDependency",
@@ -699,8 +643,6 @@ export class AppDependency extends Schema.TaggedError<AppDependency>(`${TypeId}/
 
 /**
  * A package named as its own dependency.
- *
- * @internal
  */
 export class SelfDependency extends Schema.TaggedError<SelfDependency>(`${TypeId}/SelfDependency`)(
   "SelfDependency",
@@ -722,8 +664,6 @@ export class SelfDependency extends Schema.TaggedError<SelfDependency>(`${TypeId
 /**
  * A public package would depend on a private one in a field its consumers
  * install, which they can't, since a private package is never on npm.
- *
- * @internal
  */
 export class PrivateDependency extends Schema.TaggedError<PrivateDependency>(
   `${TypeId}/PrivateDependency`,
@@ -746,8 +686,6 @@ export class PrivateDependency extends Schema.TaggedError<PrivateDependency>(
 /**
  * A dependency that would close a cycle through the fields builds follow,
  * which build references can't form.
- *
- * @internal
  */
 export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
   `${TypeId}/DependencyCycle`,
@@ -768,8 +706,6 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
 /**
  * A dependency a package installs from npm rather than from the Repo, which
  * `dep add` and `dep rm` leave to the package manager.
- *
- * @internal
  */
 export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   `${TypeId}/InstalledFromNpm`,
@@ -799,8 +735,6 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
 /**
  * A new package named in a scope other than the one the Repo names packages of
  * its visibility in: `pkg check` reports any other.
- *
- * @internal
  */
 export class OutsideScope extends Schema.TaggedError<OutsideScope>(`${TypeId}/OutsideScope`)(
   "OutsideScope",

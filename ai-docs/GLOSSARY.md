@@ -97,7 +97,7 @@ A package that is only run, never imported. A public one ships one bundle with e
 _Avoid_: tool, binary, executable, app
 
 **Source folder**:
-A folder in a package's `src/` that groups some of its modules, such as `src/repo/`. What only they share is in its own `internal/`, `src/repo/internal/`.
+A folder in a package's `src/` that groups some of its modules, such as `src/repo/`. The internal modules it owns are in its own `internal/`, `src/repo/internal/`, even when another source folder imports one.
 _Avoid_: area (a part of a Repo's work outside the code), submodule
 
 **Starter**:

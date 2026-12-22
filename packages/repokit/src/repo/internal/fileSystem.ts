@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
-import * as RepoError from "./repoError.ts";
+import * as RepoError from "../RepoError.ts";
 
 /**
  * Names a filesystem failure by what was being done, and to which path.

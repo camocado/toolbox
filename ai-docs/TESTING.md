@@ -10,11 +10,11 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | --- | --- | --- |
 | A library's public API | Everything the library promises, through its exported modules | `packages/clikit/test/Draft.test.ts` imports `@camocado/clikit/Draft` |
 | A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
-| An internal module, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/model.test.ts` |
+| A module below the commands, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/Model.test.ts` |
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
 
-**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint).
+**A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint).
 
 ## What a test checks
 
@@ -49,7 +49,7 @@ See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.te
 
 Every TypeScript file under a `test/` folder is one of two kinds:
 
-- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `model.test.ts` for `src/internal/repo/model.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint package's tests are kebab-case, as all its files are (see [MODULES.md](./MODULES.md)).
+- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `docExamples.test.ts` for `src/repo/internal/docExamples.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint package's tests are kebab-case, as all its files are (see [MODULES.md](./MODULES.md)).
 - **A helper**: in `test/utils/`, where Vitest doesn't look for tests, named in camelCase.
 
 Data a test reads, such as a fake package, goes in `test/fixtures/`.
@@ -59,7 +59,7 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 - A file under a package's `test/`, a test or a helper, that imports an `internal/` module, the root's or a source folder's, fails `vpr check`: `camocado/no-internal-imports`, in `@camocado/oxlint`'s `recommended` config. So does one that imports a Library's public module as `#src/`, not by the package's name; a CLI's `#src/<Module>` needs no comment. Where a test needs an internal module, the file says why in oxlint's disable comment for the rule, either for the whole file, at its top:
 
   ```ts
-  /* oxlint-disable camocado/no-internal-imports -- The new package name decoder's refusals, over a table of inputs. */
+  /* oxlint-disable camocado/no-internal-imports -- Finding doc examples and mapping compiler errors back to them, over a table of source texts. */
   ```
 
   or for the import on the next line:

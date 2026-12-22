@@ -8,13 +8,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import type * as Settings from "./settings.ts";
-import { fileSystemFailed } from "./fileSystem.ts";
+import type * as Settings from "./Settings.ts";
+import { fileSystemFailed } from "./internal/fileSystem.ts";
 
 /**
  * The settings about the compiler.
- *
- * @internal
  */
 export interface CompilerSettings extends Pick<Settings.Settings, "tsCompiler" | "effectTsGo"> {}
 
@@ -36,8 +34,6 @@ const Lists = Schema.Struct({
  * it, even beside `typescript`, which a TypeScript 7 Repo can list for its
  * types alone; `tsc` when it lists only `typescript`; none when it lists
  * neither. effect-tsgo when it lists `@effect/tsgo`.
- *
- * @internal
  */
 export const listed = (manifest: unknown) => {
   const lists = Option.getOrElse(
@@ -60,16 +56,12 @@ export const listed = (manifest: unknown) => {
  * A tsc-compatible compiler as a command, the program then its arguments, such
  * as `["effect-tsgo", "tsrs"]`: it takes `-p <tsconfig>` and `--pretty false`,
  * and prints `file(line,col): error TS…: message`.
- *
- * @internal
  */
 export type CompilerCommand = Array.NonEmptyReadonlyArray<string>;
 
 /**
  * The command a check runs the compiler with, such as `effect-tsgo tsrs`:
  * effect-tsgo wraps either compiler.
- *
- * @internal
  */
 export const command = (settings: CompilerSettings): CompilerCommand =>
   settings.effectTsGo ? ["effect-tsgo", settings.tsCompiler] : [settings.tsCompiler];
@@ -78,21 +70,21 @@ export const command = (settings: CompilerSettings): CompilerCommand =>
  * A tool the compiler settings make a check run: its bin in the root's
  * `node_modules/.bin`, the setting that asks for it, the package that
  * installs it, and the `config` flags that stop it being needed.
- *
- * @internal
  */
 export interface Tool {
+  /** Its bin's name in `node_modules/.bin`. */
   readonly bin: string;
+  /** The setting that asks for it. */
   readonly setting: keyof CompilerSettings;
+  /** The npm package that installs it. */
   readonly installedBy: string;
+  /** The `rk config` flags that stop it being needed. */
   readonly instead: string;
 }
 
 /**
  * The compiler `tsCompiler` names, as a tool: what a public package's
  * `build` script runs.
- *
- * @internal
  */
 export const compiler = (tsCompiler: Settings.TsCompiler): Tool => ({
   bin: tsCompiler,
@@ -104,8 +96,6 @@ export const compiler = (tsCompiler: Settings.TsCompiler): Tool => ({
 /**
  * Every tool a check runs under `settings`: the compiler, and effect-tsgo
  * when it is on.
- *
- * @internal
  */
 export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<Tool> => [
   compiler(settings.tsCompiler),
@@ -124,16 +114,12 @@ export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<T
 /**
  * How a person fixes `tool` missing: install it, or change its setting with
  * `cli`'s `config`, such as `rk`.
- *
- * @internal
  */
 export const fix = (options: { readonly cli: string; readonly tool: Tool }) =>
   `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
 
 /**
  * Those of `tools` the Repo at `root` hasn't installed at its root.
- *
- * @internal
  */
 export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
   readonly root: string;

@@ -1,3 +1,7 @@
+/**
+ * A Library's build config, `tsconfig.build.json`: its name, the compiler options
+ * it must set, and how a path is written in a config file.
+ */
 import type * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
@@ -9,7 +13,9 @@ import { isObject } from "./json.ts";
  */
 export const BUILD_CONFIG = "tsconfig.build.json";
 
-/** Compiler options the Library build requires, including overrides of inherited options.
+/**
+ * Compiler options the Library build requires, including overrides of inherited options.
+ *
  * @internal
  */
 export const libraryEmit = {

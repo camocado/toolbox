@@ -15,14 +15,14 @@ import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
-import * as Manifest from "./manifest.ts";
-import * as RepoError from "./repoError.ts";
-import { BUILD_CONFIG } from "./buildConfig.ts";
-import { fileSystemFailed } from "./fileSystem.ts";
-import * as Rename from "./rename.ts";
-import * as SourceFiles from "./sourceFiles.ts";
+import * as Manifest from "./Manifest.ts";
+import * as RepoError from "./RepoError.ts";
+import { BUILD_CONFIG } from "./internal/buildConfig.ts";
+import { fileSystemFailed } from "./internal/fileSystem.ts";
+import * as Rename from "./internal/rename.ts";
+import * as SourceFiles from "./internal/sourceFiles.ts";
 
-/** @internal */
+/** One of the Repo's packages, or its root. */
 export interface Member {
   /** Absolute; the Repo's `root` for the root itself. */
   readonly dir: string;
@@ -40,8 +40,6 @@ export interface Member {
 
 /**
  * Failures reading the Repo.
- *
- * @internal
  */
 export type LoadError =
   | RepoError.FileSystemFailed
@@ -53,7 +51,7 @@ export type LoadError =
   // What `RepoError.draftFailed` can't name a path for.
   | PlatformError.PlatformError;
 
-/** @internal */
+/** The shape of the `Members` service. */
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
@@ -75,8 +73,6 @@ export interface Service {
 
 /**
  * What `Members` adds to the library's packages.
- *
- * @internal
  */
 export interface Options {
   /**
@@ -89,12 +85,13 @@ export interface Options {
 }
 
 /**
+ * The Repo's packages, read through the run's Draft.
+ *
  * @effect-expect-leaking Draft
- * @internal
  */
 export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
 
-/** @internal */
+/** Builds the `Members` service over CliKit's `Repo` and `Toolchain`. */
 export const make = Effect.fnUntraced(function* (options: Options) {
   const { templatesDir } = options;
   const path = yield* Path.Path;
@@ -150,13 +147,11 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   });
 });
 
-/** @internal */
+/** `Members` over the source files it is given. */
 export const layer = (options: Options) => Layer.effect(Members, make(options));
 
 /**
  * `Members` over the source files on the disk.
- *
- * @internal
  */
 export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
   Layer.effect(
