@@ -46,7 +46,7 @@ export const rule = defineRule({
     type: "problem",
     docs: {
       description:
-        "A file imports only packages its package.json lists, and a published package's src/ only those that install with it, unless it is a CLI.",
+        "A file imports only packages its package.json lists, and the src/ of a published package that isn't a CLI only those that install with the package.",
     },
     messages: {
       unlisted:

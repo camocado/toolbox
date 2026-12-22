@@ -90,7 +90,9 @@ export const rule = defineRule({
     return {
       Program() {
         const source = Modules.sourceAt(context.filename);
-        src = source?.isPublic === true ? source.src : undefined;
+        // Only a Library and a CLI have public modules, and their entry points are held to it too.
+        const isPublic = source !== undefined && source.kind !== "app" && source.outsideInternal;
+        src = isPublic ? source.src : undefined;
         internal.clear();
       },
       ImportDeclaration(node) {

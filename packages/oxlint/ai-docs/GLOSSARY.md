@@ -7,7 +7,7 @@ The nearest folder above a file with a `package.json`, so a package nested in an
 _Avoid_: project, workspace
 
 **Public package**:
-A package without `"private": true`, which others can install, so what its `src/` imports must install with it.
+A package without `"private": true`, which others can install, so what its `src/` imports must install with it, unless it is a CLI, whose bundle holds it.
 _Avoid_: published package
 
 **Private package**:

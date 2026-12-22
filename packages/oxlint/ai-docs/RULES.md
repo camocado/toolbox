@@ -5,7 +5,7 @@ Each rule's message names a fix. Where there is more than one, this page says wh
 ## Packages
 
 - **`no-relative-package-imports`**: import the other package by its name, through its `exports`. If the name doesn't resolve, add the package to this one's `package.json`, with `workspace:*` for one in the same Repo. If what you need isn't exported, export it from a public module there: don't import its file.
-- **`no-extraneous-dependencies`**, unlisted: add the package to the `package.json` of the file's own package, not the Repo's root, which every package resolves through without listing it. In the field it ships in: `dependencies` or `peerDependencies` for what a public package's `src/` imports, `devDependencies` for tests, config and a CLI's bundle.
+- **`no-extraneous-dependencies`**, unlisted: add the package to the `package.json` of the file's own package, not the Repo's root, which every package resolves through without listing it. In the field it ships in: `dependencies` or `peerDependencies` for what the `src/` of a public package that isn't a CLI imports, `devDependencies` for tests, config and a CLI's bundle.
 - **`no-extraneous-dependencies`**, in `devDependencies` only: the `src/` of a public package that isn't a CLI imports it at runtime, so it must install with the package. A package the consumer brings, such as `effect`, goes in `peerDependencies`; the rest in `dependencies`. When only its types are used, `import type` is the fix.
 - **`no-private-imports`**: make the private package public when others should use it too; otherwise move the code into the public package. Listing it as a dependency doesn't help: it can't be installed.
 
@@ -18,7 +18,7 @@ Each rule's message names a fix. Where there is more than one, this page says wh
 
 ## File names
 
-- **`unicorn/filename-case`**: a file is named for what it is. In the `src/` of a package outside `apps/`, a public module is PascalCase and an internal module, under `internal/`, camelCase; `index.ts`, `bin.ts` and `.d.ts` files are named for no module. A test takes its module's name and case, a test of no one module is camelCase, and a helper in `test/utils/` is camelCase. Files under `apps/` and in `test/fixtures/` are left alone. Renaming a public module renames what others import, so rename its imports with it; moving a file into or out of `internal/` decides whether it is public, so choose that first, then the name.
+- **`unicorn/filename-case`**: a file is named for what it is. In the `src/` of a package outside `apps/`, a public module is PascalCase and an internal module, under `internal/`, camelCase; `index.ts`, `bin.ts` and `.d.ts` files are named for no module. A test takes its module's name and case, a test of no one module is camelCase, and a helper in `test/utils/` is camelCase. Files in `test/fixtures/` and under `apps/` are left alone, except that an internal module in `apps/` is camelCase too. Renaming a public module renames what others import, so rename its imports with it; moving a file into or out of `internal/` decides whether it is public, so choose that first, then the name.
 
 ## Tests
 

@@ -34,8 +34,8 @@ export const recommended = {
   rules: {
     // A relative import never leaves its package: packages reach each other by name.
     "camocado/no-relative-package-imports": "error",
-    // A file imports only packages its package.json lists, and a published package's src/
-    // only those that install with it.
+    // A file imports only packages its package.json lists, and the src/ of a published
+    // package that isn't a CLI only those that install with the package.
     "camocado/no-extraneous-dependencies": "error",
     // A public package's src/ imports no private package: consumers can't install it.
     "camocado/no-private-imports": "error",

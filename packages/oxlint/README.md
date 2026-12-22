@@ -39,7 +39,7 @@ A config of your own can also take the pieces this Repo's is built from: `Preset
 | Rule | Catches |
 | --- | --- |
 | `no-relative-package-imports` | A relative import that leaves its package, rather than reaching the other package by name |
-| `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or one in a public package's `src/` that doesn't install with it, unless it is a CLI |
+| `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or, in the `src/` of a public package that isn't a CLI, a package that doesn't install with it |
 | `no-private-imports` | A public package's `src/` importing a private package, which nobody can install |
 | `namespace-imports` | A file taking more than one export from a module of its own package by name, rather than as a namespace |
 | `no-internal-in-public-types` | A public module's exported declaration naming a type from an internal module |

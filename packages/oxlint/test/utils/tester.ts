@@ -5,7 +5,7 @@ import { afterAll, describe, it } from "@effect/vitest";
 import { RuleTester } from "vite-plus/lint/plugins-dev";
 
 /**
- * The rule tester, on vitest, and two ways to place a test's file. The rules
+ * The rule tester, on vitest, and ways to place a test's file. The rules
  * read only `package.json` files from disk, so a test's file needs no file
  * behind it.
  */
