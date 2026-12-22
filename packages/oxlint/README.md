@@ -48,7 +48,7 @@ A config of your own can also take the pieces this Repo's is built from: `Preset
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |
 | `type-id-identity` | Data under a type ID, which only marks what a value is |
 | `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it |
-| `no-internal-imports` | A test importing its package's internal modules as `#src/` without saying why |
+| `no-internal-imports` | A test importing an `internal/` module without saying why, or a Library's public module as `#src/` |
 | `disable-reasons` | A comment that turns a rule off without saying why after `--` |
 
 Each rule's message says how to fix what it reports. For an agent, the package ships its Usage docs: which fix to pick for each rule, and the words the messages use. Point it at `node_modules/@camocado/oxlint/ai-docs/+router.md`.
