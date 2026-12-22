@@ -148,8 +148,7 @@ export default {
       },
     },
     {
-      // The lint package isn't Effect code, so its modules aren't named as Effect's are: every
-      // file is kebab-case, as a rule's is, named for its ID, and so are their tests and helpers.
+      // The lint package's files aren't named as Effect's are, by choice: ai-docs/MODULES.md.
       files: ["packages/oxlint/src/**/*.{ts,tsx}", "packages/oxlint/test/**/*.ts"],
       plugins: ["unicorn"],
       rules: {

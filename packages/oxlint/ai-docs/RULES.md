@@ -18,7 +18,7 @@ Each rule's message names a fix. Where there is more than one, this page says wh
 
 ## File names
 
-- **`unicorn/filename-case`**: a file is named for what it is. In a Library's `src/`, a public module is PascalCase and an internal module, under `internal/`, camelCase; `index.ts`, `bin.ts` and `.d.ts` files are named for no module. A test takes its module's name and case, a test of no one module is camelCase, and a helper in `test/utils/` is camelCase. An app's files and `test/fixtures/` are left alone. Renaming a public module renames what others import, so rename its imports with it; moving a file into or out of `internal/` decides whether it is public, so choose that first, then the name.
+- **`unicorn/filename-case`**: a file is named for what it is. In a Library's or a CLI's `src/`, a public module is PascalCase and an internal module, under `internal/`, camelCase; `index.ts`, `bin.ts` and `.d.ts` files are named for no module. A test takes its module's name and case, a test of no one module is camelCase, and a helper in `test/utils/` is camelCase. An app's files and `test/fixtures/` are left alone. Renaming a public module renames what others import, so rename its imports with it; moving a file into or out of `internal/` decides whether it is public, so choose that first, then the name.
 
 ## Tests
 

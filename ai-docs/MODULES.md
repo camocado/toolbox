@@ -6,7 +6,11 @@ How this repo enforces the `typescript` skill's `references/MODULES.md`, `PACKAG
 
 The skill's case rule, public PascalCase and internal camelCase, is enforced by `unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`. A folder under `internal/` is camelCase too, which lint doesn't check. Tests are named after their module: [TESTING.md](./TESTING.md).
 
-`@camocado/oxlint` isn't Effect code, so none of this holds for it: every file in it is kebab-case, as its rules' IDs are, its tests and helpers too. It exports one entry point, `index.ts`, and everything a consumer imports comes from there.
+`@camocado/oxlint` is the exception: every file in its `src/` and `test/` is kebab-case, so a rule's module and test are named for the rule's ID. That is a choice, not something oxlint needs: it loads the plugin from the package's entry point and takes each ID from the plugin's `rules`, so it never sees a file name. Checked on oxlint 1.98.0, with every file renamed.
+
+The names have one cost: `camocado/since-tags` takes only a PascalCase file for a public module, so here it reads `index.ts` alone, and the other public modules' `@since` tags are kept by hand ([#297](https://github.com/camocado/toolbox/issues/297)).
+
+Its `internal/` holds what any package's does: `rules/`, since a consumer names a rule by its ID and never its module, and the helpers the rules share. It exports one entry point, `index.ts`, and everything a consumer imports comes from there.
 
 ## Imports
 
@@ -27,4 +31,4 @@ The skill's case rule, public PascalCase and internal camelCase, is enforced by 
 
 `camocado/since-tags` holds a public module's header, every export's doc comment, each re-export and each overload signature to `@since <major>.0.0`, the major version the export first ships in: one added in a minor release still carries `1.0.0`. It skips an export tagged `@internal`, class and interface members, and an overloaded function's implementation, which no editor shows.
 
-It reads only Public Libraries, whatever they are written in: published, since only they have versions to name, and Libraries, since only theirs are imported, so a CLI or an app needs none. Here that is `@camocado/clikit` and `@camocado/oxlint`. Files outside `src/`, such as the examples in a package's Usage docs, are never read. In each Library, it reads the public modules, as `Modules.moduleAt` finds them, and the entry points, where each `export * as X` carries its own. The Library Starter carries the tags anyway, so a Library made from it can be made public as it is.
+It reads only Public Libraries, whatever they are written in: published, since only they have versions to name, and Libraries, since only theirs are imported, so a CLI or an app needs none. Here that is `@camocado/clikit` and `@camocado/oxlint`, of which it reads only the entry point ([File names](#file-names)). Files outside `src/`, such as the examples in a package's Usage docs, are never read. In each Library, it reads the public modules, as `Modules.moduleAt` finds them, and the entry points, where each `export * as X` carries its own. The Library Starter carries the tags anyway, so a Library made from it can be made public as it is.
