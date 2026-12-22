@@ -19,11 +19,11 @@ A package with `exports` that is not a CLI: others import its modules.
 _Avoid_: lib, module package
 
 **CLI**:
-A package with a `bin` whose `exports` hold only `./package.json`: it is run, never imported, so it has no public modules.
+A package with a `bin` whose `exports` hold only `./package.json`: it is run, never imported, so it exports none of its modules.
 _Avoid_: tool, binary
 
 **Public module**:
-A PascalCase file in a Library's `src/`, outside any `internal/` folder, such as `src/Widget.ts`: its exports are the Library's API.
+A PascalCase file in a package's `src/`, outside any `internal/` folder, such as `src/Widget.ts`. In a Library, its exports are the API; a CLI's are for its own modules and tests, since it exports none.
 _Avoid_: entry, export module
 
 **Internal module**:
