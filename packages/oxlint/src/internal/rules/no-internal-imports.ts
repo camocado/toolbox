@@ -50,18 +50,18 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let inTest = false;
-    let exportsModules = false;
+    let isLibrary = false;
     return Specifiers.everySpecifier({
       onFile: () => {
         const owner = Packages.ownerOf(path.dirname(context.filename));
         inTest = owner !== undefined && Packages.segmentsIn(owner, context.filename)[0] === "test";
-        exportsModules = owner !== undefined && Packages.listingOf(owner).exportsModules;
+        isLibrary = owner !== undefined && Packages.listingOf(owner).isLibrary;
       },
       check: (specifier, node) => {
         if (!inTest) return;
         if (INTERNAL.test(specifier)) {
           context.report({ node, messageId: "internal", data: { specifier } });
-        } else if (exportsModules && SRC.test(specifier)) {
+        } else if (isLibrary && SRC.test(specifier)) {
           context.report({ node, messageId: "publicModule", data: { specifier } });
         }
       },

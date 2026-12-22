@@ -38,8 +38,8 @@ export const segmentsIn = (owner: string, filename: string): ReadonlyArray<strin
 
 /**
  * What the rules read of a `package.json`: its name, whether it is published,
- * has `exports`, exports modules or is a CLI, and the packages it lists, by
- * whether they install with it.
+ * a Library or a CLI, and the packages it lists, by whether they install with
+ * it.
  *
  * @internal
  */
@@ -48,13 +48,12 @@ export interface PackageListing {
   readonly name: string | undefined;
   /** False for `"private": true`, which npm never publishes, so nobody installs it. */
   readonly published: boolean;
-  /** Whether it has an `exports` map, without which it has no public modules. */
-  readonly hasExports: boolean;
   /**
-   * Whether its `exports` open anything besides `./package.json`. An entry
-   * that is `null` blocks a path, so it opens nothing.
+   * Whether it is a Library, whose modules others import: its `exports` open
+   * a module, which is anything besides `./package.json`. An entry that is
+   * `null` blocks a path, so it opens nothing.
    */
-  readonly exportsModules: boolean;
+  readonly isLibrary: boolean;
   /**
    * Whether it is a CLI, run and never imported, which ships one bundle with
    * every dependency inside: it has a `bin`, and `./package.json` is the only
@@ -99,8 +98,7 @@ export const listingOf = (dir: string): PackageListing => {
   const listing: PackageListing = {
     name: typeof name === "string" ? name : undefined,
     published: fields["private"] !== true,
-    hasExports: exports !== undefined,
-    exportsModules: isRecord(exports)
+    isLibrary: isRecord(exports)
       ? Object.entries(exports).some(([key, to]) => key !== "./package.json" && to !== null)
       : exports !== undefined,
     isCli,

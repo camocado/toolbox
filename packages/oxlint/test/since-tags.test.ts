@@ -35,6 +35,12 @@ const cli = Tester.inPackage({
   exports: { "./package.json": "./package.json" },
 })("src", "Main.ts");
 
+/** A package that isn't a CLI but exports no module either, so nobody imports one. */
+const closed = Tester.inPackage({
+  name: "@acme/closed",
+  exports: { "./package.json": "./package.json" },
+});
+
 /** An export with neither a header nor @since, which only a public module answers for. */
 const UNTAGGED = `/** The answer. */\nexport const answer = 42;`;
 
@@ -74,6 +80,9 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     { code: UNTAGGED, filename: testFile },
     { code: UNTAGGED, filename: app },
     { code: UNTAGGED, filename: cli },
+    // A package that exports only its manifest: its modules and its index.ts.
+    { code: UNTAGGED, filename: closed("src", "Ask.ts") },
+    { code: UNTAGGED, filename: closed("src", "index.ts") },
     // An example in a Library's Usage docs, outside src/: it ships, but nothing imports it.
     { code: UNTAGGED, filename: pkg("ai-docs", "Widget.ts") },
     // A private Library, which never ships, so has no version to give.
@@ -102,6 +111,12 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     {
       code: UNTAGGED,
       filename: plainPkg("src", "index.ts"),
+      errors: [missing("The module"), missing("answer")],
+    },
+    // A public module whose name isn't PascalCase, as this package's own aren't.
+    {
+      code: UNTAGGED,
+      filename: plainPkg("src", "restricted-imports.ts"),
       errors: [missing("The module"), missing("answer")],
     },
     {

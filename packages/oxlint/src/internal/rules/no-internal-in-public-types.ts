@@ -2,11 +2,17 @@
  * The `no-internal-in-public-types` rule: a public module's exported
  * declarations name no type from an internal module.
  *
- * Every export of an internal module carries `@internal`, which the build's
- * `stripInternal` leaves out of the shipped `.d.ts`. A public declaration
- * whose type names one ships a reference to nothing: a consumer that checks
- * its libraries gets an error, and one with `skipLibCheck` gets `any`. A
- * type a public declaration names is API, so it belongs in a public module.
+ * An `internal/` module holds how its package works, and a public one what
+ * the rest of the package, or another, may use. Whoever uses a public
+ * declaration uses the types it names, so a type it names is not internal, and
+ * belongs in a public module. That holds in a Library and in a CLI, whose own
+ * modules are public modules though it exports none.
+ *
+ * In a Library it also breaks the published types. Every export of an internal
+ * module carries `@internal`, which the build's `stripInternal` leaves out of
+ * the shipped `.d.ts`, so a public declaration that names one ships a
+ * reference to nothing: a consumer that checks its libraries gets an error,
+ * and one with `skipLibCheck` gets `any`.
  *
  * The rule reads syntax only: what an exported declaration writes out in its
  * types, interfaces it extends and classes it extends or implements. A type
@@ -17,15 +23,17 @@ import * as path from "node:path";
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import * as Packages from "../packages.ts";
 
-/** The `src/` a file of a package with public modules is in, unless it is internal or no module. */
+/**
+ * The `src/` that `filename` is in, when its package has public modules, as a
+ * Library or a CLI does, and it isn't internal or a declaration file.
+ */
 const publicSrcOf = (filename: string): string | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
-  if (root !== "src" || folders.includes("internal") || !Packages.listingOf(owner).hasExports) {
-    return undefined;
-  }
-  return path.join(owner, "src");
+  if (root !== "src" || folders.includes("internal")) return undefined;
+  const { isLibrary, isCli } = Packages.listingOf(owner);
+  return isLibrary || isCli ? path.join(owner, "src") : undefined;
 };
 
 /** The name a type, `typeof` or heritage reference starts from: `A` in `A.B.C`. */
@@ -76,7 +84,7 @@ export const rule = defineRule({
     },
     messages: {
       internal:
-        "{{name}} is internal, and stripped from the shipped types: move it to a public module, since a public declaration names it.",
+        "{{name}} is in an `internal/` module, but an exported declaration of this public module uses it. Move {{name}} to a public module.",
     },
   },
   createOnce(context) {

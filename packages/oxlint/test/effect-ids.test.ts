@@ -37,6 +37,12 @@ const cli = withFiles(
   ["src/internal/repo/members.ts"],
 )("src", "internal", "repo", "members.ts");
 
+/** A package that isn't a CLI but exports no module either. */
+const closed = withFiles(
+  Tester.inPackage({ name: "@acme/closed", exports: { "./package.json": "./package.json" } }),
+  ["src/repo/Members.ts"],
+)("src", "repo", "Members.ts");
+
 const key = (id: string, expected: string) => ({ messageId: "key", data: { id, expected } });
 const typeId = (id: string, expected: string) => ({ messageId: "typeId", data: { id, expected } });
 
@@ -65,6 +71,8 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
       code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/Members") {}',
       filename: cli,
     },
+    // So does a module of any package that exports only its manifest.
+    { code: 'const TypeId = "~@acme/closed/Members";', filename: closed },
     // Tests are left alone.
     {
       code: 'class EnvVar extends Context.Service<EnvVar, string>()("app/EnvVar") {}',
@@ -102,6 +110,11 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
       code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/internal/repo/Members") {}',
       filename: cli,
       errors: [key("@acme/tool/internal/repo/Members", "@acme/tool/Members")],
+    },
+    {
+      code: 'const TypeId = "~@acme/closed/repo/Members";',
+      filename: closed,
+      errors: [typeId("~@acme/closed/repo/Members", "~@acme/closed/Members")],
     },
   ],
 });

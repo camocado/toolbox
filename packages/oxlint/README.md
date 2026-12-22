@@ -42,7 +42,7 @@ A config of your own can also take the pieces this Repo's is built from: `Preset
 | `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or one in a public Library's `src/` that doesn't install with it |
 | `no-private-imports` | A public package's `src/` importing a private package, which nobody can install |
 | `namespace-imports` | A file taking more than one export from a module of its own package by name, rather than as a namespace |
-| `no-internal-in-public-types` | A public module's exported declaration naming a type from an internal module, which the build strips |
+| `no-internal-in-public-types` | A public module's exported declaration naming a type from an internal module |
 | `since-tags` | An export of a public Library's public module, or the module's header, without `@since` |
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |
