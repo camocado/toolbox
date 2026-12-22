@@ -75,8 +75,8 @@ export interface Source {
   readonly folders: ReadonlyArray<string>;
   /** Its name, up to its first dot. */
   readonly name: string;
-  /** Whether it is in a Library or a CLI, outside any `internal/`. */
-  readonly isPublic: boolean;
+  /** Whether none of its folders is an `internal/`. */
+  readonly outsideInternal: boolean;
 }
 
 /**
@@ -97,7 +97,7 @@ export const sourceAt = (filename: string): Source | undefined => {
     kind,
     folders,
     name: nameOf(filename),
-    isPublic: kind !== "app" && !folders.includes("internal"),
+    outsideInternal: !folders.includes("internal"),
   };
 };
 
@@ -110,12 +110,12 @@ export const sourceAt = (filename: string): Source | undefined => {
 export const moduleAt = (filename: string): Module | undefined => {
   const source = sourceAt(filename);
   if (source?.packageName === undefined || ENTRY_POINTS.has(source.name)) return undefined;
-  const { src, packageName, kind, folders, name, isPublic } = source;
+  const { src, packageName, kind, folders, name, outsideInternal } = source;
   return {
     packageName,
     kind,
     path: [...folders, name].join("/"),
-    isPublic,
+    isPublic: kind !== "app" && outsideInternal,
     publicModules: kind === "app" ? new Set<string>() : publicModulesIn(src),
     namespace: name
       .split("-")
@@ -133,5 +133,5 @@ export const moduleAt = (filename: string): Module | undefined => {
  */
 export const isLibraryEntryPoint = (filename: string): boolean => {
   const source = sourceAt(filename);
-  return source?.kind === "library" && source.isPublic && source.name === "index";
+  return source?.kind === "library" && source.outsideInternal && source.name === "index";
 };
