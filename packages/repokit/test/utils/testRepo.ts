@@ -46,6 +46,9 @@ export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
   ]),
 );
 
+/** The router of `@acme/<folder>`'s Usage docs. */
+const usageDocs = (folder: string) => `# @acme/${folder}\n\n<!-- router -->\n<!-- /router -->\n`;
+
 /**
  * A public CLI's files in `packages/<folder>`, already as `pkg check` wants
  * them, run as `<folder>`.
@@ -70,6 +73,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     engines: { node: ">=26" },
     ...json,
   }),
+  [`${ROOT}/packages/${folder}/ai-docs/+router.md`]: usageDocs(folder),
   [`${ROOT}/packages/${folder}/bin/bin.mjs`]: buildTemplate("bin.mjs"),
   [`${ROOT}/packages/${folder}/vite.config.ts`]: buildTemplate("vite.config.ts"),
 });
@@ -122,6 +126,7 @@ export const publicPackage = (
     engines: { node: ">=26" },
     ...options.json,
   }),
+  [`${ROOT}/packages/${folder}/ai-docs/+router.md`]: usageDocs(folder),
   [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({
     compilerOptions: libraryCompilerOptions,
     references: (options.references ?? []).map((to) => ({

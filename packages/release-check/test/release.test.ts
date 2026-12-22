@@ -48,22 +48,6 @@ const filesUnder = Effect.fnUntraced(function* (dir: string) {
   return yield* fs.readDirectory(dir, { recursive: true });
 });
 
-/**
- * The inline links, `[text](target)`, of the Markdown in `text`, with fenced
- * code and code spans left out, as an agent following them reads them.
- */
-const linksIn = (text: string): ReadonlyArray<string> =>
-  [
-    ...text
-      .replace(/^```[\s\S]*?^```/gm, "")
-      .replace(/`[^`\n]*`/g, "")
-      .matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g),
-  ].flatMap(([, target]) => target ?? []);
-
-/** Whether a link's target is on the web or elsewhere in its page, not a file beside it. */
-const isNotAFile = (target: string) =>
-  /^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith("#");
-
 /** Whether `dir` under an installed package exists. */
 const installedHas = Effect.fnUntraced(function* (options: {
   readonly name: string;
@@ -74,6 +58,17 @@ const installedHas = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const { root } = yield* Consumer.Consumer;
   return yield* fs.exists(path.join(root, "node_modules", name, dir));
+});
+
+/**
+ * Writes a router for the Usage docs of the public package in `dir`, which
+ * `pkg check` asks of it and no fix writes.
+ */
+const writeUsageDocs = Effect.fnUntraced(function* (dir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(path.join(dir, "ai-docs"), { recursive: true });
+  yield* fs.writeFileString(path.join(dir, "ai-docs/+router.md"), "# Usage docs\n");
 });
 
 /**
@@ -102,6 +97,7 @@ const writeCli = Effect.fnUntraced(function* (options: {
     }),
   );
   yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
+  yield* writeUsageDocs(dir);
   return dir;
 });
 
@@ -256,38 +252,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         }),
       );
 
-      it.effect("each carry their Usage docs, starting at ai-docs/ROUTER.md", () =>
+      it.effect("each carry their Usage docs, starting at ai-docs/+router.md", () =>
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            const router = yield* installedHas({ name, dir: "ai-docs/ROUTER.md" });
+            const router = yield* installedHas({ name, dir: "ai-docs/+router.md" });
             expect({ name, router }).toEqual({ name, router: true });
-          }
-        }),
-      );
-
-      it.effect("each carry Usage docs whose every link leads to a file in the package", () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const { root, packages } = yield* Consumer.Consumer;
-          for (const name of packages) {
-            const installed = path.join(root, "node_modules", name);
-            const docs = path.join(installed, "ai-docs");
-            const pages = (yield* filesUnder(docs)).filter((file) => file.endsWith(".md"));
-            const broken: Array<string> = [];
-            for (const page of pages) {
-              const file = path.join(docs, page);
-              const targets = linksIn(yield* fs.readFileString(file)).filter(
-                (target) => !isNotAFile(target),
-              );
-              for (const target of targets) {
-                const to = path.resolve(path.dirname(file), decodeURI(target.split("#")[0] ?? ""));
-                const inside = !path.relative(installed, to).startsWith("..");
-                if (!inside || !(yield* fs.exists(to))) broken.push(`${page}: ${target}`);
-              }
-            }
-            expect({ name, broken }).toEqual({ name, broken: [] });
           }
         }),
       );
@@ -552,6 +522,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             const { root, rk, node } = yield* Consumer.Consumer;
             const dir = path.join(root, "packages/with-vite");
             yield* fs.makeDirectory(dir, { recursive: true });
+            yield* writeUsageDocs(dir);
             yield* fs.writeFileString(
               path.join(dir, "package.json"),
               JSON.stringify({
@@ -600,6 +571,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           const { root, rk, vp } = yield* Consumer.Consumer;
           const dir = path.join(root, "packages/lib");
           yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
+          yield* writeUsageDocs(dir);
           yield* fs.writeFileString(
             path.join(dir, "package.json"),
             JSON.stringify({
@@ -822,6 +794,18 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
               ...["exec", "tar", "-xOf", path.join(packs, tarball), "package/package.json"],
             ]);
             expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
+
+            // Its removal changes only Markdown beside the install, which a Repo may have vp fmt
+            // ignore, as this one does, and leaves no AI docs of it behind.
+            yield* fs.writeFileString(
+              path.join(root, "vite.config.ts"),
+              'export default { run: { cache: true }, fmt: { ignorePatterns: ["**/*.md"] } };\n',
+            );
+            const removed = yield* rk([
+              ...["pkg", "rm", "@acme-public/lib-public", "--auto-confirm", "--no-input"],
+            ]);
+            expect(removed, removed.stderr).toMatchObject({ exitCode: 0 });
+            expect(yield* fs.exists(path.join(root, "ai-docs/lib-public"))).toBe(false);
           }).pipe(ownRepo),
       );
     });
@@ -842,9 +826,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             .map((file) => file.split(path.sep).join("/"));
           expect(created).toEqual(
             expect.arrayContaining([
-              "ROUTER.md",
+              "+router.md",
               "GLOSSARY.md",
-              "finance/_ai-docs/ROUTER.md",
+              "finance/_ai-docs/+router.md",
               "finance/_ai-docs/GLOSSARY.md",
               "finance/_inbox/.gitkeep",
               "finance/_outbox/.gitkeep",

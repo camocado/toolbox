@@ -9,6 +9,7 @@ import * as Array from "effect/Array";
 import * as Match from "effect/Match";
 import type * as Markdown from "effect/ui/html/Markdown";
 import * as MarkdownParser from "effect/ui/html/MarkdownParser";
+import * as Result from "effect/Result";
 
 /**
  * What a Markdown file points at, each once, in the order first written.
@@ -68,4 +69,24 @@ export const pointersIn = (text: string): Pointers => {
       ),
     ),
   };
+};
+
+/**
+ * The path a URL leads to, from the file it is in; none for one on the web, with
+ * any other scheme, or that is only a `#heading`.
+ *
+ * @internal
+ */
+export const pathOf = (url: string): ReadonlyArray<string> => {
+  const [written = ""] = url.split("#");
+  if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
+    return [];
+  }
+  // A `%` that encodes nothing is part of the name.
+  return [
+    Result.getOrElse(
+      Result.try(() => decodeURIComponent(written)),
+      () => written,
+    ),
+  ];
 };

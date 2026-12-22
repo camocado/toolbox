@@ -72,7 +72,7 @@ const ownBuildConfig = `{
 
 const ROOT_MANIFEST: Schema.JsonObject = { name: "monorepo", private: true };
 
-/** A Repo of packages with their build configs. */
+/** A Repo of packages with their build configs, and each public one's Usage docs. */
 const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
   const all = [{ dir: "", json: ROOT_MANIFEST, buildConfig: undefined }, ...packages];
   return {
@@ -85,6 +85,7 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
           ...(buildConfig === undefined
             ? []
             : [[posix.join(at(dir), "tsconfig.build.json"), buildConfig]]),
+          ...(json["private"] === true ? [] : [[posix.join(at(dir), "ai-docs/+router.md"), ""]]),
         ]),
       ),
     },

@@ -39,7 +39,7 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    `Check the AI docs, the Markdown files in ai-docs/ and in work/'s shared docs and each area's _ai-docs/: links and images lead to a file, each [[skill-name]] is a skill, and each ROUTER.md links to what is beside it; changes nothing`,
+    `Check the AI docs, the Markdown files in ai-docs/, in each package's own ai-docs/, and in work/'s shared docs and each area's _ai-docs/: links and images lead to a file, one the package ships from a package's own, each [[skill-name]] is a skill, and each +router.md has one <!-- router --> block, of entries alone, that links to what is beside it; changes nothing`,
   ),
   Options.examples([
     { args: "", description: "Exit 1 listing each link, skill name and router that is wrong" },

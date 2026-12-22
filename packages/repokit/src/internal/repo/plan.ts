@@ -40,6 +40,7 @@ import * as PublishFields from "./publishFields.ts";
 import * as RepoDependencies from "./repoDependencies.ts";
 import * as SourceImports from "./sourceImports.ts";
 import * as Starters from "./starters.ts";
+import * as UsageDocs from "./usageDocs.ts";
 import * as ViteConfigs from "./viteConfigs.ts";
 import * as ViteOverride from "./viteOverride.ts";
 import repokitManifest from "../../../package.json" with { type: "json" };
@@ -385,6 +386,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
             Effect.as(false),
           );
     yield* licenseRules({ member, manifest, root });
+    yield* UsageDocs.check(member.dir);
     return addsClikit;
   });
   const held = alone ? members.filter(({ dir }) => dir === created) : members;
@@ -790,12 +792,20 @@ const ensurePublishable = (
 
 /**
  * The step `pkg add --public` and `pkg make-public` share: drop `private` from
- * the member's manifest, then sync so it gains everything a public package carries.
+ * the member's manifest, then sync so it gains everything a public package
+ * carries, and give it a stub router for the Usage docs `check` asks of it.
  */
-const publish = Effect.fnUntraced(function* (dir: string) {
+const publish = Effect.fnUntraced(function* (options: {
+  readonly dir: string;
+  /** Its `package.json` name, once public. */
+  readonly packageName: string;
+}) {
+  const { dir, packageName } = options;
   const path = yield* Path.Path;
+  const { root } = yield* Members.Members;
   yield* PackageJson.edit(path.join(dir, "package.json"), ({ private: _private, ...json }) => json);
   yield* sync({ created: dir });
+  yield* UsageDocs.plan({ root, dir, packageName });
 });
 
 /**
@@ -833,6 +843,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   // Found by its name, so this is it.
   const from: string = input.name;
   const to = `${publicScope}/${from.split("/").pop() ?? folder}`;
+  yield* UsageDocs.ensureRouters({ root: repo.root, packageName: to });
 
   const { sources } = yield* Members.Members;
   for (const file of yield* sources) {
@@ -842,7 +853,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
       yield* draft.writeFileString(file, renamed);
     }
   }
-  yield* publish(dir);
+  yield* publish({ dir, packageName: to });
   return { from, to } satisfies MakePublic;
 });
 
@@ -901,6 +912,9 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   if (taken !== undefined) {
     return yield* RepoError.NameTaken.make({ packageName, dir: taken.dir });
   }
+  if (visibility === "public") {
+    yield* UsageDocs.ensureRouters({ root, packageName });
+  }
 
   if (link) {
     const rootMember = members.find(({ kind: member }) => member === "root");
@@ -945,7 +959,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     });
   }
   yield* visibility === "public"
-    ? publish(packagePath)
+    ? publish({ dir: packagePath, packageName })
     : sync({ created: packagePath, alone: true });
   return { packageName, packagePath } satisfies Create;
 });
@@ -990,7 +1004,9 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
  *
  * It refuses a name no managed package has, and a package any member still
  * depends on, managed or not. The entry `create` adds to the root to link a
- * CLI's command goes with it.
+ * CLI's command goes with it, and so do its folder in the root's `ai-docs/`,
+ * when that folder's router links into the package, and its entry in
+ * `ai-docs/+router.md`.
  *
  * @internal
  */
@@ -1009,6 +1025,8 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
     return yield* RepoError.HasDependents.make({ packageName, dependents });
   }
 
+  // First, as it refuses a router it can't read before anything is held.
+  yield* UsageDocs.planRemove({ root: repo.root, dir: packagePath, packageName });
   yield* draft.remove(packagePath);
   if (links) {
     yield* PackageJson.removeDependency(rootManifest, packageName);

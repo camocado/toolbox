@@ -65,8 +65,8 @@ A part of a Repo's work outside the code, such as `finance`, in `work/<area>/`, 
 _Avoid_: domain, section, workspace
 
 **Router**:
-A `ROUTER.md` in a folder of AI docs: it links to every Markdown file and folder beside it, and says when to open each.
-_Avoid_: index, table of contents
+A folder of AI docs' `+router.md`, which tells an agent what is in the folder and when to open each: an entry for each, in its block between `<!-- router -->` and `<!-- /router -->`.
+_Avoid_: table of contents, index, ROUTER.md
 
 **Toolchain**:
 The tools a Repo uses, found from the Repo itself: its package manager, and others such as a formatter.

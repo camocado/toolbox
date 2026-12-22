@@ -228,7 +228,7 @@ export interface Service {
   /** `Areas.planRemove`. */
   readonly planRemoveArea: (input: {
     readonly area: Areas.Area;
-  }) => Effect.Effect<void, PlatformError.PlatformError, Draft.Draft>;
+  }) => Effect.Effect<void, Effect.Error<ReturnType<typeof Areas.planRemove>>, Draft.Draft>;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
     readonly folders: ReadonlyArray<Clean.Folder>;

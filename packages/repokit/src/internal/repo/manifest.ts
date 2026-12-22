@@ -3,6 +3,7 @@
  * replaces when it publishes.
  */
 import * as Effect from "effect/Effect";
+import type * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as RepoError from "./repoError.ts";
@@ -32,3 +33,13 @@ export const decode = ({
   Schema.decodeEffect(Manifest)(json).pipe(
     Effect.mapError((error) => RepoError.InvalidManifest.make({ path, issue: error.message })),
   );
+
+/**
+ * The manifest in `text`, the contents of a `package.json`; none when it isn't
+ * one, for a check that only reads it and leaves reporting that to `pkg check`.
+ *
+ * @internal
+ */
+export const parse: (text: string) => Option.Option<Manifest> = Schema.decodeOption(
+  Schema.fromJsonString(Manifest),
+);

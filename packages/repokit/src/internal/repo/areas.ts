@@ -1,13 +1,13 @@
 /**
- * Adding an area, `work/<area>/`: its files, its line in `work/ROUTER.md`, and
+ * Adding an area, `work/<area>/`: its files, its entry in `work/+router.md`, and
  * the lines of `.gitignore` every area needs. And removing one: its folder and
- * its line, leaving what every area shares. The AI docs' convention already
+ * its entry, leaving what every area shares. The AI docs' convention already
  * covers every area, so neither changes the settings.
  *
- * What is there already is kept: a router and `.gitignore` only gain what
- * they lack. The one line replaced is a deleted area's, by a new one of its name.
+ * What is there already is kept: `work/+router.md` only gains the area's entry,
+ * through `AiDocsRouter`, and `.gitignore` what it lacks. The one entry replaced is
+ * a deleted area's, by a new one of its name.
  */
-import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -17,6 +17,7 @@ import * as AreaFiles from "./areaFiles.ts";
 import * as Clean from "./clean.ts";
 import * as Model from "./model.ts";
 import * as RepoError from "./repoError.ts";
+import * as AiDocsRouter from "./aiDocsRouter.ts";
 
 const WORK = Clean.AREAS_FOLDER;
 
@@ -89,38 +90,9 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
   return { name, dir: path.join(options.root, WORK, name) } satisfies Area;
 });
 
-/** The start of an area's line in a router, up to its purpose. */
-const linkTo = (name: Model.AreaName) => `- [${name}/](./${name}/_ai-docs/ROUTER.md)`;
-
-/**
- * `router` with the area's line last under its `## Areas`, which it gains at its
- * end when it has none. A line left by an area of that name, deleted since, is replaced.
- */
-const withArea = (options: {
-  readonly router: string;
-  readonly name: Model.AreaName;
-  readonly purpose: Model.AreaPurpose;
-}) => {
-  const { router, name, purpose } = options;
-  const link = linkTo(name);
-  const line = `${link}: ${purpose}`;
-  const lines = router.split("\n");
-  const left = Array.findFirstIndex(lines, (one) => one.startsWith(link));
-  if (Option.isSome(left)) {
-    return lines.with(left.value, line).join("\n");
-  }
-  const heading = Array.findFirstIndex(lines, (one) => /^## Areas\s*$/.test(one));
-  if (Option.isNone(heading)) {
-    return `${router.trimEnd()}\n\n## Areas\n\n${line}\n`;
-  }
-  const start = heading.value + 1;
-  const section = Array.takeWhile(lines.slice(start), (one) => !/^#{1,6} /.test(one));
-  const last = Array.findLastIndex(section, (one) => one.trim() !== "");
-  return Option.match(last, {
-    onNone: () => lines.toSpliced(start, 0, "", line),
-    onSome: (at) => lines.toSpliced(start + at + 1, 0, line),
-  }).join("\n");
-};
+/** An area's entry in `work/+router.md`. */
+const entryFor = (name: Model.AreaName, purpose: Model.AreaPurpose) =>
+  `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.FILE}): ${purpose}`;
 
 /** `gitignore` with what keeps all but the `.gitkeep` of each area's folders out of git. */
 const withIgnored = (gitignore: string) => {
@@ -165,16 +137,21 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     }
   });
 
-  const router = path.join(root, WORK, "ROUTER.md");
-  // A router of the Repo's own may not link to a glossary, so it gets none.
+  const router = path.join(root, WORK, AiDocsRouter.FILE);
+  yield* AiDocsRouter.ensureReadable(router);
+  // A router of the Repo's own may not link to a glossary, so the glossary comes only with rk's.
   if (!(yield* draft.exists(router))) {
-    yield* add(AreaFiles.work, path.join(root, WORK));
+    yield* add({ "GLOSSARY.md": AreaFiles.workGlossary }, path.join(root, WORK));
   }
-  yield* draft.writeFileString(
-    router,
-    withArea({ router: yield* draft.readFileString(router), name: area.name, purpose }),
-  );
-  yield* add(AreaFiles.area(area.name), area.dir);
+  // An entry an area of this name, deleted since, left there is out of date.
+  yield* AiDocsRouter.addEntry({
+    file: router,
+    whenMissing: AreaFiles.workRouter,
+    folder: area.dir,
+    entry: entryFor(area.name, purpose),
+    existing: "replaced",
+  });
+  yield* add(AreaFiles.area({ name: area.name, purpose }), area.dir);
 
   const gitignore = path.join(root, ".gitignore");
   yield* draft.writeFileString(
@@ -185,7 +162,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
 
 /**
  * Holds in the Draft the removal of `area`'s folder, everything in it, and its
- * line in `work/ROUTER.md`. What every area shares, in `.gitignore`, stays.
+ * entry in `work/+router.md`. What every area shares, in `.gitignore`, stays.
  *
  * @internal
  */
@@ -196,18 +173,12 @@ export const planRemove = Effect.fn("Areas.planRemove")(function* (options: {
   const { root, area } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
+  const router = path.join(root, WORK, AiDocsRouter.FILE);
+  yield* AiDocsRouter.ensureReadable(router);
   // One removal, not one for each file: it is reported, and held, as the folder.
   yield* draft.remove(area.dir);
-  const router = path.join(root, WORK, "ROUTER.md");
-  if (yield* draft.exists(router)) {
-    const text = yield* draft.readFileString(router);
-    const link = linkTo(area.name);
-    yield* draft.writeFileString(
-      router,
-      text
-        .split("\n")
-        .filter((line) => !line.startsWith(link))
-        .join("\n"),
-    );
-  }
+  yield* AiDocsRouter.removeEntry({
+    file: router,
+    folder: area.dir,
+  });
 });

@@ -47,7 +47,10 @@ export const formatter: Formatter.Formatter = {
     files.length === 0
       ? Effect.void
       : Subprocess.run({
-          command: ChildProcess.make("vp", ["fmt", ...files], { cwd: root }),
+          // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
+          command: ChildProcess.make("vp", ["fmt", "--no-error-on-unmatched-pattern", ...files], {
+            cwd: root,
+          }),
           label: "vp fmt",
         }),
 };
