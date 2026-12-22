@@ -5166,8 +5166,30 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("aren't checked in a Repo with neither folder", () =>
         Effect.gen(function* () {
+          const { dir, run } = yield* repoOnRealDisk({ "ai-docs/A.md": text });
+          yield* gitInit(dir);
+          const outcome = yield* run(["ai-doc", "check"]);
+          expect({ code: outcome.code, stderr: outcome.stderr }).toEqual({ code: 0, stderr: "" });
+        }),
+      );
+
+      it.effect("aren't checked in a Repo whose only skill is the one rk writes", () =>
+        Effect.gen(function* () {
           const repo = yield* withDocs({ "A.md": text });
+          expect(yield* repo.draft.exists(`${root}/${TestRepo.SKILL}`)).toBe(true);
           expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+
+      it.effect("find the skill rk writes, in a Repo that keeps its own in .claude/skills", () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs(
+            { "+router.md": `[[camocado-toolbox]] [[tdd]] [[gone]]\n\n${block()}` },
+            { others: { ".claude/skills/tdd/SKILL.md": "" } },
+          );
+          expect(yield* findingsOf(repo, ["ai-doc", "check"])).toEqual([
+            "[ai-docs/+router.md]: names the skill [[gone]], which doesn't exist",
+          ]);
         }),
       );
     });
@@ -7030,6 +7052,15 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("init --dry-run lists the toolbox skill, and doesn't write it", () =>
+      Effect.gen(function* () {
+        const { run, exists } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
+        const planned = yield* run(["init", ...scopes, "--dry-run"]);
+        expect(wouldDo(planned.stdout)).toContain(`  create ${TestRepo.SKILL}`);
+        expect(yield* exists(".agents")).toBe(false);
+      }),
+    );
+
     it.effect("init writes the toolbox skill, and neither links to it nor touches CLAUDE.md", () =>
       Effect.gen(function* () {
         const claude = "# Mine\n";
@@ -7038,9 +7069,6 @@ layer(NodeServices.layer)((it) => {
           ...ROOT_MANIFEST,
           "CLAUDE.md": claude,
         });
-        const planned = yield* run(["init", ...scopes, "--dry-run"]);
-        expect(wouldDo(planned.stdout)).toContain(`  create ${TestRepo.SKILL}`);
-        expect(yield* exists(".agents")).toBe(false);
         expect((yield* run(["init", ...scopes])).code).toBe(0);
         expect(yield* read(TestRepo.SKILL)).toContain("name: camocado-toolbox");
         expect(yield* exists(".claude")).toBe(false);

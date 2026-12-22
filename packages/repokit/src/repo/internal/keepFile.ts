@@ -1,6 +1,3 @@
-/**
- * Holding a file rk writes to the text rk gives it.
- */
 import * as Effect from "effect/Effect";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";

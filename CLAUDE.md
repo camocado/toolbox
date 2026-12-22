@@ -19,6 +19,7 @@ questions, trade-offs and tickets.
 | `tsconfig.base.json` | the shared compiler rules every project extends by relative path |
 | `packages/repokit/templates/starters/` | the Starters `rk pkg add` copies, one for each kind of package |
 | `packages/repokit/templates/build/` | a CLI's Pack options, starting Vite config and launcher, which `rk` writes |
+| `packages/repokit/templates/skills/` | the skill `rk` writes into a Repo |
 | `scratchpad/` | throwaway playground, outside the conventions |
 
 ## AI docs

@@ -43,19 +43,17 @@ export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Checked) {
   const { root } = yield* Repo.Repo;
   const skillFile = yield* ToolboxSkill.pathIn(root);
-  const changed = (isSkill: boolean): Draft.Committed => ({
-    ...result,
-    changes: result.changes.filter(({ path }) => (path === skillFile) === isSkill),
-  });
+  const skillChanges = result.changes.filter(({ path }) => path === skillFile);
+  const pkgChanges = result.changes.filter(({ path }) => path !== skillFile);
   return Check.labelled([
     {
       name: pkg.name,
-      lines: yield* PkgCheck.text(changed(false), checked),
+      lines: yield* PkgCheck.text({ ...result, changes: pkgChanges }, checked),
     },
     { name: jsdoc.name, lines: yield* JsdocCheck.text(result.examples) },
     { name: aiDoc.name, lines: yield* AiDocCheck.text(result.aiDocs) },
     { name: md.name, lines: yield* MdCheck.text(result.markdown) },
-    { name: skill.name, lines: yield* SkillCheck.text(changed(true)) },
+    { name: skill.name, lines: yield* SkillCheck.text({ ...result, changes: skillChanges }) },
   ]);
 });
 

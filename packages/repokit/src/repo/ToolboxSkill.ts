@@ -17,13 +17,13 @@ import { keepFile } from "./internal/keepFile.ts";
 import * as Members from "./Members.ts";
 
 /** The skill's name, and its folder's. */
-export const NAME = KeptFiles.TOOLBOX_SKILL;
+export const NAME = "camocado-toolbox";
 
 /** Where rk writes skills, from the root. */
-const WRITTEN_TO = ".agents/skills";
+export const WRITTEN_TO = KeptFiles.AGENTS_SKILLS;
 
 /** Where Claude Code reads a Repo's skills, from the root. */
-export const CLAUDE_FOLDER = ".claude/skills";
+export const CLAUDE_FOLDER = KeptFiles.CLAUDE_SKILLS;
 
 /** The skill's file, from a folder of skills. */
 const FILE = `${NAME}/SKILL.md`;

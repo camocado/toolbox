@@ -36,7 +36,7 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
 ).pipe(
   Check.provide,
   Command.withDescription(
-    `Check that the repo has the ${ToolboxSkill.NAME} skill in .agents/skills/ as this rk ships it, which tells agents where the docs of @camocado/* packages are, and that ${ToolboxSkill.CLAUDE_FOLDER} leads to it, so Claude Code sees it. --fix writes the skill; the link is yours to make`,
+    `Check that the repo has the ${ToolboxSkill.NAME} skill in ${ToolboxSkill.WRITTEN_TO}/ as this rk ships it, which tells agents where the docs of @camocado/* packages are, and that ${ToolboxSkill.CLAUDE_FOLDER} leads to it, so Claude Code sees it. --fix writes the skill; the link is yours to make`,
   ),
   Options.examples([
     { args: "", description: "List what is out of place, and change nothing (CI)" },

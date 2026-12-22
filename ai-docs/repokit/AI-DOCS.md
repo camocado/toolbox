@@ -6,6 +6,7 @@ The AI docs are what `AiDocs.PATTERNS` covers (`repo/AiDocs.ts`): `ai-docs/`, ea
 
 It checks what is particular to AI docs: that each skill they name is there, and that each router lists what is beside it. Where their links lead is `md check`'s, as for any other Markdown ([MARKDOWN.md](./MARKDOWN.md)).
 
+- **Skill names are checked only in a Repo that keeps skills**, in `.agents/skills/` or `.claude/skills/`. One holding only the `camocado-toolbox` skill `rk` writes ([SKILLS.md](./SKILLS.md)) doesn't count: its own may be elsewhere.
 - **Git says which files there are** (`repo/internal/gitFiles.ts`), so an ignored file is never scanned. A Repo with none of `ai-docs/`, `packages/` and `work/` runs no git.
 - **A `+router.md` has one block, of entries alone, that links to each Markdown file and folder beside it** (see Routers, below). A router with no block, or one it can't read, gets that one Finding and no other: what it lists is unknown. A `.ts` file beside it needs no entry: the doc that uses it links to it. A folder counts as linked by a link to it or to a router in it, as `AiDocsRouter.leadsTo` says. An entry may lead out of the folder, such as a package's folder linking to its Usage docs, so an entry isn't held to what is beside the router.
 

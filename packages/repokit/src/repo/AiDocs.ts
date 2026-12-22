@@ -15,6 +15,7 @@ import * as Clean from "./Clean.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
+import * as ToolboxSkill from "./ToolboxSkill.ts";
 import * as Workspaces from "./Workspaces.ts";
 
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
@@ -69,11 +70,11 @@ const holdsSkills = Effect.fnUntraced(function* (folder: string) {
   const draft = yield* Draft.Draft;
   return (
     (yield* draft.exists(folder)) &&
-    (yield* draft.readDirectory(folder)).some((name) => name !== KeptFiles.TOOLBOX_SKILL)
+    (yield* draft.readDirectory(folder)).some((name) => name !== ToolboxSkill.NAME)
   );
 });
 
-/** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
+/** Each skill named is in one of `folders`, absolute, there or not; unchecked when given none. */
 const checkSkills = Effect.fnUntraced(function* (options: {
   readonly folders: ReadonlyArray<string>;
   readonly doc: Doc;
@@ -178,7 +179,9 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
 
   const files = yield* KeptFiles.present(options);
   const docs = files.filter(KeptFiles.isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(KeptFiles.SKILL_FOLDERS.map(inRoot), holdsSkills);
+  const skillFolders = KeptFiles.SKILL_FOLDERS.map(inRoot);
+  const anySkills = yield* Effect.findFirst(skillFolders, holdsSkills);
+  const folders = Option.isSome(anySkills) ? skillFolders : [];
   for (const file of docs) {
     const location = inRoot(file);
     const text = yield* draft.readFileString(location);

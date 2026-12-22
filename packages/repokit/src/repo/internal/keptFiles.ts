@@ -7,18 +7,25 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 
 /**
+ * Where agents read a Repo's skills, from the root, and where rk writes its own.
+ *
+ * @internal
+ */
+export const AGENTS_SKILLS = ".agents/skills";
+
+/**
+ * Where Claude Code reads a Repo's skills, from the root.
+ *
+ * @internal
+ */
+export const CLAUDE_SKILLS = ".claude/skills";
+
+/**
  * Where a Repo keeps its skills, from the root, each in a folder of its name.
  *
  * @internal
  */
-export const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
-
-/**
- * The skill rk writes into a Repo, by its name.
- *
- * @internal
- */
-export const TOOLBOX_SKILL = "camocado-toolbox";
+export const SKILL_FOLDERS = [AGENTS_SKILLS, CLAUDE_SKILLS];
 
 /** @internal */
 export const isMarkdown = (file: string) => file.endsWith(".md");
