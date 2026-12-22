@@ -2250,7 +2250,7 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
-    it.effect("leaves the root AI docs as they are, and doctor nothing to find", () =>
+    it.effect("leaves the root AI docs as they are", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory({
           files: { ...TestRepo.PACKAGES, ...ROOT_AI_DOCS },
@@ -2258,6 +2258,14 @@ layer(NodeServices.layer)((it) => {
         expect((yield* addPublic(repo, "@acme/widget")).code).toBe(0);
         const paths = (yield* commits).flatMap(({ changes }) => changes.map(({ path }) => path));
         expect(paths.filter((path) => !path.startsWith("/repo/packages/widget/"))).toEqual([]);
+      }),
+    );
+
+    it.effect("leaves doctor nothing to find", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory();
+        expect((yield* addPublic(repo, "@acme/widget")).code).toBe(0);
+        const paths = (yield* commits).flatMap(({ changes }) => changes.map(({ path }) => path));
         const written = yield* Effect.forEach(paths, (path) =>
           Effect.map(repo.draft.readFileString(path), (text) => [path, text] as const),
         );
@@ -5162,7 +5170,7 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("finds what leaves the package, there or not, and says what to do", () =>
+      it.effect("finds what leaves the package, there or not, and a folder it doesn't ship", () =>
         Effect.gen(function* () {
           const text = "[x](../../gone.md) ![x](../../ai-docs/A.md) [x](./test/)";
           const repo = yield* withFile({ file: "README.md", text, json: { files } });
@@ -5171,6 +5179,13 @@ layer(NodeServices.layer)((it) => {
             "[packages/a/README.md]: links to ./test/, which the package doesn't ship",
             "[packages/a/README.md]: shows the image ../../ai-docs/A.md, which is outside the package",
           ]);
+        }),
+      );
+
+      it.effect("says how to fix a link that would break once installed", () =>
+        Effect.gen(function* () {
+          const text = "[x](../../gone.md) [x](./test/)";
+          const repo = yield* withFile({ file: "README.md", text, json: { files } });
           const { stderr } = yield* run(repo, ["md", "check"]);
           expect(stderr).toContain(
             "which is outside the package\n    point it at a file in the package, which is all that ships, or remove it",

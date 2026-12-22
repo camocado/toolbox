@@ -283,6 +283,18 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     }),
   );
 
+  it.effect("formats with vp when the Repo's config ignores every file given", () =>
+    Effect.gen(function* () {
+      const root = yield* fixture({
+        "package.json": '{ "name": "root", "private": true }',
+        "vite.config.ts": 'export default { fmt: { ignorePatterns: ["**/*.md"] } };\n',
+        "A.md": "# A\n",
+      });
+      const exit = yield* Effect.exit(VitePlus.formatter.format(root, ["A.md"]));
+      expect(exit._tag).toBe("Success");
+    }),
+  );
+
   it.effect("runs a tool the Repo has, and gives back a failure's exit code", () =>
     Effect.gen(function* () {
       const root = yield* fixture(yield* pnpmRepo);

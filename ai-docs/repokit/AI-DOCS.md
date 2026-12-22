@@ -11,7 +11,7 @@ It checks what is particular to AI docs: that each skill they name is there, and
 
 ## Routers
 
-Every router has one structure, and every command that changes one does it through `repo/AiDocsRouter.ts`: `area add` and `area rm`, which change `work/+router.md`. No command changes the root's `ai-docs/+router.md`. What a command or `ai-doc check` reads is the block alone, so a link in the description is prose, and no heading is looked for.
+Every router has one structure, and every command that changes one does it through `repo/AiDocsRouter.ts`: `area add` and `area rm`, which change `work/+router.md`. What a command or `ai-doc check` reads is the block alone, so a link in the description is prose, and no heading is looked for.
 
 - **Three parts**, as `AiDocsRouter.make` writes every router `rk` creates:
   - **Under the title, a line or two on what the folder is**, which `rk` knows: where it is and who reads it.
@@ -24,12 +24,11 @@ Every router has one structure, and every command that changes one does it throu
 - **A router `rk` creates lists what its folder already holds** (`addEntry`, for a router that is missing): an entry for each Markdown file and each folder with something in it, after its own, so `ai-doc check` passes on it. `rk` can't say what a doc it didn't write holds, so each such entry says so, for a person to rewrite. Dot files and folders get none.
 - **A new entry goes in the block**: after its last entry that links to a router, or else after its last entry, or else first. A line in the block that already leads to the same folder counts as its entry, even when it isn't a well-formed one, so no second one is added.
 - **A router without a block it can read is refused, before anything changes** (`AiDocsRouter.ensureReadable`, which each planner runs first): `rk` won't guess where a list written another way begins, and its error shows a block as it should be. `ai-doc check` reports the same router. A marker inside a code fence, as a router showing the format has, is no marker.
-- **An entry already there for the folder is replaced**: it is one an area deleted since left, and the purpose `area add` is given is newer.
 
 ## `area add` and `area rm`
 
 - **An area's files are code** (`repo/internal/areaFiles.ts`), not a folder of templates like a Starter: no tool checks a few lines of Markdown where they sit, so a function with its name typed beats a folder of files.
-- **What is already there is kept**: `work/+router.md` gains the area's entry, or has a deleted area's replaced, through `AiDocsRouter`, and `.gitignore` gains what it lacks. The command runs no tool, since a format could change lines of a router that were already there.
+- **What is already there is kept**: `work/+router.md` gains the area's entry, or has a deleted area's replaced, since the purpose given is newer, through `AiDocsRouter`, and `.gitignore` gains what it lacks. The command runs no tool, since a format could change lines of a router that were already there.
 - **`area rm` keeps what every area shares**: the `.gitignore` lines, and `work/`'s own router and glossary, even once the last area goes.
 
 ## `clean`

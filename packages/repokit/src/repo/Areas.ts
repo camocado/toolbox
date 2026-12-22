@@ -133,7 +133,7 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
   if (!(yield* draft.exists(router))) {
     yield* add({ "GLOSSARY.md": AreaFiles.workGlossary }, path.join(root, WORK));
   }
-  // An entry an area of this name, deleted since, left there is out of date.
+  // Replaces the entry an area of this name, deleted since, left there: its purpose is out of date.
   yield* AiDocsRouter.addEntry({
     file: router,
     whenMissing: AreaFiles.workRouter,
