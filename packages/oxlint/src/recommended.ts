@@ -54,7 +54,7 @@ export const recommended = {
     // Every file in a package's test/ is a test or a helper, so none goes unrun.
     "camocado/test-files": "error",
     // A test reaches its package through the seam a person or a caller uses, not an internal/
-    // module, unless it says why in a disable comment.
+    // module, unless it says why in a disable comment, nor a Library's public module as #src/.
     "camocado/no-internal-imports": "error",
     // A comment that turns a rule off says why, after --.
     "camocado/disable-reasons": "error",

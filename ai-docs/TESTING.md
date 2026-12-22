@@ -14,7 +14,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo | `packages/release-check/test/release.test.ts` |
 
-**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint). A CLI exports no modules, so its tests import the ones outside `internal/` as `#src/<Module>`, with no comment.
+**A behaviour `rk` shows is tested through `rk`.** A test of an internal module adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint).
 
 ## What a test checks
 
@@ -56,7 +56,7 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
 ## Held by lint
 
-- A file under a package's `test/`, a test or a helper, that imports an `internal/` module, the root's or an area's, fails `vpr check`: `camocado/no-internal-imports`, in `@camocado/oxlint`'s `recommended` config. So does one that imports a Library's public module as `#src/`, not by the package's name. Where a test needs an internal module, the file says why in oxlint's disable comment for the rule, either for the whole file, at its top:
+- A file under a package's `test/`, a test or a helper, that imports an `internal/` module, the root's or an area's, fails `vpr check`: `camocado/no-internal-imports`, in `@camocado/oxlint`'s `recommended` config. So does one that imports a Library's public module as `#src/`, not by the package's name; a CLI's `#src/<Module>` needs no comment. Where a test needs an internal module, the file says why in oxlint's disable comment for the rule, either for the whole file, at its top:
 
   ```ts
   /* oxlint-disable camocado/no-internal-imports -- The new package name decoder's refusals, over a table of inputs. */

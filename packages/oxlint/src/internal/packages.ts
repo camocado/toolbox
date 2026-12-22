@@ -102,7 +102,7 @@ export const listingOf = (dir: string): PackageListing => {
     hasExports: exports !== undefined,
     exportsModules: isRecord(exports)
       ? Object.entries(exports).some(([key, to]) => key !== "./package.json" && to !== null)
-      : typeof exports === "string" || Array.isArray(exports),
+      : exports !== undefined,
     isCli,
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
