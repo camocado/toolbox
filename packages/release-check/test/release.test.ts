@@ -131,7 +131,8 @@ const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return ran;
 });
 
-const Codes = Schema.String.pipe(Schema.Array, Schema.fromJsonString);
+/** `null` for an error with no code, such as a `SyntaxError`. */
+const Codes = Schema.String.pipe(Schema.NullOr, Schema.Array, Schema.fromJsonString);
 
 /** What importing each of `specifiers` in the consumer gives: `imported`, or the error's code. */
 const importing = Effect.fnUntraced(function* (specifiers: ReadonlyArray<string>) {
@@ -951,7 +952,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           const path = yield* Path.Path;
           const { root, packages } = yield* Consumer.Consumer;
           const libraries = packages.filter((name) => name !== REPOKIT);
-          // The internal modules each Library ships, so a block, not a missing file, refuses them.
+          // The internal modules each Library ships, so `exports`, not a missing file, refuses them.
           const specifiers: Array<string> = [];
           for (const name of libraries) {
             const modules = (yield* filesUnder(path.join(root, "node_modules", name, "dist")))
