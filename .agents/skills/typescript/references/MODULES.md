@@ -4,7 +4,7 @@
 
 A public module is something a caller names and uses: in a Library, a file consumers import by
 name. Every file outside an `internal/` folder is one. An internal module is how public modules do
-their work, kept under `src/internal/` or an area's `src/<area>/internal/`, and out of the
+their work, kept under `src/internal/` or a source folder's `src/<folder>/internal/`, and out of the
 package's exports. Which one a file is follows [Deciding where code goes](#deciding-where-code-goes).
 Testing is never the reason: a test reaches internal modules directly (see
 [`TSCONFIG.md`](./TSCONFIG.md)).
@@ -16,7 +16,7 @@ An export that must stay in a public module without being API, such as one whose
 
 ## File names
 
-A module's file name says whether it is public: PascalCase in `src/`, named for its namespace (`src/Draft.ts`, imported as `Draft`), and camelCase anywhere under `internal/`, as Effect's internal modules are, even when it holds a service or is imported as a namespace (`src/repo/internal/pnpmPackages.ts`, imported as `PnpmPackages`). A folder under `internal/` is camelCase too. Entry points, `index.ts` and `bin.ts`, stay lowercase. A CLI's own modules are public modules too, PascalCase at the top of `src/` or of an area, though it exports none of them. A module that moves into or out of `internal/` is renamed to match, and so is its test.
+A module's file name says whether it is public: PascalCase in `src/`, named for its namespace (`src/Draft.ts`, imported as `Draft`), and camelCase anywhere under `internal/`, as Effect's internal modules are, even when it holds a service or is imported as a namespace (`src/repo/internal/pnpmPackages.ts`, imported as `PnpmPackages`). A folder under `internal/` is camelCase too. Entry points, `index.ts` and `bin.ts`, stay lowercase. A CLI's own modules are public modules too, PascalCase at the top of `src/` or of a source folder, though it exports none of them. A module that moves into or out of `internal/` is renamed to match, and so is its test.
 
 ## Deciding where code goes
 
@@ -24,11 +24,11 @@ Ask in order. The first yes decides.
 
 1. **Does a public declaration's type name it?** Public: hiding it would break the published types.
 2. **Would two public modules import each other to use it?** Internal, so both import it instead of each other. Effect keeps its runtime core in `internal/`, so `Effect`, `Exit` and `Cause` never import one another.
-3. **Do several public modules use it to do their work?** Internal. Effect's glob matcher sits behind `FileSystem`, `Glob` and `PathFilter`.
+3. **Is it a helper several modules share, with no meaning of its own to a caller?** Internal. Effect's glob matcher sits behind `FileSystem`, `Glob` and `PathFilter`. Being shared isn't enough: `PathFilter` is shared too, and public, because callers build one and pass it in.
 4. **Is it how one module works rather than what it offers**, something you could rewrite without any caller noticing, such as a parser, a codec, or the implementation a run picks? Internal, beside that module. Effect's `Base64` keeps its codec in `internal/base64.ts`.
 5. **Otherwise** callers name it and use it: public.
 
-**Which `internal/`:** the one in the area whose modules use it, such as `repo/internal/`, or `src/internal/` when several areas do. The package's `exports` block every one.
+**Which `internal/`:** the one in the source folder that owns the module, such as `src/repo/internal/`, even when another source folder imports it, as Effect's `http-api` imports from `http/internal/`. `src/internal/` is for what no one source folder owns. The package's `exports` block every one.
 
 **When unsure:** a Library picks internal. Making an internal module public later is a minor release, and the reverse breaks consumers. A CLI or an app publishes no modules, so it has no such bias: go by the answers.
 
