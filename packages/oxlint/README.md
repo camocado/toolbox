@@ -51,7 +51,15 @@ A config of your own can also take the pieces this Repo's is built from: `Preset
 | `no-internal-imports` | A test importing an `internal/` module without saying why, or a Library's public module as `#src/` |
 | `disable-reasons` | A comment that turns a rule off without saying why after `--` |
 
-Each rule's message says how to fix what it reports. For an agent, the package ships its Usage docs: which fix to pick for each rule, and the words the messages use. Point it at `node_modules/@camocado/oxlint/ai-docs/+router.md`.
+Each rule's message says how to fix what it reports. The docs for agents add which fix to pick for each rule, and the words the messages use.
+
+## For agents
+
+This package ships docs for agents, for the version installed, at `node_modules/@camocado/oxlint/ai-docs/+router.md`. A skill tells agents where they are, for every `@camocado/*` package:
+
+```sh
+vpx skills add camocado/toolbox
+```
 
 ## License
 

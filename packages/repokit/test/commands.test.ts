@@ -6871,6 +6871,21 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("init suggests the toolbox skill when it sets a Repo up, and writes none", () =>
+      Effect.gen(function* () {
+        const { dir, run, exists } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
+        const suggestion = "vpx skills add camocado/toolbox";
+        expect((yield* run(["init", ...scopes, "--dry-run"])).stderr).toContain(suggestion);
+        expect((yield* run(["init", ...scopes])).stderr).toContain(suggestion);
+        for (const file of [".agents", ".claude", "CLAUDE.md", "AGENTS.md"]) {
+          expect({ dir, file, there: yield* exists(file) }).toEqual({ dir, file, there: false });
+        }
+        // Set up already: whoever changes a setting has seen it.
+        const again = yield* run(["init", "--public-scope", "@other"]);
+        expect({ code: again.code, stderr: again.stderr }).toEqual({ code: 0, stderr: "" });
+      }),
+    );
+
     it.effect(
       "init again at the root of a Repo set up, changes its settings rather than refusing",
       () =>

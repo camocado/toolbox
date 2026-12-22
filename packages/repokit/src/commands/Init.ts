@@ -20,10 +20,14 @@ import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/SettingsFile.ts";
 import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
 import * as SettingFlags from "./internal/settingFlags.ts";
 import * as SettingsOutput from "./internal/settingsOutput.ts";
 
 const INIT = "init";
+
+/** Installs the skill that tells agents where the Usage docs are: a person's to run (ADR-0010). */
+const ADD_SKILL = "vpx skills add camocado/toolbox";
 
 const settingFlags = SettingFlags.make("prompts when omitted");
 /** In the order they are asked, which a refusal names them in. */
@@ -128,6 +132,19 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
     }),
   );
 
+/**
+ * Suggests the toolbox skill when the run sets the Repo up, and not when it
+ * changes the settings of one that is.
+ */
+const advice = Effect.fnUntraced(function* ({ changes, path }: SettingsOutput.Result) {
+  const { style, tag } = yield* PlanOutput.show;
+  return changes.some((change) => change._tag === "Create" && change.path === path)
+    ? [
+        `${tag("next", "info")} to have agents find the docs of @camocado/* packages, install the skill that says where they are: ${style.code(ADD_SKILL)}`,
+      ]
+    : [];
+});
+
 /** The `init` command. */
 export const init = Command.make(
   INIT,
@@ -171,7 +188,7 @@ export const init = Command.make(
       });
     }).pipe(
       RepoError.draftFailed,
-      Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),
+      Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text, advice }),
     ),
 ).pipe(
   DryRun.provide,
