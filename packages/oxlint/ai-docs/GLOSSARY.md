@@ -27,8 +27,12 @@ A PascalCase file in a Library's `src/`, outside any `internal/` folder, such as
 _Avoid_: entry, export module
 
 **Internal module**:
-A file under an `internal/` folder in a package's `src/`, the root's or an area's, such as `src/repo/internal/json.ts`, named in camelCase. In a Library, its exports carry `@internal` and are stripped from the types it ships.
+A file under an `internal/` folder in a package's `src/`, the root's or a source folder's, such as `src/repo/internal/json.ts`, named in camelCase. In a Library, its exports carry `@internal` and are stripped from the types it ships.
 _Avoid_: private module, helper
+
+**Source folder**:
+A folder in a package's `src/` that groups some of its modules, such as `src/repo/`. What only they share is in its own `internal/`, `src/repo/internal/`.
+_Avoid_: area, submodule
 
 **Entry point**:
 A package's `src/index.ts` or `src/bin.ts`, named for no module.

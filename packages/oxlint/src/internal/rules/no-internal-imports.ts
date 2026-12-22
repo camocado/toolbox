@@ -4,7 +4,7 @@
  * a Library's public modules as `#src/<path>`.
  *
  * A test drives its package through the seam a person or a caller uses. One
- * that reaches into an `internal/` folder, the root's or an area's, breaks
+ * that reaches into an `internal/` folder, the root's or a source folder's, breaks
  * when the internals change and nothing anyone sees has, and tends to repeat a
  * case a test at the seam already covers. A Library's public modules are
  * imported by the package's name, so that its `exports` hold for its tests
@@ -26,7 +26,7 @@ import * as Specifiers from "../specifiers.ts";
 /** A specifier that leads into the package's own `src/`. */
 const SRC = /^#src\//;
 
-/** One that leads into an `internal/` folder there, the root's or an area's. */
+/** One that leads into an `internal/` folder there, the root's or a source folder's. */
 const INTERNAL = /^#src\/(?:.+\/)?internal\//;
 
 /**

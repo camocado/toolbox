@@ -96,6 +96,10 @@ _Avoid_: lib, module package
 A package that is only run, never imported. A public one ships one bundle with every dependency inside, so it installs with none; a private one runs from its source.
 _Avoid_: tool, binary, executable, app
 
+**Source folder**:
+A folder in a package's `src/` that groups some of its modules, such as `src/repo/`. What only they share is in its own `internal/`, `src/repo/internal/`.
+_Avoid_: area (a part of a Repo's work outside the code), submodule
+
 **Starter**:
 The starting files for a new package of one kind: its source and tests, never its config.
 _Avoid_: template, scaffold, boilerplate

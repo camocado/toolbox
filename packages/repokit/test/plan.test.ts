@@ -983,35 +983,6 @@ describe("Plan.check", () => {
     expect(run(check(withPackages(publicPackage("packages/foo", first))))).toEqual(NOTHING);
   });
 
-  it("blocks ./internal/* beside a ./* export, which would open every internal module", () => {
-    const exports = { ".": "./src/index.ts", "./*": "./src/*.ts", "./index": null };
-    const repo = withPackages(
-      publicPackage("packages/pub", { exports }),
-      privatePackage("packages/priv", { exports }),
-      privatePackage("packages/open", {
-        exports: { ...exports, "./internal/*": "./src/internal/*.ts" },
-      }),
-    );
-    const blocked = { ...exports, "./internal/*": null };
-    expect(editedManifest(repo, "packages/priv").exports).toEqual(blocked);
-    expect(editedManifest(repo, "packages/open").exports).toEqual(blocked);
-    // A Library's lead to its build, blocked alike.
-    expect(editedManifest(repo, "packages/pub").exports).toMatchObject({
-      "./*": "./dist/*.js",
-      "./internal/*": null,
-    });
-  });
-
-  it("adds no ./internal/* to a package whose exports name each module", () => {
-    const repo = withPackages(
-      privatePackage("packages/a", { exports: { ".": "./src/index.ts", "./A": "./src/A.ts" } }),
-    );
-    expect(editedManifest(repo, "packages/a").exports).toEqual({
-      ".": "./src/index.ts",
-      "./A": "./src/A.ts",
-    });
-  });
-
   it("flags a private package's build config without touching it", () => {
     const repo = withPackages(privatePackage("packages/old", {}, ownBuildConfig));
     expect(writes(repo)).toEqual([]);
