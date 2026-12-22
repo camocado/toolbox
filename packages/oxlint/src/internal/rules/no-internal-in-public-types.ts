@@ -32,8 +32,7 @@ const publicSrcOf = (filename: string): string | undefined => {
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
   if (root !== "src" || folders.includes("internal")) return undefined;
-  const { isLibrary, isCli } = Packages.listingOf(owner);
-  return isLibrary || isCli ? path.join(owner, "src") : undefined;
+  return Packages.listingOf(owner).kind === "app" ? undefined : path.join(owner, "src");
 };
 
 /** The name a type, `typeof` or heritage reference starts from: `A` in `A.B.C`. */

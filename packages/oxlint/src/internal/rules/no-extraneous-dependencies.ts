@@ -66,7 +66,7 @@ export const rule = defineRule({
         devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
-          !listing.isCli &&
+          listing.kind !== "cli" &&
           Packages.ships({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {

@@ -67,7 +67,7 @@ const publicModulesIn = (src: string): ReadonlySet<string> => {
 export const moduleAt = (filename: string): Module | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
-  const { name: packageName, isLibrary } = Packages.listingOf(owner);
+  const { name: packageName, kind } = Packages.listingOf(owner);
   const src = path.join(owner, "src");
   const relative = path.relative(src, filename);
   if (packageName === undefined || relative.startsWith("..") || path.isAbsolute(relative)) {
@@ -80,11 +80,11 @@ export const moduleAt = (filename: string): Module | undefined => {
     .split(path.sep)
     .filter((folder) => folder !== ".");
   const modulePath = [...folders, name].join("/");
-  const modules = isLibrary ? publicModulesIn(src) : new Set<string>();
+  const modules = kind === "library" ? publicModulesIn(src) : new Set<string>();
   return {
     packageName,
     path: modulePath,
-    isPublic: isLibrary && !folders.includes("internal"),
+    isPublic: kind === "library" && !folders.includes("internal"),
     publicModules: modules,
     namespace: name
       .split("-")
@@ -106,5 +106,7 @@ export const isLibraryEntryPoint = (filename: string): boolean => {
     return false;
   }
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
-  return root === "src" && !folders.includes("internal") && Packages.listingOf(owner).isLibrary;
+  return (
+    root === "src" && !folders.includes("internal") && Packages.listingOf(owner).kind === "library"
+  );
 };
