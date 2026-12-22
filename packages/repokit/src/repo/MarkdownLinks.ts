@@ -12,7 +12,6 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as BuildConfig from "./internal/buildConfig.ts";
-import * as Fragments from "./internal/fragments.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
@@ -42,8 +41,7 @@ interface Package {
  * Gives the public package a file, absolute, ships in; none for one that ships
  * nowhere. The package is the managed one whose folder is nearest above it, so
  * a manifest that is no package of the Repo, such as a test fixture's, counts
- * for nothing. Its Usage docs always ship in it, even when `files` leaves them
- * out, which `pkg check` reports. `files` is every file that counts, absolute.
+ * for nothing. `files` is every file that counts, absolute.
  */
 const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
   const repo = yield* Packages.current;
@@ -69,18 +67,7 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
   return (file: string): Option.Option<Package> =>
     Array.findFirst(packages, ({ dir }) =>
       Paths.isWithin({ path, target: file, folder: dir }),
-    ).pipe(
-      Option.filter(
-        ({ dir, isPrivate, ships }) =>
-          !isPrivate &&
-          (ships(file) ||
-            Paths.isWithin({
-              path,
-              target: file,
-              folder: path.resolve(dir, Fragments.USAGE_DOCS),
-            })),
-      ),
-    );
+    ).pipe(Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)));
 });
 
 /** Reports each link and image in `text`, a Markdown file's, that leads nowhere it may. */

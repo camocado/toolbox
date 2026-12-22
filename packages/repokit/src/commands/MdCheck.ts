@@ -42,7 +42,7 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    "Check that each link and image in the repo's Markdown files leads to a file or folder in the repo, and in a file a public package ships, its README and Usage docs included, to one that ships with it. Covers every Markdown file git doesn't ignore but those in .agents/skills/ and .claude/skills/; follows no link to the web, and changes nothing",
+    "Check that each link and image in the repo's Markdown files leads to a file or folder in the repo, and in a file a public package ships, its README included, to one that ships with it. Covers every Markdown file git doesn't ignore but those in .agents/skills/ and .claude/skills/; follows no link to the web, and changes nothing",
   ),
   Options.examples([
     { args: "", description: "Exit 1 listing each link and image that leads nowhere" },

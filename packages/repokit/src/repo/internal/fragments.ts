@@ -35,14 +35,6 @@ export const libraryFiles = [
 ];
 
 /**
- * Where a public package keeps its Usage docs, from its folder, as `files`
- * lists them: they ship as they are written.
- *
- * @internal
- */
-export const USAGE_DOCS = "ai-docs/";
-
-/**
  * The default fields for a public Library. Its build cleans and emits with
  * the Repo's compiler in a shell group so Vite+ caches them as one command.
  * Watch mode emits in place so the CLI's watcher can still read the previous
@@ -52,7 +44,7 @@ export const USAGE_DOCS = "ai-docs/";
  */
 export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
   ({
-    files: [...libraryFiles, USAGE_DOCS],
+    files: libraryFiles,
     scripts: {
       build: `(rm -rf ./dist && ${tsCompiler} -b ${BuildConfig.BUILD_CONFIG})`,
       dev: `${tsCompiler} -b ${BuildConfig.BUILD_CONFIG} --watch`,
@@ -68,7 +60,7 @@ export const publicManifest = (tsCompiler: Settings.TsCompiler) =>
  * Vite+ Pack, which bundles it from `src/bin.ts` into `dist/bin.mjs`, the dev
  * script runs it again on every change, and nothing in `publishConfig` swaps
  * what it runs. `files` holds the stub its bins run, the bundle, its map, `src/`, which the map leads
- * to, the notices of the third-party code the bundle holds, and its Usage docs.
+ * to, and the notices of the third-party code the bundle holds.
  *
  * @internal
  */
@@ -79,7 +71,6 @@ export const cliManifest = {
     "dist/bin.mjs.map",
     "src/**/*.ts",
     "THIRD_PARTY_NOTICES.md",
-    USAGE_DOCS,
   ],
   scripts: {
     build: "vp pack",

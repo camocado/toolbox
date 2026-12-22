@@ -63,17 +63,6 @@ const installedHas = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * Writes a router for the Usage docs of the public package in `dir`, which
- * `pkg check` asks of it and no fix writes.
- */
-const writeUsageDocs = Effect.fnUntraced(function* (dir: string) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  yield* fs.makeDirectory(path.join(dir, "ai-docs"), { recursive: true });
-  yield* fs.writeFileString(path.join(dir, "ai-docs/+router.md"), "# Usage docs\n");
-});
-
-/**
  * Writes a public CLI, `@acme-public/<name>`, into the consumer's `packages/`,
  * running `EDIT_CONFIG` from `src/bin.ts`. Gives its folder.
  */
@@ -99,7 +88,6 @@ const writeCli = Effect.fnUntraced(function* (options: {
     }),
   );
   yield* fs.writeFileString(path.join(dir, "src/bin.ts"), EDIT_CONFIG);
-  yield* writeUsageDocs(dir);
   return dir;
 });
 
@@ -710,7 +698,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             const { root, rk, node } = yield* Consumer.Consumer;
             const dir = path.join(root, "packages/with-vite");
             yield* fs.makeDirectory(dir, { recursive: true });
-            yield* writeUsageDocs(dir);
             yield* fs.writeFileString(
               path.join(dir, "package.json"),
               JSON.stringify({
@@ -759,7 +746,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           const { root, rk, vp } = yield* Consumer.Consumer;
           const dir = path.join(root, "packages/lib");
           yield* fs.makeDirectory(path.join(dir, "src"), { recursive: true });
-          yield* writeUsageDocs(dir);
           yield* fs.writeFileString(
             path.join(dir, "package.json"),
             JSON.stringify({
@@ -983,17 +969,10 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             ]);
             expect(JSON.parse(packed.stdout).peerDependencies.effect).toMatch(/^~\d+\.\d+\.\d+$/);
 
-            // Its removal changes only Markdown beside the install, which a Repo may have vp fmt
-            // ignore, as this one does, and leaves no AI docs of it behind.
-            yield* fs.writeFileString(
-              path.join(root, "vite.config.ts"),
-              'export default { run: { cache: true }, fmt: { ignorePatterns: ["**/*.md"] } };\n',
-            );
             const removed = yield* rk([
               ...["pkg", "rm", "@acme-public/lib-public", "--auto-confirm", "--no-input"],
             ]);
             expect(removed, removed.stderr).toMatchObject({ exitCode: 0 });
-            expect(yield* fs.exists(path.join(root, "ai-docs/lib-public"))).toBe(false);
           }).pipe(ownRepo),
       );
     });

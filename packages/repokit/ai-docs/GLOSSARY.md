@@ -65,11 +65,11 @@ _Avoid_: project reference
 ### Docs
 
 **AI docs**:
-The Markdown files that tell agents about a Repo and its Public packages: those in `ai-docs/`, in each package's own `ai-docs/`, and in `work/`.
+The Markdown files that tell agents about working on a Repo: those in `ai-docs/` and in `work/`.
 _Avoid_: agent docs, knowledge base
 
 **Usage docs**:
-The AI docs a Public package ships, in its own `ai-docs/`, for agents using it in another Repo.
+The docs a Public package may ship, in its own `ai-docs/`, for agents using it in another Repo.
 _Avoid_: consumer docs
 
 **Router**:

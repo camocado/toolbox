@@ -135,9 +135,8 @@ export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
 };
 
 /**
- * A manifest whose `files` hold the stub, the bundle, its map, `src/`, its
- * third-party notices and its Usage docs, without a Library's build. Entries
- * of its own stay.
+ * A manifest whose `files` hold the stub, the bundle, its map, `src/` and its
+ * third-party notices, without a Library's build. Entries of its own stay.
  *
  * @internal
  */

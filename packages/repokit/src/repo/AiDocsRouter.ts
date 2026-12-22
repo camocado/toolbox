@@ -84,21 +84,16 @@ export interface Template {
   readonly description: ReadonlyArray<string>;
   /** What a person should write in the description, in an HTML comment. */
   readonly hint: string;
-  /** The lines its block starts with; none when left out. */
-  readonly entries?: ReadonlyArray<string>;
+  /** The lines its block starts with. */
+  readonly entries: ReadonlyArray<string>;
 }
-
-/** What a router that starts with no entries shows above its block, until a person deletes it. */
-const EMPTY_HINT =
-  "An entry, one a line between the markers below: - [GUIDE.md](./GUIDE.md): what it holds and when to open it. Delete this comment once the block has one.";
 
 /**
  * The text of a new router from `template`: the hint is an HTML comment, which
- * no link reader takes for a link, and the block holds its entries. A block
- * with none has an example entry above it, in a comment too.
+ * no link reader takes for a link, and the block holds its entries.
  */
 export const make = (template: Template) => {
-  const { title, intro, description, hint, entries = [] } = template;
+  const { title, intro, description, hint, entries } = template;
   return `${[
     `# ${title}`,
     intro,
@@ -106,7 +101,6 @@ export const make = (template: Template) => {
     ...description,
     `<!-- ${hint} -->`,
     ROUTER_HEADING,
-    ...(entries.length === 0 ? [`<!-- ${EMPTY_HINT} -->`] : []),
     [OPEN, ...entries, CLOSE].join("\n"),
   ].join("\n\n")}\n`;
 };
@@ -249,34 +243,18 @@ const entriesBeside = Effect.fnUntraced(function* (folder: string) {
 /**
  * The text of a new router `file`, absolute, from `template`, with an entry
  * after its own for each thing already beside it that none of them leads to,
- * so `ai-doc check` passes on it. `adding`, absolute, is a folder an entry is
- * about to be added for, which needs none from here.
+ * so `ai-doc check` passes on it.
  */
-const textOfNew = Effect.fnUntraced(function* (file: string, template: Template, adding?: string) {
+const textOfNew = Effect.fnUntraced(function* (file: string, template: Template) {
   const path = yield* Path.Path;
-  const own = template.entries ?? [];
   const block = read({ path, file, text: make(template) });
   const linked = block._tag === "Found" ? block.inside.flatMap(({ targets }) => targets) : [];
   const beside = (yield* entriesBeside(path.dirname(file)))
-    .filter(({ target }) => target !== adding)
     .filter(
       ({ target }) => !linked.some((to) => to === target || leadsTo({ path, to, folder: target })),
     )
     .map(({ entry }) => entry);
-  return make({ ...template, entries: [...own, ...beside] });
-});
-
-/**
- * Holds in the Draft a new router `file`, absolute, from `template`, listing
- * what is already beside it too.
- */
-export const create = Effect.fn("AiDocsRouter.create")(function* (options: {
-  readonly file: string;
-  readonly template: Template;
-}) {
-  const draft = yield* Draft.Draft;
-  const text = yield* textOfNew(options.file, options.template);
-  yield* draft.writeFileString(options.file, text);
+  return make({ ...template, entries: [...template.entries, ...beside] });
 });
 
 /** The router `file`, absolute, read from the Draft, when it is there. */
@@ -314,45 +292,19 @@ export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function*
   }
 });
 
-/**
- * Whether the router `file`, absolute, has a line in its block that leads
- * into `folder`, absolute. A router that isn't there, or whose block can't be
- * read, has none.
- */
-export const linksInto = Effect.fn("AiDocsRouter.linksInto")(function* (options: {
-  readonly file: string;
-  readonly folder: string;
-}) {
-  const path = yield* Path.Path;
-  const found = yield* readFile(options.file);
-  if (Option.isNone(found) || found.value.block._tag !== "Found") {
-    return false;
-  }
-  return found.value.block.inside.some(({ targets }) =>
-    targets.some((target) => Paths.isWithin({ path, target, folder: options.folder })),
-  );
-});
-
-/**
- * What to do with an entry the router already has for the folder: keep it, as
- * a person may have written it, or replace it with the new one.
- */
-type Existing = "kept" | "replaced";
-
-/** The lines of a router whose block is `block`, with `entry` for `folder`, by `existing`. */
+/** The lines of a router whose block is `block`, with `entry` for `folder`, in place of any it has. */
 const withEntry = (options: {
   readonly path: Path.Path;
   readonly block: Block & { readonly _tag: "Found" };
   readonly folder: string;
   readonly entry: string;
-  readonly existing: Existing;
 }) => {
-  const { path, block, folder, entry, existing } = options;
+  const { path, block, folder, entry } = options;
   const { lines, inside, close } = block;
   // Any line that leads there, even one that isn't a well-formed entry, so no second one is added.
   const found = inside.find(({ targets }) => targets.some((to) => leadsTo({ path, to, folder })));
   if (found !== undefined) {
-    return existing === "kept" ? lines : lines.with(found.at, entry);
+    return lines.with(found.at, entry);
   }
   const entries = inside.filter(({ text }) => ENTRY.test(text));
   const after = Array.findLast(entries, ({ targets }) =>
@@ -367,17 +319,16 @@ const withEntry = (options: {
 
 /**
  * Holds in the Draft the router `file`, absolute, with `entry` for `folder`,
- * absolute, in its block: a new one when it has none, and one it has kept or
- * replaced by `existing`. A router that isn't there is created from
- * `whenMissing`, listing what is already beside it too. Fails with `RepoError.RouterUnreadable` for one there whose
- * block can't be read.
+ * absolute, in its block, in place of one it already has. A router that isn't
+ * there is created from `whenMissing`, listing what is already beside it too.
+ * Fails with `RepoError.RouterUnreadable` for one there whose block can't be
+ * read.
  */
 export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   readonly file: string;
   readonly whenMissing: Template;
   readonly folder: string;
   readonly entry: string;
-  readonly existing: Existing;
 }) {
   const { file, whenMissing, ...change } = options;
   const draft = yield* Draft.Draft;
@@ -385,12 +336,11 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   const found = yield* readFile(file);
   const { text, block } = Option.isSome(found)
     ? found.value
-    : // With the entry already in, so a router created for it never shows the example of an empty one.
-      yield* textOfNew(
-        file,
-        { ...whenMissing, entries: [...(whenMissing.entries ?? []), change.entry] },
-        change.folder,
-      ).pipe(Effect.map((text) => ({ text, block: read({ path, file, text }) })));
+    : // With the entry already in, so the folder it is for isn't listed a second time.
+      yield* textOfNew(file, {
+        ...whenMissing,
+        entries: [...whenMissing.entries, change.entry],
+      }).pipe(Effect.map((text) => ({ text, block: read({ path, file, text }) })));
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }
