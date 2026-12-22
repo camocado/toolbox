@@ -11,7 +11,7 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
-import * as BuildConfig from "./BuildConfig.ts";
+import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Clean from "./Clean.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as Manifest from "./Manifest.ts";

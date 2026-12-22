@@ -12,7 +12,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
-import * as BuildConfig from "./BuildConfig.ts";
+import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Clean from "./Clean.ts";
 import * as Manifest from "./Manifest.ts";
 import * as Markdown from "./internal/markdown.ts";

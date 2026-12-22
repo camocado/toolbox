@@ -17,7 +17,7 @@ import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
-import { BUILD_CONFIG } from "./BuildConfig.ts";
+import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as Rename from "./internal/rename.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";

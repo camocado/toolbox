@@ -9,29 +9,37 @@
  */
 import type * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as Fragments from "./internal/fragments.ts";
-import { isObject } from "./internal/json.ts";
-import * as PublishFields from "./internal/publishFields.ts";
+import * as Fragments from "./fragments.ts";
+import { isObject } from "./json.ts";
+import * as PublishFields from "./publishFields.ts";
 
 /**
  * The build template of the stub.
+ *
+ * @internal
  */
 export const STUB_TEMPLATE = "bin.mjs";
 
 /**
  * The entry of a CLI, from the package's folder, with `/`: what a private one's
  * bin runs, and a public one is bundled from.
+ *
+ * @internal
  */
 export const ENTRY = "src/bin.ts";
 
 /**
  * The stub every bin of a CLI runs, since each runs the one bundle, from the
  * package's folder, with `/`.
+ *
+ * @internal
  */
 export const STUB = "bin/bin.mjs";
 
 /**
  * A manifest whose `bin` runs the stub under each of `names`.
+ *
+ * @internal
  */
 export const withStubBins =
   (names: ReadonlyArray<string>) =>
@@ -42,11 +50,15 @@ export const withStubBins =
 
 /**
  * The `exports` of a CLI: nothing to import but its manifest.
+ *
+ * @internal
  */
 export const MANIFEST_ONLY = { "./package.json": "./package.json" };
 
 /**
  * A manifest whose `exports` hold `./package.json` alone.
+ *
+ * @internal
  */
 export const withManifestExportOnly = (json: Schema.JsonObject): Schema.JsonObject => ({
   ...json,
@@ -56,6 +68,8 @@ export const withManifestExportOnly = (json: Schema.JsonObject): Schema.JsonObje
 /**
  * A manifest with its `dependencies` moved to `devDependencies`, sorted by
  * name: one listed in both keeps its devDependencies specifier.
+ *
+ * @internal
  */
 export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.JsonObject => {
   const runtime = json["dependencies"];
@@ -78,12 +92,16 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
 
 /**
  * The package a CLI's Vite config takes its Pack options from.
+ *
+ * @internal
  */
 export const CLIKIT = "@camocado/clikit";
 
 /**
  * Whether a manifest's devDependencies list CliKit, where a CLI lists what its
  * bundle holds.
+ *
+ * @internal
  */
 export const listsClikit = (json: Schema.JsonObject): boolean => {
   const dev = json["devDependencies"];
@@ -93,6 +111,8 @@ export const listsClikit = (json: Schema.JsonObject): boolean => {
 /**
  * A manifest whose devDependencies list CliKit, at `specifier` when they
  * didn't. One already listed keeps its specifier.
+ *
+ * @internal
  */
 export const withClikit =
   (specifier: string) =>
@@ -103,6 +123,8 @@ export const withClikit =
 
 /**
  * A manifest whose build scripts run Vite+ Pack.
+ *
+ * @internal
  */
 export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
   const scripts = json["scripts"];
@@ -116,6 +138,8 @@ export const withBuildScript = (json: Schema.JsonObject): Schema.JsonObject => {
  * A manifest whose `files` hold the stub, the bundle, its map, `src/`, its
  * third-party notices and its Usage docs, without a Library's build. Entries
  * of its own stay.
+ *
+ * @internal
  */
 export const withFiles = (json: Schema.JsonObject): Schema.JsonObject => {
   const wanted: ReadonlyArray<string> = Fragments.cliManifest.files;
@@ -132,6 +156,8 @@ export const withFiles = (json: Schema.JsonObject): Schema.JsonObject => {
 /**
  * A manifest whose `publishConfig` swaps nothing in, with repokit's defaults
  * for it and `engines`. Keys already there keep their place.
+ *
+ * @internal
  */
 export const withCliPublishConfig = (json: Schema.JsonObject): Schema.JsonObject => {
   const { publishConfig, engines } = PublishFields.withoutPublishSwap(json);
