@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as ChildProcess from "effect/process/ChildProcess";
-import * as PackageManager from "../repo/PackageManager.ts";
-import * as Subprocess from "../Subprocess.ts";
+import * as PackageManager from "../PackageManager.ts";
+import * as Subprocess from "../../Subprocess.ts";
 
 const Projects = Schema.Struct({ path: Schema.String }).pipe(Schema.Array, Schema.fromJsonString);
 

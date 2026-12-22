@@ -943,24 +943,23 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         }).pipe(ownRepo),
       );
 
-      it.effect("keeps its internal modules its own", () =>
+      it.effect("keeps its internal modules its own, each source folder's included", () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const { root, packages } = yield* Consumer.Consumer;
           const libraries = packages.filter((name) => name !== REPOKIT);
-          // An internal module each Library has, so the block, not a missing file, refuses it.
+          // The internal modules each Library ships, so a block, not a missing file, refuses them.
           const specifiers: Array<string> = [];
           for (const name of libraries) {
-            const internal = path.join(root, "node_modules", name, "dist/internal");
-            const [module] = (yield* fs.readDirectory(internal)).filter((file) =>
-              file.endsWith(".js"),
-            );
-            expect(module, name).toBeDefined();
-            specifiers.push(`${name}/internal/${module?.slice(0, -3)}`);
+            const modules = (yield* filesUnder(path.join(root, "node_modules", name, "dist")))
+              .map((file) => file.replaceAll(path.sep, "/"))
+              .filter((file) => /(^|\/)internal\/.*\.js$/.test(file));
+            expect(modules.length, name).toBeGreaterThan(0);
+            specifiers.push(...modules.map((file) => `${name}/${file.slice(0, -3)}`));
           }
-          expect(yield* importing(specifiers)).toEqual(
-            libraries.map(() => "ERR_PACKAGE_PATH_NOT_EXPORTED"),
+          const codes: ReadonlyArray<string> = yield* importing(specifiers);
+          expect(specifiers.map((specifier, index) => [specifier, codes[index]])).toEqual(
+            specifiers.map((specifier) => [specifier, "ERR_PACKAGE_PATH_NOT_EXPORTED"]),
           );
         }),
       );
