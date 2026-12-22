@@ -7,5 +7,6 @@
 - [PACKAGES.md](./PACKAGES.md): the rules `pkg check` holds packages to, the kinds of package and how each builds, and what `pkg add` makes. Open before changing a `pkg` or `dep` command or a rule.
 - [PLANNERS.md](./PLANNERS.md): how a command that changes files plans, commits and runs tools, and how repokit's checks report. Open before adding or changing a planner, a check or `doctor`.
 - [AI-DOCS.md](./AI-DOCS.md): `ai-doc check`, `area add`, `area rm` and `clean`. Open before changing an `ai-doc` command.
+- [MARKDOWN.md](./MARKDOWN.md): `md check`, which files it reads and where their links may lead. Open before changing it.
 - [Usage docs](../../packages/repokit/ai-docs/+router.md): repokit's, in the package, which ship with it, for agents running `rk` in another Repo. Open before changing a command's behaviour, and keep them in step.
 <!-- /router -->

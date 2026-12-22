@@ -19,7 +19,7 @@ export const aiDoc = Command.make("ai-doc").pipe(
       args: 'area add finance --purpose "invoices and tax. Open for anything about money."',
       description: "Add an area, work/finance/",
     },
-    { args: "check", description: "List the links, skill names and routers that are wrong" },
+    { args: "check", description: "List the skill names and routers that are wrong" },
     { args: "clean --tmp", description: "Delete what is in the temp folders, once confirmed" },
   ]),
   Command.withSubcommands([area, check, clean]),

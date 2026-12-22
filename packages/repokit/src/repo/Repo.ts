@@ -28,6 +28,7 @@ import * as AiDocs from "./AiDocs.ts";
 import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
+import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
@@ -195,6 +196,12 @@ export interface Service {
     AiDocs.Checked,
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
+  >;
+  /** `MarkdownLinks.check` over the files git doesn't ignore. */
+  readonly checkMarkdown: Effect.Effect<
+    MarkdownLinks.Checked,
+    LoadError,
+    Draft.Draft | Findings.Findings
   >;
   /** `Areas.decodeNew` for the area a person named `input`. */
   readonly newArea: (
@@ -494,6 +501,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
+    checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),

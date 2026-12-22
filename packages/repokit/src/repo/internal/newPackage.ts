@@ -1,6 +1,7 @@
 /**
- * The config a new package starts with, by its kind: its `package.json` and
- * `tsconfig.json`. Each is written once, and is then the package's own.
+ * What a new package starts with beside its Starter: its `package.json` and
+ * `tsconfig.json`, by its kind, and its README. Each is written once, and is
+ * then the package's own.
  *
  * Neither holds what `pkg check` keeps a package to, such as a blocked
  * `./internal/*` or a public package's build: its rules write that, so there is
@@ -91,3 +92,12 @@ export const tsConfig = (options: { readonly base: string; readonly kind: Model.
     include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json", ...kinds[options.kind].include],
     compilerOptions: { types: [Fragments.runtime.types.ambient] },
   }) satisfies TsConfigJson & { readonly $schema: string };
+
+/**
+ * The README of the new package `name`: its heading, and a hint to its author
+ * that no page shows. What it says from then on is the author's.
+ *
+ * @internal
+ */
+export const readme = (name: string) =>
+  `# ${name}\n\n<!-- Say what the package does, who it is for, and how to use it, with an example. -->\n`;

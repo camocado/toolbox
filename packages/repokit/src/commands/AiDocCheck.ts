@@ -1,5 +1,5 @@
 /**
- * `ai-doc check`, which checks the links, skill names and routers of the AI docs.
+ * `ai-doc check`, which checks the skill names and routers of the AI docs.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -25,9 +25,9 @@ export const text = ({ checked }: AiDocCheckResult) =>
   Effect.map(
     Passed.line({
       count: checked,
-      none: "No Markdown files to check",
-      one: "1 Markdown file has no broken links, skill names or routers",
-      many: `All ${checked} Markdown files have no broken links, skill names or routers`,
+      none: "No AI docs to check",
+      one: "1 AI doc has no broken skill names or routers",
+      many: `All ${checked} AI docs have no broken skill names or routers`,
     }),
     Array.of,
   );
@@ -42,10 +42,10 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    `Check the AI docs, the Markdown files in ai-docs/, in each package's own ai-docs/, and in work/'s shared docs and each area's _ai-docs/: links and images lead to a file, one the package ships from a package's own, each [[skill-name]] is a skill, and each +router.md has one <!-- router --> block, of entries alone, that links to what is beside it; changes nothing`,
+    `Check the AI docs, the Markdown files in ai-docs/, in each package's own ai-docs/, and in work/'s shared docs and each area's _ai-docs/: each [[skill-name]] is a skill, and each +router.md has one <!-- router --> block, of entries alone, that links to what is beside it; changes nothing. rk md check checks where their links lead`,
   ),
   Options.examples([
-    { args: "", description: "Exit 1 listing each link, skill name and router that is wrong" },
+    { args: "", description: "Exit 1 listing each skill name and router that is wrong" },
     {
       args: "--json",
       description: "How many files were checked, as JSON; failures still go to stderr",
