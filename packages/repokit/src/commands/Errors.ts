@@ -1,5 +1,5 @@
 /**
- * The errors the commands raise themselves; those about the Repo are CliKit's, from `@camocado/clikit/repo`.
+ * The errors the commands raise themselves; those about the Repo are in `repo/RepoError.ts`.
  */
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
@@ -8,8 +8,6 @@ const TypeId = "~@camocado/repokit/Errors";
 
 /**
  * Two flags given together that each choose the same thing.
- *
- * @internal
  */
 export class ConflictingFlags extends Schema.TaggedError<ConflictingFlags>(
   `${TypeId}/ConflictingFlags`,
@@ -29,8 +27,6 @@ export class ConflictingFlags extends Schema.TaggedError<ConflictingFlags>(
 
 /**
  * `pkg add --link` given for a Library, which has no command to run by name.
- *
- * @internal
  */
 export class LinkWithoutCli extends Schema.TaggedError<LinkWithoutCli>(`${TypeId}/LinkWithoutCli`)(
   "LinkWithoutCli",
@@ -48,8 +44,6 @@ export class LinkWithoutCli extends Schema.TaggedError<LinkWithoutCli>(`${TypeId
 
 /**
  * `ai-doc clean` given no folder to clear.
- *
- * @internal
  */
 export class NoFolderChosen extends Schema.TaggedError<NoFolderChosen>(`${TypeId}/NoFolderChosen`)(
   "NoFolderChosen",
@@ -70,8 +64,6 @@ export class NoFolderChosen extends Schema.TaggedError<NoFolderChosen>(`${TypeId
 
 /**
  * What is in the folders `ai-doc clean` clears is no longer what it listed.
- *
- * @internal
  */
 export class FoldersChanged extends Schema.TaggedError<FoldersChanged>(`${TypeId}/FoldersChanged`)(
   "FoldersChanged",

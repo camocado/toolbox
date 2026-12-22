@@ -11,7 +11,7 @@ import * as Command from "effect/cli/Command";
 import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Rk from "./commands/rk.ts";
+import * as Rk from "../commands/Rk.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as Settings from "../repo/Settings.ts";
 

@@ -1,3 +1,6 @@
+/**
+ * `dep rm`, which removes a Repo dependency from a package.
+ */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
@@ -7,15 +10,15 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as Plan from "../../../repo/Plan.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
-import * as Choices from "../choices.ts";
-import * as Options from "../options.ts";
-import * as PlanOutput from "../planOutput.ts";
-import * as Arguments from "./arguments.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Choices from "./internal/choices.ts";
+import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
+import * as Arguments from "./internal/dep/arguments.ts";
 
-/** @internal */
+/** What `dep rm` did. */
 export const DepRmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
     ...Draft.Committed.fields,
@@ -31,7 +34,7 @@ export const DepRmResult = Schema.Union([
   /** Declined at the confirmation prompt: nothing was removed. */
   Schema.TaggedStruct("Aborted", { target: Plan.PackageTarget, dependency: Schema.String }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-/** @internal */
+/** What `dep rm` did. */
 export type DepRmResult = typeof DepRmResult.Type;
 
 const text = (result: DepRmResult) =>
@@ -64,7 +67,7 @@ const advice = DepRmResult.match({
   Aborted: () => Effect.succeed([]),
 });
 
-/** @internal */
+/** The `dep rm` command. */
 export const rm = Command.make(
   "rm",
   {

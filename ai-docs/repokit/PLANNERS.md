@@ -2,7 +2,7 @@
 
 ## Planners
 
-Every command that changes files plans and commits through the Draft. A handler never reads the dry run and never runs a tool itself: it calls a planner, confirms or stops, then commits. `internal/commands/pkg/rm.ts` is a short example.
+Every command that changes files plans and commits through the Draft. A handler never reads the dry run and never runs a tool itself: it calls a planner, confirms or stops, then commits. `commands/PkgRm.ts` is a short example.
 
 - **A planner refuses before it holds anything** (`repo/Plan.ts`), so a yes is never followed by a refusal, and a commit fails only when the disk or a tool does.
 - **The order of `runRules` matters**: publish fields are derived from `exports`, so internals are blocked first, and the rules that add `exports` for source imports come after. A planner that changes a package ends with the same rules through `sync`, which applies the fixes and drops the Findings. The rules about the Repo itself, the `peers` catalog and the `vite` override, fix nothing, so only `Plan.check` runs them.
@@ -14,5 +14,5 @@ Every command that changes files plans and commits through the Draft. A handler 
 
 A new check is its own command, the `check` of its group, and is added to `doctor`, which labels it with the group's name (`Check.named`).
 
-- **A check that finds nothing says what holds**, as `[pass]` lines (`commands/passed.ts`), so a healthy `doctor` run shows each check ran. `Draft.outputText` alone prints nothing for an empty Result.
+- **A check that finds nothing says what holds**, as `[pass]` lines (`commands/internal/passed.ts`), so a healthy `doctor` run shows each check ran. `Draft.outputText` alone prints nothing for an empty Result.
 - **`pkg check`** runs its rules over every package, and two over the workspace file: the `peers` catalog and the `vite` override.

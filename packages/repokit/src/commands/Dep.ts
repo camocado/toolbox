@@ -5,11 +5,11 @@
  * a Result printed as text or JSON. Packages from npm are the package manager's.
  */
 import * as Command from "effect/cli/Command";
-import { add } from "./dep/add.ts";
-import { rm } from "./dep/rm.ts";
-import * as Options from "./options.ts";
+import { add } from "./DepAdd.ts";
+import { rm } from "./DepRm.ts";
+import * as Options from "./internal/options.ts";
 
-/** @internal */
+/** The `dep` command group. */
 export const dep = Command.make("dep").pipe(
   Command.withDescription("Manage Repo dependencies: packages that depend on each other"),
   Options.examples([

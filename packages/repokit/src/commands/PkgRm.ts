@@ -1,3 +1,6 @@
+/**
+ * `pkg rm`, which deletes a package.
+ */
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -6,15 +9,15 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Plan from "../../../repo/Plan.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as PlanOutput from "../planOutput.ts";
-import * as Choices from "../choices.ts";
-import * as Options from "../options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
+import * as Choices from "./internal/choices.ts";
+import * as Options from "./internal/options.ts";
 
-/** @internal */
+/** What `pkg rm` did. */
 export const RmResult = Schema.Union([
   Schema.TaggedStruct("Removed", {
     ...Draft.Committed.fields,
@@ -27,7 +30,7 @@ export const RmResult = Schema.Union([
   /** Declined at the confirmation prompt: nothing was deleted. */
   Schema.TaggedStruct("Aborted", Plan.PackageTarget.fields),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-/** @internal */
+/** What `pkg rm` did. */
 export type RmResult = typeof RmResult.Type;
 
 const text = RmResult.match({
@@ -53,7 +56,7 @@ const advice = RmResult.match({
   }),
 });
 
-/** @internal */
+/** The `pkg rm` command. */
 export const rm = Command.make(
   "rm",
   {

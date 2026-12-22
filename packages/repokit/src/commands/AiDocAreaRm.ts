@@ -1,3 +1,6 @@
+/**
+ * `ai-doc area rm`, which deletes an area of work.
+ */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
@@ -7,10 +10,10 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../../../../repo/Repo.ts";
-import * as RepoError from "../../../../repo/RepoError.ts";
-import * as Options from "../../options.ts";
-import * as PlanOutput from "../../planOutput.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
 
 /** The area removed, or declined. */
 const Target = {
@@ -20,13 +23,13 @@ const Target = {
   areaPath: Schema.String,
 };
 
-/** @internal */
+/** What `ai-doc area rm` did. */
 export const RmAreaResult = Schema.Union([
   Schema.TaggedStruct("Removed", { ...Draft.Committed.fields, ...Target }),
   /** Declined at the confirmation prompt: nothing was deleted. */
   Schema.TaggedStruct("Aborted", Target),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-/** @internal */
+/** What `ai-doc area rm` did. */
 export type RmAreaResult = typeof RmAreaResult.Type;
 
 const text = RmAreaResult.match({
@@ -43,7 +46,7 @@ const nameArgument = Argument.String("name").pipe(
   Ask.ifMissing,
 );
 
-/** @internal */
+/** The `ai-doc area rm` command. */
 export const rm = Command.make(
   "rm",
   { name: nameArgument, autoConfirm: Confirmation.flag, dryRun: DryRun.flag },

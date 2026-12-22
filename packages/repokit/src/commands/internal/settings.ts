@@ -12,7 +12,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as RepoError from "../../repo/RepoError.ts";
 import * as Settings from "../../repo/Settings.ts";
 import * as SettingsFile from "../../repo/SettingsFile.ts";
-import { initCommand } from "./init.ts";
+import { initCommand } from "../Init.ts";
 
 /** The failure of a command run where no Repo is set up, naming the command that sets one up. */
 const notSetUp = Effect.gen(function* () {

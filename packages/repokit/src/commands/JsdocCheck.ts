@@ -1,3 +1,6 @@
+/**
+ * `jsdoc check`, which typechecks the examples in doc comments.
+ */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -8,25 +11,25 @@ import * as Check from "@camocado/clikit/Check";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../../../repo/Repo.ts";
-import * as Settings from "../../../repo/Settings.ts";
-import * as SettingsFile from "../../../repo/SettingsFile.ts";
-import * as TsCompiler from "../../../repo/TsCompiler.ts";
-import * as Options from "../options.ts";
-import * as Passed from "../passed.ts";
-import * as PlanOutput from "../planOutput.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as Settings from "../repo/Settings.ts";
+import * as SettingsFile from "../repo/SettingsFile.ts";
+import * as TsCompiler from "../repo/TsCompiler.ts";
+import * as Options from "./internal/options.ts";
+import * as Passed from "./internal/passed.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
 
-/** @internal */
+/** What `jsdoc check` read. */
 export const JsdocCheckResult = Schema.Struct({
   /** How many examples were checked, in every package. */
   checked: Schema.Int,
   /** Each package whose `src/` has examples, with how many. */
   packages: Schema.Array(Repo.PackageExamples),
 });
-/** @internal */
+/** What `jsdoc check` read. */
 export interface JsdocCheckResult extends Schema.Schema.Type<typeof JsdocCheckResult> {}
 
-/** @internal */
+/** What holds for each package when `jsdoc check` finds nothing. */
 export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult) {
   const { style } = yield* PlanOutput.show;
   if (packages.length === 0) {
@@ -53,8 +56,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
  * is empty, and reports each error in them to `Findings`. When the Repo's own
  * needs a tool it hasn't installed, reports that instead, naming the setting,
  * and checks nothing.
- *
- * @internal
  */
 export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   compiler: ReadonlyArray<string> = [],
@@ -98,7 +99,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   return JsdocCheckResult.make({ checked, packages });
 });
 
-/** @internal */
+/** The `jsdoc check` command. */
 export const check = Command.make(
   "check",
   {

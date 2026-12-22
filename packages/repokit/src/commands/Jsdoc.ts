@@ -2,10 +2,10 @@
  * `jsdoc check`, for the JSDoc comments in each package's `src/`.
  */
 import * as Command from "effect/cli/Command";
-import { check } from "./jsdoc/check.ts";
-import * as Options from "./options.ts";
+import { check } from "./JsdocCheck.ts";
+import * as Options from "./internal/options.ts";
 
-/** @internal */
+/** The `jsdoc` command group. */
 export const jsdoc = Command.make("jsdoc").pipe(
   Command.withDescription("Check the JSDoc comments in each package's src/"),
   Options.examples([
