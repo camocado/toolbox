@@ -139,7 +139,6 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
     whenMissing: AreaFiles.workRouter,
     folder: area.dir,
     entry: entryFor(area.name, purpose),
-    existing: "replaced",
   });
   yield* add(AreaFiles.area({ name: area.name, purpose }), area.dir);
 

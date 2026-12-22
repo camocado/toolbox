@@ -55,7 +55,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | --- | --- |
 | `rk pkg add @acme/widget --kind library --visibility private` | Creates a package, a Library or a CLI, with its config, a README to fill in, and a Starter's source and tests |
 | `rk dep add @acme/widget @acme/core` | Has one package depend on another |
-| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, in every package that depends on it too, and starting its Usage docs |
+| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, in every package that depends on it too |
 | `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
 | `rk ai-doc check` | Lists the skill names and routers in the AI docs that are wrong |
@@ -63,7 +63,7 @@ rk init --private-scope @acme --public-scope @acme-public
 
 A public Library's JSDoc examples import its build, so build before `rk doctor`.
 
-A Public package ships its Usage docs, for agents using it in another Repo, from its own `ai-docs/`, starting at `ai-docs/+router.md`. `rk pkg add --visibility public` and `rk pkg make-public` write a stub router there, and link it from the Repo's `ai-docs/`. `rk pkg check` reports a Public package without one. `rk md check` reports a link in them, or in any other Markdown the package ships, such as its README, to anything the package doesn't ship, which would break once it is installed.
+`rk md check` reports a link in any Markdown a Public package ships, such as its README, to anything the package doesn't ship, which would break once it is installed.
 
 Every command takes `--json`, which prints its Result as one JSON value, and `--no-input`, which never prompts and fails naming the flag to pass instead. `rk --help` lists every command, and `rk <command> --help` gives each one's flags, `--dry-run` among them where it has one, and examples.
 

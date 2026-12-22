@@ -26,7 +26,7 @@ There is no way to turn a rule off. When a Finding seems wrong for the Repo, tel
 
 | Where | Held to |
 | --- | --- |
-| Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields, build and Usage docs its kind needs |
+| Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields and build its kind needs |
 | Under `apps/` | It is private and has no `exports`, nothing depends on it, and its tests can import its modules as `#src/*` |
 | Anywhere else | A name no other package has, and no dependency on an App. The root's Repo dependencies must also be on packages there are |
 
@@ -37,7 +37,7 @@ There is no way to turn a rule off. When a Finding seems wrong for the Repo, tel
 - in a public Library: its Build references, and what its `tsconfig.build.json` emits;
 - in a public CLI: its `bin`, its Stub, and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
 
-**The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, its Usage docs, and a CLI's `vite.config.ts` once it is there.
+**The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, any docs for agents, and a CLI's `vite.config.ts` once it is there.
 
 ## From `pkg`
 
@@ -52,7 +52,6 @@ A problem that isn't here has one fix, the one its Finding gives.
 | `depends on private package …` | Make that package public only when the person wants it published. Otherwise move what is used into the public one, or move the entry to `devDependencies` when only tests use it |
 | Depends on an App, or an App has `exports` | Move what is shared into a package under `packages/`, and depend on that |
 | A private package has a build config or `publishConfig` | Delete it. If it was meant to be public, run `rk pkg make-public` instead |
-| `a public package has no Usage docs` | Write them, for an agent that has only the installed package: `ai-docs/+router.md`, and what it links to. A router that says nothing passes the check and helps nobody |
 | The `peers` catalog doesn't allow a version | A peer range is a promise to consumers, so ask the person: widen it to keep supporting the older versions, or raise it to drop them |
 | `vite isn't overridden with Vite+'s core` | Add the override it gives, at the version of `@voidzero-dev/vite-plus-core` the installed `vite-plus` depends on, and install |
 
