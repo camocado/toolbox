@@ -80,8 +80,8 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     // A package that exports only its manifest: its modules and its index.ts.
     { code: UNTAGGED, filename: closed("src", "Ask.ts") },
     { code: UNTAGGED, filename: closed("src", "index.ts") },
-    // An example in a Library's Usage docs, outside src/: it ships, but nothing imports it.
-    { code: UNTAGGED, filename: pkg("ai-docs", "Widget.ts") },
+    // An example in a Library's Package skill, outside src/: it ships, but nothing imports it.
+    { code: UNTAGGED, filename: pkg("skills", "widget", "Widget.ts") },
     // A private Library, which never ships, so has no version to give.
     { code: UNTAGGED, filename: privatePkg("src", "Ask.ts") },
     { code: UNTAGGED, filename: privatePkg("src", "index.ts") },
