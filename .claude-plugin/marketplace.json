@@ -1,0 +1,12 @@
+{
+  "name": "camocado",
+  "description": "Where agents find the docs of the @camocado packages.",
+  "owner": { "name": "camocado" },
+  "plugins": [
+    {
+      "name": "camocado-toolbox",
+      "source": "./packages/repokit",
+      "skills": ["./skill"]
+    }
+  ]
+}

@@ -67,6 +67,16 @@ A Public package ships its Usage docs, for agents using it in another Repo, from
 
 Every command takes `--json`, which prints its Result as one JSON value, and `--no-input`, which never prompts and fails naming the flag to pass instead. `rk --help` lists every command, and `rk <command> --help` gives each one's flags, `--dry-run` among them where it has one, and examples.
 
+## For agents
+
+This package ships docs for agents, for the version installed, at `node_modules/@camocado/repokit/ai-docs/+router.md`. A skill tells agents where they are, for every `@camocado/*` package:
+
+```sh
+vpx skills add camocado/toolbox
+```
+
+`rk init` suggests it, and leaves installing it to you.
+
 ## License
 
 MIT

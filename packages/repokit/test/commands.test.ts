@@ -6871,6 +6871,39 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    /** What installs the toolbox skill. */
+    const ADD_SKILL = "vpx skills add camocado/toolbox";
+
+    it.effect.each([{ flags: [] }, { flags: ["--dry-run"] }])(
+      "init $flags suggests the toolbox skill when it sets a Repo up",
+      ({ flags }) =>
+        Effect.gen(function* () {
+          const { run } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
+          expect((yield* run(["init", ...scopes, ...flags])).stderr).toContain(ADD_SKILL);
+        }),
+    );
+
+    it.effect("init suggests no skill when it changes the settings of a Repo set up", () =>
+      Effect.gen(function* () {
+        const { run } = yield* folderWith({
+          ...PNPM,
+          ...ROOT_MANIFEST,
+          ".rk/settings.json": SET_UP[SETTINGS_FILE],
+        });
+        const outcome = yield* run(["init", "--public-scope", "@other"]);
+        expect({ code: outcome.code, stderr: outcome.stderr }).toEqual({ code: 0, stderr: "" });
+      }),
+    );
+
+    it.effect("init writes no skill, link or instructions for agents", () =>
+      Effect.gen(function* () {
+        const { run, exists } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
+        expect((yield* run(["init", ...scopes])).code).toBe(0);
+        const files = [".agents", ".claude", "CLAUDE.md", "AGENTS.md"];
+        expect(yield* Effect.filter(files, exists)).toEqual([]);
+      }),
+    );
+
     it.effect(
       "init again at the root of a Repo set up, changes its settings rather than refusing",
       () =>

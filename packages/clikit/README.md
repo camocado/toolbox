@@ -94,6 +94,14 @@ Three submodules are left out of the root, so a CLI that doesn't import one bund
 | `@camocado/clikit/pack` | `Pack.cli`, the options for bundling a CLI into one file with Vite+, used in its `vite.config.ts`. It needs `vite-plus` |
 | `@camocado/clikit/testing` | `TestCli`, which runs a CLI in-process and gives back its exit code and what it showed; `TestDraft`, a Draft in memory; and `TestPnpm`, which keeps a Repo made for a test on one pnpm |
 
+## For agents
+
+This package ships docs for agents, for the version installed, at `node_modules/@camocado/clikit/ai-docs/+router.md`. A skill tells agents where they are, for every `@camocado/*` package:
+
+```sh
+vpx skills add camocado/toolbox
+```
+
 ## License
 
 MIT
