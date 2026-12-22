@@ -207,6 +207,21 @@ const typechecks = Effect.fnUntraced(function* (options: {
   expect(checked.exitCode).toBe(0);
 });
 
+/**
+ * A path into `node_modules` in a skill's text, such as
+ * `node_modules/effect/AGENTS.md`, up to the end of its code span or word.
+ */
+const NODE_MODULES_PATH = /node_modules\/[^\s`'")\]]*[^\s`'")\].,:;]/g;
+
+/**
+ * The targets of the Markdown links in `text` that lead to a file, not a page
+ * on the web or a heading: those in code are left out, since they are no link.
+ */
+const relativeLinks = (text: string) =>
+  [...text.replaceAll(/```[\s\S]*?```|`[^`\n]*`/g, "").matchAll(/\]\(([^)\s]+)\)/g)]
+    .map((match) => (match[1] ?? "").split("#")[0] ?? "")
+    .filter((link) => link !== "" && !/^[a-z]+:/i.test(link));
+
 /** The heading in clikit's README whose first TypeScript block is the whole example CLI. */
 const README_EXAMPLE_HEADING = "## A small CLI";
 
@@ -302,6 +317,115 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             expect({ name, skill }).toEqual({ name, skill: false });
           }
         }),
+      );
+    });
+
+    describe("the Package skills", () => {
+      /** The skills each Public package ships, by the name `skills sync` links it under. */
+      const SKILLS = ["camocado-clikit", "camocado-repokit"];
+
+      /**
+       * Runs `skills sync` in the consumer's root, as a person does, and gives
+       * each skill it linked into `.agents/skills/`: its name, and the folder
+       * the link leads to.
+       */
+      const syncSkills = Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* Consumer.Consumer;
+        const cli = path.join(import.meta.dirname, "../node_modules/skills/bin/cli.mjs");
+        yield* Consumer.run(
+          // On CI the lock is frozen by default, and a Repo syncing for the first time has none.
+          ChildProcess.make("node", [cli, "sync", "-y", "--no-frozen-lockfile"], {
+            cwd: root,
+            env: { DISABLE_TELEMETRY: "1" },
+            extendEnv: true,
+          }),
+        );
+        const skills = path.join(root, ".agents/skills");
+        return yield* Effect.forEach((yield* fs.readDirectory(skills)).toSorted(), (name) =>
+          Effect.map(fs.realPath(path.join(skills, name)), (dir) => ({ name, dir })),
+        );
+      });
+
+      /** Each Markdown file in a skill's folder, absolute, with its text. */
+      const markdownOf = Effect.fnUntraced(function* (dir: string) {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const files = (yield* filesUnder(dir)).filter((file) => file.endsWith(".md"));
+        return yield* Effect.forEach(files, (file) =>
+          Effect.map(fs.readFileString(path.join(dir, file)), (text) => ({
+            file: path.join(dir, file),
+            text,
+          })),
+        );
+      });
+
+      it.effect("are exactly CliKit's and repokit's, linked from node_modules", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const { root } = yield* Consumer.Consumer;
+          const synced = yield* syncSkills;
+          expect(synced.map(({ name }) => name)).toEqual(SKILLS);
+          for (const { dir } of synced) {
+            expect(path.relative(root, dir)).toMatch(/^node_modules\b/);
+          }
+        }).pipe(ownRepo),
+      );
+
+      it.effect("ship in no tarball but CliKit's and repokit's", () =>
+        Effect.gen(function* () {
+          const { packages } = yield* Consumer.Consumer;
+          const shipping = yield* Effect.filter(packages, (name) =>
+            installedHas({ name, path: "skills" }),
+          );
+          expect(shipping.toSorted()).toEqual(["@camocado/clikit", "@camocado/repokit"]);
+        }),
+      );
+
+      it.effect("link only to files inside their own folder", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const broken: Array<string> = [];
+          for (const { name, dir } of yield* syncSkills) {
+            for (const { file, text } of yield* markdownOf(dir)) {
+              for (const link of relativeLinks(text)) {
+                const target = path.resolve(path.dirname(file), link);
+                const inside = !path.relative(dir, target).startsWith("..");
+                if (!inside || !(yield* fs.exists(target))) {
+                  broken.push(`${name}/${path.relative(dir, file)}: ${link}`);
+                }
+              }
+            }
+          }
+          expect(broken).toEqual([]);
+        }).pipe(ownRepo),
+      );
+
+      it.effect("name only node_modules paths the Repo has", () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const { root } = yield* Consumer.Consumer;
+          const named = new Set<string>();
+          const missing: Array<string> = [];
+          for (const { dir } of yield* syncSkills) {
+            for (const { text } of yield* markdownOf(dir)) {
+              for (const one of text.match(NODE_MODULES_PATH) ?? []) {
+                named.add(one);
+              }
+            }
+          }
+          for (const one of named) {
+            if (!(yield* fs.exists(path.join(root, one)))) {
+              missing.push(one);
+            }
+          }
+          // Each skill names some: a pattern that matched none would pass with nothing checked.
+          expect(named.size).toBeGreaterThan(0);
+          expect(missing).toEqual([]);
+        }).pipe(ownRepo),
       );
     });
 

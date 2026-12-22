@@ -1,0 +1,31 @@
+# Testing a CLI
+
+Test a CLI through its commands, as a person runs them: the output, the exit code, the files changed and the questions asked. `@camocado/clikit/testing` runs it in-process, over files in memory and a terminal the test scripts. [examples/todo.test.ts](../examples/todo.test.ts) tests the `todo` CLI, with `@effect/vitest`.
+
+## Running a command
+
+`TestCli.run(program, { args, cwd, terminal })` runs `program`, the one the entry point runs, short of the platform, and gives back the exit code, stdout, stderr, how the program ended and what each Question drew.
+
+- **Build the program as the entry point does**, from one function both call, as `program` in [examples/todo.ts](../examples/todo.ts) is. A test then runs the CLI the bin runs, with only the Draft and the platform swapped.
+- **Give the platform to the tests, never to the program**, with `layer(NodeServices.layer)` around them: on the program, it takes the place of the scripted terminal and arguments.
+- **A run that fails doesn't fail the test**, so assert on `code`.
+- **`cwd` is the folder the run starts in**, and so the Root, unless the CLI gives a `rootMarker`.
+
+## Files
+
+- **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it to the test, and give the program the same Draft, so the test can read what the run wrote.
+- **A dry run is tested by reading the files after it**, which hold what they did before.
+
+## Questions
+
+- **Without `terminal`, nobody can answer**, which tests a refusal: the run fails, and stderr gives the command to run instead.
+- **With one, the keys a person presses are queued before the run**, with Effect's `TestTerminal.inputKey` and `inputText`. A Question still open once they run out ends the run as Ctrl-C does.
+
+## Messages
+
+- **Check each message's wording in one test**, the one about that message. Other tests check the exit code, the Result's tag, or the part of the text that tells cases apart, so rewording a message breaks one test.
+- **Check colour in a test about colour.** Runs have none unless given `colors: true`.
+
+## A Repo on the disk
+
+A command that runs the real pnpm or Vite+ needs a Repo on the disk, made in a temporary folder. Give its root `package.json` the `devEngines` that `TestPnpm.devEngines(root)`, from `@camocado/clikit/testing/TestPnpm`, reads from the root of your own Repo, so it runs on the pnpm already installed: without them, pnpm or `vp` looks one up on the registry, which can outlast a test's timeout.

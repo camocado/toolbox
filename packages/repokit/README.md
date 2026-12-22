@@ -69,13 +69,27 @@ Every command takes `--json`, which prints its Result as one JSON value, and `--
 
 ## For agents
 
-This package ships docs for agents, for the version installed, at `node_modules/@camocado/repokit/ai-docs/+router.md`. A skill tells agents where they are, for every `@camocado/*` package:
+This package ships a skill for agents, `camocado-repokit`, for the version installed. Link it into your Repo with the skills CLI, from the root:
 
 ```sh
-vpx skills add camocado/toolbox
+npx skills sync -y
 ```
 
-`rk init` suggests it, and leaves installing it to you.
+`vpx` or `pnpm dlx` runs it as well. In a monorepo where only some packages depend on repokit, add `-r`, so it looks in each package's dependencies too.
+
+The skill is a link into `node_modules`, so it changes with the package when you upgrade, with no new sync. A fresh clone has no links until the sync runs, so to have every clone get them, run it from the `prepare` script of the root `package.json`:
+
+```json
+{
+  "scripts": {
+    "prepare": "npx skills sync -y"
+  }
+}
+```
+
+Commit the `skills-lock.json` the sync writes. In CI the sync fails when the lock doesn't match the skills installed, so after an upgrade, sync and commit the lock with it.
+
+`rk init` suggests the sync while the skill isn't in `.agents/skills/` or `.claude/skills/`, and leaves running it to you.
 
 ## License
 

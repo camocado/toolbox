@@ -1,0 +1,33 @@
+# Working in a Repo
+
+A **Repo** is the repository a CLI works in: one root, its packages, and how they depend on each other. `@camocado/clikit/repo` holds what a CLI that works in one needs, whatever that Repo's own conventions. Use these modules rather than reading `pnpm-workspace.yaml` or walking folders yourself. [examples/repo.ts](../examples/repo.ts), `todo all`, lists the tasks of every package.
+
+## Which module to read
+
+Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
+
+| To | Read |
+| --- | --- |
+| List the packages, with their folders and manifests | `Repo` |
+| Read or edit a `package.json`, or the dependencies it lists | `PackageJson` |
+| Read or edit a `tsconfig.json` | `TsConfig` |
+| Find which packages depend on which, an order to build them in, or a cycle | `DependencyGraph`, with Effect's `Graph` |
+| Find the package manager, install, format, or run a tool the Repo has installed | `Toolchain`, given `VitePlus` or `Pnpm` |
+| Copy a folder of files the CLI ships into the Repo | `Template` |
+| Tell whether npm would pack a file | `Packlist` |
+
+## Setting it up
+
+- **`Repo.layer` is the Repo at the Root**, so a CLI that works on a Repo from anywhere inside it gives `CliKit.layer` a `rootMarker`, such as `pnpm-workspace.yaml`.
+- **It needs a `Toolchain`**: the tools the Repo uses, found from the Repo itself. `Toolchain.layer` takes the package managers the CLI supports: `VitePlus.pnpm`, for pnpm run through Vite+, or `Pnpm.packageManager`, for pnpm on its own. A Repo on another fails, naming the one it found. Give it `formatters`, such as `VitePlus.formatter`, to format what the CLI writes.
+- **Provide them on the commands that need them**, with `Command.provide`. Building the `Toolchain` reads the Repo, so on the root command it would fail every command run outside one, `--help` aside.
+
+## Using it
+
+- **`repo.packages` reads each manifest through the Draft**, as the run has left it: the root's first. `manifest` holds the fields CliKit decodes, `json` the whole file.
+- **Edit a manifest with `PackageJson.edit`**, or `setDependency` and `removeDependency` for one dependency. They go through `Json.edit`, so keys CliKit doesn't know, and the order of every key, stay as they were.
+- **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `DependencyGraph.make` follows those alone; a dependency from npm is left out.
+- **A Workspace pattern** is one of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package carries those that match it, as `patterns`.
+- **Install and format once the files are written**: queue `toolchain.install` as an After-commit action ([CHANGES.md](CHANGES.md)), so a dry run lists it and doesn't run it.
+- **Files the CLI copies in** ship with the CLI. `Template.read` gives each one's text by its path, for the command to change, such as a name, and write through the Draft.
+- **A failure reading the disk is Effect's `PlatformError`**, which has no `userMessage`: map it to an error of the CLI's own ([COMMANDS.md](COMMANDS.md)).

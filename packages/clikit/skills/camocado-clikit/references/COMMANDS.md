@@ -1,0 +1,69 @@
+# Commands
+
+Starting a CLI, writing its commands, their Results and errors, and bundling it. [examples/todo.ts](../examples/todo.ts) puts the `todo` CLI together, [examples/bin.ts](../examples/bin.ts) runs it, and [examples/commands.ts](../examples/commands.ts) is a command with a Result, Advice and an error of its own.
+
+## Who does what
+
+Effect keeps these, so leave them to it:
+
+- **Parsing**: it reports a command line that doesn't parse, with help.
+- **Help**, `--version` and shell completions. CliKit leaves out Effect's `--wizard` and `--log-level`.
+- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr.
+- **Exit codes**: 0, 130 when interrupted, and 1 for a failure, unless the error sets `Runtime.errorExitCode`. Set that only when a caller acts on the code.
+
+## Which module to read
+
+Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `testing/TestCli.ts`.
+
+| To | Read |
+| --- | --- |
+| Start a CLI, or find its Root | `CliKit` |
+| Print a Result, and Advice after it | `Output` |
+| Colour a Result's text by what it means | `Style` |
+| Ask for a missing value, or confirm | `Ask` and `Confirmation`, and [ASKING.md](ASKING.md) |
+| Change the blank lines and separator around Questions | `Spacing` |
+| Change files, or run something once they are written | `Draft`, and [CHANGES.md](CHANGES.md) |
+| Edit a JSON file and keep its comments | `Json` |
+| Add `--dry-run` | `DryRun` |
+| Check, with `--fix` | `Check` and `Findings`, and [CHANGES.md](CHANGES.md) |
+| Run another tool | `Subprocess` |
+| Recognise CliKit's own errors | `CliKitError` |
+| Work in a Repo | the `repo/` modules, and [REPO.md](REPO.md) |
+| Bundle the CLI | `pack/Pack` |
+| Test it | `testing/TestCli` and `testing/TestDraft`, and [TESTING.md](TESTING.md) |
+
+## Putting the CLI together
+
+- **`CliKit.withRunMode` goes last on the root command**, so its flags reach every subcommand. A command that asks doesn't compile without it.
+- **The CLI's own services go on the root command, with `Command.provide`**, as the Draft does in [examples/todo.ts](../examples/todo.ts). A failure building one then prints like any other error. A service only one command needs goes on that command, as the Repo does in [examples/repo.ts](../examples/repo.ts).
+- **`CliKit.layer` and the platform go around the program `Command.run` returns.** Keep the platform in the entry point alone, so a test can run the same program on a scripted terminal.
+- **The Root is the folder the CLI shows paths relative to**: the one it was run in, or, given `CliKit.layer({ rootMarker })`, the nearest one holding that file, such as `pnpm-workspace.yaml`. Give a marker when the CLI works on a project from anywhere inside it. Read it as `CliKit.Root`.
+
+## Results
+
+- **Return the Result and print nothing in the handler.** `Output.command` prints it once. A `Console.log` in a handler breaks `--json`, whose stdout holds one JSON value.
+- **A command that can end in more than one way returns a tagged union**, a case for each, as `RemoveResult` does in [examples/asking.ts](../examples/asking.ts), so `--json` tells them apart.
+- **What to do next is Advice**: lines about the Result, given to `Output.command` as `advice`. They go to stderr, after the Result.
+- **Style the text by what each piece means**, with `Style`: a name, an addition, a warning. Colour is off in a pipe and under `--json`.
+- **Paths are absolute in the Result, and relative to the Root in its text.**
+- **Run other tools with `Subprocess`**: `run` shows their output on stderr, and `output` gives it to the handler. A process that inherits the CLI's stdout writes into the Result.
+
+## Errors
+
+- **Set `[CliError.userMessage]`** on every error a person can cause, as `InvalidTasks` does in [examples/commands.ts](../examples/commands.ts). An error without it prints as a crash, with a stack trace.
+- **That includes Effect's own errors.** A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
+- **The message is plain text**, never styled, and enough to act on alone: name the choices there are.
+- **Keep paths in the error's fields absolute.** CliKit takes the Root off when it prints the message.
+- **A failure is text on stderr, under `--json` too.** Leave errors out of the Result: a program reads the exit code first.
+
+## Bundling
+
+A CLI published to npm can ship as one bundle. `Pack.cli`, from `@camocado/clikit/pack/Pack`, is the Vite+ Pack options for it: one Node bundle from `src/bin.ts` to `dist/bin.mjs`, which holds only what the CLI's devDependencies reach, with the licenses of the code inside it written beside its manifest. The CLI's `vite.config.ts` gives them as its `pack`, and `vp pack` builds:
+
+```ts
+import * as Pack from "@camocado/clikit/pack/Pack";
+
+export default { pack: Pack.cli };
+```
+
+`Pack` needs `vite-plus`, and nothing in the CLI's own code imports it.

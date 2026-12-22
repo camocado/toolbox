@@ -19,7 +19,8 @@
     "dist/bin.mjs",
     "dist/bin.mjs.map",
     "THIRD_PARTY_NOTICES.md",
-    "ai-docs/"
+    "ai-docs/",
+    "skills/"
   ],
   "type": "module",
   "imports": {
