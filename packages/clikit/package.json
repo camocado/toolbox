@@ -28,6 +28,7 @@
     "./pack": "./dist/pack/index.js",
     "./*": "./dist/*.js",
     "./internal/*": null,
+    "./repo/internal/*": null,
     "./index": null,
     "./*/index": null
   },

@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Yaml from "effect/encoding/Yaml";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as Draft from "../Draft.ts";
-import { listedPackages } from "../internal/pnpmPackages.ts";
+import { listedPackages } from "./internal/pnpmPackages.ts";
 import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 

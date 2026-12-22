@@ -3,7 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import type * as PackageManager from "../repo/PackageManager.ts";
+import type * as PackageManager from "../PackageManager.ts";
 
 /** Those a CLI may not support, so a Repo on one is told which it uses. */
 const WELL_KNOWN: ReadonlyArray<Pick<PackageManager.PackageManager, "name" | "files">> = [
