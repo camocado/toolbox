@@ -54,6 +54,8 @@ Every TypeScript file under a `test/` folder is one of two kinds:
 
 Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
+The tests in a package's Usage docs, such as `packages/clikit/ai-docs/test/todo.test.ts`, are examples that ship with it. `vpr test` runs them too, so the examples they drive are held to what they do, and not only to their types.
+
 ## Held by lint
 
 - A file under a package's `test/`, a test or a helper, that imports an `internal/` module, the root's or a source folder's, fails `vpr check`: `camocado/no-internal-imports`, in `@camocado/oxlint`'s `recommended` config. So does one that imports a Library's public module as `#src/`, not by the package's name; a CLI's `#src/<Module>` needs no comment. Where a test needs an internal module, the file says why in oxlint's disable comment for the rule, either for the whole file, at its top:
