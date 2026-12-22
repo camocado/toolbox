@@ -16,6 +16,8 @@ A test drives the code through a seam and checks what can be seen there. Each be
 
 **A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint).
 
+The tests in a package's Usage docs, such as `packages/clikit/ai-docs/test/todo.test.ts`, are examples that ship with it. `vpr test` runs them too, so the examples they drive are held to what they do, and not only to their types.
+
 ## What a test checks
 
 The `tdd` skill's rules, with one more: colour is checked in a test about colour, never as escape codes in another.
