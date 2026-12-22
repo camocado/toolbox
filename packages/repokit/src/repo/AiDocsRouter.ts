@@ -22,6 +22,7 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./internal/markdown.ts";
 import * as RepoError from "./RepoError.ts";
+import * as Paths from "./internal/paths.ts";
 
 /**
  * The name of a folder's router: `+` lists it first in its folder, and
@@ -49,18 +50,6 @@ const EXAMPLE = [
 ].join("\n");
 
 /**
- * Whether `target`, absolute, is `folder`, absolute, or inside it.
- */
-export const isWithin = (options: {
-  readonly path: Path.Path;
-  readonly target: string;
-  readonly folder: string;
-}) => {
-  const { path, target, folder } = options;
-  return target === folder || target.startsWith(`${folder}${path.sep}`);
-};
-
-/**
  * Whether `to`, absolute, leads to `folder`, absolute: to the folder itself, or
  * to a router in it at any depth.
  */
@@ -70,7 +59,9 @@ export const leadsTo = (options: {
   readonly folder: string;
 }) => {
   const { path, to, folder } = options;
-  return to === folder || (isWithin({ path, target: to, folder }) && path.basename(to) === FILE);
+  return (
+    to === folder || (Paths.isWithin({ path, target: to, folder }) && path.basename(to) === FILE)
+  );
 };
 
 /** The heading of a router's description. */
@@ -338,7 +329,7 @@ export const linksInto = Effect.fn("AiDocsRouter.linksInto")(function* (options:
     return false;
   }
   return found.value.block.inside.some(({ targets }) =>
-    targets.some((target) => isWithin({ path, target, folder: options.folder })),
+    targets.some((target) => Paths.isWithin({ path, target, folder: options.folder })),
   );
 });
 

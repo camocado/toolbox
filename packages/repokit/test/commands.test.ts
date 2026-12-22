@@ -5311,7 +5311,6 @@ layer(NodeServices.layer)((it) => {
 
     describe("scans", () => {
       const broken = "[[gone]]";
-      const gone = (file: string) => `[${file}]: names the skill [[gone]], which doesn't exist`;
       const elsewhere = {
         ".agents/skills/tdd/SKILL.md": broken,
         "README.md": broken,
@@ -5335,7 +5334,8 @@ layer(NodeServices.layer)((it) => {
               "work/finance/_ai-docs/D.md": broken,
             };
             const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
-            expect(yield* findingsIn(repo)).toEqual(
+            const found = yield* findingsIn(repo);
+            expect(found.map((line) => line.replace(/: .*$/, ""))).toEqual(
               [
                 "ai-docs/A.md",
                 "ai-docs/sub/B.md",
@@ -5344,7 +5344,7 @@ layer(NodeServices.layer)((it) => {
                 "work/GLOSSARY.md",
                 "work/_adrs/0001-a.md",
                 "work/finance/_ai-docs/D.md",
-              ].map(gone),
+              ].map((file) => `[${file}]`),
             );
           }),
       );

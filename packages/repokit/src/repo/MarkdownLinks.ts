@@ -11,11 +11,11 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
-import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as Markdown from "./internal/markdown.ts";
+import * as Paths from "./internal/paths.ts";
 import * as Packages from "./Packages.ts";
 
 /**
@@ -55,7 +55,7 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
     const packs = (file: string) =>
       packlist.includes(BuildConfig.toPosix({ path, relative: path.relative(dir, file) }));
     const shipped = files.filter(
-      (file) => AiDocsRouter.isWithin({ path, target: file, folder: dir }) && packs(file),
+      (file) => Paths.isWithin({ path, target: file, folder: dir }) && packs(file),
     );
     return {
       dir,
@@ -63,18 +63,18 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
       ships: (target: string) =>
         target === dir ||
         packs(target) ||
-        shipped.some((file) => AiDocsRouter.isWithin({ path, target: file, folder: target })),
+        shipped.some((file) => Paths.isWithin({ path, target: file, folder: target })),
     };
   });
   return (file: string): Option.Option<Package> =>
     Array.findFirst(packages, ({ dir }) =>
-      AiDocsRouter.isWithin({ path, target: file, folder: dir }),
+      Paths.isWithin({ path, target: file, folder: dir }),
     ).pipe(
       Option.filter(
         ({ dir, isPrivate, ships }) =>
           !isPrivate &&
           (ships(file) ||
-            AiDocsRouter.isWithin({
+            Paths.isWithin({
               path,
               target: file,
               folder: path.resolve(dir, Fragments.USAGE_DOCS),
@@ -105,14 +105,14 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     for (const to of Markdown.pathOf(url)) {
       const target = path.resolve(path.dirname(location), to);
       // Outside the Repo, what is there differs by machine.
-      if (!AiDocsRouter.isWithin({ path, target, folder: root })) {
+      if (!Paths.isWithin({ path, target, folder: root })) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
       } else if (
-        Option.exists(shipped, ({ dir }) => !AiDocsRouter.isWithin({ path, target, folder: dir }))
+        Option.exists(shipped, ({ dir }) => !Paths.isWithin({ path, target, folder: dir }))
       ) {
         yield* findings.report({
           location,

@@ -14,6 +14,7 @@ import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Clean from "./Clean.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as Markdown from "./internal/markdown.ts";
+import * as Paths from "./internal/paths.ts";
 import * as Workspaces from "./Workspaces.ts";
 
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
@@ -119,7 +120,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   // Only the block's links list what is beside it: a link elsewhere is prose.
   const linked = block.inside.flatMap(({ targets }) => targets);
   const inDir = files
-    .filter((file) => file !== dir && AiDocsRouter.isWithin({ path, target: file, folder: dir }))
+    .filter((file) => file !== dir && Paths.isWithin({ path, target: file, folder: dir }))
     .map((file) => path.relative(dir, file).split(path.sep));
   const beside = Array.dedupe(
     inDir.flatMap(([first = "", ...deeper]) => {

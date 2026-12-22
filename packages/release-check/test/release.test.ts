@@ -49,16 +49,15 @@ const filesUnder = Effect.fnUntraced(function* (dir: string) {
   return yield* fs.readDirectory(dir, { recursive: true });
 });
 
-/** Whether `dir` under an installed package exists. */
+/** Whether an installed package has a file or folder at `path`, from its own folder. */
 const installedHas = Effect.fnUntraced(function* (options: {
   readonly name: string;
-  readonly dir: string;
+  readonly path: string;
 }) {
-  const { name, dir } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { root } = yield* Consumer.Consumer;
-  return yield* fs.exists(path.join(root, "node_modules", name, dir));
+  return yield* fs.exists(path.join(root, "node_modules", options.name, options.path));
 });
 
 /**
@@ -244,11 +243,11 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            expect({ name, dist: yield* installedHas({ name, dir: "dist" }) }).toEqual({
+            expect({ name, dist: yield* installedHas({ name, path: "dist" }) }).toEqual({
               name,
               dist: true,
             });
-            expect({ name, src: yield* installedHas({ name, dir: "src" }) }).toEqual({
+            expect({ name, src: yield* installedHas({ name, path: "src" }) }).toEqual({
               name,
               src: true,
             });
@@ -260,7 +259,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            const router = yield* installedHas({ name, dir: "ai-docs/+router.md" });
+            const router = yield* installedHas({ name, path: "ai-docs/+router.md" });
             expect({ name, router }).toEqual({ name, router: true });
           }
         }),
@@ -290,7 +289,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            const readme = yield* installedHas({ name, dir: "README.md" });
+            const readme = yield* installedHas({ name, path: "README.md" });
             expect({ name, readme }).toEqual({ name, readme: true });
           }
         }),
@@ -309,8 +308,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
 
       it.effect("carry what repokit adds to a package, and clikit none of it", () =>
         Effect.gen(function* () {
-          expect(yield* installedHas({ name: "@camocado/repokit", dir: "templates" })).toBe(true);
-          expect(yield* installedHas({ name: "@camocado/clikit", dir: "templates" })).toBe(false);
+          expect(yield* installedHas({ name: "@camocado/repokit", path: "templates" })).toBe(true);
+          expect(yield* installedHas({ name: "@camocado/clikit", path: "templates" })).toBe(false);
         }),
       );
     });
