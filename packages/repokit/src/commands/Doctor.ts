@@ -18,7 +18,7 @@ import * as Options from "./internal/options.ts";
 import { pkg } from "./Pkg.ts";
 import * as PkgCheck from "./PkgCheck.ts";
 
-/** What each of `doctor`'s checks read. */
+/** What `doctor` fixed, and what its checks read. */
 export const DoctorResult = Schema.Struct({
   ...Draft.Committed.fields,
   /** What `jsdoc check` checked. */
@@ -26,7 +26,7 @@ export const DoctorResult = Schema.Struct({
   /** What `ai-doc check` checked. */
   aiDocs: AiDocCheck.AiDocCheckResult,
 });
-/** What each of `doctor`'s checks read. */
+/** What `doctor` fixed, and what its checks read. */
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 
 /** What each check did and covered, labelled with its command group. Only `pkg check` changes files, so the Draft's lines are its own. */

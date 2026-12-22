@@ -30,9 +30,19 @@ export const DepRmResult = Schema.Union([
     fields: Schema.NonEmptyArray(PackageJson.DependencyField),
   }),
   /** The target doesn't list it: nothing to remove, so nothing was asked. */
-  Schema.TaggedStruct("Unchanged", { target: Plan.PackageTarget, dependency: Schema.String }),
+  Schema.TaggedStruct("Unchanged", {
+    /** The package named as the target. */
+    target: Plan.PackageTarget,
+    /** The dependency's name. */
+    dependency: Schema.String,
+  }),
   /** Declined at the confirmation prompt: nothing was removed. */
-  Schema.TaggedStruct("Aborted", { target: Plan.PackageTarget, dependency: Schema.String }),
+  Schema.TaggedStruct("Aborted", {
+    /** The package named as the target. */
+    target: Plan.PackageTarget,
+    /** The dependency's name. */
+    dependency: Schema.String,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /** What `dep rm` did. */
 export type DepRmResult = typeof DepRmResult.Type;

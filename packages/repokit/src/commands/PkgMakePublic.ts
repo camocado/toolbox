@@ -24,7 +24,10 @@ export const MakePublicResult = Schema.Union([
     to: Schema.String,
   }),
   /** Where a retry lands after a success: the planner refused, but nothing is left to do. */
-  Schema.TaggedStruct("AlreadyPublic", { path: Schema.String }),
+  Schema.TaggedStruct("AlreadyPublic", {
+    /** Its folder, absolute. */
+    path: Schema.String,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
 /** What `pkg make-public` did. */
 export type MakePublicResult = typeof MakePublicResult.Type;
