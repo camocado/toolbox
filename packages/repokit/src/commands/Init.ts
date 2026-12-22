@@ -26,8 +26,11 @@ import * as SettingsOutput from "./internal/settingsOutput.ts";
 
 const INIT = "init";
 
-/** Installs the skill that tells agents where the Usage docs are: a person's to run (ADR-0010). */
-const ADD_SKILL = "vpx skills add camocado/toolbox";
+/** repokit's Package skill, which `init` looks for. */
+const SKILL = "camocado-repokit";
+
+/** Links the Package skills of the Repo's dependencies into it: a person's to run (ADR-0010). */
+const SYNC_SKILLS = "vpx skills sync -y";
 
 const settingFlags = SettingFlags.make("prompts when omitted");
 /** In the order they are asked, which a refusal names them in. */
@@ -133,16 +136,19 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
   );
 
 /**
- * Suggests the toolbox skill when the run sets the Repo up, and not when it
- * changes the settings of one that is.
+ * Suggests syncing skills whenever repokit's isn't in the Repo, whether the
+ * run sets it up or changes its settings. A lookup that fails only costs
+ * leaving the suggestion in.
  */
-const advice = Effect.fnUntraced(function* ({ changes, path }: SettingsOutput.Result) {
+const advice = Effect.fnUntraced(function* () {
+  const has = (yield* Repo.Repo).hasSkill(SKILL);
+  if (yield* Effect.orElseSucceed(has, () => false)) {
+    return [];
+  }
   const { style, tag } = yield* PlanOutput.show;
-  return changes.some((change) => change._tag === "Create" && change.path === path)
-    ? [
-        `${tag("next", "info")} to have agents find the docs of @camocado/* packages, install the skill that says where they are: ${style.code(ADD_SKILL)}`,
-      ]
-    : [];
+  return [
+    `${tag("next", "info")} to give agents the skills of @camocado/* packages, for the versions installed, link them in: ${style.code(SYNC_SKILLS)}, with -r in a monorepo`,
+  ];
 });
 
 /** The `init` command. */

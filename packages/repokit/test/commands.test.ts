@@ -6871,19 +6871,19 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    /** What installs the toolbox skill. */
-    const ADD_SKILL = "vpx skills add camocado/toolbox";
+    /** What links the Package skills of the Repo's dependencies into it. */
+    const SYNC_SKILLS = "vpx skills sync -y";
 
     it.effect.each([{ flags: [] }, { flags: ["--dry-run"] }])(
-      "init $flags suggests the toolbox skill when it sets a Repo up",
+      "init $flags suggests syncing skills when camocado-repokit isn't in the Repo",
       ({ flags }) =>
         Effect.gen(function* () {
           const { run } = yield* folderWith({ ...PNPM, ...ROOT_MANIFEST });
-          expect((yield* run(["init", ...scopes, ...flags])).stderr).toContain(ADD_SKILL);
+          expect((yield* run(["init", ...scopes, ...flags])).stderr).toContain(SYNC_SKILLS);
         }),
     );
 
-    it.effect("init suggests no skill when it changes the settings of a Repo set up", () =>
+    it.effect("init suggests syncing skills on a Repo already set up too", () =>
       Effect.gen(function* () {
         const { run } = yield* folderWith({
           ...PNPM,
@@ -6891,8 +6891,23 @@ layer(NodeServices.layer)((it) => {
           ".rk/settings.json": SET_UP[SETTINGS_FILE],
         });
         const outcome = yield* run(["init", "--public-scope", "@other"]);
-        expect({ code: outcome.code, stderr: outcome.stderr }).toEqual({ code: 0, stderr: "" });
+        expect(outcome.code).toBe(0);
+        expect(outcome.stderr).toContain(SYNC_SKILLS);
       }),
+    );
+
+    it.effect.each([{ folder: ".agents/skills" }, { folder: ".claude/skills" }])(
+      "init says nothing of skills when camocado-repokit is in $folder",
+      ({ folder }) =>
+        Effect.gen(function* () {
+          const { run } = yield* folderWith({
+            ...PNPM,
+            ...ROOT_MANIFEST,
+            [`${folder}/camocado-repokit/SKILL.md`]: "---\nname: camocado-repokit\n---\n",
+          });
+          const outcome = yield* run(["init", ...scopes]);
+          expect({ code: outcome.code, stderr: outcome.stderr }).toEqual({ code: 0, stderr: "" });
+        }),
     );
 
     it.effect("init writes no skill, link or instructions for agents", () =>
