@@ -37,7 +37,7 @@ import * as InternalExports from "./internal/internalExports.ts";
 import * as NewPackage from "./internal/newPackage.ts";
 import * as Packages from "./Packages.ts";
 import * as PublishFields from "./internal/publishFields.ts";
-import * as RepoDependencies from "./RepoDependencies.ts";
+import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as SourceImports from "./internal/sourceImports.ts";
 import * as Starters from "./Starters.ts";
 import * as UsageDocs from "./UsageDocs.ts";
@@ -1033,7 +1033,9 @@ export const AddChange = Schema.Union([
   Schema.TaggedStruct("Added", { field: PackageJson.DependencyField }),
   /** The dependency moved to `to` from the other fields that listed it. */
   Schema.TaggedStruct("Moved", {
+    /** The other fields that listed it. */
     from: Schema.NonEmptyArray(PackageJson.DependencyField),
+    /** The field it is in now. */
     to: PackageJson.DependencyField,
   }),
   Unchanged,

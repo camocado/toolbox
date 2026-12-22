@@ -43,7 +43,7 @@ import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Starters from "./Starters.ts";
 import * as DocExamples from "./internal/docExamples.ts";
 import * as Packages from "./Packages.ts";
-import * as RepoDependencies from "./RepoDependencies.ts";
+import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as Workspaces from "./Workspaces.ts";
 
 /**
@@ -237,9 +237,11 @@ export interface Service {
  * A package whose `src/` has examples in its doc comments, with how many.
  */
 export const PackageExamples = Schema.Struct({
+  /** Its `package.json` name. */
   packageName: Schema.String,
   /** Absolute. */
   packagePath: Schema.String,
+  /** How many examples it has. */
   examples: Schema.Int,
 });
 /**
@@ -252,7 +254,9 @@ export interface PackageExamples extends Schema.Schema.Type<typeof PackageExampl
  * them, in file and line order. No errors means every example typechecks.
  */
 export interface ExamplesChecked {
+  /** Each package with examples. */
   readonly packages: ReadonlyArray<PackageExamples>;
+  /** Every error in them, in file and line order. */
   readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
 }
 

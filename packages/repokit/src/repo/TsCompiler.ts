@@ -72,9 +72,13 @@ export const command = (settings: CompilerSettings): CompilerCommand =>
  * installs it, and the `config` flags that stop it being needed.
  */
 export interface Tool {
+  /** Its bin's name in `node_modules/.bin`. */
   readonly bin: string;
+  /** The setting that asks for it. */
   readonly setting: keyof CompilerSettings;
+  /** The npm package that installs it. */
   readonly installedBy: string;
+  /** The `rk config` flags that stop it being needed. */
   readonly instead: string;
 }
 

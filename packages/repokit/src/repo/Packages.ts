@@ -17,8 +17,11 @@ import * as Workspaces from "./Workspaces.ts";
  * The Repo's members at one point of the run, and what their paths are read with.
  */
 export interface Current {
+  /** The Repo's root, absolute. */
   readonly root: string;
+  /** Every package, and the root. */
   readonly members: ReadonlyArray<Members.Member>;
+  /** The platform's path service. */
   readonly path: Path.Path;
 }
 
@@ -244,6 +247,7 @@ export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(re
  * A package found by its `package.json` name, with its folder.
  */
 export interface Found {
+  /** The package found. */
   readonly member: Members.Member;
   /** Its directory's name. */
   readonly folder: string;

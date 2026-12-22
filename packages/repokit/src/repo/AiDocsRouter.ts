@@ -85,11 +85,15 @@ const ROUTER_HEADING = "## Router";
  * person who will rewrite or expand it; and the entries it starts with.
  */
 export interface Template {
+  /** Its `#` heading. */
   readonly title: string;
+  /** What its folder is, in a line or two under the title. */
   readonly intro: string;
   /** Paragraphs; none when rk knows nothing of the folder's purpose, so the hint stands alone. */
   readonly description: ReadonlyArray<string>;
+  /** What a person should write in the description, in an HTML comment. */
   readonly hint: string;
+  /** The lines its block starts with; none when left out. */
   readonly entries?: ReadonlyArray<string>;
 }
 
