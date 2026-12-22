@@ -31,5 +31,3 @@ _Avoid_: Client, buyer, account
 ## Which glossary
 
 A term lives in exactly one glossary: the one in the docs folder whose work uses it. A term that means the same thing across several docs folders goes in the shared glossary that covers them, when one exists; otherwise one docs folder defines it and the others link to it. A word that means different things in each folder is defined in each, and left out of the shared glossary.
-
-A glossary in a published package's usage docs is the exception: it ships with the package and is read in another repo, where no other glossary is. It defines every term it uses, even one another glossary also defines, and links only to files the package ships.

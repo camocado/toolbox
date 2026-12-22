@@ -27,7 +27,7 @@ A new router starts like this. Once it is written, only its block is held to a r
 ## Rules
 
 - **The block is the list.** Every file and folder directly inside this folder has one entry between `<!-- router -->` and `<!-- /router -->`, a line of the form `- [name](link): what it holds and when to open it`, and nothing else goes in the block. A link anywhere else in the router is prose and lists nothing. The markers are HTML comments, so they don't show where the router is rendered, and a checker reads the block alone.
-- **Immediate children only.** What lies deeper is the child router's job. The one exception is the folder's counterpart kept elsewhere, such as a package's Usage docs, which gets an entry too.
+- **Immediate children only.** What lies deeper is the child router's job.
 - **The intro never restates the parent's line.** The parent already says when to open this folder; the intro helps once inside.
 - **Relative Markdown links** (`[bookkeeping/](./bookkeeping/+router.md)`), never bare paths, so a link checker can verify them. A subfolder with its own router links to that router.
 - **Updated in the same change.** Adding, renaming or removing a child updates this router in the same commit.

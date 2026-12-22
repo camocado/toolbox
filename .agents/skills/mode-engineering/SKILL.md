@@ -10,7 +10,7 @@ Read `../mode-base/SKILL.md` from this skill's folder first, unless it's already
 
 Your docs folder is `ai-docs/` at the repo root: what agents know about the repo and its code. If it doesn't exist when you first write to it, create it with its `+router.md` and `GLOSSARY.md`, in the formats [[domain-modeling]] gives. Your temp folder is `ai-docs/_tmp/`, and your outbox `ai-docs/_outbox/`.
 
-A published package's own `ai-docs/`, beside its `package.json`, is its usage docs: written for an agent using the package in another repo, and shipped with it. Change them in step with what the package promises, and keep them about using it: what working on the repo needs goes in your docs folder, which links to them.
+A published package may ship a skill of its own, in `skills/<name>/` beside its `package.json`, for an agent using the package in another repo. Change it in step with what the package promises, and keep it about using the package: what working on the repo needs goes in your docs folder. It is read where these skills may not be, so it names none of them, and its links lead only to its own files. A package whose README is enough has no skill.
 
 ## Rules
 

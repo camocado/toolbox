@@ -29,8 +29,8 @@
       "sourceType": "github"
     },
     "domain-modeling": {
-      "commit": "81be9ca4e1544c56c32a6d6e0a92caaed8c6be97",
-      "computedHash": "ed53e4e4e7242f81072ce89fef57f0a3016b622e9d82eb64e236fb0ce66f9a91",
+      "commit": "f7d51e6f13e5710f1a41aee820a5c08598fa3020",
+      "computedHash": "04d20e6b73d99563ca362a48798eeaca5d4fd2f3510c7e06b01eeb2a29ce5772",
       "skillPath": "skills/core/domain-modeling/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -99,8 +99,8 @@
       "sourceType": "github"
     },
     "mode-engineering": {
-      "commit": "81be9ca4e1544c56c32a6d6e0a92caaed8c6be97",
-      "computedHash": "a8ac1d385d8bb856b498134867b1db324e46347e592200ec07d446291228d83d",
+      "commit": "f7d51e6f13e5710f1a41aee820a5c08598fa3020",
+      "computedHash": "aeb3af32a8aaab0fbb011d4ca07a4463f5af7853784d7f8c7d917391c746681c",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
