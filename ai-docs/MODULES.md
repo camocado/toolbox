@@ -6,7 +6,9 @@ How this repo enforces the `typescript` skill's `references/MODULES.md`, `PACKAG
 
 The skill's case rule, public PascalCase and internal camelCase, is enforced by `unicorn/filename-case`, set up by folder in the `recommended` config of `@camocado/oxlint`. A folder under `internal/` is camelCase too, which lint doesn't check. Tests are named after their module: [TESTING.md](./TESTING.md).
 
-`@camocado/oxlint` isn't Effect code, so none of this holds for it: every file in it is kebab-case, as its rules' IDs are, its tests and helpers too. It exports one entry point, `index.ts`, and everything a consumer imports comes from there.
+`@camocado/oxlint` is the exception: every file in it is kebab-case, its tests and helpers too, so a rule's module and test are named for the rule's ID. That is a choice, not something oxlint needs: it loads the plugin from the package's entry point and takes each ID from the plugin's `rules`, so it never sees a file name. Checked on oxlint 1.98.0, with every file renamed.
+
+Only its names differ. Its `internal/` holds what any package's does: `rules/`, since a consumer names a rule by its ID and never its module, and the helpers the rules share. It exports one entry point, `index.ts`, and everything a consumer imports comes from there.
 
 ## Imports
 
