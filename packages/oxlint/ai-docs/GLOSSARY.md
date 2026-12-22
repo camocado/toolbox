@@ -23,7 +23,7 @@ A package with a `bin` whose `exports` hold only `./package.json`: it is run, ne
 _Avoid_: tool, binary
 
 **Public module**:
-A file in a Library's or a CLI's `src/`, outside any `internal/` folder, that is no entry point, such as `src/Widget.ts`, named in PascalCase. In a Library, its exports are the API; a CLI's are for its own modules and tests, since it exports none.
+A file in a Library's or a CLI's `src/`, outside any `internal/` folder, that is no entry point, such as `src/Widget.ts`. Where it is decides that, not its name, though `unicorn/filename-case` has it named in PascalCase. In a Library, its exports are the API; a CLI's are for its own modules and tests, since it exports none.
 _Avoid_: entry, export module
 
 **Internal module**:

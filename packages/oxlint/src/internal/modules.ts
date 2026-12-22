@@ -3,7 +3,8 @@
  * is one others import, and the package's other such modules. Those are a
  * Library's public modules: its files outside `internal/` that are no entry
  * point, whatever their case, which `unicorn/filename-case` checks. A package
- * that exports no modules, such as a CLI or an app, has none.
+ * that exports no modules has none others import, though a CLI's own modules
+ * are public modules too.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
