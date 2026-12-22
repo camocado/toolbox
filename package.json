@@ -11,7 +11,8 @@
     "lint": "effect-tsgo --tsrs-lint vp lint",
     "format": "vp fmt",
     "format:check": "vp fmt --check",
-    "test": "vp run build && vp test"
+    "test": "vp run build && vp test",
+    "prepare": "vp run skills sync -y -r --no-frozen-lockfile"
   },
   "devDependencies": {
     "@camocado/oxlint": "workspace:*",
