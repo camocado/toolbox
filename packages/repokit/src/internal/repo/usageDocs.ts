@@ -79,10 +79,13 @@ export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (opt
 });
 
 /**
- * Holds in the Draft the removal of the folder of the package `packageName`
- * in the root's `ai-docs/`, which is about working on it, and its entry in
- * `ai-docs/+router.md`: once the package is gone, neither leads anywhere, and
- * git keeps what they said. Fails with `RepoError.RouterUnreadable` before it
+ * Holds in the Draft the removal of the folder of the package `packageName`,
+ * in `dir`, in the root's `ai-docs/`, which is about working on it, and its
+ * entry in `ai-docs/+router.md`: once the package is gone, neither leads
+ * anywhere, and git keeps what they said. The folder is the package's only
+ * when its router links into `dir`, as every one rk writes does: one named
+ * the same for another package, or written by hand, is left alone, and so is
+ * `ai-docs/+router.md`. Fails with `RepoError.RouterUnreadable` before it
  * holds anything when that router has no block it can read.
  *
  * @internal
@@ -90,12 +93,22 @@ export const ensureRouters = Effect.fn("UsageDocs.ensureRouters")(function* (opt
 export const planRemove = Effect.fn("UsageDocs.planRemove")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
+  /** The package's folder, absolute. */
+  readonly dir: string;
   /** The package's `package.json` name. */
   readonly packageName: string;
 }) {
+  const { root, dir, packageName } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const { docs, folder } = linkingRouters({ path, ...options });
+  const { docs, folder } = linkingRouters({ path, root, packageName });
+  const own = yield* AiDocsRouter.linksInto({
+    file: path.join(folder, AiDocsRouter.FILE),
+    folder: dir,
+  });
+  if (!own) {
+    return;
+  }
   const file = path.join(docs, AiDocsRouter.FILE);
   yield* AiDocsRouter.ensureReadable(file);
   yield* draft.remove(folder);

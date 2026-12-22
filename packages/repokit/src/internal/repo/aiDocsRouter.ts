@@ -344,6 +344,27 @@ export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function*
 });
 
 /**
+ * Whether the router `file`, absolute, has a line in its block that leads
+ * into `folder`, absolute. A router that isn't there, or whose block can't be
+ * read, has none.
+ *
+ * @internal
+ */
+export const linksInto = Effect.fn("AiDocsRouter.linksInto")(function* (options: {
+  readonly file: string;
+  readonly folder: string;
+}) {
+  const path = yield* Path.Path;
+  const found = yield* readFile(options.file);
+  if (Option.isNone(found) || found.value.block._tag !== "Found") {
+    return false;
+  }
+  return found.value.block.inside.some(({ targets }) =>
+    targets.some((target) => isWithin({ path, target, folder: options.folder })),
+  );
+});
+
+/**
  * What to do with an entry the router already has for the folder: keep it, as
  * a person may have written it, or replace it with the new one.
  */

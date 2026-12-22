@@ -1075,16 +1075,17 @@ layer(NodeServices.layer)((it) => {
       const root = "/repo/ai-docs/+router.md";
       const FOO = "- [foo/](./foo/+router.md): foo.";
       const OTHER = "- [GLOSSARY.md](./GLOSSARY.md): terms.";
+      /** `ai-docs/foo/`, with notes, whose router links `to`. */
+      const folderLinking = (to: string) => ({
+        "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
+        "/repo/ai-docs/foo/+router.md": `# foo\n\n${block("- [NOTES.md](./NOTES.md): notes.", `- [Usage docs](${to}): its own.`)}`,
+      });
+      const OWN = folderLinking("../../packages/foo/ai-docs/+router.md");
 
       it.effect("deletes that folder and its entry in ai-docs/+router.md, and nothing else", () =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory({
-            files: {
-              ...TestRepo.PACKAGES,
-              [root]: `# AI Docs\n\n${block(OTHER, FOO)}`,
-              "/repo/ai-docs/foo/NOTES.md": "# Notes\n",
-              "/repo/ai-docs/foo/+router.md": `# foo\n\n${block("- [NOTES.md](./NOTES.md): notes.")}`,
-            },
+            files: { ...TestRepo.PACKAGES, [root]: `# AI Docs\n\n${block(OTHER, FOO)}`, ...OWN },
           });
           const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
           expect(outcome.code).toBe(0);
@@ -1093,10 +1094,37 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
+      it.effect("leaves a folder of that name whose router leads to another package", () =>
+        Effect.gen(function* () {
+          const before = `# AI Docs\n\n${block(OTHER, FOO)}`;
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              [root]: before,
+              ...folderLinking("../../packages/other-foo/ai-docs/+router.md"),
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
+          expect(outcome.code).toBe(0);
+          expect(yield* repo.draft.exists("/repo/ai-docs/foo/NOTES.md")).toBe(true);
+          expect(yield* repo.draft.readFileString(root)).toBe(before);
+        }),
+      );
+
+      it.effect("without such a folder, doesn't read ai-docs/+router.md, block or none", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: { ...TestRepo.PACKAGES, [root]: `# AI Docs\n\n${OTHER}\n` },
+          });
+          const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
+          expect(outcome.code).toBe(0);
+        }),
+      );
+
       it.effect("refuses, deleting nothing, when ai-docs/+router.md has no block", () =>
         Effect.gen(function* () {
           const { commits, repo } = yield* inMemory({
-            files: { ...TestRepo.PACKAGES, [root]: `# AI Docs\n\n${FOO}\n` },
+            files: { ...TestRepo.PACKAGES, [root]: `# AI Docs\n\n${FOO}\n`, ...OWN },
           });
           const outcome = yield* run(repo, ["pkg", "rm", "@repo/foo", "--auto-confirm"]);
           expect(outcome.code).toBe(1);
