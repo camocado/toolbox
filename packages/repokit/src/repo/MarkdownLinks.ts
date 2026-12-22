@@ -15,9 +15,8 @@ import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
-import * as Manifest from "./Manifest.ts";
 import * as Markdown from "./internal/markdown.ts";
-import * as Workspaces from "./Workspaces.ts";
+import * as Packages from "./Packages.ts";
 
 /**
  * What `check` covered.
@@ -33,68 +32,56 @@ const isInSkills = (file: string) =>
 
 /** A public package, by what it ships. */
 interface Package {
-  /** Its folder, from the root. */
+  /** Its folder, absolute. */
   readonly dir: string;
-  /** Whether it ships `target`, from the root and under `dir`: a folder ships when a file in it does. */
+  /** Whether it ships `target`, absolute and in `dir`: a folder ships when a file in it does. */
   readonly ships: (target: string) => boolean;
 }
 
 /**
- * Each public package under `packages/`, as its manifest says npm packs it.
- * One whose manifest can't be read packs every file. A manifest in a folder of
- * another package, such as a test's fixture, is no package of its own: it
- * ships, or doesn't, with the outer one. `files` is every file that counts,
- * from the root.
+ * Gives the public package a file, absolute, ships in; none for one that ships
+ * nowhere. The package is the managed one whose folder is nearest above it, so
+ * a manifest that is no package of the Repo, such as a test fixture's, counts
+ * for nothing. Its Usage docs always ship in it, even when `files` leaves them
+ * out, which `pkg check` reports. `files` is every file that counts, absolute.
  */
-const publicPackages = Effect.fnUntraced(function* (options: {
-  readonly root: string;
-  readonly files: ReadonlyArray<string>;
-}) {
-  const { root, files } = options;
-  const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
-  const folders = files
-    .filter((file) => file.startsWith(`${Workspaces.MANAGED}/`) && file.endsWith("/package.json"))
-    .map((file) => file.slice(0, -"/package.json".length));
-  const outermost = folders.filter((dir) => !folders.some((other) => dir.startsWith(`${other}/`)));
-  const packages = yield* Effect.forEach(
-    outermost,
-    (dir) =>
-      Effect.gen(function* () {
-        const text = yield* draft.readFileString(path.join(root, dir, "package.json"));
-        const manifest = Option.getOrElse(Manifest.parse(text), (): Manifest.Manifest => ({}));
-        if (manifest.private === true) {
-          return [];
-        }
-        const packlist = Packlist.fromManifest(manifest);
-        const shipped = files.filter(
-          (file) => file.startsWith(`${dir}/`) && packlist.includes(file.slice(dir.length + 1)),
-        );
-        const ships = (target: string) =>
-          target === dir ||
-          packlist.includes(target.slice(dir.length + 1)) ||
-          shipped.some((file) => file.startsWith(`${target}/`));
-        return [{ dir, ships } satisfies Package];
-      }),
-    { concurrency: 1 },
-  );
-  return packages.flat();
+const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
+  const repo = yield* Packages.current;
+  const { path } = repo;
+  const nearestFirst = Packages.managed(repo).among.toSorted((a, b) => b.dir.length - a.dir.length);
+  const packages = nearestFirst.map((member) => {
+    const { dir } = member;
+    const packlist = Packlist.fromManifest(member.manifest);
+    const packs = (file: string) =>
+      packlist.includes(BuildConfig.toPosix({ path, relative: path.relative(dir, file) }));
+    const shipped = files.filter(
+      (file) => AiDocsRouter.isWithin({ path, target: file, folder: dir }) && packs(file),
+    );
+    return {
+      dir,
+      isPrivate: Packages.isPrivate(member),
+      ships: (target: string) =>
+        target === dir ||
+        packs(target) ||
+        shipped.some((file) => AiDocsRouter.isWithin({ path, target: file, folder: target })),
+    };
+  });
+  return (file: string): Option.Option<Package> =>
+    Array.findFirst(packages, ({ dir }) =>
+      AiDocsRouter.isWithin({ path, target: file, folder: dir }),
+    ).pipe(
+      Option.filter(
+        ({ dir, isPrivate, ships }) =>
+          !isPrivate &&
+          (ships(file) ||
+            AiDocsRouter.isWithin({
+              path,
+              target: file,
+              folder: path.resolve(dir, Fragments.USAGE_DOCS),
+            })),
+      ),
+    );
 });
-
-/**
- * The public package `file`, from the root, ships in. Its Usage docs always
- * count, even when `files` leaves them out, which `pkg check` reports.
- */
-const shipsIn = (options: {
-  readonly file: string;
-  readonly packages: ReadonlyArray<Package>;
-}): Option.Option<Package> =>
-  Array.findFirst(
-    options.packages,
-    ({ dir, ships }) =>
-      options.file.startsWith(`${dir}/`) &&
-      (options.file.startsWith(`${dir}/${Fragments.USAGE_DOCS}`) || ships(options.file)),
-  );
 
 /** Reports each link and image in `text`, a Markdown file's, that leads nowhere it may. */
 const checkPaths = Effect.fnUntraced(function* (options: {
@@ -109,8 +96,6 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const fromRoot = (target: string) =>
-    BuildConfig.toPosix({ path, relative: path.relative(root, target) });
   const pointers = Markdown.pointersIn(text);
   const pointing = [
     ...pointers.links.map((url) => ({ url, says: "links to" })),
@@ -127,10 +112,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
       } else if (
-        Option.exists(
-          shipped,
-          ({ dir }) => !AiDocsRouter.isWithin({ path, target, folder: path.join(root, dir) }),
-        )
+        Option.exists(shipped, ({ dir }) => !AiDocsRouter.isWithin({ path, target, folder: dir }))
       ) {
         yield* findings.report({
           location,
@@ -145,7 +127,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           problem: `${says} ${url}, which doesn't exist`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
-      } else if (Option.exists(shipped, ({ ships }) => !ships(fromRoot(target)))) {
+      } else if (Option.exists(shipped, ({ ships }) => !ships(target))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which the package doesn't ship`,
@@ -171,11 +153,15 @@ export const check = Effect.fn("MarkdownLinks.check")(function* <E, R>(options: 
   const path = yield* Path.Path;
   const files = yield* KeptFiles.present(options);
   const markdown = files.filter((file) => KeptFiles.isMarkdown(file) && !isInSkills(file));
-  const packages = yield* publicPackages({ root, files });
+  // Before the packages are listed, which runs the package manager.
+  if (markdown.length === 0) {
+    return { checked: 0 } satisfies Checked;
+  }
+  const shipsIn = yield* shipping(files.map((file) => path.join(root, file)));
   for (const file of markdown) {
     const location = path.join(root, file);
     const text = yield* draft.readFileString(location);
-    yield* checkPaths({ root, location, text, package: shipsIn({ file, packages }) });
+    yield* checkPaths({ root, location, text, package: shipsIn(location) });
   }
   return { checked: markdown.length } satisfies Checked;
 });

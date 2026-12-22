@@ -200,7 +200,7 @@ export interface Service {
   /** `MarkdownLinks.check` over the files git doesn't ignore. */
   readonly checkMarkdown: Effect.Effect<
     MarkdownLinks.Checked,
-    CliKitError.ProcessFailed | PlatformError.PlatformError,
+    LoadError,
     Draft.Draft | Findings.Findings
   >;
   /** `Areas.decodeNew` for the area a person named `input`. */

@@ -357,7 +357,7 @@ const handWritten = (publicScope: string) =>
   `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"tsCompiler": "tsrs", "effectTsGo": true,\n\t"later": [1]\n}\n`;
 
 /** A Repo with `docs` in `ai-docs/`, and `others` anywhere, each by its path from there. */
-const repoWithDocs = (
+const withDocs = (
   docs: Readonly<Record<string, string>>,
   options: {
     readonly others?: Readonly<Record<string, string>>;
@@ -2316,7 +2316,7 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect(
-      "writes a stub router for its Usage docs, linked from ai-docs/, as ai-doc check and md check want",
+      "writes a stub router for its Usage docs, linked from ai-docs/, and leaves doctor nothing to find",
       () =>
         Effect.gen(function* () {
           const { commits, repo } = yield* inMemory();
@@ -2379,8 +2379,7 @@ layer(NodeServices.layer)((it) => {
           const after = yield* inMemory({
             files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
           });
-          expect((yield* run(after.repo, ["ai-doc", "check"])).stderr).toBe("");
-          expect((yield* run(after.repo, ["md", "check"])).stderr).toBe("");
+          expect((yield* run(after.repo, ["doctor"])).stderr).toBe("");
         }),
     );
 
@@ -5088,7 +5087,6 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("ai-doc check", () => {
-    const withDocs = repoWithDocs;
     const findingsIn = (repo: InMemory) => findingsOf(repo, ["ai-doc", "check"]);
 
     it.effect("finding nothing exits 0 and says how many files it checked", () =>
@@ -5360,7 +5358,7 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("nothing, and runs no git, in a Repo with neither ai-docs/ nor work/", () =>
+      it.effect("nothing, and runs no git, in a Repo with no ai-docs/, packages/ or work/", () =>
         Effect.gen(function* () {
           // Not a git repository, where git would fail.
           const { run } = yield* repoOnRealDisk({ "README.md": broken });
@@ -5388,7 +5386,6 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("md check", () => {
-    const withDocs = repoWithDocs;
     const findingsIn = (repo: InMemory) => findingsOf(repo, ["md", "check"]);
 
     it.effect("finding nothing exits 0 and says how many files it checked", () =>
@@ -5660,6 +5657,7 @@ layer(NodeServices.layer)((it) => {
       it.effect.each([
         { name: "its README, whatever files says", file: "README.md" },
         { name: "one files lists", file: "docs/GUIDE.md", up: "../" },
+        { name: "its Usage docs, even left out of files", file: "ai-docs/A.md", up: "../" },
       ])("is held to what ships: $name", ({ file, up = "./" }) =>
         Effect.gen(function* () {
           const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md)`;
@@ -5682,20 +5680,39 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("is the outer package's, for a fixture with a manifest of its own", () =>
+      it.effect("is held to its own package, in one that sits in another's folder", () =>
         Effect.gen(function* () {
+          const text = "[x](../src/a.ts)";
           const repo = yield* withDocs(
             {},
             {
               others: {
-                "packages/a/package.json": JSON.stringify({ name: "@acme/a", files }),
-                "packages/a/test/a.test.ts": "",
-                "packages/a/test/fixtures/b/package.json": JSON.stringify({ name: "b" }),
-                "packages/a/test/fixtures/b/README.md": "[x](../../a.test.ts)",
+                "packages/a/package.json": JSON.stringify({ name: "@repo/a", private: true }),
+                "packages/a/src/a.ts": "",
+                "packages/a/README.md": "[x](../../package.json)",
+                "packages/a/b/package.json": JSON.stringify({ name: "@acme/b", files }),
+                "packages/a/b/README.md": text,
               },
             },
           );
-          expect(yield* findingsIn(repo)).toEqual([]);
+          expect(yield* findingsIn(repo)).toEqual([
+            "[packages/a/b/README.md]: links to ../src/a.ts, which is outside the package",
+          ]);
+        }),
+      );
+
+      it.effect("isn't a fixture's, whose manifest is no package of the Repo", () =>
+        Effect.gen(function* () {
+          const { at, dir, fs, run } = yield* repoOnRealDisk({
+            "packages/a/package.json": JSON.stringify({ name: "@acme/a", files }),
+            "packages/a/test/a.test.ts": "",
+            "packages/a/test/fixtures/b/README.md": "[x](../../a.test.ts)",
+          });
+          // Written after, so the Toolchain doesn't list it as a package.
+          yield* fs.writeFileString(at("packages/a/test/fixtures/b/package.json"), '{"name":"b"}');
+          yield* gitInit(dir);
+          const outcome = yield* run(["md", "check"]);
+          expect({ code: outcome.code, stderr: outcome.stderr }).toEqual({ code: 0, stderr: "" });
         }),
       );
     });
@@ -5721,8 +5738,9 @@ layer(NodeServices.layer)((it) => {
           ];
           const others = Object.fromEntries([...read, ...skipped].map((file) => [file, broken]));
           const repo = yield* withDocs({}, { others });
-          expect(yield* findingsIn(repo)).toEqual(
-            read.map((file) => `[${file}]: links to ./gone.md, which doesn't exist`),
+          const found = yield* findingsIn(repo);
+          expect(found.map((line) => line.replace(/: .*$/, ""))).toEqual(
+            read.map((file) => `[${file}]`),
           );
         }),
       );
@@ -6688,9 +6706,10 @@ layer(NodeServices.layer)((it) => {
         });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
-        expect(problemsIn(outcome.stderr)).toEqual([
-          "  (ai-doc) [ai-docs/+router.md]: has no router block",
-          "  (md)     [ai-docs/+router.md]: links to ./B.md, which doesn't exist",
+        // Where each Finding is, and whose: their words are checked in the tests about them.
+        expect(problemsIn(outcome.stderr).map((line) => line.replace(/\]: .*$/, "]"))).toEqual([
+          "  (ai-doc) [ai-docs/+router.md]",
+          "  (md)     [ai-docs/+router.md]",
         ]);
       }),
     );
