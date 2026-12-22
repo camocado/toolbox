@@ -1,23 +1,26 @@
+/**
+ * `ai-doc check`, which checks the links, skill names and routers of the AI docs.
+ */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
-import * as Options from "../options.ts";
-import * as Passed from "../passed.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Options from "./internal/options.ts";
+import * as Passed from "./internal/passed.ts";
 
-/** @internal */
+/** What `ai-doc check` read. */
 export const AiDocCheckResult = Schema.Struct({
   /** How many Markdown files were checked. */
   checked: Schema.Int,
 });
-/** @internal */
+/** What `ai-doc check` read. */
 export interface AiDocCheckResult extends Schema.Schema.Type<typeof AiDocCheckResult> {}
 
-/** @internal */
+/** What holds when `ai-doc check` finds nothing. */
 export const text = ({ checked }: AiDocCheckResult) =>
   Effect.map(
     Passed.line({
@@ -29,7 +32,7 @@ export const text = ({ checked }: AiDocCheckResult) =>
     Array.of,
   );
 
-/** @internal */
+/** The `ai-doc check` command. */
 export const check = Command.make("check", {}, () =>
   Effect.flatMap(Repo.Repo, (repo) => repo.checkAiDocs).pipe(
     RepoError.draftFailed,

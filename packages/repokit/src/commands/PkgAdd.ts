@@ -1,3 +1,6 @@
+/**
+ * `pkg add`, which creates a package.
+ */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -5,31 +8,33 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as BuildConfig from "../../../repo/internal/buildConfig.ts";
-import * as CliBuild from "../../../repo/internal/cliBuild.ts";
-import * as Model from "../../../repo/Model.ts";
-import * as Packages from "../../../repo/Packages.ts";
-import * as Plan from "../../../repo/Plan.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
+import * as BuildConfig from "../repo/internal/buildConfig.ts";
+import * as CliBuild from "../repo/internal/cliBuild.ts";
+import * as Model from "../repo/Model.ts";
+import * as Packages from "../repo/Packages.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
-import * as Workspaces from "../../../repo/Workspaces.ts";
-import * as Compiler from "./compiler.ts";
-import * as Questions from "./questions.ts";
-import * as PlanOutput from "../planOutput.ts";
-import { LinkWithoutCli } from "../errors.ts";
-import * as Options from "../options.ts";
+import * as Workspaces from "../repo/Workspaces.ts";
+import * as Compiler from "./internal/pkg/compiler.ts";
+import * as Questions from "./internal/pkg/questions.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
+import { LinkWithoutCli } from "./Errors.ts";
+import * as Options from "./internal/options.ts";
 
-/** @internal */
+/** What `pkg add` did. */
 export const AddResult = Schema.Struct({
   ...Draft.Committed.fields,
   ...Plan.PackageTarget.fields,
+  /** What it was made as. */
   kind: Model.NewKind,
+  /** Whether it is published to npm. */
   visibility: Model.Visibility,
   /** Whether the root lists it, so it runs by name: never a Library. */
   linked: Schema.Boolean,
 });
-/** @internal */
+/** What `pkg add` did. */
 export interface AddResult extends Schema.Schema.Type<typeof AddResult> {}
 
 /** Each kind as a person reads it. */
@@ -83,7 +88,7 @@ const advice = Effect.fnUntraced(function* (result: AddResult) {
   return [...tools, ...(yield* result.kind === "cli" ? howToRun(result) : howToTest(result))];
 });
 
-/** @internal */
+/** The `pkg add` command. */
 export const add = Command.make(
   "add",
   {

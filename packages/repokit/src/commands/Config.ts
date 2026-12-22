@@ -8,13 +8,13 @@ import * as Record from "effect/Record";
 import * as Command from "effect/cli/Command";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Model from "../../repo/Model.ts";
-import * as RepoError from "../../repo/RepoError.ts";
-import * as Settings from "../../repo/Settings.ts";
-import * as Options from "./options.ts";
-import * as SettingFlags from "./settingFlags.ts";
-import * as RepoSettings from "./settings.ts";
-import * as SettingsOutput from "./settingsOutput.ts";
+import * as Model from "../repo/Model.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Settings from "../repo/Settings.ts";
+import * as Options from "./internal/options.ts";
+import * as SettingFlags from "./internal/settingFlags.ts";
+import * as RepoSettings from "./internal/settings.ts";
+import * as SettingsOutput from "./internal/settingsOutput.ts";
 
 /** The setting given, if any. Decodes as `init` does, so a malformed one fails the same in both. */
 const decodeGiven = <A, E>(
@@ -22,7 +22,7 @@ const decodeGiven = <A, E>(
   decode: (input: string) => Effect.Effect<A, E>,
 ) => given.pipe(Option.map(decode), Effect.transposeOption);
 
-/** @internal */
+/** The `config` command. */
 export const config = Command.make(
   "config",
   {

@@ -14,14 +14,14 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Model from "../../repo/Model.ts";
-import * as Repo from "../../repo/Repo.ts";
-import * as RepoError from "../../repo/RepoError.ts";
-import * as Settings from "../../repo/Settings.ts";
-import * as SettingsFile from "../../repo/SettingsFile.ts";
-import * as Options from "./options.ts";
-import * as SettingFlags from "./settingFlags.ts";
-import * as SettingsOutput from "./settingsOutput.ts";
+import * as Model from "../repo/Model.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Settings from "../repo/Settings.ts";
+import * as SettingsFile from "../repo/SettingsFile.ts";
+import * as Options from "./internal/options.ts";
+import * as SettingFlags from "./internal/settingFlags.ts";
+import * as SettingsOutput from "./internal/settingsOutput.ts";
 
 const INIT = "init";
 
@@ -103,8 +103,6 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
 
 /**
  * The command that sets a Repo up, as an error names it: `rk init`.
- *
- * @internal
  */
 export const initCommand = Effect.map(Ask.CommandTree, (cli) => `${cli.name} ${INIT}`);
 
@@ -112,8 +110,6 @@ export const initCommand = Effect.map(Ask.CommandTree, (cli) => `${cli.name} ${I
  * Fails `command` before it runs, and before its Repo loads, inside a Repo
  * already set up: CliKit's `Root` is the folder it was run in, except there,
  * where it is that Repo's.
- *
- * @internal
  */
 export const refuseInsideRepo = <const Name extends string, Input, ContextInput, E, R>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
@@ -132,7 +128,7 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
     }),
   );
 
-/** @internal */
+/** The `init` command. */
 export const init = Command.make(
   INIT,
   {

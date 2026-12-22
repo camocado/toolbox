@@ -4,12 +4,12 @@
  * folders beside them.
  */
 import * as Command from "effect/cli/Command";
-import { area } from "./aiDoc/area.ts";
-import { check } from "./aiDoc/check.ts";
-import { clean } from "./aiDoc/clean.ts";
-import * as Options from "./options.ts";
+import { area } from "./AiDocArea.ts";
+import { check } from "./AiDocCheck.ts";
+import { clean } from "./AiDocClean.ts";
+import * as Options from "./internal/options.ts";
 
-/** @internal */
+/** The `ai-doc` command group. */
 export const aiDoc = Command.make("ai-doc").pipe(
   Command.withDescription(
     "Check the repo's AI docs, add or delete an area of work with its own, and clear their inbox, outbox and temp folders",

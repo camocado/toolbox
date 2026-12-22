@@ -1,27 +1,35 @@
+/**
+ * `pkg make-public`, which makes a private package public.
+ */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as PlanOutput from "../planOutput.ts";
-import * as Choices from "../choices.ts";
-import * as Options from "../options.ts";
-import * as Compiler from "./compiler.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
+import * as Choices from "./internal/choices.ts";
+import * as Options from "./internal/options.ts";
+import * as Compiler from "./internal/pkg/compiler.ts";
 
-/** @internal */
+/** What `pkg make-public` did. */
 export const MakePublicResult = Schema.Union([
   Schema.TaggedStruct("MadePublic", {
     ...Draft.Committed.fields,
+    /** Its name before. */
     from: Schema.String,
+    /** Its name now. */
     to: Schema.String,
   }),
   /** Where a retry lands after a success: the planner refused, but nothing is left to do. */
-  Schema.TaggedStruct("AlreadyPublic", { path: Schema.String }),
+  Schema.TaggedStruct("AlreadyPublic", {
+    /** Its folder, absolute. */
+    path: Schema.String,
+  }),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-/** @internal */
+/** What `pkg make-public` did. */
 export type MakePublicResult = typeof MakePublicResult.Type;
 
 const text = MakePublicResult.match({
@@ -40,7 +48,7 @@ const advice = MakePublicResult.match({
   MadePublic: PlanOutput.advice,
 });
 
-/** @internal */
+/** The `pkg make-public` command. */
 export const makePublic = Command.make(
   "make-public",
   {

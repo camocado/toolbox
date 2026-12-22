@@ -10,4 +10,4 @@
 - **A missing tool** is reported by `jsdoc check` as a Finding on the settings file, not as a failure, so `doctor` goes on with its other checks.
 - **The file goes through the Draft** (`repo/SettingsFile.ts`), so setup runs no tool. `init` fills in a missing setting but never overwrites a malformed one.
 - **Its `$schema`** is `settings.schema.json`, derived from `Settings.File`; `test/settingsSchema.test.ts` fails when the two differ. A pattern reaches the JSON Schema only with the `u` flag.
-- **Each setting's flag is declared once**, in `commands/settingFlags.ts`.
+- **Each setting's flag is declared once**, in `commands/internal/settingFlags.ts`.

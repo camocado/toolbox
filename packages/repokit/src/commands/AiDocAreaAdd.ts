@@ -1,3 +1,6 @@
+/**
+ * `ai-doc area add`, which adds an area of work to the Repo.
+ */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
@@ -7,13 +10,13 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Model from "../../../../repo/Model.ts";
-import * as Repo from "../../../../repo/Repo.ts";
-import * as RepoError from "../../../../repo/RepoError.ts";
-import * as Options from "../../options.ts";
-import * as PlanOutput from "../../planOutput.ts";
+import * as Model from "../repo/Model.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
 
-/** @internal */
+/** What `ai-doc area add` did. */
 export const AddAreaResult = Schema.Struct({
   ...Draft.Committed.fields,
   /** The area's name, which is its folder's. */
@@ -21,7 +24,7 @@ export const AddAreaResult = Schema.Struct({
   /** Its folder, absolute. */
   areaPath: Schema.String,
 });
-/** @internal */
+/** What `ai-doc area add` did. */
 export interface AddAreaResult extends Schema.Schema.Type<typeof AddAreaResult> {}
 
 const text = (result: AddAreaResult) =>
@@ -55,7 +58,7 @@ const accepts =
       Effect.mapError((error) => error.message),
     );
 
-/** @internal */
+/** The `ai-doc area add` command. */
 export const add = Command.make(
   "add",
   { name: nameArgument, purpose: purposeFlag, dryRun: DryRun.flag },

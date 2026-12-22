@@ -7,18 +7,18 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
-import type * as Plan from "../../repo/Plan.ts";
-import * as Repo from "../../repo/Repo.ts";
-import * as RepoError from "../../repo/RepoError.ts";
-import { aiDoc } from "./aiDoc.ts";
-import * as AiDocCheck from "./aiDoc/check.ts";
-import { jsdoc } from "./jsdoc.ts";
-import * as JsdocCheck from "./jsdoc/check.ts";
-import * as Options from "./options.ts";
-import { pkg } from "./pkg.ts";
-import * as PkgCheck from "./pkg/check.ts";
+import type * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import { aiDoc } from "./AiDoc.ts";
+import * as AiDocCheck from "./AiDocCheck.ts";
+import { jsdoc } from "./Jsdoc.ts";
+import * as JsdocCheck from "./JsdocCheck.ts";
+import * as Options from "./internal/options.ts";
+import { pkg } from "./Pkg.ts";
+import * as PkgCheck from "./PkgCheck.ts";
 
-/** @internal */
+/** What `doctor` fixed, and what its checks read. */
 export const DoctorResult = Schema.Struct({
   ...Draft.Committed.fields,
   /** What `jsdoc check` checked. */
@@ -26,7 +26,7 @@ export const DoctorResult = Schema.Struct({
   /** What `ai-doc check` checked. */
   aiDocs: AiDocCheck.AiDocCheckResult,
 });
-/** @internal */
+/** What `doctor` fixed, and what its checks read. */
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 
 /** What each check did and covered, labelled with its command group. Only `pkg check` changes files, so the Draft's lines are its own. */
@@ -41,7 +41,7 @@ const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Ch
   ]);
 });
 
-/** @internal */
+/** The `doctor` command. */
 export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
   Effect.gen(function* () {
     const repo = yield* Repo.Repo;

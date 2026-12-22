@@ -1,3 +1,6 @@
+/**
+ * `ai-doc clean`, which empties the inbox, outbox and temp folders.
+ */
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
@@ -11,21 +14,21 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
-import * as Clean from "../../../repo/Clean.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
-import * as Errors from "../errors.ts";
-import * as Options from "../options.ts";
-import * as PlanOutput from "../planOutput.ts";
+import * as Clean from "../repo/Clean.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Errors from "./Errors.ts";
+import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
 
-/** @internal */
+/** What `ai-doc clean` did. */
 export const CleanResult = Schema.Union([
   /** What was deleted: nothing, when the folders held nothing. */
   Schema.TaggedStruct("Cleaned", { ...Draft.Committed.fields, ...Clean.Contents.fields }),
   /** Declined at the confirmation prompt: nothing was deleted. */
   Schema.TaggedStruct("Aborted", {}),
 ]).pipe(Schema.toTaggedUnion("_tag"));
-/** @internal */
+/** What `ai-doc clean` did. */
 export type CleanResult = typeof CleanResult.Type;
 
 const isNothing = ({ files, emptyFolders }: Clean.Contents) =>
@@ -70,7 +73,7 @@ const folderFlags = Record.map(Clean.FOLDERS, (folder, name) =>
   Flag.Boolean(name).pipe(Flag.withDescription(`Clear every ${folder}/`), Flag.optional),
 );
 
-/** @internal */
+/** The `ai-doc clean` command. */
 export const clean = Command.make(
   "clean",
   {

@@ -1,18 +1,19 @@
+/**
+ * `pkg check`, which holds every package to the Repo's conventions.
+ */
 import * as Effect from "effect/Effect";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
-import type * as Plan from "../../../repo/Plan.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
-import * as Options from "../options.ts";
-import * as Passed from "../passed.ts";
+import type * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Options from "./internal/options.ts";
+import * as Passed from "./internal/passed.ts";
 
 /**
  * What `--fix` changed, then what holds for every package.
- *
- * @internal
  */
 export const text = Effect.fnUntraced(function* (
   result: Draft.Committed,
@@ -29,7 +30,7 @@ export const text = Effect.fnUntraced(function* (
   ];
 });
 
-/** @internal */
+/** The `pkg check` command. */
 export const check = Command.make("check", { fix: Check.flag }, () =>
   Effect.gen(function* () {
     const repo = yield* Repo.Repo;

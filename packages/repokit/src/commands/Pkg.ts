@@ -5,15 +5,15 @@
  * as text or JSON.
  */
 import * as Command from "effect/cli/Command";
-import { add } from "./pkg/add.ts";
-import { check } from "./pkg/check.ts";
-import { makePublic } from "./pkg/makePublic.ts";
-import * as Options from "./options.ts";
-import { rm } from "./pkg/rm.ts";
+import { add } from "./PkgAdd.ts";
+import { check } from "./PkgCheck.ts";
+import { makePublic } from "./PkgMakePublic.ts";
+import * as Options from "./internal/options.ts";
+import { rm } from "./PkgRm.ts";
 
 const commands = [add, makePublic, check, rm];
 
-/** @internal */
+/** The `pkg` command group. */
 export const pkg = Command.make("pkg").pipe(
   Command.withDescription("Manage the repo's packages"),
   Options.examples([

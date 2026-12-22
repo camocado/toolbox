@@ -5,15 +5,15 @@
  */
 import type * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
-import type * as Repo from "../../repo/Repo.ts";
-import { aiDoc } from "./aiDoc.ts";
-import { config } from "./config.ts";
-import { dep } from "./dep.ts";
-import { doctor } from "./doctor.ts";
-import * as Init from "./init.ts";
-import { jsdoc } from "./jsdoc.ts";
-import { pkg } from "./pkg.ts";
-import * as Settings from "./settings.ts";
+import type * as Repo from "../repo/Repo.ts";
+import { aiDoc } from "./AiDoc.ts";
+import { config } from "./Config.ts";
+import { dep } from "./Dep.ts";
+import { doctor } from "./Doctor.ts";
+import * as Init from "./Init.ts";
+import { jsdoc } from "./Jsdoc.ts";
+import { pkg } from "./Pkg.ts";
+import * as Settings from "./internal/settings.ts";
 
 /**
  * repokit's root command, `rk`, with its commands noun before verb (`rk pkg add`,
@@ -28,8 +28,6 @@ import * as Settings from "./settings.ts";
  * command, so that its own check comes before the Repo loads: for the settings
  * file, or for `init`, that it isn't inside another Repo. Loading first would
  * fail on the Repo's tools instead, which isn't what is wrong.
- *
- * @internal
  */
 export const make = <E, R>(repo: Layer.Layer<Repo.Repo, E, R>) =>
   Command.make("rk").pipe(

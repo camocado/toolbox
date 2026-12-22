@@ -1,21 +1,24 @@
+/**
+ * `dep add`, which lists one package of the Repo as a dependency of another.
+ */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as Model from "../../../repo/Model.ts";
+import * as Model from "../repo/Model.ts";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as Plan from "../../../repo/Plan.ts";
-import * as Repo from "../../../repo/Repo.ts";
-import * as RepoError from "../../../repo/RepoError.ts";
-import * as Choices from "../choices.ts";
-import * as Errors from "../errors.ts";
-import * as Options from "../options.ts";
-import * as PlanOutput from "../planOutput.ts";
-import * as Arguments from "./arguments.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as Repo from "../repo/Repo.ts";
+import * as RepoError from "../repo/RepoError.ts";
+import * as Choices from "./internal/choices.ts";
+import * as Errors from "./Errors.ts";
+import * as Options from "./internal/options.ts";
+import * as PlanOutput from "./internal/planOutput.ts";
+import * as Arguments from "./internal/dep/arguments.ts";
 
-/** @internal */
+/** What `dep add` did. */
 export const DepAddResult = Schema.Struct({
   ...Draft.Committed.fields,
   /** The package whose manifest changes. */
@@ -31,7 +34,7 @@ export const DepAddResult = Schema.Struct({
   /** What changed in the target's manifest. */
   change: Plan.AddChange,
 });
-/** @internal */
+/** What `dep add` did. */
 export interface DepAddResult extends Schema.Schema.Type<typeof DepAddResult> {}
 
 const text = (result: DepAddResult) =>
@@ -84,7 +87,7 @@ const fieldOf = (options: { readonly dev: boolean; readonly peer: boolean }) => 
   return Effect.succeed(field);
 };
 
-/** @internal */
+/** The `dep add` command. */
 export const add = Command.make(
   "add",
   {
