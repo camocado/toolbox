@@ -466,10 +466,10 @@ const blockInternals = Effect.fnUntraced(function* (options: {
 }) {
   const { member, manifest } = options;
   const findings = yield* Findings.Findings;
-  const areas = yield* InternalExports.areaBlocks(member.dir);
+  const blocks = yield* InternalExports.areaBlocks(member.dir);
   yield* findings.fix(
     'exports "./*" opens internal modules',
-    PackageJson.edit(manifest, (json) => InternalExports.withInternalsBlocked({ json, areas })),
+    PackageJson.edit(manifest, (json) => InternalExports.withInternalsBlocked({ json, blocks })),
   );
 });
 

@@ -29,9 +29,9 @@ const blocksIn = (options: {
     const { dir, prefix } = options;
     const draft = yield* Draft.Draft;
     const path = yield* Path.Path;
-    const areas = (yield* draft.readDirectory(dir)).filter((name) => name !== INTERNAL);
+    const names = (yield* draft.readDirectory(dir)).filter((name) => name !== INTERNAL);
     const blocks = yield* Effect.forEach(
-      areas,
+      names,
       Effect.fnUntraced(function* (name) {
         const area = path.join(dir, name);
         // Only a folder can be read as one: a module is no area.
@@ -62,7 +62,7 @@ export const areaBlocks = Effect.fnUntraced(function* (dir: string) {
 
 /**
  * A manifest whose `exports`, when they have `./*`, block `./internal/*` and
- * each of `areas`, as `areaBlocks` gives them. A new block is right after the
+ * each of `blocks`, as `areaBlocks` gives them. A new block is right after the
  * root's, or after `./*` when that is new too, with every other key where it
  * was. One whose `exports` name each module opens no internal one, and is left
  * alone.
@@ -71,14 +71,14 @@ export const areaBlocks = Effect.fnUntraced(function* (dir: string) {
  */
 export const withInternalsBlocked = (options: {
   readonly json: Schema.JsonObject;
-  readonly areas: ReadonlyArray<string>;
+  readonly blocks: ReadonlyArray<string>;
 }): Schema.JsonObject => {
-  const { json, areas } = options;
+  const { json, blocks } = options;
   const exports = json["exports"];
   if (!isObject(exports) || !(MODULES in exports)) return json;
-  const open = [INTERNAL_MODULES, ...areas].filter((key) => exports[key] !== null);
+  const open = [INTERNAL_MODULES, ...blocks].filter((key) => exports[key] !== null);
   if (open.length === 0) return json;
-  const before = open.includes(INTERNAL_MODULES) ? MODULES : INTERNAL_MODULES;
+  const anchor = open.includes(INTERNAL_MODULES) ? MODULES : INTERNAL_MODULES;
   return {
     ...json,
     exports: Object.fromEntries(
@@ -86,7 +86,7 @@ export const withInternalsBlocked = (options: {
         .filter(([key]) => !open.includes(key))
         .flatMap(([key, value]): ReadonlyArray<[string, Schema.Json]> => [
           [key, value],
-          ...(key === before ? open.map((block): [string, null] => [block, null]) : []),
+          ...(key === anchor ? open.map((block): [string, null] => [block, null]) : []),
         ]),
     ),
   };

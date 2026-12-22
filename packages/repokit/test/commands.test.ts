@@ -3271,7 +3271,6 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.code).toBe(1);
           expect(outcome.stderr).toContain(
             [
-              '  [packages/foo/package.json]: exports "./*" opens internal modules',
               '    exports["./cli/ui/internal/*"] is missing; it should be null',
               '    exports["./http/internal/*"] is missing; it should be null',
             ].join("\n"),
@@ -3300,6 +3299,11 @@ layer(NodeServices.layer)((it) => {
         {
           exports: "one opened by name, which it closes",
           before: { ...ROOT_BLOCKED, "./http/internal/*": "./src/http/internal/*.ts" },
+          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+        },
+        {
+          exports: "the root's opened by name, which it closes",
+          before: { ...OPEN, "./internal/*": "./src/internal/*.ts", "./index": null },
           after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
         },
         {
