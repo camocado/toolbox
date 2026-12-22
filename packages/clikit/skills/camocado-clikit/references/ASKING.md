@@ -6,7 +6,7 @@ A **Question** is a prompt a command's handler asks, with `Ask`, when the flag o
 
 - **`--no-input` alone decides whether a run may ask.** `--json` changes only what is printed: a person at a terminal can answer a Question and get JSON. A run whose stdin or stdout isn't a terminal never asks, whatever its flags.
 - **A handler reads neither flag.** `Ask` and `Output.command` do.
-- **Every Question needs a flag or argument that answers it**, or an agent or CI can't run the command. `Ask` takes that parameter as `param`, so there is no asking without one.
+- **`Ask` takes the flag or argument that answers a Question as `param`**, so there is no asking without one, and an agent or CI can always run the command.
 - **When nobody can answer, the Question fails with a refusal**, which gives the whole command to run instead, with a placeholder for each value still missing, such as `todo rm <task> --auto-confirm`.
 
 ## Declaring the parameter

@@ -38,7 +38,7 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 
 ## Deleting
 
-`rk pkg rm`, `rk dep rm`, `rk ai-doc area rm` and `rk ai-doc clean` ask before they delete, so without a terminal they need `--auto-confirm`. A dry run doesn't ask.
+`rk pkg rm`, `rk dep rm`, `rk ai-doc area rm` and `rk ai-doc clean` ask before they delete. An area is a part of the Repo's work outside the code, such as `finance`, in `work/<area>/`, with AI docs, an inbox, an outbox and a temp folder of its own. All four ask, so without a terminal they need `--auto-confirm`. A dry run doesn't ask.
 
 - **See what would go first.** `rk ai-doc clean --dry-run` lists every file. `rk pkg rm` and `rk ai-doc area rm` name only the folder, so list what is in it yourself, with the files git ignores.
 - **Show the person that list before `rk ai-doc clean` or `rk ai-doc area rm`**, unless they asked for exactly that deletion. git ignores what is in inboxes, outboxes and temp folders, so nothing brings it back.

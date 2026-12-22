@@ -1,6 +1,6 @@
 # Commands
 
-Starting a CLI, writing its commands, their Results and errors, and bundling it. [examples/todo.ts](../examples/todo.ts) is the `todo` CLI's root command, [examples/bin.ts](../examples/bin.ts) runs it, and [examples/commands.ts](../examples/commands.ts) is a command with a Result, Advice and an error of its own.
+Starting a CLI, writing its commands, their Results and errors, and bundling it. [examples/todo.ts](../examples/todo.ts) is the `todo` CLI's root command, [examples/bin.ts](../examples/bin.ts) runs it, and [examples/commands.ts](../examples/commands.ts) is a command with a Result, Advice after it, and an error of its own.
 
 ## Who does what
 
@@ -17,8 +17,8 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 | To | Read |
 | --- | --- |
-| Start a CLI, or find its Root | `CliKit` |
-| Print a Result, and Advice after it | `Output` |
+| Start a CLI, or find the folder it shows paths from | `CliKit` |
+| Print a Result, and what to do next after it | `Output` |
 | Colour a Result's text by what it means | `Style` |
 | Ask for a missing value, or confirm | `Ask` and `Confirmation`, and [ASKING.md](ASKING.md) |
 | Change the blank lines and separator around Questions | `Spacing` |
@@ -41,7 +41,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 ## Results
 
-- **Return the Result and print nothing in the handler.** `Output.command` prints it once. A `Console.log` in a handler breaks `--json`, whose stdout holds one JSON value.
+- **A `Console.log` in a handler breaks `--json`**, whose stdout holds one JSON value: `Output.command` prints the Result once.
 - **A command that can end in more than one way returns a tagged union**, a case for each, as `RemoveResult` does in [examples/asking.ts](../examples/asking.ts), so `--json` tells them apart.
 - **What to do next is Advice**: lines about the Result, given to `Output.command` as `advice`. They go to stderr, after the Result.
 - **Style the text by what each piece means**, with `Style`: a name, an addition, a warning. Colour is off in a pipe and under `--json`.
@@ -50,8 +50,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 
 ## Errors
 
-- **Set `[CliError.userMessage]`** on every error a person can cause, as `InvalidTasks` does in [examples/commands.ts](../examples/commands.ts). An error without it prints as a crash, with a stack trace.
-- **That includes Effect's own errors.** A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
+- **`[CliError.userMessage]` goes on Effect's own errors too**, as on the CLI's, such as `InvalidTasks` in [examples/commands.ts](../examples/commands.ts). A file read fails with Effect's `PlatformError`, which has no `userMessage`: check that a file is there before you read it, or map the error to one of the CLI's own.
 - **The message is plain text**, never styled, and enough to act on alone: name the choices there are.
 - **Keep paths in the error's fields absolute.** CliKit takes the Root off when it prints the message.
 - **A failure is text on stderr, under `--json` too.** Leave errors out of the Result: a program reads the exit code first.

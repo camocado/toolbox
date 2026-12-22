@@ -141,8 +141,8 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
  * leaving the suggestion in.
  */
 const advice = Effect.fnUntraced(function* () {
-  const has = (yield* Repo.Repo).hasSkill(SKILL);
-  if (yield* Effect.orElseSucceed(has, () => false)) {
+  const lookup = (yield* Repo.Repo).hasSkill(SKILL);
+  if (yield* Effect.orElseSucceed(lookup, () => false)) {
     return [];
   }
   const { style, tag } = yield* PlanOutput.show;

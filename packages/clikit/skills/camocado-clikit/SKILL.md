@@ -7,7 +7,7 @@ description: "Building a CLI on @camocado/clikit (CliKit) and Effect's effect/cl
 
 `@camocado/clikit` is the base for a CLI on Effect's `effect/cli`. Effect parses the command line, prints help and errors, and runs the handler. CliKit adds what every command needs, so people, agents and CI can all run the CLI:
 
-- **A run mode for every command**: `--json` prints the command's Result as one JSON value, and `--no-input` never asks.
+- **A run mode for every command**: `--json` prints the command's Result, what it gives back when it succeeds, as one JSON value, and `--no-input` never asks.
 - **Questions** that ask for a flag or argument only when it wasn't given, and only when someone can answer.
 - **A Draft of file changes**, which gives every command that changes files a `--dry-run` that shows what a real run would do.
 - **Checks**, which change nothing and fail listing what is wrong, and fix what they can under `--fix`.
@@ -25,9 +25,9 @@ The examples here are one small CLI, `todo`, which keeps a list of tasks in `tod
 
 ## Rules for every command
 
-- **A command is Effect's**: `Command.make`, `Flag`, `Argument` and `Command.run` are in `effect/cli`. Effect keeps parsing, help, `--version`, printing errors and exit codes: leave them to it.
+- **A command is Effect's**: `Command.make`, `Flag`, `Argument` and `Command.run` are in `effect/cli`, and so are parsing, help, printing errors and exit codes.
 - **Import each module by its own path**, such as `@camocado/clikit/Draft`. `repo/`, `pack/` and `testing/` are submodules, never in the root.
-- **The handler returns its Result and prints nothing.** The **Result** is what a command gives back when it succeeds: `Output.command` prints it, as text, or as JSON under `--json`. A failure is never a Result.
+- **The handler returns its Result and prints nothing.** `Output.command` prints it, as text, or as JSON under `--json`. A failure is never a Result.
 - **Every error a person can cause sets `[CliError.userMessage]`**, with a plain-text message that says what to do. Without it, the error prints as a crash.
 - **Every write goes through the Draft**, and so does every read of a file the run may have changed.
 - **Ask only with `Ask`**, and give every Question a flag or argument that answers it.

@@ -8,14 +8,14 @@
       "sourceType": "github"
     },
     "camocado-clikit": {
-      "computedHash": "f31423772b0df6a082b40d0384d0a7cb37f4792311335f981f8118bfa22acc47",
+      "computedHash": "35a2137ae4a0e12472e7817ec6840b18220a2d711624d825bf7327223764ed79",
       "skillPath": "skills/camocado-clikit/SKILL.md",
       "source": "@camocado/clikit",
       "sourceType": "node_modules",
       "version": "0.0.0"
     },
     "camocado-repokit": {
-      "computedHash": "01293750f554563983d65d711206947ea099b5da22927ff5e1469bc7db85f8ef",
+      "computedHash": "7e2086f98119b55758abe90fc1f5b1a0e1fcc84c8e480d462451e219393a1a19",
       "skillPath": "skills/camocado-repokit/SKILL.md",
       "source": "@camocado/repokit",
       "sourceType": "node_modules",

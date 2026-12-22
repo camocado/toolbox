@@ -28,16 +28,16 @@ A **Public package** is published to npm under the Repo's Public scope, `publicS
 
 | Where | Held to |
 | --- | --- |
-| Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields, build and Usage docs its kind needs |
+| Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields, build and Usage docs its kind needs. Usage docs are the docs for agents a Public package ships, starting at `ai-docs/+router.md` |
 | Under `apps/` | It is private and has no `exports`, nothing depends on it, and its tests can import its modules as `#src/*` |
-| Anywhere else | A name no other package has, and no dependency on an App. The root's Repo dependencies must also be on packages there are |
+| Anywhere else | A name no other package has, and no dependency on an App. The root's Repo dependencies, those it declares with the `workspace:` protocol, must also be on packages there are |
 
 **`--fix` writes these again**, so change them by hand only to correct what they follow from, such as `private` or a dependency:
 
 - in any package: the `exports` entries that block `internal/`, and the `#src/*` import;
 - in a public one: where `exports` lead, the build and dev scripts, `publishConfig`, `engines`, the `files` entries its kind needs, though it keeps any you add, and the `LICENSE` and `license` the root has;
-- in a public Library: its Build references, the entries in its `tsconfig.build.json` for the public packages it builds against, and what its `tsconfig.build.json` emits;
-- in a public CLI: its `bin`, its Stub, the `bin/bin.mjs` that starts its bundle, and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
+- in a public Library: its Build references (the entries in its `tsconfig.build.json` for the public packages it builds against), and what that file emits;
+- in a public CLI: its `bin`, its Stub (`bin/bin.mjs`, which starts its bundle), and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
 
 **The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, its Usage docs, and a CLI's `vite.config.ts` once it is there.
 
