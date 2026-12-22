@@ -21,19 +21,7 @@
  */
 import * as path from "node:path";
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
-import * as Packages from "../packages.ts";
-
-/**
- * The `src/` that `filename` is in, when its package has public modules, as a
- * Library or a CLI does, and it isn't internal or a declaration file.
- */
-const publicSrcOf = (filename: string): string | undefined => {
-  const owner = Packages.ownerOf(path.dirname(filename));
-  if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
-  const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
-  if (root !== "src" || folders.includes("internal")) return undefined;
-  return Packages.listingOf(owner).kind === "app" ? undefined : path.join(owner, "src");
-};
+import * as Modules from "../modules.ts";
 
 /** The name a type, `typeof` or heritage reference starts from: `A` in `A.B.C`. */
 const rootOf = (node: ESTree.Node): string | undefined => {
@@ -101,7 +89,8 @@ export const rule = defineRule({
     };
     return {
       Program() {
-        src = publicSrcOf(context.filename);
+        const source = Modules.sourceAt(context.filename);
+        src = source?.isPublic === true ? source.src : undefined;
         internal.clear();
       },
       ImportDeclaration(node) {
