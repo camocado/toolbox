@@ -5,6 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Consumer from "@repo/release-check/Consumer";
 
@@ -130,6 +131,8 @@ const succeeds = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return ran;
 });
 
+const Codes = Schema.String.pipe(Schema.Array, Schema.fromJsonString);
+
 /** What importing each of `specifiers` in the consumer gives: `imported`, or the error's code. */
 const importing = Effect.fnUntraced(function* (specifiers: ReadonlyArray<string>) {
   const { node } = yield* Consumer.Consumer;
@@ -145,7 +148,7 @@ const importing = Effect.fnUntraced(function* (specifiers: ReadonlyArray<string>
     ].join("\n"),
   ]);
   expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-  return JSON.parse(result.stdout);
+  return yield* Schema.decodeEffect(Codes)(result.stdout);
 });
 
 /**
@@ -952,12 +955,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           const specifiers: Array<string> = [];
           for (const name of libraries) {
             const modules = (yield* filesUnder(path.join(root, "node_modules", name, "dist")))
-              .map((file) => file.replaceAll(path.sep, "/"))
+              .map((file) => file.split(path.sep).join("/"))
               .filter((file) => /(^|\/)internal\/.*\.js$/.test(file));
             expect(modules.length, name).toBeGreaterThan(0);
             specifiers.push(...modules.map((file) => `${name}/${file.slice(0, -3)}`));
           }
-          const codes: ReadonlyArray<string> = yield* importing(specifiers);
+          const codes = yield* importing(specifiers);
           expect(specifiers.map((specifier, index) => [specifier, codes[index]])).toEqual(
             specifiers.map((specifier) => [specifier, "ERR_PACKAGE_PATH_NOT_EXPORTED"]),
           );
