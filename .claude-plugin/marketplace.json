@@ -5,8 +5,8 @@
   "plugins": [
     {
       "name": "camocado-toolbox",
-      "source": "./packages/repokit",
-      "skills": ["./skill"]
+      "source": "./packages/repokit/skill",
+      "skills": ["./"]
     }
   ]
 }

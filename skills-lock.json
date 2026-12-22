@@ -7,6 +7,20 @@
       "source": "camocado/skills",
       "sourceType": "github"
     },
+    "camocado-clikit": {
+      "computedHash": "adcffeb9090ee5afb06e22d63153443508807f865df60da1be59bd701ecae399",
+      "skillPath": "skills/camocado-clikit/SKILL.md",
+      "source": "@camocado/clikit",
+      "sourceType": "node_modules",
+      "version": "0.0.0"
+    },
+    "camocado-repokit": {
+      "computedHash": "cc5d1aa4ad821f6c07024f9db975076d9a35f81a6068a174701fffcbf81f15b0",
+      "skillPath": "skills/camocado-repokit/SKILL.md",
+      "source": "@camocado/repokit",
+      "sourceType": "node_modules",
+      "version": "0.0.0"
+    },
     "code-review": {
       "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
       "computedHash": "4adcc25d4d4f82de3adf1c2aee1f8e4f541fadf605b6455181c4ff52ea545010",

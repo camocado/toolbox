@@ -28,6 +28,7 @@ import * as AiDocs from "./AiDocs.ts";
 import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
+import * as KeptFiles from "./internal/keptFiles.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
@@ -78,6 +79,13 @@ export interface Service {
     LoadError,
     Draft.Draft
   >;
+  /**
+   * Whether the skill `name` is in the Repo, in `.agents/skills/` or
+   * `.claude/skills/`. A skill installed for the user, outside it, isn't seen.
+   */
+  readonly hasSkill: (
+    name: string,
+  ) => Effect.Effect<boolean, PlatformError.PlatformError, Draft.Draft>;
   /** `TsCompiler.missing` at the root: those of `tools` that aren't installed. */
   readonly missingTools: (
     tools: ReadonlyArray<TsCompiler.Tool>,
@@ -478,6 +486,16 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),
     ),
+    hasSkill: Effect.fnUntraced(function* (name) {
+      const draft = yield* Draft.Draft;
+      for (const folder of KeptFiles.SKILL_FOLDERS) {
+        // Its SKILL.md, so a link left pointing at nothing doesn't count.
+        if (yield* draft.exists(path.join(root, folder, name, "SKILL.md"))) {
+          return true;
+        }
+      }
+      return false;
+    }),
     missingTools: (tools) =>
       TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),

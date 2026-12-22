@@ -33,6 +33,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
@@ -59,15 +60,15 @@ const add = Command.make(
 ).pipe(Command.withDescription("Add a task to todo.json"), DryRun.provide);
 
 // `CliKit.withRunMode` goes last: it adds `--json` and `--no-input` to every command.
-const cli = Command.make("todo").pipe(
-  Command.withSubcommands([add]),
-  Command.provide(Draft.layerFileSystem),
-  CliKit.withRunMode,
-);
+const cli = Command.make("todo").pipe(Command.withSubcommands([add]), CliKit.withRunMode);
 
+// The Draft, over the disk, and the platform go in the entry point, so a test can give its own.
 Command.run(cli, { version: "0.1.0" }).pipe(
-  Effect.provide(CliKit.layer()),
-  Effect.provide(NodeServices.layer),
+  Effect.provide(
+    Layer.mergeAll(CliKit.layer(), Draft.layerFileSystem).pipe(
+      Layer.provideMerge(NodeServices.layer),
+    ),
+  ),
   NodeRuntime.runMain,
 );
 ```
@@ -81,6 +82,8 @@ node todo.ts add "Ship it" --json
 ```
 
 The first prints what it would create and writes nothing. The second prints `[created] todo.json`. The third prints its Result as JSON.
+
+For a whole CLI on CliKit, with many commands, checks and tests, read [repokit's source](https://github.com/camocado/toolbox/tree/main/packages/repokit), the `rk` CLI.
 
 ## Modules
 
@@ -96,11 +99,37 @@ Three submodules are left out of the root, so a CLI that doesn't import one bund
 
 ## For agents
 
-This package ships docs for agents, for the version installed, at `node_modules/@camocado/clikit/ai-docs/+router.md`. A skill tells agents where they are, for every `@camocado/*` package:
+This package ships a skill for agents, `camocado-clikit`, for the version installed. Link it into your Repo with the skills CLI, from the root:
 
 ```sh
-vpx skills add camocado/toolbox
+npx skills sync -y
 ```
+
+`vpx` or `pnpm dlx` runs it as well. In a monorepo where only some packages depend on CliKit, add `-r`, so it looks in each package's dependencies too.
+
+The skill is a link into `node_modules`, so it changes with the package when you upgrade, with no new sync. A fresh clone has no links until the sync runs, so to have every clone get them, run it from the `prepare` script of the root `package.json`, in one of two ways.
+
+With `npx`, and nothing more to install:
+
+```json
+{
+  "scripts": {
+    "prepare": "npx skills sync -y --no-frozen-lockfile"
+  }
+}
+```
+
+Or with the skills CLI as a devDependency, `pnpm add -D skills`, so every clone runs the version the lockfile pins:
+
+```json
+{
+  "scripts": {
+    "prepare": "skills sync -y --no-frozen-lockfile"
+  }
+}
+```
+
+The sync writes `skills-lock.json`, with a hash of each skill: commit it. In CI the sync fails when the lock doesn't match the skills installed, as after an upgrade; `--no-frozen-lockfile` lets it update the lock instead.
 
 ## License
 

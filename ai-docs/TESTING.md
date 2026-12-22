@@ -12,11 +12,11 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
 | A module below the commands, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/Model.test.ts` |
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
-| The release check | The Public packages as npm ships them, installed in a throwaway Repo, and the toolbox skill as the skills CLI installs it | `packages/release-check/test/release.test.ts` |
+| The release check | The Public packages as npm ships them, installed in a throwaway Repo, the toolbox skill as the skills CLI installs it, and the Package skills as `skills sync` links them from the tarballs | `packages/release-check/test/release.test.ts` |
 
 **A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment for the file or for the import (see Held by lint).
 
-The tests in a package's Usage docs, such as `packages/clikit/ai-docs/test/todo.test.ts`, are examples that ship with it. `vpr test` runs them too, so the examples they drive are held to what they do, and not only to their types.
+The tests in a package's Usage docs or Package skill, such as `packages/clikit/skills/camocado-clikit/examples/todo/test/commands.test.ts`, are examples that ship with it. `vpr test` runs them too, so the examples they drive are held to what they do, and not only to their types.
 
 ## What a test checks
 

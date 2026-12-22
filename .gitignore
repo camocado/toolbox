@@ -23,3 +23,8 @@ ai-docs/_tmp/*
 !ai-docs/_tmp/.gitkeep
 ai-docs/_outbox/*
 !ai-docs/_outbox/.gitkeep
+
+# skills:start
+/.agents/skills/camocado-clikit
+/.agents/skills/camocado-repokit
+# skills:end

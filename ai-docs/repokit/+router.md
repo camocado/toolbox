@@ -10,4 +10,5 @@
 - [MARKDOWN.md](./MARKDOWN.md): `md check`, which files it reads and where their links may lead. Open before changing it.
 - [TOOLBOX-SKILL.md](./TOOLBOX-SKILL.md): the skill that leads agents in other Repos to the Usage docs, and how `skills add` offers it alone. Open before changing it, adding a Public package, or writing a skill in `.agents/skills/` by hand.
 - [Usage docs](../../packages/repokit/ai-docs/+router.md): repokit's, in the package, which ship with it, for agents running `rk` in another Repo. Open before changing a command's behaviour, and keep them in step.
+- [camocado-repokit](../../packages/repokit/skills/camocado-repokit/SKILL.md): repokit's Package skill, which ships with it, for agents running `rk` in another Repo. Open before changing a command's behaviour or a Finding, and keep it in step.
 <!-- /router -->
