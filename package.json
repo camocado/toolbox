@@ -19,6 +19,7 @@
     "@camocado/repokit": "workspace:*",
     "@effect/tsgo": "catalog:tooling",
     "@types/node": "catalog:tooling",
+    "skills": "catalog:tooling",
     "tsrs": "catalog:tooling",
     "vite": "catalog:tooling",
     "vite-plus": "catalog:tooling"
