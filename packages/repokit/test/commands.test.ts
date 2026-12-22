@@ -248,7 +248,7 @@ const git = (dir: string, ...args: ReadonlyArray<string>) =>
     Effect.flatMap((spawner) => spawner.exitCode(ChildProcess.make("git", args, { cwd: dir }))),
   );
 
-/** Makes `dir` a git repository, which `ai-doc check` asks for its files. */
+/** Makes `dir` a git repository, which `ai-doc check` and `md check` ask for its files. */
 const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
 /** Run the CLI on `args` over the Repo in memory. */
@@ -355,6 +355,39 @@ const problemsIn = (stderr: string) =>
 /** A settings file laid out by hand, with a comment and a key `rk` doesn't know. */
 const handWritten = (publicScope: string) =>
   `{\n\t// ours\n\t"publicScope": "${publicScope}",\n\t"privateScope": "@repo",\n\t"tsCompiler": "tsrs", "effectTsGo": true,\n\t"later": [1]\n}\n`;
+
+/** A Repo with `docs` in `ai-docs/`, and `others` anywhere, each by its path from there. */
+const repoWithDocs = (
+  docs: Readonly<Record<string, string>>,
+  options: {
+    readonly others?: Readonly<Record<string, string>>;
+    readonly ignored?: ReadonlyArray<string>;
+  } = {},
+) => {
+  const under = (dir: string, files: Readonly<Record<string, string>>) =>
+    Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
+  const { others = {}, ignored = [] } = options;
+  const files = {
+    ...TestRepo.EMPTY,
+    ...under(`${root}/ai-docs`, docs),
+    ...under(root, others),
+  };
+  return Effect.gen(function* () {
+    const { repo } = yield* inMemory({
+      files,
+      ignored: ignored.map((file) => `${root}/${file}`),
+    });
+    const draft = yield* draftFrom(TestDraft.layer({ files: { ...files, ...SET_UP } }));
+    return { service: repo.service, draft };
+  });
+};
+/** Run the check `args` name, and give each Finding's first line: its location and problem. */
+const findingsOf = Effect.fnUntraced(function* (repo: InMemory, args: ReadonlyArray<string>) {
+  const { code, stderr } = yield* run(repo, args);
+  const found = stderr.split("\n").filter((line) => line.startsWith("  ["));
+  expect(code).toBe(found.length === 0 ? 0 : 1);
+  return found.map((line) => line.trim());
+});
 
 layer(NodeServices.layer)((it) => {
   describe("init", () => {
@@ -921,6 +954,7 @@ layer(NodeServices.layer)((it) => {
       ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
       ["jsdoc", "check"],
       ["ai-doc", "check"],
+      ["md", "check"],
       ["ai-doc", "clean", "--tmp"],
       ["doctor"],
     ];
@@ -1474,9 +1508,12 @@ layer(NodeServices.layer)((it) => {
     const widget = "/repo/packages/widget";
     const create = (file: string) => ({ _tag: "Create", path: `${widget}/${file}` });
     /** Every file of a private Library. */
-    const created = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.library].map(
-      create,
-    );
+    const created = [
+      "package.json",
+      "tsconfig.json",
+      "README.md",
+      ...TestRepo.STARTER_FILES.library,
+    ].map(create);
     const dependencies = {
       peerDependencies: { effect: "catalog:peers" },
       devDependencies: {
@@ -1806,7 +1843,12 @@ layer(NodeServices.layer)((it) => {
         imports: { "#src/*": "./src/*.ts" },
         devDependencies: { "@camocado/clikit": "^0.0.0", ...dependencies.devDependencies },
       };
-      const privateFiles = ["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.cli];
+      const privateFiles = [
+        "package.json",
+        "tsconfig.json",
+        "README.md",
+        ...TestRepo.STARTER_FILES.cli,
+      ];
       const privateCli = {
         visibility: "private",
         files: privateFiles,
@@ -2254,8 +2296,27 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect.each([
+      { kind: "library", visibility: "private", name: "@repo/widget" },
+      { kind: "library", visibility: "public", name: "@acme/widget" },
+      { kind: "cli", visibility: "private", name: "@repo/widget" },
+      { kind: "cli", visibility: "public", name: "@acme/widget" },
+    ])(
+      "starts the README of a $visibility $kind with its name, and a hint no page shows",
+      ({ kind, visibility, name }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          const flags = ["--kind", kind, "--visibility", visibility];
+          const link = kind === "cli" ? ["--no-link"] : [];
+          const outcome = yield* run(repo, ["pkg", "add", "widget", ...flags, ...link]);
+          expect(outcome.code).toBe(0);
+          const readme = yield* repo.draft.readFileString("/repo/packages/widget/README.md");
+          expect(readme).toMatch(new RegExp(`^# ${name}\n\n<!-- .+ -->\n$`));
+        }),
+    );
+
     it.effect(
-      "writes a stub router for its Usage docs, linked from ai-docs/, as ai-doc check wants",
+      "writes a stub router for its Usage docs, linked from ai-docs/, as ai-doc check and md check want",
       () =>
         Effect.gen(function* () {
           const { commits, repo } = yield* inMemory();
@@ -2319,6 +2380,7 @@ layer(NodeServices.layer)((it) => {
             files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
           });
           expect((yield* run(after.repo, ["ai-doc", "check"])).stderr).toBe("");
+          expect((yield* run(after.repo, ["md", "check"])).stderr).toBe("");
         }),
     );
 
@@ -2569,7 +2631,7 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
-    it.effect("leaves pkg check and ai-doc check nothing to find", () =>
+    it.effect("leaves pkg check, ai-doc check and md check nothing to find", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
         expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
@@ -2584,6 +2646,7 @@ layer(NodeServices.layer)((it) => {
         for (const command of [
           ["pkg", "check"],
           ["ai-doc", "check"],
+          ["md", "check"],
         ]) {
           const outcome = yield* run(after.repo, command);
           expect({ command, stderr: outcome.stderr }).toEqual({ command, stderr: "" });
@@ -5025,47 +5088,15 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("ai-doc check", () => {
-    /** A Repo with `docs` in `ai-docs/`, and `others` anywhere, each by its path from there. */
-    const withDocs = (
-      docs: Readonly<Record<string, string>>,
-      options: {
-        readonly others?: Readonly<Record<string, string>>;
-        readonly ignored?: ReadonlyArray<string>;
-      } = {},
-    ) => {
-      const under = (dir: string, files: Readonly<Record<string, string>>) =>
-        Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
-      const { others = {}, ignored = [] } = options;
-      const files = {
-        ...TestRepo.EMPTY,
-        ...under(`${root}/ai-docs`, docs),
-        ...under(root, others),
-      };
-      return Effect.gen(function* () {
-        const { repo } = yield* inMemory({
-          files,
-          ignored: ignored.map((file) => `${root}/${file}`),
-        });
-        const draft = yield* draftFrom(TestDraft.layer({ files: { ...files, ...SET_UP } }));
-        return { service: repo.service, draft };
-      });
-    };
-    /** Run the check, and give each Finding's first line: its location and problem. */
-    const findingsIn = Effect.fnUntraced(function* (repo: InMemory) {
-      const { code, stderr } = yield* run(repo, ["ai-doc", "check"]);
-      const found = stderr.split("\n").filter((line) => line.startsWith("  ["));
-      expect(code).toBe(found.length === 0 ? 0 : 1);
-      return found.map((line) => line.trim());
-    });
+    const withDocs = repoWithDocs;
+    const findingsIn = (repo: InMemory) => findingsOf(repo, ["ai-doc", "check"]);
 
     it.effect("finding nothing exits 0 and says how many files it checked", () =>
       Effect.gen(function* () {
         const repo = yield* withDocs({ "A.md": "# A\n", "deep/er/B.md": "[a](../../A.md)\n" });
         const outcome = yield* run(repo, ["ai-doc", "check"]);
         expect(outcome.code).toBe(0);
-        expect(outcome.stdout).toBe(
-          "[pass] All 2 Markdown files have no broken links, skill names or routers",
-        );
+        expect(outcome.stdout).toBe("[pass] All 2 AI docs have no broken skill names or routers");
         expect(outcome.stderr).toBe("");
       }),
     );
@@ -5083,9 +5114,9 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const repo = yield* withDocs(
           {
-            "CLIKIT.md": "See [modules](./MODULE.md#names) and [[tddd]].\n",
+            "CLIKIT.md": "See [[tddd]].\n",
             "+router.md": block("- [CLIKIT.md](./CLIKIT.md): CliKit."),
-            "RELEASES.md": "![flow](./flow.png)\n",
+            "RELEASES.md": "",
           },
           { others: { ".agents/skills/tdd/SKILL.md": "" } },
         );
@@ -5097,79 +5128,18 @@ layer(NodeServices.layer)((it) => {
             "ERROR",
             "  [ai-docs/+router.md]: has no link to ./RELEASES.md",
             "    add one, saying what it holds and when to open it",
-            "  [ai-docs/CLIKIT.md]: links to ./MODULE.md#names, which doesn't exist",
-            "    point it at a file that exists, or remove it",
             "  [ai-docs/CLIKIT.md]: names the skill [[tddd]], which doesn't exist",
             "    name a skill that exists, or remove it",
-            "  [ai-docs/RELEASES.md]: shows the image ./flow.png, which doesn't exist",
-            "    point it at a file that exists, or remove it",
-            "  rk ai-doc check: 4 problems found",
+            "  rk ai-doc check: 2 problems found",
           ].join("\n"),
         );
       }),
     );
 
-    it.effect.each([
-      { in: "a heading", text: "# [x](./gone.md)" },
-      { in: "emphasis", text: "**_[x](./gone.md)_**" },
-      { in: "a nested list", text: "- a\n  - [x](./gone.md)" },
-      { in: "a quote", text: "> [x](./gone.md)" },
-      { in: "a table", text: "| a |\n| - |\n| [x](./gone.md) |" },
-      { in: "a title", text: '[x](./gone.md "Gone")' },
-      { in: "frontmatter's file", text: "---\nname: a\n---\n\n[x](./gone.md)" },
-      { in: "a link, twice", text: "[x](./gone.md) [y](./gone.md)" },
-    ])("finds a broken link in $in, once", ({ text }) =>
+    it.effect("leaves where a link or image leads to md check", () =>
       Effect.gen(function* () {
-        const repo = yield* withDocs({ "A.md": text });
-        expect(yield* findingsIn(repo)).toEqual([
-          "[ai-docs/A.md]: links to ./gone.md, which doesn't exist",
-        ]);
-      }),
-    );
-
-    it.effect.each([
-      { to: "a file beside it", text: "[x](./B.md) [x](B.md)" },
-      { to: "a file elsewhere in the Repo", text: "[x](../package.json)" },
-      { to: "a folder, with a slash and without", text: "[x](./_adrs/) [x](./_adrs)" },
-      { to: "a heading in a file", text: "[x](./B.md#part)" },
-      { to: "a heading alone", text: "[x](#part)" },
-      { to: "a path with a space", text: "[x](./my%20file.md) [x](<./my file.md>)" },
-      { to: "a path with a stray %", text: "[x](./100%.md)" },
-      { to: "a file git ignores", text: "[x](./_tmp/draft.md)" },
-      {
-        to: "the web",
-        text: "[x](https://a.dev/b.md) [x](//a.dev/b.md) <https://a.dev> https://a.dev",
-      },
-      { to: "another scheme", text: "[x](mailto:a@b.dev) [x](zed://file/gone.md)" },
-      { to: "a file, in inline code", text: "`[x](./gone.md)` `![x](./gone.png)`" },
-      { to: "a file, in a code block", text: "```md\n[x](./gone.md)\n```\n\n    [x](./gone.md)" },
-      { to: "a file, in a comment", text: "<!-- [x](./gone.md) -->" },
-    ])("takes a link to $to", ({ text }) =>
-      Effect.gen(function* () {
-        const repo = yield* withDocs(
-          {
-            "A.md": text,
-            "B.md": "",
-            "my file.md": "",
-            "100%.md": "",
-            "_adrs/0001-a.md": "",
-            "_tmp/draft.md": "[x](./gone.md)",
-          },
-          { ignored: ["ai-docs/_tmp/draft.md"] },
-        );
+        const repo = yield* withDocs({ "A.md": "[x](./gone.md) ![x](../../gone.png)" });
         expect(yield* findingsIn(repo)).toEqual([]);
-      }),
-    );
-
-    it.effect("finds a link that leads out of the Repo, whether or not it leads to a file", () =>
-      Effect.gen(function* () {
-        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/etc/hosts) [x](../)" });
-        yield* repo.draft.writeFileString("/out.md", "");
-        yield* repo.draft.writeFileString("/etc/hosts", "");
-        expect(yield* findingsIn(repo)).toEqual([
-          "[ai-docs/A.md]: links to ../../out.md, which is outside the repo",
-          "[ai-docs/A.md]: links to /etc/hosts, which is outside the repo",
-        ]);
       }),
     );
 
@@ -5341,6 +5311,202 @@ layer(NodeServices.layer)((it) => {
       );
     });
 
+    describe("scans", () => {
+      const broken = "[[gone]]";
+      const gone = (file: string) => `[${file}]: names the skill [[gone]], which doesn't exist`;
+      const elsewhere = {
+        ".agents/skills/tdd/SKILL.md": broken,
+        "README.md": broken,
+        "docs/A.md": broken,
+        "packages/a/B.md": broken,
+        "work/finance/E.md": broken,
+        "work/finance/_tmp/F.md": broken,
+        "work/finance/_outbox/G.md": broken,
+      };
+
+      it.effect(
+        "ai-docs/, each package's ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone",
+        () =>
+          Effect.gen(function* () {
+            const others = {
+              ...elsewhere,
+              "packages/a/ai-docs/C.md": broken,
+              "packages/tooling/b/ai-docs/H.md": broken,
+              "work/GLOSSARY.md": broken,
+              "work/_adrs/0001-a.md": broken,
+              "work/finance/_ai-docs/D.md": broken,
+            };
+            const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
+            expect(yield* findingsIn(repo)).toEqual(
+              [
+                "ai-docs/A.md",
+                "ai-docs/sub/B.md",
+                "packages/a/ai-docs/C.md",
+                "packages/tooling/b/ai-docs/H.md",
+                "work/GLOSSARY.md",
+                "work/_adrs/0001-a.md",
+                "work/finance/_ai-docs/D.md",
+              ].map(gone),
+            );
+          }),
+      );
+
+      it.effect("nothing in a Repo with neither ai-docs/ nor work/", () =>
+        Effect.gen(function* () {
+          const { "work/finance/E.md": _e, "work/finance/_tmp/F.md": _f, ...rest } = elsewhere;
+          const { "work/finance/_outbox/G.md": _g, ...others } = rest;
+          const repo = yield* withDocs({}, { others });
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+
+      it.effect("nothing, and runs no git, in a Repo with neither ai-docs/ nor work/", () =>
+        Effect.gen(function* () {
+          // Not a git repository, where git would fail.
+          const { run } = yield* repoOnRealDisk({ "README.md": broken });
+          expect((yield* run(["ai-doc", "check"])).code).toBe(0);
+        }),
+      );
+
+      it.effect("only Markdown files that are still there", () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs({ "A.md": broken, "a.ts": broken, "gone.txt": broken });
+          yield* repo.draft.remove("/repo/ai-docs/A.md");
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+    });
+
+    it.effect("takes no --fix", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({});
+        const outcome = yield* run(repo, ["ai-doc", "check", "--fix"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("--fix");
+      }),
+    );
+  });
+
+  describe("md check", () => {
+    const withDocs = repoWithDocs;
+    const findingsIn = (repo: InMemory) => findingsOf(repo, ["md", "check"]);
+
+    it.effect("finding nothing exits 0 and says how many files it checked", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs(
+          { "A.md": "[r](../README.md)\n" },
+          { others: { "README.md": "" } },
+        );
+        const outcome = yield* run(repo, ["md", "check"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("[pass] All 2 Markdown files have no broken links");
+        expect(outcome.stderr).toBe("");
+      }),
+    );
+
+    it.effect("--json gives the Result", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({ "A.md": "# A\n" });
+        const outcome = yield* run(repo, ["md", "check", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({ checked: 1 });
+      }),
+    );
+
+    it.effect("fails listing each broken link and image, and what to do about it", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({
+          "A.md": "See [modules](./MODULE.md#names).\n",
+          "B.md": "![flow](./flow.png)\n",
+        });
+        const outcome = yield* run(repo, ["md", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stdout).toBe("");
+        expect(outcome.stderr).toContain(
+          [
+            "ERROR",
+            "  [ai-docs/A.md]: links to ./MODULE.md#names, which doesn't exist",
+            "    point it at a file that exists, or remove it",
+            "  [ai-docs/B.md]: shows the image ./flow.png, which doesn't exist",
+            "    point it at a file that exists, or remove it",
+            "  rk md check: 2 problems found",
+          ].join("\n"),
+        );
+      }),
+    );
+
+    it.effect("leaves skill names and routers to ai-doc check", () =>
+      Effect.gen(function* () {
+        const others = { ".agents/skills/tdd/SKILL.md": "", "README.md": "[[gone]]" };
+        const repo = yield* withDocs({ "+router.md": "[[gone]]", "A.md": "" }, { others });
+        expect(yield* findingsIn(repo)).toEqual([]);
+      }),
+    );
+
+    it.effect.each([
+      { in: "a heading", text: "# [x](./gone.md)" },
+      { in: "emphasis", text: "**_[x](./gone.md)_**" },
+      { in: "a nested list", text: "- a\n  - [x](./gone.md)" },
+      { in: "a quote", text: "> [x](./gone.md)" },
+      { in: "a table", text: "| a |\n| - |\n| [x](./gone.md) |" },
+      { in: "a title", text: '[x](./gone.md "Gone")' },
+      { in: "frontmatter's file", text: "---\nname: a\n---\n\n[x](./gone.md)" },
+      { in: "a link, twice", text: "[x](./gone.md) [y](./gone.md)" },
+    ])("finds a broken link in $in, once", ({ text }) =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({ "A.md": text });
+        expect(yield* findingsIn(repo)).toEqual([
+          "[ai-docs/A.md]: links to ./gone.md, which doesn't exist",
+        ]);
+      }),
+    );
+
+    it.effect.each([
+      { to: "a file beside it", text: "[x](./B.md) [x](B.md)" },
+      { to: "a file elsewhere in the Repo", text: "[x](../package.json)" },
+      { to: "a folder, with a slash and without", text: "[x](./_adrs/) [x](./_adrs)" },
+      { to: "a heading in a file", text: "[x](./B.md#part)" },
+      { to: "a heading alone", text: "[x](#part)" },
+      { to: "a path with a space", text: "[x](./my%20file.md) [x](<./my file.md>)" },
+      { to: "a path with a stray %", text: "[x](./100%.md)" },
+      { to: "a file git ignores", text: "[x](./_tmp/draft.md)" },
+      {
+        to: "the web",
+        text: "[x](https://a.dev/b.md) [x](//a.dev/b.md) <https://a.dev> https://a.dev",
+      },
+      { to: "another scheme", text: "[x](mailto:a@b.dev) [x](zed://file/gone.md)" },
+      { to: "a file, in inline code", text: "`[x](./gone.md)` `![x](./gone.png)`" },
+      { to: "a file, in a code block", text: "```md\n[x](./gone.md)\n```\n\n    [x](./gone.md)" },
+      { to: "a file, in a comment", text: "<!-- [x](./gone.md) -->" },
+    ])("takes a link to $to", ({ text }) =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs(
+          {
+            "A.md": text,
+            "B.md": "",
+            "my file.md": "",
+            "100%.md": "",
+            "_adrs/0001-a.md": "",
+            "_tmp/draft.md": "[x](./gone.md)",
+          },
+          { ignored: ["ai-docs/_tmp/draft.md"] },
+        );
+        expect(yield* findingsIn(repo)).toEqual([]);
+      }),
+    );
+
+    it.effect("finds a link that leads out of the Repo, whether or not it leads to a file", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/etc/hosts) [x](../)" });
+        yield* repo.draft.writeFileString("/out.md", "");
+        yield* repo.draft.writeFileString("/etc/hosts", "");
+        expect(yield* findingsIn(repo)).toEqual([
+          "[ai-docs/A.md]: links to ../../out.md, which is outside the repo",
+          "[ai-docs/A.md]: links to /etc/hosts, which is outside the repo",
+        ]);
+      }),
+    );
+
     describe("a package's Usage docs, which ship in it", () => {
       it.effect("find a link that leaves the package, whether or not it leads to a file", () =>
         Effect.gen(function* () {
@@ -5361,7 +5527,7 @@ layer(NodeServices.layer)((it) => {
             "[packages/tooling/b/ai-docs/B.md]: links to ../../gone.md, which is outside the package",
             "[packages/tooling/b/ai-docs/B.md]: shows the image ../../../a/README.md, which is outside the package",
           ]);
-          const { stderr } = yield* run(repo, ["ai-doc", "check"]);
+          const { stderr } = yield* run(repo, ["md", "check"]);
           expect(stderr).toContain(
             "which is outside the package\n    point it at a file in the package, which is all that ships, or remove it",
           );
@@ -5375,8 +5541,10 @@ layer(NodeServices.layer)((it) => {
           doc: "packages/a/ai-docs/A.md",
         },
         {
-          name: "an ai-docs/ beside no manifest, deeper in a package",
-          others: { "packages/a/package.json": JSON.stringify({ name: "@acme/a" }) },
+          name: "an ai-docs/ deeper in a package, which it doesn't ship",
+          others: {
+            "packages/a/package.json": JSON.stringify({ name: "@acme/a", files: ["ai-docs/"] }),
+          },
           doc: "packages/a/test/fixtures/ai-docs/A.md",
         },
       ])("are not $name, which may link to the Repo's docs", ({ others, doc }) =>
@@ -5442,7 +5610,7 @@ layer(NodeServices.layer)((it) => {
             "[packages/a/ai-docs/A.md]: links to ../test/a.test.ts, which the package doesn't ship",
             "[packages/a/ai-docs/A.md]: links to ../test/, which the package doesn't ship",
           ]);
-          const { stderr } = yield* run(repo, ["ai-doc", "check"]);
+          const { stderr } = yield* run(repo, ["md", "check"]);
           expect(stderr).toContain(
             "which the package doesn't ship\n    point it at a file its files field lists, or add the file there",
           );
@@ -5469,51 +5637,103 @@ layer(NodeServices.layer)((it) => {
       );
     });
 
-    describe("scans", () => {
-      const broken = "[x](./gone.md)";
-      const gone = (file: string) => `[${file}]: links to ./gone.md, which doesn't exist`;
-      const elsewhere = {
-        "README.md": broken,
-        "docs/A.md": broken,
-        "packages/a/B.md": broken,
-        "work/finance/E.md": broken,
-        "work/finance/_tmp/F.md": broken,
-        "work/finance/_outbox/G.md": broken,
-      };
+    describe("a Markdown file a public package ships", () => {
+      /** A Repo with `packages/a`, of this manifest, whose `file` says `text`. */
+      const withFile = (options: {
+        readonly file: string;
+        readonly text: string;
+        readonly json: object;
+      }) =>
+        withDocs(
+          { "A.md": "" },
+          {
+            others: {
+              "packages/a/package.json": JSON.stringify({ name: "@acme/a", ...options.json }),
+              "packages/a/src/a.ts": "",
+              "packages/a/test/a.test.ts": "",
+              [`packages/a/${options.file}`]: options.text,
+            },
+          },
+        );
+      const files = ["src/", "docs/"];
 
-      it.effect(
-        "ai-docs/, each package's ai-docs/, and in work/ what areas share and each area's _ai-docs/, alone",
-        () =>
-          Effect.gen(function* () {
-            const others = {
-              ...elsewhere,
-              "packages/a/ai-docs/C.md": broken,
-              "packages/tooling/b/ai-docs/H.md": broken,
-              "work/GLOSSARY.md": broken,
-              "work/_adrs/0001-a.md": broken,
-              "work/finance/_ai-docs/D.md": broken,
-            };
-            const repo = yield* withDocs({ "A.md": broken, "sub/B.md": broken }, { others });
-            expect(yield* findingsIn(repo)).toEqual(
-              [
-                "ai-docs/A.md",
-                "ai-docs/sub/B.md",
-                "packages/a/ai-docs/C.md",
-                "packages/tooling/b/ai-docs/H.md",
-                "work/GLOSSARY.md",
-                "work/_adrs/0001-a.md",
-                "work/finance/_ai-docs/D.md",
-              ].map(gone),
-            );
-          }),
+      it.effect.each([
+        { name: "its README, whatever files says", file: "README.md" },
+        { name: "one files lists", file: "docs/GUIDE.md", up: "../" },
+      ])("is held to what ships: $name", ({ file, up = "./" }) =>
+        Effect.gen(function* () {
+          const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md)`;
+          const repo = yield* withFile({ file, text, json: { files } });
+          expect(yield* findingsIn(repo)).toEqual([
+            `[packages/a/${file}]: links to ${up}test/a.test.ts, which the package doesn't ship`,
+            `[packages/a/${file}]: links to ${up}../../ai-docs/A.md, which is outside the package`,
+          ]);
+        }),
       );
 
-      it.effect("nothing in a Repo with neither ai-docs/ nor work/", () =>
+      it.effect.each([
+        { name: "a private package's README", file: "README.md", json: { private: true, files } },
+        { name: "one a public package doesn't ship", file: "NOTES.md", json: { files } },
+      ])("isn't $name, which may link anywhere in the Repo", ({ file, json }) =>
         Effect.gen(function* () {
-          const { "work/finance/E.md": _e, "work/finance/_tmp/F.md": _f, ...rest } = elsewhere;
-          const { "work/finance/_outbox/G.md": _g, ...others } = rest;
-          const repo = yield* withDocs({}, { others });
+          const text = "[x](./test/a.test.ts) [x](../../ai-docs/A.md)";
+          const repo = yield* withFile({ file, text, json });
           expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+
+      it.effect("is the outer package's, for a fixture with a manifest of its own", () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs(
+            {},
+            {
+              others: {
+                "packages/a/package.json": JSON.stringify({ name: "@acme/a", files }),
+                "packages/a/test/a.test.ts": "",
+                "packages/a/test/fixtures/b/package.json": JSON.stringify({ name: "b" }),
+                "packages/a/test/fixtures/b/README.md": "[x](../../a.test.ts)",
+              },
+            },
+          );
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+      );
+    });
+
+    describe("scans", () => {
+      const broken = "[x](./gone.md)";
+
+      it.effect("every Markdown file but those in the skill folders and node_modules", () =>
+        Effect.gen(function* () {
+          const read = [
+            "README.md",
+            "ai-docs/A.md",
+            "docs/deep/B.md",
+            "packages/a/README.md",
+            "work/finance/C.md",
+          ];
+          const skipped = [
+            ".agents/skills/tdd/SKILL.md",
+            ".claude/skills/tdd/SKILL.md",
+            "docs/node_modules/x/README.md",
+            "docs/not-markdown.txt",
+            "node_modules/x/README.md",
+          ];
+          const others = Object.fromEntries([...read, ...skipped].map((file) => [file, broken]));
+          const repo = yield* withDocs({}, { others });
+          expect(yield* findingsIn(repo)).toEqual(
+            read.map((file) => `[${file}]: links to ./gone.md, which doesn't exist`),
+          );
+        }),
+      );
+
+      it.effect("a Repo with no ai-docs/, packages/ or work/", () =>
+        Effect.gen(function* () {
+          const { dir, run } = yield* repoOnRealDisk({ "README.md": broken });
+          yield* gitInit(dir);
+          const outcome = yield* run(["md", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toHaveLength(1);
         }),
       );
 
@@ -5523,8 +5743,6 @@ layer(NodeServices.layer)((it) => {
           Effect.gen(function* () {
             const { at, dir, fs, run } = yield* repoOnRealDisk({
               ".gitignore": "ai-docs/_tmp/*\n!ai-docs/_tmp/.gitkeep\n",
-              // No link to _tmp/: the .gitkeep git keeps there makes it a folder to link.
-              "ai-docs/+router.md": "[added](./added.md) [new](<./new é.md>)\n",
               "ai-docs/added.md": broken,
               "ai-docs/deleted.md": broken,
               "ai-docs/new é.md": broken,
@@ -5534,23 +5752,11 @@ layer(NodeServices.layer)((it) => {
             yield* gitInit(dir);
             yield* git(dir, "add", "ai-docs/added.md", "ai-docs/deleted.md");
             yield* fs.remove(at("ai-docs/deleted.md"));
-            const outcome = yield* run(["ai-doc", "check"]);
+            const outcome = yield* run(["md", "check"]);
             // Where each Finding is: their words are checked in the tests about them.
             const where = problemsIn(outcome.stderr).map((line) => line.replace(/\]: .*$/, "]"));
-            expect(where).toEqual([
-              "  [ai-docs/+router.md]",
-              "  [ai-docs/added.md]",
-              "  [ai-docs/new é.md]",
-            ]);
+            expect(where).toEqual(["  [ai-docs/added.md]", "  [ai-docs/new é.md]"]);
           }),
-      );
-
-      it.effect("nothing, and runs no git, in a Repo with neither ai-docs/ nor work/", () =>
-        Effect.gen(function* () {
-          // Not a git repository, where git would fail.
-          const { run } = yield* repoOnRealDisk({ "README.md": broken });
-          expect((yield* run(["ai-doc", "check"])).code).toBe(0);
-        }),
       );
 
       it.effect("only Markdown files that are still there", () =>
@@ -5565,7 +5771,7 @@ layer(NodeServices.layer)((it) => {
     it.effect("takes no --fix", () =>
       Effect.gen(function* () {
         const repo = yield* withDocs({});
-        const outcome = yield* run(repo, ["ai-doc", "check", "--fix"]);
+        const outcome = yield* run(repo, ["md", "check", "--fix"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("--fix");
       }),
@@ -6104,7 +6310,7 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("ai-doc check finds nothing once an area is added", () =>
+    it.effect("ai-doc check and md check find nothing once an area is added", () =>
       Effect.gen(function* () {
         const { dir, run } = yield* repoOnRealDisk({});
         yield* gitInit(dir);
@@ -6113,6 +6319,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(["ai-doc", "check", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({ checked: 6 });
+        expect((yield* run(["md", "check"])).stderr).toBe("");
       }),
     );
 
@@ -6331,7 +6538,7 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
-    it.effect("ai-doc check finds nothing once an area added is removed", () =>
+    it.effect("ai-doc check and md check find nothing once an area added is removed", () =>
       Effect.gen(function* () {
         const { dir, run } = yield* repoOnRealDisk({});
         yield* gitInit(dir);
@@ -6341,6 +6548,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(["ai-doc", "check", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({ checked: 4 });
+        expect((yield* run(["md", "check"])).stderr).toBe("");
       }),
     );
   });
@@ -6399,7 +6607,8 @@ layer(NodeServices.layer)((it) => {
             "(pkg)    [pass] All 2 packages are set up correctly in package.json and tsconfig.build.json",
             "(jsdoc)  [pass] All 3 examples in @acme/a typecheck",
             "(jsdoc)  [pass] 1 example in @acme/b typechecks",
-            "(ai-doc) [pass] No Markdown files to check",
+            "(ai-doc) [pass] No AI docs to check",
+            "(md)     [pass] No Markdown files to check",
           ]);
           expect(outcome.stderr).toBe("");
         }),
@@ -6423,6 +6632,7 @@ layer(NodeServices.layer)((it) => {
               ],
             },
             aiDocs: { checked: 0 },
+            markdown: { checked: 0 },
           });
         }),
       );
@@ -6459,26 +6669,28 @@ layer(NodeServices.layer)((it) => {
           ),
         );
         const { repo } = yield* inMemory({
-          files: { ...files, "/repo/ai-docs/A.md": "[b](./B.md)\n" },
+          files: { ...files, "/repo/ai-docs/+router.md": "[b](./B.md)\n" },
           overrides: { check: fixesAndReports },
         });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("(pkg)    [packages/foo/package.json]");
         expect(outcome.stderr).toContain("(jsdoc)  [.rk/settings.json]");
-        expect(outcome.stderr).toContain("(ai-doc) [ai-docs/A.md]");
+        expect(outcome.stderr).toContain("(ai-doc) [ai-docs/+router.md]");
+        expect(outcome.stderr).toContain("(md)     [ai-docs/+router.md]");
       }),
     );
 
-    it.effect("runs ai-doc check, and names it in its Findings", () =>
+    it.effect("runs ai-doc check and md check, and names each in its Findings", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
-          files: { ...TestRepo.EMPTY, "/repo/ai-docs/A.md": "[b](./B.md)\n" },
+          files: { ...TestRepo.EMPTY, "/repo/ai-docs/+router.md": "[b](./B.md)\n" },
         });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
         expect(problemsIn(outcome.stderr)).toEqual([
-          "  (ai-doc) [ai-docs/A.md]: links to ./B.md, which doesn't exist",
+          "  (ai-doc) [ai-docs/+router.md]: has no router block",
+          "  (md)     [ai-docs/+router.md]: links to ./B.md, which doesn't exist",
         ]);
       }),
     );
@@ -6514,6 +6726,7 @@ layer(NodeServices.layer)((it) => {
             "(jsdoc)",
             "(jsdoc)",
             "(ai-doc)",
+            "(md)",
           ]);
         }),
       );
@@ -6906,7 +7119,7 @@ layer(NodeServices.layer)((it) => {
         const { repo } = yield* inMemory({ files: TestRepo.EMPTY });
         const outcome = yield* run(repo, ["ai-doc", "check"], { colors: true });
         expect(outcome.code).toBe(0);
-        expect(outcome.stdout).toBe("[\x1b[32mpass\x1b[39m] No Markdown files to check");
+        expect(outcome.stdout).toBe("[\x1b[32mpass\x1b[39m] No AI docs to check");
       }),
     );
 
@@ -6940,7 +7153,7 @@ layer(NodeServices.layer)((it) => {
         const tools = [`  run    ${code("vp install")}`, `  run    ${code("vp fmt")}`];
         expect(added.stdout.split("\n")).toEqual([
           heading,
-          ...["package.json", "tsconfig.json", ...TestRepo.STARTER_FILES.library].map(
+          ...["package.json", "tsconfig.json", "README.md", ...TestRepo.STARTER_FILES.library].map(
             (file) => `  ${green("create")} ${code(`packages/widget/${file}`)}`,
           ),
           ...tools,
@@ -7035,6 +7248,8 @@ layer(NodeServices.layer)((it) => {
       { args: ["ai-doc", "area"], example: "rk ai-doc area rm finance" },
       { args: ["ai-doc", "area", "rm"], example: "rk ai-doc area rm finance --auto-confirm" },
       { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
+      { args: ["md"], example: "rk md check" },
+      { args: ["md", "check"], example: "rk md check --json" },
       { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
       { args: ["doctor"], example: "rk doctor --fix" },
       { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },

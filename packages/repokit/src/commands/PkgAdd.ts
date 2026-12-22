@@ -144,7 +144,7 @@ export const add = Command.make(
   ),
   Command.provideEffectDiscard((input) => Questions.checkGivenName(input)),
   Command.withDescription(
-    `Create a package of one kind, its config generated and its first source and tests copied, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,
+    `Create a package of one kind, its config generated, a README started for its author to write, and its first source and tests copied, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,
   ),
   Options.examples([
     {

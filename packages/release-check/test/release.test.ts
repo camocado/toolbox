@@ -286,18 +286,12 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
         }),
       );
 
-      it.effect("each carry a README, headed with the package's name", () =>
+      it.effect("each carry a README", () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const { root, packages } = yield* Consumer.Consumer;
+          const { packages } = yield* Consumer.Consumer;
           for (const name of packages) {
-            const readme = path.join(root, "node_modules", name, "README.md");
-            const text = (yield* fs.exists(readme)) ? yield* fs.readFileString(readme) : "";
-            expect({ name, heading: text.split("\n", 1)[0] }).toEqual({
-              name,
-              heading: `# ${name}`,
-            });
+            const readme = yield* installedHas({ name, dir: "README.md" });
+            expect({ name, readme }).toEqual({ name, readme: true });
           }
         }),
       );

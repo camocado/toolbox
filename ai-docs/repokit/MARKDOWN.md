@@ -1,0 +1,11 @@
+# Markdown
+
+## `md check`
+
+`md check` checks where the links and images in a Repo's Markdown lead, and nothing else (`repo/MarkdownLinks.ts`). It is apart from `ai-doc check` so that a Repo that keeps no AI docs can still run it, and so that each broken link is one Finding, from one command.
+
+- **It reads every Markdown file git doesn't ignore**, wherever it is, less those in `.agents/skills/` and `.claude/skills/`, which are often copied in from another Repo. It always runs git, where `ai-doc check` runs none in a Repo with no folder AI docs could be in. Both list files through `repo/internal/keptFiles.ts`.
+- **Only inline links are checked**, `[text](path)`: Effect's `MarkdownParser` reads a reference link as text. It gives no line for a link either, so a Finding quotes the link as written, to search for. A link to the web is never followed, and a `#heading` isn't looked for.
+- **A file a Public package ships links only to what ships with it.** A link from it elsewhere in the Repo, or to a file of the package its `files` field leaves out, resolves here and breaks once the package is installed, where an agent reads its README and Usage docs from `node_modules`. A full URL is the way to point at anything else. This replaced the release check's test on the tarballs, so a link is caught before it is packed.
+- **What a package ships is what CliKit's `repo/Packlist` says npm packs from its manifest**, and a folder ships when a file in it does. Its Usage docs count even when `files` leaves them out, which `pkg check` reports. A private package ships nothing, and a file a Public one doesn't ship, such as notes beside its tests, stays in the Repo, so either may link anywhere in it.
+- **A package is the outermost folder with a manifest under `packages/`**: a manifest deeper in one is a fixture or a template, which ships, or doesn't, with the package it is in.

@@ -860,8 +860,8 @@ export interface CreateInput {
 }
 
 /**
- * Plans a new package: its config, generated from its name, kind and
- * visibility, and the source and tests its kind starts with.
+ * Plans a new package: its config and README, generated from its name, kind
+ * and visibility, and the source and tests its kind starts with.
  *
  * **Details**
  *
@@ -926,6 +926,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const files = [
     ["package.json", jsonText(manifest)],
     ["tsconfig.json", jsonText(NewPackage.tsConfig({ base, kind }))],
+    ["README.md", NewPackage.readme(packageName)],
     ...Starters.filesFor({ starter, packageName, command: name }),
   ] as const;
   for (const [file, text] of files) {

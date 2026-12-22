@@ -212,7 +212,7 @@ const UNDESCRIBED =
   "rk listed this when it wrote this router: say what it holds and when to open it.";
 
 /**
- * `link` as a link's destination, percent-encoded, as `ai-doc check` decodes
+ * `link` as a link's destination, percent-encoded, as `md check` decodes
  * it: a file's name may have a space or a parenthesis, which would end one.
  */
 const destination = (link: string) =>

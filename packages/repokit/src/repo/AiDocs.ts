@@ -1,7 +1,7 @@
 /**
- * The rules of `ai-doc check`: what the AI docs point at is there, a package's
- * Usage docs point at nothing it doesn't ship, and each router links to what
- * is beside it. Where the AI docs are is a convention.
+ * The rules of `ai-doc check`: each skill the AI docs name is there, and each
+ * router links to what is beside it. Where the AI docs are is a convention.
+ * Where their links lead is `md check`'s, in `MarkdownLinks.ts`.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -10,11 +10,9 @@ import * as Path from "effect/Path";
 import * as PathFilter from "effect/PathFilter";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
-import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Clean from "./Clean.ts";
-import * as Manifest from "./Manifest.ts";
+import * as KeptFiles from "./internal/keptFiles.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Workspaces from "./Workspaces.ts";
 
@@ -37,9 +35,6 @@ export const PATTERNS = [
   `${WORK}/*/_ai-docs/*`,
 ];
 
-/** Where a Repo keeps its skills, each in a folder of its name. */
-const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
-
 /**
  * What `check` covered.
  */
@@ -47,8 +42,6 @@ export interface Checked {
   /** How many Markdown files it read. */
   readonly checked: number;
 }
-
-const isMarkdown = (file: string) => file.endsWith(".md");
 
 const aiDocsFilter = PathFilter.select(
   PATTERNS.map((pattern) => PathFilter.include(pattern, { dot: true, subtree: "inherit" })),
@@ -63,126 +56,9 @@ interface Doc {
   readonly location: string;
   /** The folder it is in, absolute. */
   readonly dir: string;
-  /**
-   * The package it ships in, when it is one's Usage docs: a link to what the
-   * package doesn't ship works here, and breaks once it is installed.
-   */
-  readonly shipsIn: Option.Option<Package>;
   readonly text: string;
   readonly pointers: Markdown.Pointers;
 }
-
-/**
- * The folder whose Usage docs `file`, from the root, may be: the one the
- * nearest `ai-docs/` above it is in, under `packages/`. None for a file
- * elsewhere. They are a package's Usage docs only when a public package's
- * `package.json` is in that folder (`packageAt`).
- */
-const usageDocsFolderOf = (file: string): Option.Option<string> => {
-  const folders = file.split("/").slice(0, -1);
-  return Array.findLastIndex(folders, (one) => one === AI_DOCS_FOLDER).pipe(
-    Option.filter((at) => folders[0] === Workspaces.MANAGED && at > 1),
-    Option.map((at) => folders.slice(0, at).join("/")),
-  );
-};
-
-/** A package whose Usage docs are checked. */
-interface Package {
-  /** Its folder, absolute. */
-  readonly dir: string;
-  /** Whether it ships `target`, absolute, under its folder: a folder ships when a file in it does. */
-  readonly ships: (target: string) => boolean;
-}
-
-/**
- * The public package in `dir`, from the root, as its manifest says npm packs
- * it; none when `dir` holds no manifest, or a private package's, which ships
- * nothing. One whose manifest can't be read packs every file. `files` is every
- * file that counts, from the root.
- */
-const packageAt = Effect.fnUntraced(function* (options: {
-  readonly root: string;
-  readonly dir: string;
-  readonly files: ReadonlyArray<string>;
-}) {
-  const { root, dir, files } = options;
-  const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
-  const manifest = path.join(root, dir, "package.json");
-  if (!(yield* draft.exists(manifest))) {
-    return Option.none<Package>();
-  }
-  const text = yield* draft.readFileString(manifest);
-  const decoded = Option.getOrElse(Manifest.parse(text), (): Manifest.Manifest => ({}));
-  if (decoded.private === true) {
-    return Option.none<Package>();
-  }
-  const packlist = Packlist.fromManifest(decoded);
-  const packs = (file: string) => packlist.includes(file.slice(dir.length + 1));
-  return Option.some<Package>({
-    dir: path.join(root, dir),
-    ships: (target) => {
-      const file = BuildConfig.toPosix({ path, relative: path.relative(root, target) });
-      return (
-        file === dir || packs(file) || files.some((one) => one.startsWith(`${file}/`) && packs(one))
-      );
-    },
-  });
-});
-
-/** Links and images lead to a file or folder in the Repo. */
-const checkPaths = Effect.fnUntraced(function* (options: {
-  readonly root: string;
-  readonly doc: Doc;
-}) {
-  const { root, doc } = options;
-  const { location, dir, shipsIn, pointers } = doc;
-  const draft = yield* Draft.Draft;
-  const findings = yield* Findings.Findings;
-  const path = yield* Path.Path;
-  const pointing = [
-    ...pointers.links.map((url) => ({ url, says: "links to" })),
-    ...pointers.images.map((url) => ({ url, says: "shows the image" })),
-  ];
-  for (const { url, says } of pointing) {
-    for (const to of Markdown.pathOf(url)) {
-      const target = path.resolve(dir, to);
-      // Outside the Repo, what is there differs by machine.
-      if (!AiDocsRouter.isWithin({ path, target, folder: root })) {
-        yield* findings.report({
-          location,
-          problem: `${says} ${url}, which is outside the repo`,
-          fix: Findings.manual("point it at a file that exists, or remove it"),
-        });
-      } else if (
-        Option.exists(
-          shipsIn,
-          ({ dir: folder }) => !AiDocsRouter.isWithin({ path, target, folder }),
-        )
-      ) {
-        yield* findings.report({
-          location,
-          problem: `${says} ${url}, which is outside the package`,
-          fix: Findings.manual(
-            "point it at a file in the package, which is all that ships, or remove it",
-          ),
-        });
-      } else if (!(yield* draft.exists(target))) {
-        yield* findings.report({
-          location,
-          problem: `${says} ${url}, which doesn't exist`,
-          fix: Findings.manual("point it at a file that exists, or remove it"),
-        });
-      } else if (Option.exists(shipsIn, ({ ships }) => !ships(target))) {
-        yield* findings.report({
-          location,
-          problem: `${says} ${url}, which the package doesn't ship`,
-          fix: Findings.manual("point it at a file its files field lists, or add the file there"),
-        });
-      }
-    }
-  }
-});
 
 /** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
 const checkSkills = Effect.fnUntraced(function* (options: {
@@ -252,7 +128,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
         const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
-      return !isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
+      return !KeptFiles.isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
@@ -269,14 +145,16 @@ const checkRouter = Effect.fnUntraced(function* (options: {
 /**
  * Checks every Markdown file `PATTERNS` cover, and reports what is wrong to
  * `Findings`. `keptFiles` is every file in the Repo git doesn't ignore, from
- * the root; it isn't run in a Repo with neither `ai-docs/` nor `work/`, which
- * needs no git.
+ * the root; it isn't run in a Repo with none of the folders AI docs are in,
+ * which needs no git.
  */
 export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
+  /** The Repo's root, absolute. */
   readonly root: string;
+  /** Every file in the Repo git doesn't ignore, from the root. */
   readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
 }) {
-  const { root, keptFiles } = options;
+  const { root } = options;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const inRoot = (file: string) => path.join(root, file);
@@ -285,40 +163,20 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
     return { checked: 0 } satisfies Checked;
   }
 
-  const files = yield* Effect.filter(
-    (yield* keptFiles)
-      .filter((file) => !file.split("/").includes("node_modules"))
-      // By code point, not locale, so the order is the same on every machine.
-      .toSorted(),
-    (file) => draft.exists(inRoot(file)),
-    { concurrency: 16 },
+  const files = yield* KeptFiles.present(options);
+  const docs = files.filter(KeptFiles.isMarkdown).filter(isAiDoc);
+  const folders = yield* Effect.filter(KeptFiles.SKILL_FOLDERS.map(inRoot), (folder) =>
+    draft.exists(folder),
   );
-  const docs = files.filter(isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(SKILL_FOLDERS.map(inRoot), (folder) => draft.exists(folder));
-
-  const packages = new Map<string, Option.Option<Package>>();
   for (const file of docs) {
     const location = inRoot(file);
-    const shipsIn = yield* usageDocsFolderOf(file).pipe(
-      Option.map((dir) =>
-        Effect.gen(function* () {
-          const known = packages.get(dir) ?? (yield* packageAt({ root, dir, files }));
-          packages.set(dir, known);
-          return known;
-        }),
-      ),
-      Effect.transposeOption,
-      Effect.map(Option.flatten),
-    );
     const text = yield* draft.readFileString(location);
     const doc: Doc = {
       location,
       dir: path.dirname(location),
-      shipsIn,
       text,
       pointers: Markdown.pointersIn(text),
     };
-    yield* checkPaths({ root, doc });
     yield* checkSkills({ folders, doc });
     if (path.basename(location) === AiDocsRouter.FILE) {
       yield* checkRouter({ doc, files: files.map(inRoot) });
