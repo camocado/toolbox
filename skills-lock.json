@@ -344,8 +344,8 @@
       "sourceType": "github"
     },
     "typescript": {
-      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
-      "computedHash": "d720396c008bac6955d55a71ff26185036cd226bd0ac1b435482ea27aabd1ca9",
+      "commit": "f0bfb9e1a5cdac39a67c6602ebbbdc65a49ac2e5",
+      "computedHash": "dc6a2c3207baf3e83ec7aa3888a2902e363c87feaeb022ff38bf6a0efd1226b8",
       "skillPath": "skills/stack-typescript/typescript/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

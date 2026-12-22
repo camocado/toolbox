@@ -2,12 +2,12 @@
 
 ## Public and internal modules
 
-A public module is the package's API: a file consumers import by name. In a `src/` and
-`src/internal/` layout, every top-level file in `src/` is one. An internal module is
-implementation shared by a few public modules, kept under `internal/` (or a `src/<dir>/internal/`)
-and out of the package's exports. A new file starts internal and becomes public when a consumer
-outside the package needs it. Testing is never the reason: a test reaches internal modules
-directly (see [`TSCONFIG.md`](./TSCONFIG.md)).
+A public module is something a caller names and uses: in a Library, a file consumers import by
+name. Every file outside an `internal/` folder is one. An internal module is how public modules do
+their work, kept under `src/internal/` or an area's `src/<area>/internal/`, and out of the
+package's exports. Which one a file is follows [Deciding where code goes](#deciding-where-code-goes).
+Testing is never the reason: a test reaches internal modules directly (see
+[`TSCONFIG.md`](./TSCONFIG.md)).
 
 An export that must stay in a public module without being API, such as one whose move to
 `internal/` would create an import cycle, carries `@internal`. A build config with
@@ -16,21 +16,25 @@ An export that must stay in a public module without being API, such as one whose
 
 ## File names
 
-A module's file name says whether it is public: PascalCase in `src/`, named for its namespace (`src/Draft.ts`, imported as `Draft`), and camelCase anywhere under `internal/`, as Effect's internal modules are, even when it holds a service or is imported as a namespace (`src/internal/repo/repoError.ts`, imported as `RepoError`). A folder under `internal/` is camelCase too. Entry points, `index.ts` and `bin.ts`, stay lowercase. A module that moves into or out of `internal/` is renamed to match, and so is its test.
+A module's file name says whether it is public: PascalCase in `src/`, named for its namespace (`src/Draft.ts`, imported as `Draft`), and camelCase anywhere under `internal/`, as Effect's internal modules are, even when it holds a service or is imported as a namespace (`src/repo/internal/pnpmPackages.ts`, imported as `PnpmPackages`). A folder under `internal/` is camelCase too. Entry points, `index.ts` and `bin.ts`, stay lowercase. A CLI's own modules are public modules too, PascalCase at the top of `src/` or of an area, though it exports none of them. A module that moves into or out of `internal/` is renamed to match, and so is its test.
 
 ## Deciding where code goes
 
-Code moves into `internal/` when all three hold:
+Ask in order. The first yes decides.
 
-1. Only the package's own modules use it.
-2. No public declaration's type names it.
-3. It is no use alone: it takes a hook only the package can supply, or it is one step of a public operation.
+1. **Does a public declaration's type name it?** Public: hiding it would break the published types.
+2. **Would two public modules import each other to use it?** Internal, so both import it instead of each other. Effect keeps its runtime core in `internal/`, so `Effect`, `Exit` and `Cause` never import one another.
+3. **Do several public modules use it to do their work?** Internal. Effect's glob matcher sits behind `FileSystem`, `Glob` and `PathFilter`.
+4. **Is it how one module works rather than what it offers**, something you could rewrite without any caller noticing, such as a parser, a codec, or the implementation a run picks? Internal, beside that module. Effect's `Base64` keeps its codec in `internal/base64.ts`.
+5. **Otherwise** callers name it and use it: public.
 
-A public declaration whose type names it makes it public, whatever else holds. An ordinary service layer that needs nothing from the package, such as a `Style.layer` reading the terminal, fails the third test and stays public.
+**Which `internal/`:** the one in the area whose modules use it, such as `repo/internal/`, or `src/internal/` when several areas do. The package's `exports` block every one.
+
+**When unsure:** a Library picks internal. Making an internal module public later is a minor release, and the reverse breaks consumers. A CLI or an app publishes no modules, so it has no such bias: go by the answers.
 
 A service whose implementation is picked per run splits three ways: the public module holds the service and what callers use, an internal module builds the implementation for the run, and the public module that wires the run calls it. Effect's `cli` does this with `CliOutput.Formatter`, `internal/formatter.ts` and `Command.run`.
 
-**Publish late.** Making an internal export public is a minor release; making a public one internal breaks consumers. A package that is an app or a CLI, with no library consumers yet, keeps everything internal but its entry point and what its tests and public types need. An extension API, such as one for plugins, is a deliberate set of modules designed for it, never the internals that happen to exist.
+**An extension API**, such as one for plugins, is a deliberate set of modules designed for it, never the internals that happen to exist.
 
 **Another package needs an internal.** The other package is a consumer, so in order of preference:
 
