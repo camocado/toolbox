@@ -19,12 +19,11 @@ import * as Modules from "../modules.ts";
 const REFERENCE = "node_modules/effect/src";
 
 /** The module paths an ID in `module` may start from. */
-const allowedModules = (module: Modules.Module): ReadonlyArray<string> =>
-  module.isPublic
-    ? [module.path]
-    : module.publicModules.size > 0
-      ? [...module.publicModules].toSorted()
-      : [module.namespace];
+const allowedModules = (module: Modules.Module): ReadonlyArray<string> => {
+  if (module.kind !== "library") return [module.namespace];
+  if (module.isPublic) return [module.path];
+  return module.publicModules.size > 0 ? [...module.publicModules].toSorted() : [module.namespace];
+};
 
 /** Whether `id` is `<prefix><Module>` or `<prefix><Module>/<Name>` for an allowed module. */
 const matches = (id: string, prefix: string, modules: ReadonlyArray<string>) =>

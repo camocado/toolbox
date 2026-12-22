@@ -1,10 +1,9 @@
 /**
  * The module a file is, in its package's `src/`: its path there, whether it
- * is one others import, and the package's other such modules. Those are a
- * Library's public modules: its files outside `internal/` that are no entry
- * point, whatever their case, which `unicorn/filename-case` checks. A package
- * that exports no modules has none others import, though a CLI's own modules
- * are public modules too.
+ * is public, and the package's public modules. Those are a Library's or a
+ * CLI's files outside `internal/` that are no entry point, whatever their
+ * case, which `unicorn/filename-case` checks. Others import only a Library's;
+ * an app has none.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -18,11 +17,13 @@ import * as Packages from "./packages.ts";
 export interface Module {
   /** The package's name. */
   readonly packageName: string;
+  /** The package's kind: others import a public module only of a Library. */
+  readonly kind: Packages.PackageKind;
   /** Its path under `src/`, with `/` and no extension: `Ask`, `cli/Prompt`, `internal/spacing`. */
   readonly path: string;
-  /** Whether it is a Library's public module. */
+  /** Whether it is one of the package's public modules. */
   readonly isPublic: boolean;
-  /** The Library's public modules, by path, as `path` gives them; none in any other package. */
+  /** The package's public modules, by path, as `path` gives them. */
   readonly publicModules: ReadonlySet<string>;
   /** The namespace it is imported as: `Spacing` for `internal/spacing.ts`. */
   readonly namespace: string;
@@ -80,11 +81,12 @@ export const moduleAt = (filename: string): Module | undefined => {
     .split(path.sep)
     .filter((folder) => folder !== ".");
   const modulePath = [...folders, name].join("/");
-  const modules = kind === "library" ? publicModulesIn(src) : new Set<string>();
+  const modules = kind === "app" ? new Set<string>() : publicModulesIn(src);
   return {
     packageName,
+    kind,
     path: modulePath,
-    isPublic: kind === "library" && !folders.includes("internal"),
+    isPublic: kind !== "app" && !folders.includes("internal"),
     publicModules: modules,
     namespace: name
       .split("-")
