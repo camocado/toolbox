@@ -8,6 +8,5 @@
 - [PROMPTING.md](./PROMPTING.md): asking for input. Open before a command asks anything.
 - [CHANGES.md](./CHANGES.md): changing files through the Draft, editing JSON, and checks with `--fix`. Open before a command writes a file or checks anything.
 - [REPO.md](./REPO.md): the `repo` submodule, primitives for a CLI that works in a Repo. Open before changing `src/repo/` or deciding whether code belongs there.
-- [Usage docs](../../packages/clikit/ai-docs/+router.md): CliKit's, in the package, which ship with it, for agents using it in another Repo. Open before changing what a module promises, and keep them in step.
 - [camocado-clikit](../../packages/clikit/skills/camocado-clikit/SKILL.md): CliKit's Package skill, which ships with it, for agents building a CLI on it in another Repo, with its examples. Open before changing what a module promises, and keep it in step.
 <!-- /router -->

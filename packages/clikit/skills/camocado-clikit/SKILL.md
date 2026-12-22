@@ -36,7 +36,7 @@ For a whole CLI on CliKit, with many commands, a Repo, checks and its tests, rea
 
 - **A command is Effect's**: `Command.make`, `Flag`, `Argument` and `Command.run` are in `effect/cli`, and so are parsing, help, printing errors and exit codes.
 - **Import each module by its own path**, such as `@camocado/clikit/Draft`. `repo/`, `pack/` and `testing/` are submodules, never in the root.
-- **The handler returns its Result and prints nothing.** `Output.command` prints it, as text, or as JSON under `--json`. A failure is never a Result.
+- **The handler returns its Result and prints nothing.** `Output.command` prints it, as text, or as JSON under `--json`, where stdout holds that one value, so a `Console.log` breaks it. A failure is never a Result.
 - **Every error a person can cause sets `[CliError.userMessage]`**, with a plain-text message that says what to do. Without it, the error prints as a crash.
 - **Every write goes through the Draft**, and so does every read of a file the run may have changed.
 - **Ask only with `Ask`**, and give every Question a flag or argument that answers it.

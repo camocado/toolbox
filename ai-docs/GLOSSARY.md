@@ -86,7 +86,7 @@ _Avoid_: published package, external package
 
 **Package skill**:
 The skill a Public package ships, for agents using it in another Repo. A package whose README is enough has none.
-_Avoid_: Usage docs, toolbox skill, consumer docs
+_Avoid_: consumer docs
 
 **Library**:
 A package other code imports: it ships one module for each of its own, with their types and source beside them.

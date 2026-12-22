@@ -381,14 +381,6 @@ const binScript = Effect.fnUntraced(function* (options: {
 });
 
 /**
- * This Repo's root: this module is at `packages/release-check/src`.
- *
- * @category getters
- * @since 1.0.0
- */
-export const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
-
-/**
  * What every throwaway Repo is set up from: the Public packages, packed once,
  * and `rk` installed alone.
  *
@@ -414,7 +406,8 @@ export class Packed extends Context.Service<
 const makePacked = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = repoRoot(path);
+  // This Repo's root: this module is at `packages/release-check/src`.
+  const root = path.resolve(import.meta.dirname, "../../..");
 
   const packages = yield* publicPackages(root);
   const tarballs = yield* pack(packages);

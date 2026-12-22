@@ -2,7 +2,7 @@
 
 What agents know about this repo and its code. Each entry says what it holds and when to open it.
 
-A package with docs of its own has a folder here, with its own `+router.md`. A Public package's Usage docs are in the package, in its own `ai-docs/`, which ships with it ([ADR-0007](./_adrs/0007-every-repo-has-one-layout.md)); nothing here ships, and a package's folder here links to them. TypeScript in a doc goes in a `.ts` file beside it, linked from the doc: `ai-docs/` is a workspace package, so `vpr check` typechecks and lints it. A package such code imports goes in `ai-docs/package.json`.
+A package with docs of its own has a folder here, with its own `+router.md`. What an agent needs to use a Public package in another Repo is in that package, in its README and, where that isn't enough, its Package skill, `skills/<name>/`, which ship with it ([ADR-0010](./_adrs/0010-a-package-ships-its-own-skill.md)); nothing here ships, and a package's folder here links to its skill, or to its README when it has none. TypeScript in a doc goes in a `.ts` file beside it, linked from the doc: `ai-docs/` is a workspace package, so `vpr check` typechecks and lints it. A package such code imports goes in `ai-docs/package.json`.
 
 What holds outside this repo goes in a skill, not here ([ADR-0009](./_adrs/0009-what-holds-elsewhere-goes-in-a-skill.md)).
 
