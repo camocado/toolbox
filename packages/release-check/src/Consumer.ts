@@ -182,8 +182,13 @@ const tempDirectory = Effect.fnUntraced(function* (prefix: string) {
   return yield* fs.realPath(dir);
 });
 
-/** Run one setup step, failing with its output when it exits non-zero. */
-const run = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) {
+/**
+ * Run one setup step, failing with its output when it exits non-zero.
+ *
+ * @category running
+ * @since 1.0.0
+ */
+export const run = Effect.fnUntraced(function* (command: ChildProcess.StandardCommand) {
   const result = yield* ran(command);
   if (result.exitCode !== 0) {
     return yield* StepFailed.make({
@@ -375,8 +380,13 @@ const binScript = Effect.fnUntraced(function* (options: {
   return path.join(installed, script);
 });
 
-/** This Repo's root: this module is at `packages/release-check/src`. */
-const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
+/**
+ * This Repo's root: this module is at `packages/release-check/src`.
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const repoRoot = (path: Path.Path) => path.resolve(import.meta.dirname, "../../..");
 
 /**
  * What every throwaway Repo is set up from: the Public packages, packed once,

@@ -8,7 +8,6 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
-import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Consumer from "@repo/release-check/Consumer";
 
 /**
@@ -18,7 +17,8 @@ import * as Consumer from "@repo/release-check/Consumer";
  * `node_modules`. The only tests that see what a consumer sees. The packages
  * are packed once, and the tests run at once: a test that only reads shares
  * one throwaway Repo, and a test that changes a Repo sets up its own, with
- * `ownRepo`.
+ * `ownRepo`. The toolbox skill is no part of them: it is installed from this
+ * Repo, with the skills CLI.
  */
 
 const consumer = Consumer.layer.pipe(Layer.provideMerge(NodeServices.layer));
@@ -241,25 +241,20 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
   "release check",
   (it) => {
     describe("the toolbox skill", () => {
-      /** This Repo, from which `vpx skills add camocado/toolbox` installs. */
-      const REPO = new URL("../../..", import.meta.url);
-      /** A new folder with every skill the skills CLI installs from this Repo, by its text. */
-      const installed = Effect.gen(function* () {
+      /** Installs every skill the skills CLI offers from this Repo into a new folder, and reads each. */
+      const installSkills = Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const repo = yield* path.fromFileUrl(REPO);
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "release-check-skill-" });
         const cli = path.join(import.meta.dirname, "../node_modules/skills/bin/cli.mjs");
-        const exitCode = yield* spawner.exitCode(
+        const repo = Consumer.repoRoot(path);
+        yield* Consumer.run(
           ChildProcess.make("node", [cli, "add", repo, "--yes", "--agent", "claude-code"], {
             cwd: dir,
             env: { DISABLE_TELEMETRY: "1" },
             extendEnv: true,
           }),
         );
-        expect(exitCode).toBe(0);
-        // Where it puts them depends on the agent: one of these leads to the other, or stands alone.
         const skills = path.join(dir, ".claude/skills");
         return yield* Effect.forEach(
           yield* fs.readDirectory(skills),
@@ -274,7 +269,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
 
       it.effect("is the only skill the skills CLI installs from this Repo", () =>
         Effect.gen(function* () {
-          const skills = yield* installed;
+          const skills = yield* installSkills;
           expect(skills.map(({ name }) => name)).toEqual(["camocado-toolbox"]);
         }),
       );
@@ -282,11 +277,20 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
       it.effect("names the Usage docs router of every Public package", () =>
         Effect.gen(function* () {
           const { packages } = yield* Consumer.Consumer;
-          const [skill] = yield* installed;
+          const [skill] = yield* installSkills;
           const named = skill?.text.match(/node_modules\/\S+\/ai-docs\/\+router\.md/g) ?? [];
           expect(named.toSorted()).toEqual(
             packages.map((name) => `node_modules/${name}/ai-docs/+router.md`).toSorted(),
           );
+        }),
+      );
+
+      it.effect("names every Public package in its description, which is what loads it", () =>
+        Effect.gen(function* () {
+          const { packages } = yield* Consumer.Consumer;
+          const [skill] = yield* installSkills;
+          const description = /^description: .*$/m.exec(skill?.text ?? "")?.[0] ?? "";
+          expect(packages.filter((name) => !description.includes(name))).toEqual([]);
         }),
       );
 
