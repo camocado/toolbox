@@ -7,8 +7,8 @@
  * `Context.Reference` is `"<package>/<Module>[/<Name>]"`. `<Module>` is the
  * module's path under `src/`:
  *
- * - in a public module, its own;
- * - in an internal module, a public module of the package it serves, as
+ * - in a Library's public module, its own;
+ * - in a Library's internal module, the public module it serves, as
  *   Effect's `internal/` declares `"effect/Clock"`, never the internal path;
  * - in a package that exports no modules, such as a CLI, the module's own
  *   namespace, without its source folder: `Members` for `repo/Members.ts`.
@@ -19,12 +19,11 @@ import * as Modules from "../modules.ts";
 const REFERENCE = "node_modules/effect/src";
 
 /** The module paths an ID in `module` may start from. */
-const allowedModules = (module: Modules.Module): ReadonlyArray<string> =>
-  module.isPublic
-    ? [module.path]
-    : module.publicModules.size > 0
-      ? [...module.publicModules].toSorted()
-      : [module.namespace];
+const allowedModules = (module: Modules.Module): ReadonlyArray<string> => {
+  if (module.kind !== "library") return [module.namespace];
+  if (module.isPublic) return [module.path];
+  return module.publicModules.size > 0 ? [...module.publicModules].toSorted() : [module.namespace];
+};
 
 /** Whether `id` is `<prefix><Module>` or `<prefix><Module>/<Name>` for an allowed module. */
 const matches = (id: string, prefix: string, modules: ReadonlyArray<string>) =>

@@ -37,9 +37,24 @@ export const segmentsIn = (owner: string, filename: string): ReadonlyArray<strin
   path.relative(owner, filename).split(path.sep);
 
 /**
+ * What a package is for, read from its `exports` and `bin`. Any kind may be
+ * public or private, which `published` says.
+ *
+ * - `library`: others import its modules. Its `exports` open one, which is
+ *   anything besides `./package.json`; an entry that is `null` opens nothing.
+ * - `cli`: it is run and never imported, and ships one bundle with every
+ *   dependency inside. It has a `bin`, and `./package.json` is the only entry
+ *   in its `exports`.
+ * - `app`: the rest. Nothing imports its modules, so it has no public ones.
+ *
+ * @internal
+ */
+export type PackageKind = "library" | "cli" | "app";
+
+/**
  * What the rules read of a `package.json`: its name, whether it is published,
- * has `exports`, exports modules or is a CLI, and the packages it lists, by
- * whether they install with it.
+ * which kind it is, and the packages it lists, by whether they install with
+ * it.
  *
  * @internal
  */
@@ -48,19 +63,8 @@ export interface PackageListing {
   readonly name: string | undefined;
   /** False for `"private": true`, which npm never publishes, so nobody installs it. */
   readonly published: boolean;
-  /** Whether it has an `exports` map, without which it has no public modules. */
-  readonly hasExports: boolean;
-  /**
-   * Whether its `exports` open anything besides `./package.json`. An entry
-   * that is `null` blocks a path, so it opens nothing.
-   */
-  readonly exportsModules: boolean;
-  /**
-   * Whether it is a CLI, run and never imported, which ships one bundle with
-   * every dependency inside: it has a `bin`, and `./package.json` is the only
-   * entry in its `exports`.
-   */
-  readonly isCli: boolean;
+  /** Whether it is a Library, a CLI or an app. */
+  readonly kind: PackageKind;
   /** Packages that install with it: `dependencies`, `peerDependencies` and `optionalDependencies`. */
   readonly shipped: ReadonlySet<string>;
   /** Packages only in `devDependencies`, which install for its own development alone. */
@@ -69,6 +73,16 @@ export interface PackageListing {
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+const kindOf = (fields: Record<string, unknown>): PackageKind => {
+  const { bin, exports } = fields;
+  if (!isRecord(exports)) return exports === undefined ? "app" : "library";
+  const opensModule = Object.entries(exports).some(
+    ([key, to]) => key !== "./package.json" && to !== null,
+  );
+  if (opensModule) return "library";
+  return bin !== undefined && Object.keys(exports).join() === "./package.json" ? "cli" : "app";
+};
 
 const listings = new Map<string, PackageListing>();
 
@@ -90,20 +104,11 @@ export const listingOf = (dir: string): PackageListing => {
         return isRecord(dependencies) ? Object.keys(dependencies) : [];
       }),
     );
-  const exports = fields["exports"];
-  const isCli =
-    fields["bin"] !== undefined &&
-    isRecord(exports) &&
-    Object.keys(exports).join() === "./package.json";
   const shipped = keysOf("dependencies", "peerDependencies", "optionalDependencies");
   const listing: PackageListing = {
     name: typeof name === "string" ? name : undefined,
     published: fields["private"] !== true,
-    hasExports: exports !== undefined,
-    exportsModules: isRecord(exports)
-      ? Object.entries(exports).some(([key, to]) => key !== "./package.json" && to !== null)
-      : exports !== undefined,
-    isCli,
+    kind: kindOf(fields),
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };

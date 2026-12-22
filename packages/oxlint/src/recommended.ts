@@ -42,8 +42,7 @@ export const recommended = {
     // A file that takes more than one export from a module of its own package imports it as
     // a namespace.
     "camocado/namespace-imports": "error",
-    // A public module's exported declarations name no type from an internal module, whose
-    // types the build strips from what ships.
+    // A public module's exported declarations name no type from an internal module.
     "camocado/no-internal-in-public-types": "error",
     // Every export of a public module, and the module's header, carries @since and a version.
     "camocado/since-tags": "error",

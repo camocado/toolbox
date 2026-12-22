@@ -6,7 +6,7 @@ const publicModule = library("src", "Errors.ts");
 const internalModule = library("src", "internal", "errors.ts");
 const testFile = library("test", "Errors.test.ts");
 
-/** A CLI: no public modules, and its errors still take the form. */
+/** A CLI: it exports no modules, and its errors still take the form. */
 const cli = Tester.inPackage({
   name: "@acme/tool",
   bin: { tool: "./bin/tool.mjs" },

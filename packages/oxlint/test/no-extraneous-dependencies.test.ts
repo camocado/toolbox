@@ -43,7 +43,7 @@ const binLibrary = Tester.inPackage({
   devDependencies: { effect: "catalog:effect" },
 })("src", "index.ts");
 
-/** Only `./package.json` in its `exports`, but no `bin`: a Library. */
+/** Only `./package.json` in its `exports`, but no `bin`: not a CLI, so it ships no bundle. */
 const binless = Tester.inPackage({
   name: "@acme/binless",
   exports: { "./package.json": "./package.json" },
@@ -152,7 +152,7 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
       errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],
     },
     {
-      // No bin is a Library too, whatever its exports.
+      // Without a bin it is no CLI, whatever its exports.
       code: `import { Effect } from "effect";`,
       filename: binless,
       errors: [{ messageId: "devOnly", data: { specifier: "effect", name: "effect" } }],

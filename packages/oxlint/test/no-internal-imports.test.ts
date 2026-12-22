@@ -13,6 +13,8 @@ const cli = Tester.inPackage({
   imports,
   exports: { "./package.json": "./package.json" },
 });
+/** A package that isn't a CLI but exports no module either. */
+const closed = Tester.inClosedPackage();
 const app = Tester.inPackage({ name: "@acme/app", private: true, imports });
 const testFile = library("test", "Draft.test.ts");
 const helper = library("test", "utils", "testRepo.ts");
@@ -25,10 +27,11 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
     // A package's public modules, by its name, and another package.
     { code: `import * as Draft from "@acme/a/Draft";`, filename: testFile },
     { code: `import { Effect } from "effect";`, filename: testFile },
-    // A package that exports no modules has no other way in: a CLI, whose
-    // exports is only its manifest, and a package with no exports at all.
+    // A package that exports no modules has no other way in: one whose exports
+    // is only its manifest, a CLI or not, and one with no exports at all.
     { code: `import * as Plan from "#src/Plan";`, filename: cli("test", "Plan.test.ts") },
     { code: `import * as Plan from "#src/repo/Plan";`, filename: cli("test", "utils", "plans.ts") },
+    { code: `import * as Plan from "#src/Plan";`, filename: closed("test", "Plan.test.ts") },
     { code: `import * as Page from "#src/Page";`, filename: app("test", "Page.test.ts") },
     // The test's own helpers and data.
     { code: `import * as TestRepo from "./utils/testRepo.ts";`, filename: testFile },

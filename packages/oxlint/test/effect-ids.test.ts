@@ -27,15 +27,24 @@ const prompt = library("src", "cli", "Prompt.ts");
 const internal = library("src", "internal", "spacing.ts");
 const testFile = library("test", "Ask.test.ts");
 
-/** A CLI: no public modules, so an internal one names its own. */
+/** A CLI: it exports no modules, so each names its own namespace. */
 const cli = withFiles(
   Tester.inPackage({
     name: "@acme/tool",
     bin: { tool: "./bin/tool.mjs" },
     exports: { "./package.json": "./package.json" },
   }),
-  ["src/internal/repo/members.ts"],
-)("src", "internal", "repo", "members.ts");
+  ["src/internal/repo/members.ts", "src/repo/Members.ts"],
+);
+const cliInternal = cli("src", "internal", "repo", "members.ts");
+const cliPublic = cli("src", "repo", "Members.ts");
+
+/** A package that isn't a CLI but exports no module either. */
+const closed = withFiles(Tester.inClosedPackage(), ["src/repo/Members.ts"])(
+  "src",
+  "repo",
+  "Members.ts",
+);
 
 const key = (id: string, expected: string) => ({ messageId: "key", data: { id, expected } });
 const typeId = (id: string, expected: string) => ({ messageId: "typeId", data: { id, expected } });
@@ -60,11 +69,14 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
       code: 'const Spacer = Context.Reference<Spacer>("@acme/a/Spacing/Spacer", { defaultValue });',
       filename: internal,
     },
-    // A CLI's internal module names its own namespace.
+    // A CLI's module names its own namespace, public or internal.
+    { code: 'const TypeId = "~@acme/tool/Members";', filename: cliPublic },
     {
       code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/Members") {}',
-      filename: cli,
+      filename: cliInternal,
     },
+    // So does a module of any package that exports only its manifest.
+    { code: 'const TypeId = "~@acme/closed/Members";', filename: closed },
     // Tests are left alone.
     {
       code: 'class EnvVar extends Context.Service<EnvVar, string>()("app/EnvVar") {}',
@@ -100,8 +112,13 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
     },
     {
       code: 'class Members extends Context.Service<Members, Service>()("@acme/tool/internal/repo/Members") {}',
-      filename: cli,
+      filename: cliInternal,
       errors: [key("@acme/tool/internal/repo/Members", "@acme/tool/Members")],
+    },
+    {
+      code: 'const TypeId = "~@acme/closed/repo/Members";',
+      filename: closed,
+      errors: [typeId("~@acme/closed/repo/Members", "~@acme/closed/Members")],
     },
   ],
 });

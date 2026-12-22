@@ -15,15 +15,19 @@ A package with `"private": true`, such as an app: nothing outside its Repo can i
 _Avoid_: internal package, local package
 
 **Library**:
-A package with `exports` that is not a CLI: others import its modules.
+A package whose `exports` open a module, which is anything besides `./package.json`: others import its modules. An entry that is `null` opens nothing.
 _Avoid_: lib, module package
 
 **CLI**:
 A package with a `bin` whose `exports` hold only `./package.json`: it is run, never imported, so it exports none of its modules.
 _Avoid_: tool, binary
 
+**App**:
+A package that is neither a Library nor a CLI: nothing imports its modules, so it has no public ones.
+_Avoid_: application, service
+
 **Public module**:
-A PascalCase file in a package's `src/`, outside any `internal/` folder, such as `src/Widget.ts`. In a Library, its exports are the API; a CLI's are for its own modules and tests, since it exports none.
+A file in a Library's or a CLI's `src/`, outside any `internal/` folder, that is no entry point, such as `src/Widget.ts`. Where it is decides that, not its name, though `unicorn/filename-case` has it named in PascalCase. In a Library, its exports are the API; a CLI's are for its own modules and tests, since it exports none.
 _Avoid_: entry, export module
 
 **Internal module**:

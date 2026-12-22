@@ -43,3 +43,10 @@ export const inPackage = (
   }
   return (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
 };
+
+/**
+ * A package, `@acme/closed`, that exports only its manifest and has no `bin`:
+ * neither a Library nor a CLI, so an app to the rules. Gives a path inside it.
+ */
+export const inClosedPackage = () =>
+  inPackage({ name: "@acme/closed", exports: { "./package.json": "./package.json" } });
