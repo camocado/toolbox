@@ -13,7 +13,7 @@ import * as Style from "@camocado/clikit/Style";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
-import { readTasks, Tasks } from "./commands.ts";
+import * as Commands from "./commands.ts";
 
 /**
  * The Repo at CliKit's Root, on the package managers this CLI supports: here
@@ -25,7 +25,7 @@ const RepoLive = Repo.layer.pipe(
 );
 
 const AllResult = Schema.Struct({
-  packages: Schema.Array(Schema.Struct({ name: Schema.String, tasks: Tasks })),
+  packages: Schema.Array(Schema.Struct({ name: Schema.String, tasks: Commands.Tasks })),
 });
 
 export const all = Command.make("all", {}, () =>
@@ -35,12 +35,15 @@ export const all = Command.make("all", {}, () =>
     // Every package, the root's first, with its manifest read through the Draft:
     // `manifest` holds the fields CliKit decodes, `json` the whole file.
     const packages = yield* repo.packages;
-    const found = yield* Effect.forEach(packages, ({ manifest, dir }) =>
-      Effect.map(readTasks(path.join(dir, "todo.json")), (tasks) => ({
-        // Its folder, from the root, for a package with no name.
-        name: manifest.name ?? path.relative(repo.root, dir),
-        tasks,
-      })),
+    const found = yield* Effect.forEach(
+      packages,
+      ({ manifest, dir }) =>
+        Effect.map(Commands.readTasks(path.join(dir, "todo.json")), (tasks) => ({
+          // Its folder, from the root, for a package with no name.
+          name: manifest.name ?? path.relative(repo.root, dir),
+          tasks,
+        })),
+      { concurrency: 4 },
     );
     return AllResult.make({ packages: found.filter(({ tasks }) => tasks.length > 0) });
   }).pipe(

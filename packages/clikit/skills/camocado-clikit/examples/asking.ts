@@ -15,7 +15,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
-import { readTasks, tasksFile } from "./commands.ts";
+import * as Commands from "./commands.ts";
 
 const TypeId = "~@acme/todo/Asking";
 
@@ -72,8 +72,8 @@ export const remove = Command.make(
   ({ task: provided, autoConfirm }) =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      const file = yield* tasksFile;
-      const tasks = yield* readTasks(file);
+      const file = yield* Commands.tasksFile;
+      const tasks = yield* Commands.readTasks(file);
 
       // Asks only when the argument wasn't given, and only when someone can
       // answer. Otherwise it fails, giving the whole command to run instead.

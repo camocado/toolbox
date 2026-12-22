@@ -39,6 +39,9 @@ export default {
   // Added to the preset's own plugins, which it keeps.
   plugins: ["import", "typescript"],
   jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }],
+  // The Package skills `skills sync` links in: each is linted in its package. Git ignores the
+  // links in `.agents/skills/`, but not what is behind `.claude/skills`, itself a link there.
+  ignorePatterns: [".agents/skills/**", ".claude/skills/**"],
   rules: {
     "vite-plus/prefer-vite-plus-imports": "error",
     // Owned here rather than in tsconfig: this is what Oxlint reads.

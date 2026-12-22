@@ -1,6 +1,6 @@
 # Commands
 
-Starting a CLI, writing its commands, their Results and errors, and bundling it. [examples/todo.ts](../examples/todo.ts) puts the `todo` CLI together, [examples/bin.ts](../examples/bin.ts) runs it, and [examples/commands.ts](../examples/commands.ts) is a command with a Result, Advice and an error of its own.
+Starting a CLI, writing its commands, their Results and errors, and bundling it. [examples/todo.ts](../examples/todo.ts) is the `todo` CLI's root command, [examples/bin.ts](../examples/bin.ts) runs it, and [examples/commands.ts](../examples/commands.ts) is a command with a Result, Advice and an error of its own.
 
 ## Who does what
 
@@ -35,8 +35,8 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 ## Putting the CLI together
 
 - **`CliKit.withRunMode` goes last on the root command**, so its flags reach every subcommand. A command that asks doesn't compile without it.
-- **The CLI's own services go on the root command, with `Command.provide`**, as the Draft does in [examples/todo.ts](../examples/todo.ts). A failure building one then prints like any other error. A service only one command needs goes on that command, as the Repo does in [examples/repo.ts](../examples/repo.ts).
-- **`CliKit.layer` and the platform go around the program `Command.run` returns.** Keep the platform in the entry point alone, so a test can run the same program on a scripted terminal.
+- **The CLI's own services go on the root command, with `Command.provide`**, as the Draft does in [examples/bin.ts](../examples/bin.ts). A failure building one then prints like any other error. A service only one command needs goes on that command, as the Repo does in [examples/repo.ts](../examples/repo.ts).
+- **`CliKit.layer` and the platform go around the program `Command.run` returns**, in one `Effect.provide`. Keep the platform in the entry point alone, so a test can run the same commands on a scripted terminal.
 - **The Root is the folder the CLI shows paths relative to**: the one it was run in, or, given `CliKit.layer({ rootMarker })`, the nearest one holding that file, such as `pnpm-workspace.yaml`. Give a marker when the CLI works on a project from anywhere inside it. Read it as `CliKit.Root`.
 
 ## Results

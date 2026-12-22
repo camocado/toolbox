@@ -42,7 +42,9 @@ export const Tasks = Schema.Array(Schema.String);
 
 /** `todo.json` in the Root, absolute. */
 export const tasksFile = Effect.gen(function* () {
-  return (yield* Path.Path).join(yield* CliKit.Root, "todo.json");
+  const path = yield* Path.Path;
+  const root = yield* CliKit.Root;
+  return path.join(root, "todo.json");
 });
 
 /** The tasks in `file`: none when it is missing. */
@@ -66,7 +68,9 @@ export const list = Command.make("list", {}, () =>
   Effect.gen(function* () {
     // The handler returns its Result and prints nothing: a `Console.log` here
     // would put text on stdout, where `--json` promises one JSON value.
-    return ListResult.make({ tasks: yield* readTasks(yield* tasksFile) });
+    const file = yield* tasksFile;
+    const tasks = yield* readTasks(file);
+    return ListResult.make({ tasks });
   }).pipe(
     Output.command({
       result: ListResult,
@@ -76,7 +80,9 @@ export const list = Command.make("list", {}, () =>
       // What to do next goes to stderr, after the Result, under `--json` too.
       advice: ({ tasks }) =>
         Effect.map(Style.Style, (style) =>
-          tasks.length === 0 ? [`[${style.info("next")}] add one: ${style.code("todo add <task>")}`] : [],
+          tasks.length === 0
+            ? [`[${style.info("next")}] add one: ${style.code("todo add <task>")}`]
+            : [],
         ),
     }),
   ),

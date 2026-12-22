@@ -5,22 +5,26 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
+import * as Command from "effect/cli/Command";
 import * as TestTerminal from "effect/testing/TestTerminal";
+import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
-import { program } from "./todo.ts";
+import * as Todo from "../todo.ts";
 
 const cwd = "/repo";
 const file = "/repo/todo.json";
 
-/** Runs `todo` over the Draft the test gives, so the test can read what it wrote. */
-const run = (options: TestCli.Options) =>
-  Effect.gen(function* () {
-    const draft = yield* Draft.Draft;
-    return yield* TestCli.run(program(Layer.succeed(Draft.Draft, draft)), { cwd, ...options });
-  });
+/**
+ * What `bin.ts` runs, short of the platform and the Draft: each test gives its
+ * own Draft, and reads what the run wrote from it.
+ */
+const program = Command.run(Todo.cli.pipe(CliKit.withRunMode), { version: Todo.version }).pipe(
+  Effect.provide(CliKit.layer()),
+);
+
+const run = (options: TestCli.Options) => TestCli.run(program, { cwd, ...options });
 
 /** A Draft whose `todo.json` holds `tasks`. */
 const holding = (tasks: ReadonlyArray<string>) =>

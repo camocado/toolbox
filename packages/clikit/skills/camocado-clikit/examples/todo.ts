@@ -1,37 +1,18 @@
 /**
- * The `todo` CLI put together, short of the platform: the entry point,
- * `bin.ts`, runs it on Node, and the tests on a scripted terminal.
+ * The `todo` CLI's root command, with its subcommands. The entry point,
+ * `bin.ts`, runs it on Node over the disk, and the tests run it on a scripted
+ * terminal over files in memory.
  */
-import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
-import * as CliKit from "@camocado/clikit/CliKit";
-import type * as Draft from "@camocado/clikit/Draft";
-import { remove } from "./asking.ts";
-import { add, check } from "./changes.ts";
-import { list } from "./commands.ts";
-import { all } from "./repo.ts";
+import * as Asking from "./asking.ts";
+import * as Changes from "./changes.ts";
+import * as Commands from "./commands.ts";
+import * as Repo from "./repo.ts";
 
-/**
- * The root command, over `draft`: the disk's when it runs, one in memory in a
- * test.
- */
-export const make = <E, R>(draft: Layer.Layer<Draft.Draft, E, R>) =>
-  Command.make("todo").pipe(
-    Command.withSubcommands([list, add, remove, check, all]),
-    // The CLI's own services go on the root command, so a failure building
-    // one prints like any other error.
-    Command.provide(draft),
-    // Last, so `--json` and `--no-input` reach every subcommand. A command
-    // that asks doesn't compile without it.
-    CliKit.withRunMode,
-  );
+/** The version `--version` prints. */
+export const version = "0.1.0";
 
-/** What the entry point runs, short of the platform. */
-export const program = <E, R>(draft: Layer.Layer<Draft.Draft, E, R>) =>
-  Command.run(make(draft), { version: "0.1.0" }).pipe(
-    // Without a `rootMarker`, the Root is the folder the CLI runs in. Give one,
-    // such as "pnpm-workspace.yaml", for a CLI that works on a project from
-    // anywhere inside it.
-    Effect.provide(CliKit.layer()),
-  );
+/** The root command, short of the Draft and the run mode, which whoever runs it adds. */
+export const cli = Command.make("todo").pipe(
+  Command.withSubcommands([Commands.list, Changes.add, Asking.remove, Changes.check, Repo.all]),
+);

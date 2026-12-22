@@ -12,7 +12,7 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
-import { readTasks, Tasks, tasksFile } from "./commands.ts";
+import * as Commands from "./commands.ts";
 
 export const add = Command.make(
   "add",
@@ -20,10 +20,10 @@ export const add = Command.make(
   ({ task }) =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      const file = yield* tasksFile;
+      const file = yield* Commands.tasksFile;
       // Reads and writes both go through the Draft: its reads see what this
       // run changed, and none of its writes happen in a dry run.
-      const tasks = yield* readTasks(file);
+      const tasks = yield* Commands.readTasks(file);
       if (!(yield* draft.exists(file))) {
         yield* draft.writeFileString(file, "[]\n");
       }
@@ -41,12 +41,12 @@ export const add = Command.make(
   // The handler takes the same path with and without `--dry-run`.
 ).pipe(Command.withDescription("Add a task to todo.json"), DryRun.provide);
 
-const isTasks = Schema.is(Tasks);
+const isTasks = Schema.is(Commands.Tasks);
 
 const rules = Effect.fnUntraced(function* () {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
-  const file = yield* tasksFile;
+  const file = yield* Commands.tasksFile;
 
   // The fix is the check: it runs every time, and there is a Finding only
   // when it changes the file. Nothing tests for the problem apart from it.

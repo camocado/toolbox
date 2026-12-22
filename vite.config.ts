@@ -1,4 +1,4 @@
-import { defineConfig } from "vite-plus";
+import { configDefaults, defineConfig } from "vite-plus";
 import lint from "./oxlint.config.ts";
 
 export default defineConfig({
@@ -6,6 +6,10 @@ export default defineConfig({
     ignorePatterns: ["**/*.md"],
   },
   lint,
+  test: {
+    // The Package skills `skills sync` links in: each is tested in its package.
+    exclude: [...configDefaults.exclude, ".agents/skills/**", ".claude/skills/**"],
+  },
   run: {
     cache: true,
     tasks: {

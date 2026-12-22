@@ -1,19 +1,19 @@
 # Testing a CLI
 
-Test a CLI through its commands, as a person runs them: the output, the exit code, the files changed and the questions asked. `@camocado/clikit/testing` runs it in-process, over files in memory and a terminal the test scripts. [examples/todo.test.ts](../examples/todo.test.ts) tests the `todo` CLI, with `@effect/vitest`.
+Test a CLI through its commands, as a person runs them: the output, the exit code, the files changed and the questions asked. `@camocado/clikit/testing` runs it in-process, over files in memory and a terminal the test scripts. [examples/test/todo.test.ts](../examples/test/todo.test.ts) tests the `todo` CLI, with `@effect/vitest`.
 
 ## Running a command
 
 `TestCli.run(program, { args, cwd, terminal })` runs `program`, the one the entry point runs, short of the platform, and gives back the exit code, stdout, stderr, how the program ended and what each Question drew.
 
-- **Build the program as the entry point does**, from one function both call, as `program` in [examples/todo.ts](../examples/todo.ts) is. A test then runs the CLI the bin runs, with only the Draft and the platform swapped.
+- **Build the program as the entry point does**, from the same root command, as the test does from `cli` in [examples/todo.ts](../examples/todo.ts). It then runs the commands the bin runs, with only the Draft and the platform its own.
 - **Give the platform to the tests, never to the program**, with `layer(NodeServices.layer)` around them: on the program, it takes the place of the scripted terminal and arguments.
 - **A run that fails doesn't fail the test**, so assert on `code`.
 - **`cwd` is the folder the run starts in**, and so the Root, unless the CLI gives a `rootMarker`.
 
 ## Files
 
-- **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it to the test, and give the program the same Draft, so the test can read what the run wrote.
+- **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it around the run, and leave it off the program, so the test reads what the run wrote from the same Draft.
 - **A dry run is tested by reading the files after it**, which hold what they did before.
 
 ## Questions
