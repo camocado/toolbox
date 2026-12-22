@@ -4,13 +4,11 @@
  */
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Command from "effect/cli/Command";
-import { greet } from "./commands/greet.ts";
+import { greet } from "./commands/Greet.ts";
 
 /**
  * The CLI. `CliKit.withRunMode` goes last: it adds `--json` and `--no-input`
  * to every command.
- *
- * @internal
  */
 export const cli = Command.make("mycli").pipe(
   Command.withDescription("An example CLI"),

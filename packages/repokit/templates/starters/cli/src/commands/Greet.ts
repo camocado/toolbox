@@ -19,7 +19,7 @@ interface Greeting extends Schema.Schema.Type<typeof Greeting> {}
 
 const text = ({ greeting }: Greeting) => Effect.succeed([greeting]);
 
-/** @internal */
+/** The `greet` command. */
 export const greet = Command.make(
   "greet",
   { name: Argument.String("name").pipe(Argument.withDescription("Who to greet")) },
