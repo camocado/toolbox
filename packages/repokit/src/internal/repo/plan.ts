@@ -372,7 +372,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     });
     if (Packages.isPrivate(member)) {
       yield* Effect.forEach(privateLeftovers(member, path), findings.report, { concurrency: 1 });
-      yield* blockInternals(manifest);
+      yield* blockInternals({ member, manifest });
       // One without exports, such as a folder of docs, has no modules to reach.
       if ("exports" in member.json) {
         yield* addSourceImports(manifest);
@@ -459,14 +459,19 @@ const licenseRules = Effect.fnUntraced(function* (options: {
   }
 });
 
-/** Fixes a manifest whose `exports` open every internal module. */
-const blockInternals = (manifest: string) =>
-  Effect.flatMap(Findings.Findings, (findings) =>
-    findings.fix(
-      'exports "./*" opens every internal module',
-      PackageJson.edit(manifest, InternalExports.withInternalsBlocked),
-    ),
+/** Fixes a manifest whose `exports` open an `internal/` folder, the root's or an area's. */
+const blockInternals = Effect.fnUntraced(function* (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+}) {
+  const { member, manifest } = options;
+  const findings = yield* Findings.Findings;
+  const areas = yield* InternalExports.areaBlocks(member.dir);
+  yield* findings.fix(
+    'exports "./*" opens internal modules',
+    PackageJson.edit(manifest, (json) => InternalExports.withInternalsBlocked({ json, areas })),
   );
+});
 
 /** Fixes a manifest whose tests can't import its modules as `#src/*`. */
 const addSourceImports = (manifest: string) =>
@@ -626,7 +631,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const findings = yield* Findings.Findings;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  yield* blockInternals(manifest);
+  yield* blockInternals({ member, manifest });
   const rules = [
     ["exports lead to src/, not to the build in dist/", PublishFields.withExportsInDist],
     [
@@ -727,7 +732,7 @@ export interface Checked {
  * **Details**
  *
  * A package with `exports` has the `#src/*` import its tests use, and one that
- * exports `./*` blocks `./internal/*`. A public Library's `exports` lead to
+ * exports `./*` blocks `./internal/*` and each area's `internal/`. A public Library's `exports` lead to
  * its build in `dist/`, with no `publishConfig` swap, and it carries repokit's
  * defaults and a compiler build config with references to the public
  * packages it builds against. A public CLI lists CliKit, whose Pack options

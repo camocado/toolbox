@@ -3206,7 +3206,7 @@ layer(NodeServices.layer)((it) => {
           imports: IMPORTS,
         }),
         finds: [
-          '  [packages/foo/package.json]: exports "./*" opens every internal module',
+          '  [packages/foo/package.json]: exports "./*" opens internal modules',
           '    exports["./internal/*"] is missing; it should be null',
         ],
       },
@@ -3246,6 +3246,123 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    describe("an area's internal/", () => {
+      const file = (at: string) => ({ [`/repo/packages/foo/src/${at}`]: "" });
+      const OPEN = { ...EXPORTS, "./*": "./src/*.ts" };
+      const ROOT_BLOCKED = { ...OPEN, "./internal/*": null, "./index": null };
+      const AREAS = {
+        ...file("Draft.ts"),
+        ...file("internal/json.ts"),
+        ...file("http/Client.ts"),
+        ...file("http/internal/parser.ts"),
+        ...file("cli/ui/internal/deep/spacing.ts"),
+      };
+
+      it.effect("is a Finding when ./* opens it, naming each entry to add", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.privatePackage("foo", { exports: ROOT_BLOCKED, imports: IMPORTS }),
+              ...AREAS,
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            [
+              '  [packages/foo/package.json]: exports "./*" opens internal modules',
+              '    exports["./cli/ui/internal/*"] is missing; it should be null',
+              '    exports["./http/internal/*"] is missing; it should be null',
+            ].join("\n"),
+          );
+          expect(problemsIn(outcome.stderr)).toHaveLength(1);
+        }),
+      );
+
+      const AREAS_BLOCKED = [
+        ["./internal/*", null],
+        ["./cli/ui/internal/*", null],
+        ["./http/internal/*", null],
+      ];
+
+      it.effect.each([
+        {
+          exports: "the root's blocked, after it",
+          before: ROOT_BLOCKED,
+          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+        },
+        {
+          exports: "none blocked, after ./*",
+          before: { ...OPEN, "./index": null },
+          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+        },
+        {
+          exports: "one opened by name, which it closes",
+          before: { ...ROOT_BLOCKED, "./http/internal/*": "./src/http/internal/*.ts" },
+          after: [...Object.entries(OPEN), ...AREAS_BLOCKED, ["./index", null]],
+        },
+        {
+          exports: "one blocked already, which stays where it is",
+          before: { "./http/internal/*": null, ...ROOT_BLOCKED },
+          after: [
+            ["./http/internal/*", null],
+            ...Object.entries(OPEN),
+            ["./internal/*", null],
+            ["./cli/ui/internal/*", null],
+            ["./index", null],
+          ],
+        },
+      ])("is blocked by --fix, keeping every other key in place: $exports", ({ before, after }) =>
+        Effect.gen(function* () {
+          const { repo, manifest } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.privatePackage("foo", { exports: before, imports: IMPORTS }),
+              ...AREAS,
+            },
+          });
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          // As entries, since their order is part of what is kept.
+          expect(Object.entries((yield* manifest("packages/foo")).exports)).toEqual(after);
+          expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);
+        }),
+      );
+
+      it.effect("is left alone when exports name each module", () =>
+        Effect.gen(function* () {
+          const exports = { ...EXPORTS, "./http/Client": "./src/http/Client.ts" };
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.privatePackage("foo", { exports, imports: IMPORTS }),
+              ...AREAS,
+            },
+          });
+          expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);
+        }),
+      );
+
+      it.effect("is blocked in a public Library too, whose exports lead to its build", () =>
+        Effect.gen(function* () {
+          const exports = { ...EXPORTS, ".": "./dist/index.js", "./*": "./dist/*.js" };
+          const { repo, manifest } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.publicPackage("c", { json: { exports } }),
+              "/repo/packages/c/src/http/internal/parser.ts": "",
+            },
+          });
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          expect((yield* manifest("packages/c")).exports).toEqual({
+            ...exports,
+            "./internal/*": null,
+            "./http/internal/*": null,
+          });
+        }),
+      );
+    });
+
     it.effect("gives a public package's exports a Finding for each rule they break, in order", () =>
       Effect.gen(function* () {
         const exports = { ...EXPORTS, "./*": "./src/*.ts" };
@@ -3257,7 +3374,7 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(1);
         const problems = outcome.stderr.split("\n").filter((line) => line.startsWith("  ["));
         expect(problems).toEqual([
-          '  [packages/c/package.json]: exports "./*" opens every internal module',
+          '  [packages/c/package.json]: exports "./*" opens internal modules',
           "  [packages/c/package.json]: exports lead to src/, not to the build in dist/",
           "  [packages/c/package.json]: publishConfig swaps what a Library runs, which runs here as on npm",
           "  [packages/c/package.json]: tests can't import its modules as #src/*",
