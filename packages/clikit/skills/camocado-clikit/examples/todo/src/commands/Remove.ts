@@ -1,5 +1,5 @@
 /**
- * Asking: `todo rm [task]` asks for the task when it isn't given, confirms,
+ * `todo rm [task]` asks for the task when it isn't given, confirms,
  * and then removes it through the Draft. Its Result has a case for each way it
  * can end.
  */
@@ -15,9 +15,9 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Json from "@camocado/clikit/Json";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
-import * as Commands from "./commands.ts";
+import * as Tasks from "../internal/tasks.ts";
 
-const TypeId = "~@acme/todo/Asking";
+const TypeId = "~@repo/todo/Remove";
 
 /** The task given isn't in `todo.json`. */
 export class TaskNotFound extends Schema.TaggedError<TaskNotFound>(`${TypeId}/TaskNotFound`)(
@@ -66,14 +66,15 @@ const taskArgument = Argument.String("task").pipe(
   Ask.ifMissing,
 );
 
+/** The `rm` command. */
 export const remove = Command.make(
   "rm",
   { task: taskArgument, autoConfirm: Confirmation.flag, dryRun: DryRun.flag },
   ({ task: provided, autoConfirm }) =>
     Effect.gen(function* () {
       const draft = yield* Draft.Draft;
-      const file = yield* Commands.tasksFile;
-      const tasks = yield* Commands.readTasks(file);
+      const file = yield* Tasks.file;
+      const tasks = yield* Tasks.read(file);
 
       // Asks only when the argument wasn't given, and only when someone can
       // answer. Otherwise it fails, giving the whole command to run instead.

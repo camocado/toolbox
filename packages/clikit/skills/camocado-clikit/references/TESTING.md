@@ -1,12 +1,13 @@
 # Testing a CLI
 
-Test a CLI through its commands, as a person runs them: the output, the exit code, the files changed and the questions asked. `@camocado/clikit/testing` runs it in-process, over files in memory and a terminal the test scripts. [examples/test/todo.test.ts](../examples/test/todo.test.ts) tests the `todo` CLI, with `@effect/vitest`.
+Test a CLI through its commands, as a person runs them: the output, the exit code, the files changed and the questions asked. `@camocado/clikit/testing` runs it in-process, over files in memory and a terminal the test scripts. [commands.test.ts](../examples/todo/test/commands.test.ts) tests the `todo` CLI, with `@effect/vitest`.
 
 ## Running a command
 
 `TestCli.run(program, { args, cwd, terminal })` runs `program`, the one the entry point runs, short of the platform, and gives back the exit code, stdout, stderr, how the program ended and what each Question drew.
 
-- **Build the program as the entry point does**, from the same root command, as the test does from `cli` in [examples/todo.ts](../examples/todo.ts). It then runs the commands the bin runs, with only the Draft and the platform its own.
+- **Build the program as the entry point does**, from the same root command, `cli` in [Cli.ts](../examples/todo/src/Cli.ts). It then runs the commands the bin runs, with only the Draft and the platform its own.
+- **Import the CLI's modules as `#src/<path>`**, such as `#src/Cli`, never by a relative path into `src/`. A CLI exports nothing, so a test reaches it through its commands, never an `internal/` module.
 - **Give the platform to the tests, never to the program**, with `layer(NodeServices.layer)` around them: on the program, it takes the place of the scripted terminal and arguments.
 - **A run that fails doesn't fail the test**, so assert on `code`.
 - **`cwd` is the folder the run starts in**, and so the Root, unless the CLI gives a `rootMarker`.

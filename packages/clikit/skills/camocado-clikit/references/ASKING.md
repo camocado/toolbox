@@ -1,6 +1,6 @@
 # Asking
 
-A **Question** is a prompt a command's handler asks, with `Ask`, when the flag or argument that answers it wasn't given. [examples/asking.ts](../examples/asking.ts), `todo rm`, asks for a task, then confirms.
+A **Question** is a prompt a command's handler asks, with `Ask`, when the flag or argument that answers it wasn't given. [Remove.ts](../examples/todo/src/commands/Remove.ts), `todo rm`, asks for a task, then confirms.
 
 ## Run modes
 

@@ -1,6 +1,6 @@
 /**
- * Testing: the `todo` CLI run in-process with `TestCli.run`, as its entry
- * point runs it, over files in memory and a terminal the test scripts.
+ * The `todo` CLI run in-process with `TestCli.run`, as its entry point runs
+ * it, over files in memory and a terminal the test scripts.
  */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
@@ -11,7 +11,8 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
-import * as Todo from "../todo.ts";
+// oxlint-disable-next-line no-restricted-imports -- The example has no package.json of its own, so no `#src/*` import: in a CLI of your own, import `#src/Cli`.
+import { cli } from "../src/Cli.ts";
 
 const cwd = "/repo";
 const file = "/repo/todo.json";
@@ -20,9 +21,7 @@ const file = "/repo/todo.json";
  * What `bin.ts` runs, short of the platform and the Draft: each test gives its
  * own Draft, and reads what the run wrote from it.
  */
-const program = Command.run(Todo.cli.pipe(CliKit.withRunMode), { version: Todo.version }).pipe(
-  Effect.provide(CliKit.layer()),
-);
+const program = Command.run(cli, { version: "0.0.0" }).pipe(Effect.provide(CliKit.layer()));
 
 const run = (options: TestCli.Options) => TestCli.run(program, { cwd, ...options });
 

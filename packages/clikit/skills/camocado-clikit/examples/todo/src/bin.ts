@@ -1,0 +1,28 @@
+#!/usr/bin/env node
+/**
+ * The executable: the CLI in `Cli.ts`, run on Node, over the disk. A CLI's
+ * Vite config bundles it from here.
+ *
+ * @since 1.0.0
+ */
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Command from "effect/cli/Command";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
+import { cli } from "./Cli.ts";
+
+Command.run(cli, { version: "0.1.0" }).pipe(
+  // Without a `rootMarker`, the Root is the folder the CLI runs in. Give one,
+  // such as "pnpm-workspace.yaml", for a CLI that works on a project from
+  // anywhere inside it. The Draft and the platform go here, and only here, so a
+  // test gives its own: files in memory, and a terminal it scripts.
+  Effect.provide(
+    Layer.mergeAll(CliKit.layer(), Draft.layerFileSystem).pipe(
+      Layer.provideMerge(NodeServices.layer),
+    ),
+  ),
+  NodeRuntime.runMain,
+);

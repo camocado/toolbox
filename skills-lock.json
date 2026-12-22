@@ -8,7 +8,7 @@
       "sourceType": "github"
     },
     "camocado-clikit": {
-      "computedHash": "35a2137ae4a0e12472e7817ec6840b18220a2d711624d825bf7327223764ed79",
+      "computedHash": "71d5c41f68406d4d23816b79c065b197e11c13c4281b2344ce0a497899d0f44c",
       "skillPath": "skills/camocado-clikit/SKILL.md",
       "source": "@camocado/clikit",
       "sourceType": "node_modules",

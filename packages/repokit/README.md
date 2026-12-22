@@ -77,12 +77,24 @@ npx skills sync -y
 
 `vpx` or `pnpm dlx` runs it as well. In a monorepo where only some packages depend on repokit, add `-r`, so it looks in each package's dependencies too.
 
-The skill is a link into `node_modules`, so it changes with the package when you upgrade, with no new sync. A fresh clone has no links until the sync runs, so to have every clone get them, run it from the `prepare` script of the root `package.json`:
+The skill is a link into `node_modules`, so it changes with the package when you upgrade, with no new sync. A fresh clone has no links until the sync runs, so to have every clone get them, run it from the `prepare` script of the root `package.json`, in one of two ways.
+
+With `npx`, and nothing more to install:
 
 ```json
 {
   "scripts": {
     "prepare": "npx skills sync -y"
+  }
+}
+```
+
+Or with the skills CLI as a devDependency, `pnpm add -D skills`, so every clone runs the version the lockfile pins:
+
+```json
+{
+  "scripts": {
+    "prepare": "skills sync -y"
   }
 }
 ```

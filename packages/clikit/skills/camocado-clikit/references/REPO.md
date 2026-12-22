@@ -1,6 +1,6 @@
 # Working in a Repo
 
-A **Repo** is the repository a CLI works in: one root, its packages, and how they depend on each other. `@camocado/clikit/repo` holds what a CLI that works in one needs, whatever that Repo's own conventions. Use these modules rather than reading `pnpm-workspace.yaml` or walking folders yourself. [examples/repo.ts](../examples/repo.ts), `todo all`, lists the tasks of every package.
+A **Repo** is the repository a CLI works in: one root, its packages, and how they depend on each other. `@camocado/clikit/repo` holds what a CLI that works in one needs, whatever that Repo's own conventions. Use these modules rather than reading `pnpm-workspace.yaml` or walking folders yourself. [All.ts](../examples/todo/src/commands/All.ts), `todo all`, lists the tasks of every package.
 
 ## Which module to read
 

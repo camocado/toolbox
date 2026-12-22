@@ -1,6 +1,6 @@
 # Changing files and checking
 
-[examples/changes.ts](../examples/changes.ts) has `todo add`, which writes a file, and `todo check`, a check with `--fix`.
+[Add.ts](../examples/todo/src/commands/Add.ts), `todo add`, writes a file, and [Check.ts](../examples/todo/src/commands/Check.ts), `todo check`, is a check with `--fix`.
 
 ## The Draft
 
@@ -22,7 +22,7 @@ The **Draft** holds the changes a command makes to files until it commits them: 
 
 - **`Json.edit` changes a JSON file**, with or without comments, and rewrites only what changed. `JSON.stringify` through `writeFileString` loses the comments and layout.
 - **Give back a new value.** The function you pass gets the file's value and returns the one it should have. Return the same value to change nothing: that is also why a value changed in place writes nothing.
-- **What it reads is any JSON.** Narrow it before using it, as `isTasks` does in [examples/changes.ts](../examples/changes.ts).
+- **What it reads is any JSON.** Narrow it before using it, as `isTasks` does in [Check.ts](../examples/todo/src/commands/Check.ts).
 
 ## Checks
 

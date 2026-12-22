@@ -1,5 +1,5 @@
 /**
- * Working in a Repo: `todo all` lists the tasks of every package in the Repo
+ * `todo all` lists the tasks of every package in the Repo
  * that has a `todo.json`, found with CliKit's Repo primitives rather than by
  * reading `pnpm-workspace.yaml` itself.
  */
@@ -13,7 +13,7 @@ import * as Style from "@camocado/clikit/Style";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
-import * as Commands from "./commands.ts";
+import * as Tasks from "../internal/tasks.ts";
 
 /**
  * The Repo at CliKit's Root, on the package managers this CLI supports: here
@@ -25,9 +25,10 @@ const RepoLive = Repo.layer.pipe(
 );
 
 const AllResult = Schema.Struct({
-  packages: Schema.Array(Schema.Struct({ name: Schema.String, tasks: Commands.Tasks })),
+  packages: Schema.Array(Schema.Struct({ name: Schema.String, tasks: Tasks.Tasks })),
 });
 
+/** The `all` command. */
 export const all = Command.make("all", {}, () =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
@@ -38,7 +39,7 @@ export const all = Command.make("all", {}, () =>
     const found = yield* Effect.forEach(
       packages,
       ({ manifest, dir }) =>
-        Effect.map(Commands.readTasks(path.join(dir, "todo.json")), (tasks) => ({
+        Effect.map(Tasks.read(path.join(dir, "todo.json")), (tasks) => ({
           // Its folder, from the root, for a package with no name.
           name: manifest.name ?? path.relative(repo.root, dir),
           tasks,

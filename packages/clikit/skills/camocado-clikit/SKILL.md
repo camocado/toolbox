@@ -12,7 +12,14 @@ description: "Building a CLI on @camocado/clikit (CliKit) and Effect's effect/cl
 - **A Draft of file changes**, which gives every command that changes files a `--dry-run` that shows what a real run would do.
 - **Checks**, which change nothing and fail listing what is wrong, and fix what they can under `--fix`.
 
-The examples here are one small CLI, `todo`, which keeps a list of tasks in `todo.json`. Its files are in [examples/](examples/), one per topic, each commented where it does something CliKit asks of it.
+The examples here are one small CLI, `todo`, which keeps a list of tasks in `todo.json`. It is a package of its own, laid out as a CLI on CliKit is, in [examples/todo/](examples/todo/README.md):
+
+- `src/Cli.ts`, the root command, and `src/bin.ts`, which runs it on Node;
+- `src/commands/`, one module per command, each named for it in PascalCase, such as `Remove.ts`;
+- `src/internal/`, what the commands share and nothing outside them imports, each module named in camelCase, such as `tasks.ts`;
+- `test/`, which runs the CLI as a person does.
+
+Each file is commented where it does something CliKit asks of it.
 
 ## Before you start
 
