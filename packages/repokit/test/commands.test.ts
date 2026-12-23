@@ -3905,6 +3905,84 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    describe("a cycle, which stops every build", () => {
+      const onA = { "@acme/a": "workspace:*" };
+      const onC = { "@acme/c": "workspace:*" };
+      /** `@acme/b`, a public Library, with `json` in its manifest. */
+      const libraryB = (json: object) => ({
+        ...TestRepo.PACKAGES,
+        ...TestRepo.publicPackage("b", { json }),
+      });
+      /** `@acme/c`, a public CLI that lists `dev` in its devDependencies. */
+      const cli = (dev: object = {}) =>
+        TestRepo.publicCli("c", {
+          devDependencies: { "@camocado/clikit": "^0.0.0", ...dev },
+        });
+
+      it.effect.each([
+        {
+          cycle: "devDependencies both ways",
+          files: libraryB({ devDependencies: onA }),
+          args: [...args, "--dev"],
+          names: "@acme/a -> @acme/b -> @acme/a",
+        },
+        {
+          cycle: "dependencies one way, devDependencies back",
+          files: libraryB({ devDependencies: onA }),
+          args,
+          names: "@acme/a -> @acme/b -> @acme/a",
+        },
+        {
+          cycle: "a Library adding a public CLI that bundles it",
+          files: { ...TestRepo.PACKAGES, ...cli(onA) },
+          args: ["dep", "add", "@acme/a", "@acme/c"],
+          names: "@acme/a -> @acme/c -> @acme/a",
+        },
+        {
+          cycle: "a public CLI adding a Library that depends on it",
+          files: { ...libraryB({ dependencies: onC }), ...cli() },
+          args: ["dep", "add", "@acme/c", "@acme/b"],
+          names: "@acme/c -> @acme/b -> @acme/c",
+        },
+        {
+          cycle: "peerDependencies, through a third package",
+          files: {
+            ...libraryB({ dependencies: { "@repo/foo": "workspace:*" } }),
+            ...TestRepo.privatePackage("foo", { peerDependencies: onA }),
+          },
+          args,
+          names: "@acme/a -> @acme/b -> @repo/foo -> @acme/a",
+        },
+      ])("is refused, naming its packages, and writes nothing: $cycle", ({ files, args, names }) =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({ files });
+          const outcome = yield* run(repo, args);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(`${names} would be a cycle`);
+          expect(outcome.stdout).toBe("");
+          expect(yield* commits).toEqual([]);
+        }),
+      );
+
+      it.effect("says why, and what to do, which --dev is not", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({ files: libraryB({ dependencies: onA }) });
+          const { stderr } = yield* run(repo, args);
+          expect(stderr).toContain(
+            "@acme/a -> @acme/b -> @acme/a would be a cycle, which vp run -r build can't order, whether through dependencies, devDependencies or peerDependencies; move what they share into a package both depend on",
+          );
+          expect(stderr).not.toContain("--dev");
+        }),
+      );
+
+      it.effect("is none through optionalDependencies, which builds don't follow", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({ files: libraryB({ optionalDependencies: onA }) });
+          expect((yield* run(repo, args)).code).toBe(0);
+        }),
+      );
+    });
+
     it.effect("already listed there: succeeds, commits nothing and says so", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory({ files: LINKED });
@@ -6650,6 +6728,73 @@ layer(NodeServices.layer)((it) => {
             "(md)",
             "(lint)",
           ]);
+        }),
+      );
+    });
+
+    describe("a cycle of Repo dependencies", () => {
+      /** The private package `folder`, which lists `field`'s `on` from the Repo. */
+      const depending = (folder: string, field: string, ...on: ReadonlyArray<string>) =>
+        TestRepo.privatePackage(folder, {
+          [field]: Object.fromEntries(on.map((name) => [name, "workspace:*"])),
+        });
+
+      it.effect("is reported once each, for a person to settle, so --fix leaves it", () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({
+            files: {
+              ...TestRepo.EMPTY,
+              ...depending("a", "dependencies", "@repo/b"),
+              ...depending("b", "devDependencies", "@repo/c", "@repo/d"),
+              ...depending("c", "peerDependencies", "@repo/a"),
+              ...depending("d", "devDependencies", "@repo/e"),
+              ...depending("e", "devDependencies", "@repo/d"),
+            },
+          });
+          for (const flags of [[], ["--fix"]]) {
+            const outcome = yield* run(repo, ["doctor", ...flags]);
+            expect(outcome.code).toBe(1);
+            expect(problemsIn(outcome.stderr)).toEqual([
+              "  (pkg) [packages/a/package.json]: @repo/a -> @repo/b -> @repo/c -> @repo/a is a cycle, which vp run -r build can't order",
+              "  (pkg) [packages/d/package.json]: @repo/d -> @repo/e -> @repo/d is a cycle, which vp run -r build can't order",
+            ]);
+            expect(outcome.stderr).toContain(
+              "    drop one of these dependencies, or move what they share into a package both depend on",
+            );
+          }
+          expect(yield* commits).toEqual([]);
+        }),
+      );
+
+      it.effect("is none through optionalDependencies, npm, or a package's own name", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.EMPTY,
+              ...depending("a", "devDependencies", "@repo/a", "@repo/b", "@repo/c"),
+              ...depending("b", "optionalDependencies", "@repo/a"),
+              ...TestRepo.privatePackage("c", { devDependencies: { "@repo/a": "^1.0.0" } }),
+            },
+          });
+          expect((yield* run(repo, ["doctor"])).code).toBe(0);
+        }),
+      );
+
+      it.effect("through an app is reported as the dependency on the app alone", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...TestRepo.EMPTY,
+              ...depending("a", "devDependencies", "@repo/web"),
+              ...manifestIn("apps/web", {
+                name: "@repo/web",
+                private: true,
+                dependencies: { "@repo/a": "workspace:*" },
+              }),
+            },
+          });
+          const { stderr } = yield* run(repo, ["doctor"]);
+          expect(problemsIn(stderr)).toEqual([expect.stringContaining("an app")]);
         }),
       );
     });

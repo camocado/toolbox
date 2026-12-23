@@ -1488,38 +1488,6 @@ layer(Path.layer)((it) => {
         expect(depByFolder).toMatchObject({ _tag: "UnknownPackage", packageName: "pub" });
       }),
     );
-
-    it.effect("refuses a cycle through dependencies and peerDependencies, naming it", () =>
-      Effect.gen(function* () {
-        const repo = depsRepo({
-          "packages/lib/package.json": {
-            name: "@acme/lib",
-            exports: EXPORTS,
-            dependencies: { "@acme/mid": "workspace:*" },
-          },
-          "packages/mid/package.json": {
-            name: "@acme/mid",
-            peerDependencies: { "@acme/pub": "workspace:*" },
-          },
-        });
-        const refused = yield* Effect.flip(add(repo, "@acme/pub", "@acme/lib"));
-        expect(refused).toMatchObject({
-          _tag: "DependencyCycle",
-          cycle: ["@acme/pub", "@acme/lib", "@acme/mid", "@acme/pub"],
-        });
-        // A dev dependency is no edge for the build, either way round.
-        const dev = yield* add(repo, "@acme/pub", "@acme/lib", "devDependencies");
-        expect(dev.change._tag).toBe("Added");
-        const viaDev = depsRepo({
-          "packages/lib/package.json": {
-            name: "@acme/lib",
-            exports: EXPORTS,
-            devDependencies: { "@acme/pub": "workspace:*" },
-          },
-        });
-        expect((yield* add(viaDev, "@acme/pub", "@acme/lib")).change._tag).toBe("Added");
-      }),
-    );
   });
 
   const removeDep = (repo: RepoFiles, target: string, dependency: string) =>

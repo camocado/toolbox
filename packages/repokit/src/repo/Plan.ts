@@ -709,7 +709,8 @@ export interface Checked {
  * its own. No package, wherever it is, may depend on an
  * app or share another's name, the root's included. The workspace file's `peers`
  * catalog allows each version its other catalogs have, and a Repo that tests
- * with `@effect/vitest` under Vite+ overrides `vite` with its core.
+ * with `@effect/vitest` under Vite+ overrides `vite` with its core. No packages
+ * depend on each other in a cycle, which would stop every build.
  *
  * **Details**
  *
@@ -730,6 +731,7 @@ export const check = Effect.fn("Plan.check")(function* () {
   yield* ViteOverride.check;
   const { relinks } = yield* runRules();
   const current = yield* Packages.current;
+  yield* RepoDependencies.checkCycles(current);
   return {
     packages: Packages.managed(current).among.length,
     relinks,
@@ -1132,7 +1134,8 @@ const partiesOf = (options: {
  * - a dependency the target installs from npm, with `InstalledFromNpm`;
  * - a public target and a private dependency in a field its consumers install,
  *   with `PrivateDependency`;
- * - a cycle through `dependencies` and `peerDependencies`, with `DependencyCycle`.
+ * - a cycle through `dependencies`, `devDependencies` and `peerDependencies`,
+ *   whichever `field` is, with `DependencyCycle`.
  */
 export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
   const repo = yield* Packages.current;
@@ -1181,9 +1184,8 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
   if (entries.length === 1 && entries[0]?.field === field) {
     return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;
   }
-  const consumersInstall = Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field);
   if (
-    consumersInstall &&
+    Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field) &&
     parties.targetVisibility === "public" &&
     parties.dependencyVisibility === "private"
   ) {
@@ -1192,13 +1194,11 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       dependency: dependency.name,
     });
   }
-  const cycle = consumersInstall
-    ? RepoDependencies.cycleThrough({
-        members: repo.members,
-        target: target.name,
-        dependency: dependency.name,
-      })
-    : undefined;
+  const cycle = RepoDependencies.cycleThrough({
+    members: repo.members,
+    target: target.name,
+    dependency: dependency.name,
+  });
   if (cycle !== undefined) {
     return yield* RepoError.DependencyCycle.make({ cycle });
   }

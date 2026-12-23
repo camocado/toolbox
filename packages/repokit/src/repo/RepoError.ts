@@ -691,8 +691,8 @@ export class PrivateDependency extends Schema.TaggedError<PrivateDependency>(
 }
 
 /**
- * A dependency that would close a cycle through the fields builds follow,
- * which build references can't form.
+ * A dependency that would close a cycle through the fields `vp run -r build`
+ * orders packages by, `devDependencies` included, which stops every build.
  */
 export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
   `${TypeId}/DependencyCycle`,
@@ -703,7 +703,7 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.cycle.join(" -> ")} would be a cycle through dependencies and peerDependencies, which builds can't follow; move what they share into a package both depend on, or add it with --dev if only tests use it`;
+    return `${this.cycle.join(" -> ")} would be a cycle, which vp run -r build can't order, whether through dependencies, devDependencies or peerDependencies; move what they share into a package both depend on`;
   }
   override get [CliError.userMessage]() {
     return this.message;
