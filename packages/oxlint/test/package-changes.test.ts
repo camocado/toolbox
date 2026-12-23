@@ -1,5 +1,4 @@
 import * as fs from "node:fs";
-import * as path from "node:path";
 import * as EffectIds from "#src/internal/rules/effect-ids";
 import * as NoExtraneousDependencies from "#src/internal/rules/no-extraneous-dependencies";
 import * as NoPrivateImports from "#src/internal/rules/no-private-imports";
@@ -8,6 +7,7 @@ import * as NoRelativeSrcImports from "#src/internal/rules/no-relative-src-impor
 import * as TestFiles from "#src/internal/rules/test-files";
 import { beforeAll, describe } from "@effect/vitest";
 import * as Tester from "./utils/tester.ts";
+import { write } from "./utils/write.ts";
 
 /**
  * An editor lints for as long as it is open, in one process, while packages
@@ -18,11 +18,6 @@ const step = (name: string, options: { readonly change?: () => void; readonly li
     beforeAll(() => options.change?.());
     options.lint();
   });
-
-const write = (file: string, text: string) => {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text);
-};
 
 describe("a package.json that changes", () => {
   const repo = Tester.inPackage({ name: "repo" });

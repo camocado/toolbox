@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterAll, describe, it } from "@effect/vitest";
 import { RuleTester } from "vite-plus/lint/plugins-dev";
+import { write } from "./write.ts";
 
 /**
  * The rule tester, on vitest, and ways to place a test's file. The rules
@@ -34,12 +35,10 @@ export const inPackage = (
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-"));
   afterAll(() => fs.rmSync(dir, { recursive: true }));
   if (manifest !== undefined) {
-    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(manifest));
+    write(path.join(dir, "package.json"), JSON.stringify(manifest));
   }
   for (const [name, linkedManifest] of Object.entries(linked)) {
-    const linkedDir = path.join(dir, "node_modules", name);
-    fs.mkdirSync(linkedDir, { recursive: true });
-    fs.writeFileSync(path.join(linkedDir, "package.json"), JSON.stringify(linkedManifest));
+    write(path.join(dir, "node_modules", name, "package.json"), JSON.stringify(linkedManifest));
   }
   return (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
 };
