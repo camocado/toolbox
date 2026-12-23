@@ -23,8 +23,8 @@ export interface Module {
   readonly path: string;
   /** Whether it is one of the package's public modules. */
   readonly isPublic: boolean;
-  /** The package's public modules, by path, as `path` gives them. */
-  readonly publicModules: ReadonlySet<string>;
+  /** Reads the package's public modules from disk, by path, as `path` gives them. */
+  readonly publicModules: () => ReadonlySet<string>;
   /** The namespace it is imported as: `Spacing` for `internal/spacing.ts`. */
   readonly namespace: string;
 }
@@ -34,12 +34,8 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["index", "bin"]);
 /** The name a file's module has, up to its first dot: `Draft` for `Draft.test.ts`. */
 const nameOf = (file: string) => path.basename(file).split(".", 1)[0] ?? "";
 
-const publicModules = new Map<string, ReadonlySet<string>>();
-
-/** The public modules under `src`, read once for the lint run. */
+/** The public modules under `src`. */
 const publicModulesIn = (src: string): ReadonlySet<string> => {
-  const cached = publicModules.get(src);
-  if (cached !== undefined) return cached;
   const found = new Set<string>();
   const visit = (dir: string, prefix: ReadonlyArray<string>) => {
     if (!fs.existsSync(dir)) return;
@@ -55,7 +51,6 @@ const publicModulesIn = (src: string): ReadonlySet<string> => {
     }
   };
   visit(src, []);
-  publicModules.set(src, found);
   return found;
 };
 
@@ -79,7 +74,8 @@ interface Source {
 
 /**
  * Where `filename` is in its package's `src/`, or `undefined` for a file
- * outside one, a declaration file or a test.
+ * outside one, a declaration file, a test, or a package whose `package.json`
+ * can't be read.
  */
 const sourceAt = (filename: string): Source | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
@@ -88,11 +84,12 @@ const sourceAt = (filename: string): Source | undefined => {
   }
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
   if (root !== "src") return undefined;
-  const { name: packageName, kind } = Packages.listingOf(owner);
+  const listing = Packages.listingOf(owner);
+  if (listing === undefined) return undefined;
   return {
     src: path.join(owner, "src"),
-    packageName,
-    kind,
+    packageName: listing.name,
+    kind: listing.kind,
     folders,
     name: nameOf(filename),
     outsideInternal: !folders.includes("internal"),
@@ -114,7 +111,7 @@ export const moduleAt = (filename: string): Module | undefined => {
     kind,
     path: [...folders, name].join("/"),
     isPublic: kind !== "app" && outsideInternal,
-    publicModules: kind === "app" ? new Set<string>() : publicModulesIn(src),
+    publicModules: () => (kind === "app" ? new Set<string>() : publicModulesIn(src)),
     namespace: name
       .split("-")
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))

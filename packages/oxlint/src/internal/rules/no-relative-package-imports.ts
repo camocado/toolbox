@@ -42,7 +42,7 @@ export const rule = defineRule({
         const target = Packages.ownerOf(resolved);
         if (target === from) return;
         // Read only here, on the way to a report, so an import that stays costs nothing.
-        const name = target === undefined ? undefined : Packages.listingOf(target).name;
+        const name = target === undefined ? undefined : Packages.listingOf(target)?.name;
         context.report({
           node,
           messageId: "leavesPackage",

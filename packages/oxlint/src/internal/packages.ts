@@ -1,13 +1,14 @@
 /**
  * Which package a file belongs to, and what that package's `package.json`
  * says. A package is the nearest directory with a `package.json`, so a
- * package nested in another, such as a Starter, is its own. Both are read
- * once per directory for the whole lint run.
+ * package nested in another, such as a Starter, is its own.
+ *
+ * An editor lints in one process for as long as it is open, so what is on disk
+ * is looked at each time: only a `package.json` that hasn't changed is
+ * remembered.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-
-const owners = new Map<string, string | undefined>();
 
 /**
  * The package directory that owns `dir`, or `undefined` outside any package.
@@ -15,15 +16,9 @@ const owners = new Map<string, string | undefined>();
  * @internal
  */
 export const ownerOf = (dir: string): string | undefined => {
-  if (owners.has(dir)) return owners.get(dir);
+  if (fs.existsSync(path.join(dir, "package.json"))) return dir;
   const parent = path.dirname(dir);
-  const owner = fs.existsSync(path.join(dir, "package.json"))
-    ? dir
-    : parent === dir
-      ? undefined
-      : ownerOf(parent);
-  owners.set(dir, owner);
-  return owner;
+  return parent === dir ? undefined : ownerOf(parent);
 };
 
 /**
@@ -95,17 +90,9 @@ const kindOf = (fields: Record<string, unknown>): PackageKind => {
   return bin !== undefined && Object.keys(exports).join() === "./package.json" ? "cli" : "app";
 };
 
-const listings = new Map<string, PackageListing>();
-
-/**
- * The listing of the package at `dir`, which must hold a `package.json`.
- *
- * @internal
- */
-export const listingOf = (dir: string): PackageListing => {
-  const cached = listings.get(dir);
-  if (cached !== undefined) return cached;
-  const json: unknown = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"));
+/** The listing `json` holds, or `undefined` when there is none to read. */
+const parseListing = (json: unknown): PackageListing | undefined => {
+  if (json === undefined) return undefined;
   const fields = isRecord(json) ? json : {};
   const name = fields["name"];
   const keysOf = (...names: ReadonlyArray<string>) =>
@@ -116,14 +103,47 @@ export const listingOf = (dir: string): PackageListing => {
       }),
     );
   const shipped = keysOf("dependencies", "peerDependencies", "optionalDependencies");
-  const listing: PackageListing = {
+  return {
     name: typeof name === "string" ? name : undefined,
     published: fields["private"] !== true,
     kind: kindOf(fields),
     shipped,
     devOnly: new Set([...keysOf("devDependencies")].filter((dev) => !shipped.has(dev))),
   };
-  listings.set(dir, listing);
+};
+
+/** What is in the file, or `undefined` when it is gone or isn't JSON. */
+const readJson = (file: string): unknown => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+};
+
+/** The last listing read of each package, and the `package.json` it was read from. */
+const listings = new Map<
+  string,
+  { readonly version: string; readonly listing: PackageListing | undefined }
+>();
+
+/**
+ * The listing of the package at `dir`, read again once its `package.json` has
+ * changed. `undefined` while that can't be read, such as when it is half
+ * typed: a rule that needs it then reports nothing about the package.
+ *
+ * @internal
+ */
+export const listingOf = (dir: string): PackageListing | undefined => {
+  const file = path.join(dir, "package.json");
+  // Before the read, so a write between the two is seen the next time.
+  const stats = fs.statSync(file, { throwIfNoEntry: false });
+  if (stats === undefined) return undefined;
+  const version = `${stats.mtimeMs}/${stats.size}`;
+  const cached = listings.get(dir);
+  if (cached?.version === version) return cached.listing;
+  const listing = parseListing(readJson(file));
+  listings.set(dir, { version, listing });
   return listing;
 };
 
@@ -179,6 +199,5 @@ export const linksPrivate = (options: {
   readonly owner: string;
   readonly name: string;
 }): boolean => {
-  const dir = path.join(options.owner, "node_modules", options.name);
-  return fs.existsSync(path.join(dir, "package.json")) && !listingOf(dir).published;
+  return listingOf(path.join(options.owner, "node_modules", options.name))?.published === false;
 };

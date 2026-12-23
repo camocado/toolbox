@@ -44,7 +44,8 @@ export const rule = defineRule({
         const module = Specifiers.srcModuleOf({ owner, filename: context.filename, specifier });
         const subpath = module === undefined ? undefined : Specifiers.subpathOf(module);
         if (subpath === undefined) return;
-        if (Packages.listingOf(owner).kind === "library" && !Specifiers.isInternal(subpath)) return;
+        const kind = Packages.listingOf(owner)?.kind;
+        if (kind === undefined || (kind === "library" && !Specifiers.isInternal(subpath))) return;
         context.report({
           node: Specifiers.importOf(node),
           messageId: "relative",

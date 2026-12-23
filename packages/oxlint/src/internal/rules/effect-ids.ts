@@ -30,7 +30,8 @@ const REFERENCE = "node_modules/effect/src";
 const allowedModules = (module: Modules.Module): ReadonlyArray<string> => {
   if (module.kind !== "library") return [module.namespace];
   if (module.isPublic) return [module.path];
-  return module.publicModules.size > 0 ? [...module.publicModules].toSorted() : [module.namespace];
+  const publicModules = module.publicModules();
+  return publicModules.size > 0 ? [...publicModules].toSorted() : [module.namespace];
 };
 
 /** Whether `id` is `<prefix><Module>` or `<prefix><Module>/<Name>` for an allowed module. */
