@@ -90,9 +90,8 @@ const kindOf = (fields: Record<string, unknown>): PackageKind => {
   return bin !== undefined && Object.keys(exports).join() === "./package.json" ? "cli" : "app";
 };
 
-/** The listing `json` holds, or `undefined` when there is none to read. */
-const parseListing = (json: unknown): PackageListing | undefined => {
-  if (json === undefined) return undefined;
+/** The listing a `package.json` holding `json` gives. */
+const parseListing = (json: unknown): PackageListing => {
   const fields = isRecord(json) ? json : {};
   const name = fields["name"];
   const keysOf = (...names: ReadonlyArray<string>) =>
@@ -112,20 +111,8 @@ const parseListing = (json: unknown): PackageListing | undefined => {
   };
 };
 
-/** What is in the file, or `undefined` when it is gone or isn't JSON. */
-const readJson = (file: string): unknown => {
-  try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
-  } catch {
-    return undefined;
-  }
-};
-
-/** The last listing read of each package, and the `package.json` it was read from. */
-const listings = new Map<
-  string,
-  { readonly version: string; readonly listing: PackageListing | undefined }
->();
+/** The last listing read of each package, and the version of the `package.json` it is from. */
+const listings = new Map<string, { readonly version: string; readonly listing: PackageListing }>();
 
 /**
  * The listing of the package at `dir`, read again once its `package.json` has
@@ -136,15 +123,18 @@ const listings = new Map<
  */
 export const listingOf = (dir: string): PackageListing | undefined => {
   const file = path.join(dir, "package.json");
-  // Before the read, so a write between the two is seen the next time.
-  const stats = fs.statSync(file, { throwIfNoEntry: false });
-  if (stats === undefined) return undefined;
-  const version = `${stats.mtimeMs}/${stats.size}`;
-  const cached = listings.get(dir);
-  if (cached?.version === version) return cached.listing;
-  const listing = parseListing(readJson(file));
-  listings.set(dir, { version, listing });
-  return listing;
+  try {
+    // Before the read, so a write between the two is seen the next time.
+    const { mtimeMs, size } = fs.statSync(file);
+    const version = `${mtimeMs}/${size}`;
+    const cached = listings.get(dir);
+    if (cached?.version === version) return cached.listing;
+    const listing = parseListing(JSON.parse(fs.readFileSync(file, "utf8")));
+    listings.set(dir, { version, listing });
+    return listing;
+  } catch {
+    return undefined;
+  }
 };
 
 const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
@@ -188,16 +178,23 @@ export const importsMustInstall = (options: {
   srcOwnerOf(options.filename) === options.owner;
 
 /**
- * Whether the package at `owner` resolves `name` to a private package: the
- * `package.json` in its `node_modules`, where pnpm links every package it
- * lists in any field, has `"private": true`. False when nothing is linked
- * under that name.
+ * What the package at `owner` resolves `name` to: the `package.json` in its
+ * `node_modules`, where pnpm links every package it lists in any field.
+ *
+ * - `private`: it has `"private": true`.
+ * - `public`: it doesn't.
+ * - `unreadable`: it is there, but can't be read for now.
+ * - `unlinked`: nothing is there under that name.
  *
  * @internal
  */
-export const linksPrivate = (options: {
+export const linkOf = (options: {
   readonly owner: string;
   readonly name: string;
-}): boolean => {
-  return listingOf(path.join(options.owner, "node_modules", options.name))?.published === false;
+}): "private" | "public" | "unreadable" | "unlinked" => {
+  const dir = path.join(options.owner, "node_modules", options.name);
+  if (!fs.existsSync(path.join(dir, "package.json"))) return "unlinked";
+  const listing = listingOf(dir);
+  if (listing === undefined) return "unreadable";
+  return listing.published ? "public" : "private";
 };

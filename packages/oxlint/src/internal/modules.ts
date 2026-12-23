@@ -34,7 +34,7 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["index", "bin"]);
 /** The name a file's module has, up to its first dot: `Draft` for `Draft.test.ts`. */
 const nameOf = (file: string) => path.basename(file).split(".", 1)[0] ?? "";
 
-/** The public modules under `src`. */
+/** Walks `src` each time it is called, which is only for an ID in an internal module. */
 const publicModulesIn = (src: string): ReadonlySet<string> => {
   const found = new Set<string>();
   const visit = (dir: string, prefix: ReadonlyArray<string>) => {

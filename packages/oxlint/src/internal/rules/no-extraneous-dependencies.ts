@@ -80,7 +80,9 @@ export const rule = defineRule({
           const types = Specifiers.typesPackageOf(name);
           if (typeOnly && (listing.shipped.has(types) || listing.devOnly.has(types))) return;
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
-        } else if (devTypesOnly && !typeOnly && !Packages.linksPrivate({ owner, name })) {
+        } else if (devTypesOnly && !typeOnly) {
+          const link = Packages.linkOf({ owner, name });
+          if (link === "private" || link === "unreadable") return;
           context.report({ node, messageId: "devOnly", data: { specifier, name } });
         }
       },

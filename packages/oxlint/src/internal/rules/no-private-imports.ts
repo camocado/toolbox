@@ -53,7 +53,7 @@ export const rule = defineRule({
       check: (specifier, node) => {
         const name = Specifiers.packageNameOf(specifier);
         if (importer === undefined || name === undefined) return;
-        if (Packages.linksPrivate({ owner: importer.owner, name })) {
+        if (Packages.linkOf({ owner: importer.owner, name }) === "private") {
           context.report({ node, messageId: "private", data: { name, importer: importer.name } });
         }
       },
