@@ -51,8 +51,10 @@ Tester.tester.run("disable-reasons", DisableReasons.rule, {
       errors: [noReason],
     },
     { code: code("// eslint-disable-next-line no-console"), filename, errors: [noReason] },
-    // Every rule at once, and a separator with nothing after it.
-    { code: code("/* oxlint-disable */"), filename, errors: [noReason] },
+    // Every rule at once, on the next line. For the file or its own line, `vp lint` reports
+    // nothing, as the comment silences this rule too; the tester obeys no comment, so can't show it.
+    { code: code("// oxlint-disable-next-line"), filename, errors: [noReason] },
+    // A separator with nothing after it.
     { code: code("// oxlint-disable-next-line no-console --"), filename, errors: [noReason] },
     // Internal imports for the whole file, which excuses ones not written yet, alone or in a list.
     {
