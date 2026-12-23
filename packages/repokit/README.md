@@ -9,23 +9,28 @@
 
 ## What a Repo needs
 
-- Node 26 or later.
-- git, with the Repo a git repository: `rk ai-doc check`, `rk md check` and `rk lint check` read the files git doesn't ignore.
-- pnpm, with the folders of its packages listed in `pnpm-workspace.yaml`, such as `packages/*`.
-- `vite-plus` in the root `package.json`. `rk` lists packages, installs and formats with its `vp`, which must be on the `PATH` when `rk` is installed globally; the scripts `rk` writes run it; and `rk lint check` reads source files with the parser in the Vite it depends on.
-- A TypeScript compiler in the root `package.json`: `tsrs` or `typescript`. `@effect/tsgo` beside it is used too.
+| Needs | Tested with | For |
+| --- | --- | --- |
+| Node 26 or later | 26.13 | Running `rk` |
+| git, with the Repo a git repository | | `rk ai-doc check`, `rk md check` and `rk lint check`, which read the files git doesn't ignore |
+| pnpm, with the folders of the Repo's packages listed in `pnpm-workspace.yaml`, such as `packages/*` | 12.18 | Finding and installing packages |
+| `vite-plus` in the root `package.json`, and its `vp` on the `PATH` when `rk` is installed globally | 1.11 | Listing packages, installing and formatting, the scripts `rk` writes, and the parser `rk lint check` reads source files with |
+| `tsrs` or `typescript` in the root `package.json` | `tsrs` 7.1 | `rk dts check`, `rk jsdoc check` and building public Libraries |
+| `@effect/tsgo` in the root `package.json`, optional | 0.79 | Adding Effect's diagnostics to `rk jsdoc check` |
 
-`rk` is tested with Node 26.13, pnpm 12.18, `vite-plus` 1.11, `tsrs` 7.1 and `effect` 4.2. Older versions of these may work, but aren't tried.
+Older versions than those tested may work, but aren't tried.
 
 `rk pkg add` also needs the following. `rk` doesn't add any of them:
 
-- a `tsconfig.base.json` at the root for each package to extend;
-- `effect`, `@effect/vitest` and `@effect/platform-node` in an `effect` catalog;
-- `effect`'s range in a `peers` catalog;
-- `@types/node` in a `tooling` catalog;
-- `vite@*` overridden to `@voidzero-dev/vite-plus-core`.
+| Needs | Where |
+| --- | --- |
+| A `tsconfig.base.json` for each package to extend | The root |
+| `effect`, `@effect/vitest` and `@effect/platform-node`, tested with 4.2 | An `effect` catalog |
+| `effect`'s range | A `peers` catalog |
+| `@types/node` | A `tooling` catalog |
+| `vite@*` overridden to `@voidzero-dev/vite-plus-core` | `overrides` in `pnpm-workspace.yaml` |
 
-[This Repo's `pnpm-workspace.yaml`](https://github.com/camocado/toolbox/blob/main/pnpm-workspace.yaml) has them all.
+[This Repo's `pnpm-workspace.yaml`](https://github.com/camocado/toolbox/blob/main/pnpm-workspace.yaml) has all the catalogs and the override.
 
 ## Installing it
 
