@@ -14,6 +14,16 @@ export const packageNameOf = (specifier: string): string | undefined =>
   /^(?:@[^/?]+\/[^/?]+|[^@./#?][^/:?]*)(?=[/?]|$)/.exec(specifier)?.[0];
 
 /**
+ * The `@types/` package that holds the types of the package `name`, where
+ * TypeScript looks when that package has none: `@types/estree` for `estree`,
+ * and `@types/babel__core` for `@babel/core`.
+ *
+ * @internal
+ */
+export const typesPackageOf = (name: string): string =>
+  `@types/${name.replace(/^@/, "").replace("/", "__")}`;
+
+/**
  * Whether a specifier is a path from the file that names it, such as `./plan.ts`.
  *
  * @internal
