@@ -107,16 +107,19 @@ for (const { name, disk, folder, filesIn } of kinds) {
           const { root } = yield* folder({
             ".gitignore": "*.log\n",
             "draft.md": "",
-            "docs/.gitignore": "draft.md\n!kept.log\n",
+            "docs/.gitignore": "draft.md\n!kept.log\n/top.md\n",
             "docs/draft.md": "",
             "docs/kept.log": "",
             "docs/deep/draft.md": "",
             "docs/deep/other.log": "",
+            "docs/deep/top.md": "",
+            "docs/top.md": "",
             "kept.log": "",
           });
           expect(yield* filesIn(root)).toEqual([
             ".gitignore",
             "docs/.gitignore",
+            "docs/deep/top.md",
             "docs/kept.log",
             "draft.md",
           ]);
