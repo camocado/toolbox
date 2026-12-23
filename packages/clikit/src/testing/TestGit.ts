@@ -69,8 +69,9 @@ const make = Effect.gen(function* () {
  * tracked yet. So a file a `.gitignore` names is never listed, though git lists
  * one it tracks, and only `.gitignore` files count, not a person's own ignore
  * list or `.git/info/exclude`. A git repository inside the Repo is a defect.
- * Test what needs any of these, or a folder that is no git repository, with git
- * in a temporary folder.
+ * And `?`, or a class such as `[!a]`, matches a letter that isn't ASCII, such as
+ * `é`, which git reads as more than one character. Test what needs any of these,
+ * or a folder that is no git repository, with git in a temporary folder.
  *
  * It reads the files each time it is asked, so it sees what a run has committed
  * when the Draft is over the same files, as in the example.

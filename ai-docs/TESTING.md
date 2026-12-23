@@ -35,7 +35,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | A run of a CLI | `TestCli.run`, from the same |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |
-| What only a disk or the real tools show: what git tracks, a folder that is no git repository, symlinks, file modes, pnpm and vp | A command test on the real disk, never a test below the CLI: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts` |
+| What only a disk or the real tools show: what git tracks, a folder that is no git repository, symlinks, file modes, pnpm and vp | For a CLI, a command test on the real disk, never a test below it: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts`. For a library, a test of its public module in a temporary folder: `packages/clikit/test/repo/Git.test.ts` |
 
 A helper's file is named in camelCase for what it gives, as an internal module is, such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
 

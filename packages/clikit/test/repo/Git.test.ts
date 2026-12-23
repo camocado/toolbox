@@ -9,6 +9,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
+import * as DryRun from "@camocado/clikit/DryRun";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestGit from "@camocado/clikit/testing/TestGit";
@@ -169,11 +170,13 @@ for (const { name, disk, folder, filesIn } of kinds) {
         }),
       );
 
-      it.effect("lists a file the run has made once it is written", () =>
+      it.effect("lists a file the run has made once the Draft is committed, and not before", () =>
         Effect.gen(function* () {
-          const { fs, root, at } = yield* folder({ "a.md": "" });
+          const { root, at } = yield* folder({ "a.md": "" });
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(at("b.md"), "");
           expect(yield* filesIn(root)).toEqual(["a.md"]);
-          yield* fs.writeFileString(at("b.md"), "");
+          yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, false));
           expect(yield* filesIn(root)).toEqual(["a.md", "b.md"]);
         }),
       );
