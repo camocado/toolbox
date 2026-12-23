@@ -16,6 +16,9 @@
  * - Every package a file imports is in its package's `package.json`, in any
  *   field. A file in no package, the package itself, and Node's built-ins are
  *   left alone.
+ * - An import of types alone may be listed by its `@types/` package instead,
+ *   `@types/estree` for `estree`. That package has no code, so any other import
+ *   needs the package itself.
  * - In a published package's `src/`, a package only in `devDependencies` may
  *   be imported for its types alone: `import type`, `export type` or
  *   `typeof import()`, which the compiler erases. Whoever installs the
@@ -74,6 +77,8 @@ export const rule = defineRule({
         if (name === undefined || owner === undefined || listing === undefined) return;
         if (name === listing.name || builtins.has(name) || listing.shipped.has(name)) return;
         if (!listing.devOnly.has(name)) {
+          const types = Specifiers.typesPackageOf(name);
+          if (typeOnly && (listing.shipped.has(types) || listing.devOnly.has(types))) return;
           context.report({ node, messageId: "unlisted", data: { specifier, name } });
         } else if (devTypesOnly && !typeOnly && !Packages.linksPrivate({ owner, name })) {
           context.report({ node, messageId: "devOnly", data: { specifier, name } });

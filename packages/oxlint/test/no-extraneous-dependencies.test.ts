@@ -21,6 +21,13 @@ const withPrivateDev = Tester.inPackage(
   { "@repo/tooling": { name: "@repo/tooling", private: true } },
 )("src", "index.ts");
 
+/** A public package listing only the types of two packages, one of them scoped. */
+const withTypes = Tester.inPackage({
+  name: "@acme/typed",
+  dependencies: { "@types/babel__core": "^7.0.0" },
+  devDependencies: { "@types/estree": "^1.0.0" },
+})("src", "index.ts");
+
 /** A private package, such as a Vite app, which nobody installs: what it ships is its bundle. */
 const web = Tester.inPackage({
   name: "@repo/web",
@@ -76,6 +83,11 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `export type { TestContext } from "vitest";`, filename: shipped },
     { code: `export type * from "vitest";`, filename: shipped },
     { code: `export type Vitest = typeof import("vitest");`, filename: shipped },
+    // Types from a listed @types/ package, imported by the name of the package they describe.
+    { code: `import type { Node } from "estree";`, filename: withTypes },
+    { code: `export type { Node } from "estree";`, filename: withTypes },
+    { code: `export type Estree = typeof import("estree");`, filename: withTypes },
+    { code: `import type { PluginObj } from "@babel/core";`, filename: withTypes },
     // A private package is never installed, so in its src/ a devDependency is listed enough.
     { code: `import { Effect } from "effect";`, filename: web },
     // A CLI bundles its devDependencies, so in its src/ they are listed enough.
@@ -126,6 +138,17 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
       code: `export type Fp = typeof import("lodash/fp");`,
       filename: shipped,
       errors: [{ messageId: "unlisted" }],
+    },
+    {
+      // An @types/ package has no code to run, so it covers types alone.
+      code: `import * as Estree from "estree";`,
+      filename: withTypes,
+      errors: [{ messageId: "unlisted", data: { specifier: "estree", name: "estree" } }],
+    },
+    {
+      code: `import type { Root } from "hast";`,
+      filename: withTypes,
+      errors: [{ messageId: "unlisted", data: { specifier: "hast", name: "hast" } }],
     },
     {
       code: `import { defineConfig } from "vitest/config";`,
