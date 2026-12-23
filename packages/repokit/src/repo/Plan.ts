@@ -1089,11 +1089,9 @@ export interface AddDependencyInput {
   readonly field: AddableField | undefined;
 }
 
-/** Whether a member is published: never an app, even one not yet marked private. */
-const visibilityOf = (
-  options: Pick<Packages.Current, "root" | "path"> & { readonly member: Members.Member },
-): Model.Visibility =>
-  Packages.isPrivate(options.member) || Packages.isApp(options) ? "private" : "public";
+/** Whether a member is published. */
+const visibilityOf = (options: Parameters<typeof Packages.isPublic>[0]): Model.Visibility =>
+  Packages.isPublic(options) ? "public" : "private";
 
 /** The entry from npm among `entries`, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
@@ -1178,7 +1176,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     ...partiesOf({ repo, target, dependency: dependency.name }),
     dependencyVisibility: visibilityOf({ ...repo, member: dependency.member }),
     field,
-    bundled: field === "devDependencies" && RepoDependencies.isPublicCli(targetMember),
+    bundled: field === "devDependencies" && Packages.isPublicCli(targetMember),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
     return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;

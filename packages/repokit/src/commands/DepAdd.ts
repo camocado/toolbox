@@ -117,7 +117,7 @@ export const add = Command.make(
         param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
         choices: repo.addableDependencies({ target, field }),
-        what: `packages with exports or bin that ${target} doesn't list${field === undefined ? " yet" : ` in ${field}`}`,
+        what: `packages with exports or bin that ${target} doesn't ${field === undefined ? "already list" : `list in ${field}`}`,
       });
       const plan = yield* repo.planAddDependency({
         target,

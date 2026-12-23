@@ -3949,6 +3949,7 @@ layer(NodeServices.layer)((it) => {
             const outcome = yield* run(repo, [...toCli, "--json", ...flags]);
             expect(JSON.parse(outcome.stdout)).toMatchObject({
               field: "devDependencies",
+              bundled: true,
               change: { _tag: "Added", field: "devDependencies" },
             });
           }),
@@ -3980,9 +3981,12 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("--peer still lists it in peerDependencies", () =>
         Effect.gen(function* () {
-          const { repo } = yield* withCli();
+          const { manifest, repo } = yield* withCli();
           const outcome = yield* run(repo, [...toCli, "--peer"]);
-          expect(outcome.stdout).toBe("[added] @acme/b to peerDependencies of @acme/c");
+          expect(outcome.code).toBe(0);
+          expect((yield* manifest("packages/c")).peerDependencies).toEqual({
+            "@acme/b": "workspace:^",
+          });
         }),
       );
 
@@ -3999,7 +4003,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("to a private CLI, lists it in dependencies", () =>
       Effect.gen(function* () {
-        const { repo } = yield* inMemory({
+        const { manifest, repo } = yield* inMemory({
           files: {
             ...TestRepo.PACKAGES,
             ...TestRepo.privatePackage("cli", {
@@ -4009,7 +4013,10 @@ layer(NodeServices.layer)((it) => {
           },
         });
         const outcome = yield* run(repo, ["dep", "add", "@repo/cli", "@acme/b"]);
-        expect(outcome.stdout).toBe("[added] @acme/b to dependencies of @repo/cli");
+        expect(outcome.code).toBe(0);
+        expect((yield* manifest("packages/cli")).dependencies).toEqual({
+          "@acme/b": "workspace:*",
+        });
       }),
     );
 

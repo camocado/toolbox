@@ -145,33 +145,21 @@ export const cycleThrough = (options: {
 };
 
 /**
- * Whether a member is a public CLI, whose bundle holds every package it
- * depends on, private ones included.
- *
- * @internal
- */
-export const isPublicCli = (
-  options: Pick<Packages.Current, "root" | "path"> & { readonly member: Members.Member },
-) =>
-  !Packages.isPrivate(options.member) &&
-  !Packages.isApp(options) &&
-  Packages.kindOf(options.member) === "cli";
-
-/**
  * The field a Repo dependency of a member goes in when none is asked for:
  * `devDependencies` for a public CLI, which syncing leaves no `dependencies`,
  * and `dependencies` for any other package.
  *
  * @internal
  */
-export const defaultFieldOf = (options: Parameters<typeof isPublicCli>[0]) =>
-  isPublicCli(options) ? "devDependencies" : "dependencies";
+export const defaultFieldOf = (options: Parameters<typeof Packages.isPublicCli>[0]) =>
+  Packages.isPublicCli(options) ? "devDependencies" : "dependencies";
 
 /**
  * What `dep add` offers as the dependency of `target` in `field`, or in the
  * target's own default field: every package with `exports` or `bin` but an app,
- * the target and those already in that field. Those it would refuse for what the target is, such as a private
- * one for a public target, stay, so the refusal can say why.
+ * the target and those already in that field. Those it would refuse for what
+ * the target is, such as a private one for a public target, stay, so the
+ * refusal can say why.
  *
  * @internal
  */
