@@ -84,7 +84,7 @@ Guidance:
 - Default real implementations to `Layer.effect(Service, Effect.gen(...))`.
 - Use `Layer.effectContext(...)` when one acquisition intentionally supplies multiple services, especially first-class test stubs or one client backing several service tags.
 - Use `Layer.unwrap(...)` when config or runtime discovery chooses/builds the layer.
-- Use `Layer.fresh(...)` or `Effect.provide(layer, { local: true })` only when a test or operation needs isolated acquisition.
+- Effect builds a layer once and shares it with everything nested in it, even where a nested use gives it other dependencies. Give that use one of its own with `Layer.fresh(layer)` or `Effect.provide(layer, { local: true })`, as a test over its own data needs.
 - Use `Context.Reference` rarely, only for ambient/defaultable runtime references where a safe default is real.
 
 ## Long-Lived Work

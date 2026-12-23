@@ -11,17 +11,17 @@
  * This module is the contract, its printing, and `layerFileSystem`, the layer
  * over Effect's `FileSystem`: CliKit imports no platform package, and a CLI
  * provides its platform's `FileSystem` (ADR-0005). `TestDraft`, in
- * `@camocado/clikit/testing`, is the in-memory layer for tests. Use one of these
- * two: a check can only follow its fixes through them. The service has no
- * default, so a program that requires it without providing a layer doesn't
- * compile.
+ * `@camocado/clikit/testing`, is that layer over files in memory, for tests. A
+ * Draft made any other way isn't one a check can follow its fixes through. The
+ * service has no default, so a program that requires it without providing a
+ * layer doesn't compile.
  *
  * @since 1.0.0
  */
 import type * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
+import type * as FileSystem from "effect/FileSystem";
 import * as Function from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -165,30 +165,7 @@ export class Draft extends Context.Service<Draft, Service>()("@camocado/clikit/D
  * @since 1.0.0
  */
 export const layerFileSystem: Layer.Layer<Draft, never, FileSystem.FileSystem | Path.Path> =
-  Layer.effect(
-    Draft,
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const makeParent = (file: string) =>
-        fs.makeDirectory(path.dirname(file), { recursive: true });
-
-      return yield* HeldChanges.make({
-        readFileString: (file) => fs.readFileString(file),
-        exists: (file) => fs.exists(file),
-        readDirectory: (dir) => fs.readDirectory(dir),
-        apply: HeldChanges.HeldChange.$match({
-          // A new script can be run by its path at once. One already there keeps its mode.
-          Write: ({ path: file, contents }) =>
-            Effect.andThen(
-              makeParent(file),
-              fs.writeFileString(file, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
-            ),
-          Remove: ({ path: target }) => fs.remove(target, { recursive: true, force: true }),
-        }),
-      });
-    }),
-  );
+  Layer.effect(Draft, HeldChanges.make);
 
 const LABEL_WIDTH = "remove".length;
 

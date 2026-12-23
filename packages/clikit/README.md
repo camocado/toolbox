@@ -95,7 +95,7 @@ Three submodules are left out of the root, so a CLI that doesn't import one bund
 | --- | --- |
 | `@camocado/clikit/repo` | Primitives for a CLI that works in a Repo: its packages and their `package.json` and `tsconfig.json`, the dependency graph, its Toolchain, and the files of a folder for the CLI to copy |
 | `@camocado/clikit/pack` | `Pack.cli`, the options for bundling a CLI into one file with Vite+, used in its `vite.config.ts`. It needs `vite-plus` |
-| `@camocado/clikit/testing` | `TestCli`, which runs a CLI in-process and gives back its exit code and what it showed; `TestDraft`, a Draft in memory; and `TestPnpm`, which keeps a Repo made for a test on one pnpm |
+| `@camocado/clikit/testing` | `TestCli`, which runs a CLI in-process and gives back its exit code and what it showed; `TestFileSystem`, files in memory behind Effect's `FileSystem`; `TestDraft`, a Draft over such files; and `TestPnpm`, which keeps a Repo made for a test on one pnpm |
 
 ## For agents
 

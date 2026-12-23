@@ -1,22 +1,19 @@
 /**
- * A run's held changes: what every Draft layer shares.
- *
- * A layer supplies only its `Files`: how it reads the files as they are, and
- * how it applies one change to them. `make` builds the rest of the Draft on
- * top, the same for every layer: the ordered list of held changes, reads that
- * see them, a rewrite of a file merged into its earlier write while nothing in
- * between touches it, the after-commit actions, and `commit`, which applies
+ * A run's held changes, the whole of the Draft: the ordered list of them, reads
+ * that see them, a rewrite of a file merged into its earlier write while nothing
+ * in between touches it, the after-commit actions, and `commit`, which applies
  * the changes in order and removes the directories it made when one fails.
  *
- * `Draft.layerFileSystem` is the layer over Effect's `FileSystem`, and
- * `TestDraft.layer`, in `@camocado/clikit/testing`, the one whose files are
- * held in memory.
+ * It works over Effect's `FileSystem` alone, so the Draft in memory,
+ * `TestDraft.layer`, is this one over files in memory.
  */
 import * as Array from "effect/Array";
 import type * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Change from "../Change.ts";
@@ -26,12 +23,8 @@ import { Committed } from "./committed.ts";
 import * as DraftWatch from "./draftWatch.ts";
 import * as Paths from "./paths.ts";
 
-/**
- * One change a Draft holds, as a layer applies it. Every path is absolute.
- *
- * @internal
- */
-export type HeldChange = Data.TaggedEnum<{
+/** One change a Draft holds. Every path is absolute. */
+type HeldChange = Data.TaggedEnum<{
   /** Write `contents` to the file at `path`, making the directories it needs. */
   Write: {
     readonly path: string;
@@ -42,37 +35,7 @@ export type HeldChange = Data.TaggedEnum<{
   /** Remove the file or directory at `path`, and all it holds, if it is there. */
   Remove: { readonly path: string };
 }>;
-
-/**
- * Constructors and matching for `HeldChange`.
- *
- * @internal
- */
-export const HeldChange = Data.taggedEnum<HeldChange>();
-
-/**
- * What a Draft layer supplies: how it reads the files as they are, outside the
- * Draft, and how it applies one held change to them. Reads fail as Effect's
- * `FileSystem` does, with a `NotFound` reason for nothing there; a directory
- * stays when what it held is removed, as on a disk.
- *
- * @internal
- */
-export interface Files {
-  /** A file's text. */
-  readonly readFileString: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
-  /** Whether a file or directory is there. */
-  readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
-  /** The names in a directory, in any order. */
-  readonly readDirectory: (
-    path: string,
-  ) => Effect.Effect<ReadonlyArray<string>, PlatformError.PlatformError>;
-  /** Applies one held change. */
-  readonly apply: (change: HeldChange) => Effect.Effect<void, PlatformError.PlatformError>;
-}
-
-/** The reading half of `Files`: what the files look like at one point in the run. */
-type Reads = Omit<Files, "apply">;
+const HeldChange = Data.taggedEnum<HeldChange>();
 
 /** Recovers from nothing being there with `orElse`; any other failure passes through. */
 const ifNotFound =
@@ -81,7 +44,7 @@ const ifNotFound =
     Effect.catchReason(self, "PlatformError", "NotFound", orElse);
 
 /** A directory's names, or none when nothing is there. */
-const listing = (reads: Reads, dir: string) =>
+const listing = (reads: DraftWatch.Reads, dir: string) =>
   reads.readDirectory(dir).pipe(
     Effect.asSome,
     ifNotFound(() => Effect.succeedNone),
@@ -91,7 +54,7 @@ const listing = (reads: Reads, dir: string) =>
  * Whether the directory above `path` lists it. A symlink that leads nowhere is
  * listed, though reading whether it exists follows it, and finds nothing.
  */
-const isListed = Effect.fnUntraced(function* (reads: Reads, path: string) {
+const isListed = Effect.fnUntraced(function* (reads: DraftWatch.Reads, path: string) {
   const [dir] = Paths.parentsOf(path);
   if (dir === undefined) return false;
   const names = yield* listing(reads, dir);
@@ -99,9 +62,9 @@ const isListed = Effect.fnUntraced(function* (reads: Reads, path: string) {
 });
 
 /** The files as `earlier` reads them, with `change` applied. */
-const overlay = (earlier: Reads, change: HeldChange): Reads =>
+const overlay = (earlier: DraftWatch.Reads, change: HeldChange): DraftWatch.Reads =>
   HeldChange.$match(change, {
-    Write: ({ path, contents }): Reads => ({
+    Write: ({ path, contents }): DraftWatch.Reads => ({
       readFileString: (p) => (p === path ? Effect.succeed(contents) : earlier.readFileString(p)),
       exists: (p) => (Paths.isWithin({ dir: p, path }) ? Effect.succeed(true) : earlier.exists(p)),
       readDirectory: (p) =>
@@ -112,7 +75,7 @@ const overlay = (earlier: Reads, change: HeldChange): Reads =>
             ])
           : earlier.readDirectory(p),
     }),
-    Remove: ({ path }): Reads => ({
+    Remove: ({ path }): DraftWatch.Reads => ({
       readFileString: (p) =>
         Paths.isWithin({ dir: path, path: p })
           ? Paths.notFound({ method: "readFileString", path: p })
@@ -186,15 +149,21 @@ interface State {
 const empty: State = { held: [], actions: [] };
 
 /**
- * A Draft over `files`: its reads see the run's held changes, falling through
- * to `files`, and its commit applies them through `files.apply`.
+ * A Draft over Effect's `FileSystem`: its reads see the run's held changes,
+ * falling through to the files as they are, and its commit applies them.
  *
  * @internal
  */
-export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return<Draft.Service> {
+export const make = Effect.gen(function* (): Effect.fn.Return<
+  Draft.Service,
+  never,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const { dirname } = yield* Path.Path;
   const state = yield* Ref.make<State>(empty);
   /** The files as this run has left them. */
-  const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, files)));
+  const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, fs)));
 
   /** Holds `change`, or drops the write it undoes when it puts a file back as it was. */
   const hold = Effect.fnUntraced(function* (change: HeldChange) {
@@ -206,7 +175,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       change._tag === "Write" &&
       !change.created &&
       Option.isSome(withoutWrite(held, change.path)) &&
-      (yield* files.readFileString(change.path)) === change.contents;
+      (yield* fs.readFileString(change.path)) === change.contents;
     yield* Ref.update(state, (s) => ({
       ...s,
       held: putsBack
@@ -230,10 +199,20 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     });
     let made: string | undefined;
     for (const dir of paths) {
-      if (yield* files.exists(dir)) break;
+      if (yield* fs.exists(dir)) break;
       made = dir;
     }
     return made;
+  });
+
+  const applyOne = HeldChange.$match({
+    // A new script can be run by its path at once. One already there keeps its mode.
+    Write: ({ path, contents }) =>
+      Effect.andThen(
+        fs.makeDirectory(dirname(path), { recursive: true }),
+        fs.writeFileString(path, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
+      ),
+    Remove: ({ path }) => fs.remove(path, { recursive: true, force: true }),
   });
 
   /** Applies `held` in order; when one fails, removes the directories they made. */
@@ -243,17 +222,17 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
       Effect.flatMap((dirs) =>
         Effect.forEach(
           dirs.toReversed(),
-          (path) => files.apply(HeldChange.Remove({ path })).pipe(Effect.ignore),
+          (path) => applyOne(HeldChange.Remove({ path })).pipe(Effect.ignore),
           { concurrency: 1, discard: true },
         ),
       ),
     );
-    const applyOne = Effect.fnUntraced(function* (change: HeldChange) {
+    const applyAndRecord = Effect.fnUntraced(function* (change: HeldChange) {
       const dir = yield* madeBy(change);
       if (dir !== undefined) yield* Ref.update(made, (dirs) => [...dirs, dir]);
-      yield* files.apply(change);
+      yield* applyOne(change);
     });
-    yield* Effect.forEach(held, applyOne, { concurrency: 1, discard: true }).pipe(
+    yield* Effect.forEach(held, applyAndRecord, { concurrency: 1, discard: true }).pipe(
       Effect.onError(() => undoMade),
     );
   });
@@ -275,7 +254,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
         .readFileString(file)
         .pipe(ifNotFound(() => Effect.undefined));
       if (now !== contents) {
-        const created = !(yield* files.exists(file));
+        const created = !(yield* fs.exists(file));
         yield* hold(HeldChange.Write({ path: file, contents, created }));
       }
     }),
@@ -304,7 +283,7 @@ export const make = Effect.fnUntraced(function* (files: Files): Effect.fn.Return
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
       const { beforeCommit } = yield* DraftWatch.Watch;
-      yield* beforeCommit({ before: files, after: yield* view });
+      yield* beforeCommit({ before: fs, after: yield* view });
       const { held, actions } = yield* Ref.getAndSet(state, empty);
       const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {

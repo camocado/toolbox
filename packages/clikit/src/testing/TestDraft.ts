@@ -6,64 +6,10 @@
  */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Draft from "../Draft.ts";
-import * as HeldChanges from "../internal/heldChanges.ts";
-import * as Paths from "../internal/paths.ts";
-
-interface Memory {
-  readonly files: ReadonlyMap<string, string>;
-  /** Every directory: those holding a file, and those a change left empty. */
-  readonly dirs: ReadonlySet<string>;
-}
-
-const applyTo = (memory: Memory, change: HeldChanges.HeldChange): Memory =>
-  HeldChanges.HeldChange.$match(change, {
-    Write: ({ path, contents }) => ({
-      files: new Map(memory.files).set(path, contents),
-      dirs: new Set([...memory.dirs, ...Paths.parentsOf(path)]),
-    }),
-    Remove: ({ path }) => ({
-      files: new Map(
-        [...memory.files].filter(([file]) => !Paths.isWithin({ dir: path, path: file })),
-      ),
-      dirs: new Set([...memory.dirs].filter((dir) => !Paths.isWithin({ dir: path, path: dir }))),
-    }),
-  });
-
-const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string, string>>) {
-  const files = new Map(Object.entries(initial));
-  const memory = yield* Ref.make<Memory>({
-    files,
-    dirs: new Set([...files.keys()].flatMap(Paths.parentsOf)),
-  });
-  return yield* HeldChanges.make({
-    readFileString: (path) =>
-      Ref.get(memory).pipe(
-        Effect.flatMap(({ files }) => {
-          const contents = files.get(path);
-          return contents === undefined
-            ? Paths.notFound({ method: "readFileString", path })
-            : Effect.succeed(contents);
-        }),
-      ),
-    exists: (path) =>
-      Ref.get(memory).pipe(Effect.map(({ files, dirs }) => files.has(path) || dirs.has(path))),
-    readDirectory: (path) =>
-      Ref.get(memory).pipe(
-        Effect.flatMap(({ files, dirs }) =>
-          dirs.has(path)
-            ? Effect.succeed(
-                [...files.keys(), ...dirs]
-                  .filter((entry) => Paths.isChild({ dir: path, path: entry }))
-                  .map((entry) => Paths.nameIn({ dir: path, path: entry })),
-              )
-            : Paths.notFound({ method: "readDirectory", path }),
-        ),
-      ),
-    apply: (change) => Ref.update(memory, (now) => applyTo(now, change)),
-  });
-});
+import * as TestFileSystem from "./TestFileSystem.ts";
 
 /**
  * A Draft over files held in memory, for tests: `files` maps each absolute
@@ -71,8 +17,16 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
  *
  * **Details**
  *
- * A commit applies the changes to those files, so later reads see them. A
- * directory stays when what it held is removed, as on a disk.
+ * It is `Draft.layerFileSystem` over `TestFileSystem`, so a commit applies the
+ * changes to those files as it would on a disk, and later reads see them. A
+ * directory stays when what it held is removed.
+ *
+ * Paths are those of the `Path` the test is given, such as Windows', and POSIX
+ * ones when it is given none.
+ *
+ * It gives only the Draft. For code that reads the disk directly too, provide
+ * `TestFileSystem` with the Draft's disk layer on it, and both see the same files:
+ * `TestFileSystem.layer` has the example.
  *
  * **Example** (A test's Draft)
  *
@@ -88,4 +42,15 @@ const makeMemory = Effect.fnUntraced(function* (initial: Readonly<Record<string,
 export const layer = (options: {
   /** Each absolute path, mapped to the file's text. */
   readonly files: Readonly<Record<string, string>>;
-}) => Layer.effect(Draft.Draft, makeMemory(options.files));
+}): Layer.Layer<Draft.Draft> =>
+  Effect.serviceOption(Path.Path).pipe(
+    Effect.map(Option.match({ onNone: () => Path.layer, onSome: Layer.succeed(Path.Path) })),
+    Effect.map((paths) =>
+      // Effect builds a layer once for all it is given to, so without `fresh`, a Draft
+      // given inside a block that has another would be that one, over its files.
+      Layer.fresh(Draft.layerFileSystem).pipe(
+        Layer.provide([TestFileSystem.layer(options), paths]),
+      ),
+    ),
+    Layer.unwrap,
+  );

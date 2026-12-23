@@ -14,6 +14,14 @@
 export * as TestDraft from "./TestDraft.ts";
 
 /**
+ * Files and directories held in memory behind Effect's `FileSystem`, for
+ * testing code that reads the disk without a temporary folder.
+ *
+ * @since 1.0.0
+ */
+export * as TestFileSystem from "./TestFileSystem.ts";
+
+/**
  * Runs a CLI in-process, as its entry point does, on a terminal a test
  * scripts, and gives back its exit code and what it showed.
  *

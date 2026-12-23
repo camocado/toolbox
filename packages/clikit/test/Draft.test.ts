@@ -1,3 +1,4 @@
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -374,13 +375,38 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("holds its own files inside a block that has another", () =>
+      Effect.gen(function* () {
+        const draft = yield* Draft.Draft;
+        expect(yield* draft.readDirectory("/own")).toEqual(["notes.md"]);
+        expect(yield* draft.exists(Toy.at("README.md"))).toBe(false);
+      }).pipe(InMemory.withFiles({ "/own/notes.md": "- own" })),
+    );
+
     it.effect("takes paths with backslashes between names", () =>
       Effect.gen(function* () {
         const draft = yield* Draft.Draft;
         yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
         expect(yield* draft.exists("C:\\repo\\docs")).toBe(true);
         expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
-      }).pipe(InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" })),
+      }).pipe(
+        InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" }),
+        Effect.provide(NodePath.layerWin32),
+      ),
+    );
+
+    it.effect("commits to Windows paths, given Windows' `Path`", () =>
+      Effect.gen(function* () {
+        const draft = yield* Draft.Draft;
+        yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
+        yield* draft.commit;
+        expect(yield* draft.readFileString("C:\\repo\\docs\\notes.md")).toBe("- notes");
+        expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
+      }).pipe(
+        InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" }),
+        Effect.provide(NodePath.layerWin32),
+        Effect.provideService(DryRun.DryRun, false),
+      ),
     );
   });
 });
