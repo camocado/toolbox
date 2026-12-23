@@ -116,10 +116,20 @@ export const listingOf = (dir: string): PackageListing => {
   return listing;
 };
 
+const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+
+/**
+ * Whether `file` is named as a test, by either name Vitest runs. In a `src/`
+ * it is no module and doesn't ship, and `no-tests-in-src` reports it.
+ *
+ * @internal
+ */
+export const isTest = (file: string): boolean => TEST.test(file);
+
 /**
  * Whether `filename`, in the package at `owner`, is part of what that package
- * ships: a module in the `src/` of a package npm publishes. Tests and config
- * files outside `src/` aren't, nor is anything in a `"private": true` package.
+ * ships: a module in the `src/` of a package npm publishes. Tests,
+ * wherever they are, and config files aren't, nor is anything in a `"private": true` package.
  *
  * @internal
  */
@@ -128,7 +138,9 @@ export const ships = (options: {
   readonly listing: PackageListing;
   readonly filename: string;
 }): boolean =>
-  options.listing.published && segmentsIn(options.owner, options.filename)[0] === "src";
+  options.listing.published &&
+  segmentsIn(options.owner, options.filename)[0] === "src" &&
+  !isTest(options.filename);
 
 /**
  * Whether the package at `owner` resolves `name` to a private package: the

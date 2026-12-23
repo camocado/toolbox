@@ -5,6 +5,7 @@ const library = Tester.inPackage({ name: "@acme/a", exports: { "./*": "./src/*.t
 const publicModule = library("src", "Errors.ts");
 const internalModule = library("src", "internal", "errors.ts");
 const testFile = library("test", "Errors.test.ts");
+const testInSrc = library("src", "Errors.test.ts");
 
 /** A CLI: it exports no modules, and its errors still take the form. */
 const cli = Tester.inPackage({
@@ -33,6 +34,7 @@ Tester.tester.run("tagged-errors", TaggedErrors.rule, {
     { code: effectForm, filename: cli },
     // A test's errors are its own.
     { code: plain, filename: testFile },
+    { code: plain, filename: testInSrc },
   ],
   invalid: [
     // An error without its identifier or its type ID.

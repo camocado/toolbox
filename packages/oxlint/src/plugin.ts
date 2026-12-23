@@ -11,6 +11,7 @@ import * as NoRelativePackageImports from "./internal/rules/no-relative-package-
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
 import * as NoInternalImports from "./internal/rules/no-internal-imports.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
+import * as NoTestsInSrc from "./internal/rules/no-tests-in-src.ts";
 import * as SinceTags from "./internal/rules/since-tags.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
 import * as TestFiles from "./internal/rules/test-files.ts";
@@ -29,6 +30,7 @@ export const rules = {
   "no-internal-imports": NoInternalImports.rule,
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
+  "no-tests-in-src": NoTestsInSrc.rule,
   "since-tags": SinceTags.rule,
   "tagged-errors": TaggedErrors.rule,
   "test-files": TestFiles.rule,

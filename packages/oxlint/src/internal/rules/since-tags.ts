@@ -59,23 +59,37 @@ const EXPORTS: ReadonlySet<string> = new Set([
   "ExportDefaultDeclaration",
 ]);
 
+/** First statements with no doc comment of their own, so one above them is the header's. */
+const UNDOCUMENTED: ReadonlySet<string> = new Set([
+  "ImportDeclaration",
+  "TSImportEqualsDeclaration",
+  "ExpressionStatement",
+]);
+
 /**
  * The module's header: the first doc comment before its first statement, or
- * in the file when it has none. The doc comment right before a first
- * statement that exports is that export's, so it is no header.
+ * in the file when it has none. The doc comment of that statement is no
+ * header: the last one before an export, or before another declaration when no
+ * blank line parts them. `touching` is that declaration's, when it is all
+ * there is: likely a header that lacks its blank line.
  */
-const headerOf = (
-  program: ESTree.Program,
-  docOf: (node: ESTree.Node) => Comment | null,
-): Comment | null => {
+const headerOf = (options: {
+  readonly program: ESTree.Program;
+  readonly docOf: (node: ESTree.Node) => Comment | null;
+  readonly text: string;
+}): { readonly header: Comment | null; readonly touching: Comment | null } => {
+  const { program, docOf, text } = options;
   const first = program.body[0];
-  if (first === undefined) return program.comments.find(isDoc) ?? null;
-  const firstExportsDoc = EXPORTS.has(first.type) ? docOf(first) : null;
-  return (
+  if (first === undefined) return { header: program.comments.find(isDoc) ?? null, touching: null };
+  const last = UNDOCUMENTED.has(first.type) ? null : docOf(first);
+  const exported = EXPORTS.has(first.type);
+  const firstsDoc =
+    last !== null && (exported || !/\n\s*\n/.test(text.slice(last.end, first.start))) ? last : null;
+  const header =
     program.comments.find(
-      (comment) => isDoc(comment) && comment.end <= first.start && comment !== firstExportsDoc,
-    ) ?? null
-  );
+      (comment) => isDoc(comment) && comment.end <= first.start && comment !== firstsDoc,
+    ) ?? null;
+  return { header, touching: header === null && !exported ? firstsDoc : null };
 };
 
 /**
@@ -106,6 +120,8 @@ export const rule = defineRule({
       description: "Every export of a public module, and the module's header, carries @since.",
     },
     messages: {
+      touching:
+        "The module has no header, as this comment describes the declaration right below it: put a blank line after it if it is the header, or add a header with @since above it.",
       missing:
         "{{name}} has no @since: add @since <major>.0.0, the major version it first ships in.",
       noVersion:
@@ -117,11 +133,12 @@ export const rule = defineRule({
   createOnce(context) {
     /** Whether this file is one the rule reads: see the module's header. */
     let checked = false;
-    /** The doc comment right before `node`, oxlint having no `getJSDocComment`. */
-    const docOf = (node: ESTree.Node) => {
-      const last = context.sourceCode.getCommentsBefore(node).at(-1);
-      return last !== undefined && isDoc(last) ? last : null;
-    };
+    /**
+     * The last doc comment before `node`, whatever other comments are below
+     * it, as TypeScript finds it. Oxlint has no `getJSDocComment`.
+     */
+    const docOf = (node: ESTree.Node) =>
+      context.sourceCode.getCommentsBefore(node).findLast(isDoc) ?? null;
     const report = (doc: Comment | null, loc: Location, name: string) => {
       const since = sinceIn(doc);
       switch (since.kind) {
@@ -144,6 +161,8 @@ export const rule = defineRule({
     };
     /** Functions with overload signatures, whose implementation an editor never shows. */
     const overloaded = new Set<string>();
+    /** Whether the default export has overload signatures too. */
+    let defaultOverloaded = false;
     const check = (node: ESTree.Node, name: string) => {
       const doc = docOf(node);
       if (doc !== null && INTERNAL.test(doc.value)) return;
@@ -159,8 +178,12 @@ export const rule = defineRule({
           (Modules.moduleAt(context.filename)?.isPublic === true ||
             Modules.isLibraryEntryPoint(context.filename));
         overloaded.clear();
+        defaultOverloaded = false;
         if (!checked) return;
-        const header = headerOf(program, docOf);
+        const { header, touching } = headerOf({ program, docOf, text: context.sourceCode.text });
+        if (touching !== null) {
+          return context.report({ loc: touching.loc, messageId: "touching" });
+        }
         report(header, header?.loc ?? FIRST_LINE, "The module");
       },
       ExportNamedDeclaration(node) {
@@ -188,6 +211,8 @@ export const rule = defineRule({
       },
       ExportDefaultDeclaration(node) {
         if (!checked) return;
+        if (node.declaration.type === "TSDeclareFunction") defaultOverloaded = true;
+        else if (defaultOverloaded && node.declaration.type === "FunctionDeclaration") return;
         check(node, "default");
       },
     };

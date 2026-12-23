@@ -26,6 +26,7 @@ const ask = library("src", "Ask.ts");
 const prompt = library("src", "cli", "Prompt.ts");
 const internal = library("src", "internal", "spacing.ts");
 const testFile = library("test", "Ask.test.ts");
+const testInSrc = library("src", "Ask.test.ts");
 
 /** A CLI: it exports no modules, so each names its own namespace. */
 const cli = withFiles(
@@ -81,6 +82,10 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
     {
       code: 'class EnvVar extends Context.Service<EnvVar, string>()("app/EnvVar") {}',
       filename: testFile,
+    },
+    {
+      code: 'class EnvVar extends Context.Service<EnvVar, string>()("app/EnvVar") {}',
+      filename: testInSrc,
     },
   ],
   invalid: [
