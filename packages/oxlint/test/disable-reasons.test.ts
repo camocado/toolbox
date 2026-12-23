@@ -18,6 +18,16 @@ Tester.tester.run("disable-reasons", DisableReasons.rule, {
       code: code("/* oxlint-disable no-console -- a CLI prints\n   what it was asked for */"),
       filename,
     },
+    // An internal import, excused on its own.
+    {
+      code: code("// oxlint-disable-next-line camocado/no-internal-imports -- a decoder's table"),
+      filename,
+    },
+    // Another rule for the whole file, whose reason names this one.
+    {
+      code: code("/* oxlint-disable no-console -- as camocado/no-internal-imports says */"),
+      filename,
+    },
     // Comments that silence nothing: turning a rule back on, and ordinary text.
     { code: code("/* oxlint-enable no-console */"), filename },
     { code: code("// The oxlint-disable comments in this file say why."), filename },
@@ -44,6 +54,28 @@ Tester.tester.run("disable-reasons", DisableReasons.rule, {
     // Every rule at once, and a separator with nothing after it.
     { code: code("/* oxlint-disable */"), filename, errors: [noReason] },
     { code: code("// oxlint-disable-next-line no-console --"), filename, errors: [noReason] },
+    // Internal imports for the whole file, which excuses ones not written yet, alone or in a list.
+    {
+      code: code("/* oxlint-disable camocado/no-internal-imports -- a decoder's table */"),
+      filename,
+      errors: [
+        {
+          message:
+            "This also excuses internal imports added to the file later: give each import its own comment, // oxlint-disable-next-line camocado/no-internal-imports -- <reason>",
+        },
+      ],
+    },
+    {
+      code: code("/* oxlint-disable no-console, camocado/no-internal-imports -- a table */"),
+      filename,
+      errors: [{ messageId: "eachImport" }],
+    },
+    // Without a reason, only the way to give one: following it leaves nothing to report.
+    {
+      code: code("/* oxlint-disable camocado/no-internal-imports */"),
+      filename,
+      errors: [{ messageId: "eachImport" }],
+    },
     // Reported where the comment is.
     {
       code: `export const y = 1;\n${code("// oxlint-disable-next-line no-console")}`,

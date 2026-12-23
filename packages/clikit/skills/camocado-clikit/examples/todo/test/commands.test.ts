@@ -11,7 +11,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
-// oxlint-disable-next-line no-restricted-imports -- The example has no package.json of its own, so no `#src/*` import: in a CLI of your own, import `#src/Cli`.
+// The example has no package.json of its own, so no `#src/*` import: in a CLI of your own, import `#src/Cli`.
 import { cli } from "../src/Cli.ts";
 
 const cwd = "/repo";

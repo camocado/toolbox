@@ -965,7 +965,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
                 "  plugin: oxlint.default.meta.name,",
                 "  recommended: typeof oxlint.recommended.rules,",
                 "  allOff: typeof oxlint.Presets.allOff,",
-                "  relativeSrc: typeof oxlint.RestrictedImports.relativeSrc.regex,",
                 "  jsonParse: oxlint.RestrictedProperties.jsonParse.property,",
                 "}));",
               ].join("\n"),
@@ -975,7 +974,6 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
               plugin: "camocado",
               recommended: "object",
               allOff: "function",
-              relativeSrc: "string",
               jsonParse: "parse",
             });
           }),

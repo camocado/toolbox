@@ -54,9 +54,17 @@ export const recommended = {
     // No test is in a package's src/, which holds only what the package is built from.
     "camocado/no-tests-in-src": "error",
     // A test reaches its package through the seam a person or a caller uses, not an internal/
-    // module, unless it says why in a disable comment, nor a Library's public module as #src/.
+    // module, unless it says why in a comment on the import.
     "camocado/no-internal-imports": "error",
-    // A comment that turns a rule off says why, after --.
+    // A test imports a Library's public modules by the package's name, so its exports hold
+    // for its tests too.
+    "camocado/library-imports-by-name": "error",
+    // Any other module of its package's src/, a test imports as #src/<path>, and src/ itself
+    // by a relative path.
+    "camocado/no-relative-src-imports": "error",
+    "camocado/no-subpath-imports-in-src": "error",
+    // A comment that turns a rule off says why, after --, and no-internal-imports is turned
+    // off one import at a time.
     "camocado/disable-reasons": "error",
     // Every rule, so one added above doesn't compile until it is turned on here.
   } satisfies Record<`camocado/${keyof typeof Plugin.rules}`, "error">,

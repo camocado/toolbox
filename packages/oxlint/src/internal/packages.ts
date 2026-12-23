@@ -37,6 +37,17 @@ export const segmentsIn = (owner: string, filename: string): ReadonlyArray<strin
   path.relative(owner, filename).split(path.sep);
 
 /**
+ * The package `filename` is a test or a helper of: the one that owns it, when
+ * the file is in that package's own `test/`, and `undefined` otherwise.
+ *
+ * @internal
+ */
+export const testOwnerOf = (filename: string): string | undefined => {
+  const owner = ownerOf(path.dirname(filename));
+  return owner !== undefined && segmentsIn(owner, filename)[0] === "test" ? owner : undefined;
+};
+
+/**
  * What a package is for, read from its `exports` and `bin`. Any kind may be
  * public or private, which `published` says.
  *
@@ -127,6 +138,19 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 export const isTest = (file: string): boolean => TEST.test(file);
 
 /**
+ * The package `filename` is part of the source of: the one that owns it, when
+ * the file is in that package's own `src/` and no test, and `undefined`
+ * otherwise.
+ *
+ * @internal
+ */
+export const srcOwnerOf = (filename: string): string | undefined => {
+  const owner = ownerOf(path.dirname(filename));
+  const inSrc = owner !== undefined && segmentsIn(owner, filename)[0] === "src";
+  return inSrc && !isTest(filename) ? owner : undefined;
+};
+
+/**
  * Whether what `filename` imports must install with its package, the one at
  * `owner`: it is a module in the `src/` of a package npm publishes that isn't
  * a CLI. Tests, wherever they are, and config files don't ship, nor does
@@ -141,8 +165,7 @@ export const importsMustInstall = (options: {
 }): boolean =>
   options.listing.published &&
   options.listing.kind !== "cli" &&
-  segmentsIn(options.owner, options.filename)[0] === "src" &&
-  !isTest(options.filename);
+  srcOwnerOf(options.filename) === options.owner;
 
 /**
  * Whether the package at `owner` resolves `name` to a private package: the

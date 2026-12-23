@@ -13,7 +13,7 @@ export interface Problem {
   readonly file: string;
   /** The line it starts on. */
   readonly line: number;
-  /** The rule, as oxlint names it, such as `eslint(no-restricted-imports)`; none for a directive. */
+  /** The rule, as oxlint names it, such as `eslint(no-restricted-properties)`; none for a directive. */
   readonly rule?: string;
   /** What is wrong. */
   readonly message: string;
