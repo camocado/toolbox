@@ -8,7 +8,8 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
-import * as KeptFiles from "./internal/keptFiles.ts";
+import * as Git from "@camocado/clikit/repo/Git";
+import * as FileKinds from "./internal/fileKinds.ts";
 import type { CommentsIn } from "./internal/sourceComments.ts";
 
 /**
@@ -66,20 +67,19 @@ const problemOf = (text: string): ReadonlyArray<Pick<Findings.Reported, "problem
  * less those in its skill folders, and reports what is wrong to `Findings`. With
  * no parser to read them, reports that instead, and checks nothing.
  */
-export const check = Effect.fn("DisableComments.check")(function* <E, R>(options: {
+export const check = Effect.fn("DisableComments.check")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
-  /** Every file in the Repo git doesn't ignore, from the root. */
-  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
   /** Reads a source file's comments; none when the Repo hasn't installed the parser. */
   readonly commentsIn: Effect.Effect<Option.Option<CommentsIn>>;
 }) {
   const { root } = options;
+  const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const files = (yield* KeptFiles.present(options)).filter(
-    (file) => SOURCE.test(file) && !KeptFiles.isInSkills(file),
+  const files = (yield* git.files).filter(
+    (file) => SOURCE.test(file) && !FileKinds.isInSkills(file),
   );
   // Before the parser is loaded, which only a Repo with source needs installed.
   if (files.length === 0) {

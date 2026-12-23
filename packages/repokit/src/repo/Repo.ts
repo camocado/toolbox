@@ -22,6 +22,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Json from "@camocado/clikit/Json";
+import * as Git from "@camocado/clikit/repo/Git";
 import type * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./AiDocs.ts";
@@ -29,8 +30,7 @@ import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
 import * as Declarations from "./Declarations.ts";
 import * as DisableComments from "./DisableComments.ts";
-import * as GitFiles from "./internal/gitFiles.ts";
-import * as KeptFiles from "./internal/keptFiles.ts";
+import * as FileKinds from "./internal/fileKinds.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
@@ -208,19 +208,19 @@ export interface Service {
     /** The compiler that built them, such as `["tsrs"]`. */
     readonly compiler: TsCompiler.CompilerCommand;
   }) => Effect.Effect<Declarations.Checked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
-  /** `AiDocs.check` over the files git doesn't ignore. */
+  /** `AiDocs.check` over the files git keeps. */
   readonly checkAiDocs: Effect.Effect<
     AiDocs.Checked,
     CliKitError.ProcessFailed | PlatformError.PlatformError,
     Draft.Draft | Findings.Findings | Settings.Current
   >;
-  /** `MarkdownLinks.check` over the files git doesn't ignore. */
+  /** `MarkdownLinks.check` over the files git keeps. */
   readonly checkMarkdown: Effect.Effect<
     MarkdownLinks.Checked,
     LoadError,
     Draft.Draft | Findings.Findings
   >;
-  /** `DisableComments.check` over the files git doesn't ignore. */
+  /** `DisableComments.check` over the files git keeps. */
   readonly checkDisableComments: Effect.Effect<
     DisableComments.Checked,
     CliKitError.ProcessFailed | PlatformError.PlatformError,
@@ -301,14 +301,12 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Re
 /**
  * What a CLI brings to `Repo`.
  */
-export interface Options extends Pick<Members.Options, "templatesDir"> {}
+export interface Options extends Members.Options {}
 
 /**
  * What `make` works from.
  */
 export interface MakeOptions {
-  /** Every file in the Repo git doesn't ignore, from the root. */
-  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, CliKitError.ProcessFailed>;
   /** Reads a source file's comments; none when the Repo hasn't installed the parser. */
   readonly commentsIn: Effect.Effect<Option.Option<SourceComments.CommentsIn>>;
   /** The Starter `pkg add` copies for a kind. */
@@ -324,15 +322,17 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
+  const git = yield* Git.Git;
   const members = yield* Members.Members;
   const { root } = members;
-  const { commentsIn, keptFiles, starter } = options;
+  const { commentsIn, starter } = options;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
-  /** Planners read this Repo's members, with the same platform path service the disk work uses. */
+  /** Planners and checks read this Repo's members and git, with the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(Members.Members, members),
+      Effect.provideService(Git.Git, git),
       Effect.provideService(Path.Path, path),
     );
 
@@ -501,7 +501,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     ),
     hasSkill: Effect.fnUntraced(function* (name) {
       const draft = yield* Draft.Draft;
-      for (const folder of KeptFiles.SKILL_FOLDERS) {
+      for (const folder of FileKinds.SKILL_FOLDERS) {
         // Its SKILL.md, so a link left pointing at nothing doesn't count.
         if (yield* draft.exists(path.join(root, folder, name, "SKILL.md"))) {
           return true;
@@ -536,9 +536,9 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         Effect.provideService(Toolchain.Toolchain, toolchain),
         Effect.provideContext(context),
       ),
-    checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
-    checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
-    checkDisableComments: inRepo(DisableComments.check({ root, keptFiles, commentsIn })),
+    checkAiDocs: inRepo(AiDocs.check({ root })),
+    checkMarkdown: inRepo(MarkdownLinks.check({ root })),
+    checkDisableComments: inRepo(DisableComments.check({ root, commentsIn })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),
@@ -556,7 +556,7 @@ export interface RootOptions extends Options {
 
 /**
  * The Repo rooted at `root`, which must already be its root, on the
- * `Toolchain` given.
+ * `Toolchain` and `Git` given.
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
   Layer.effect(
@@ -567,12 +567,11 @@ export const layerAt = ({ root, ...options }: RootOptions) =>
       >();
       return yield* make({
         commentsIn: Effect.provideContext(SourceComments.load(root), context),
-        keptFiles: Effect.provideContext(GitFiles.keptIn(root), context),
         starter: (kind) => Effect.provideContext(Starters.read({ ...options, kind }), context),
       });
     }),
   ).pipe(
-    Layer.provideMerge(Members.layerFileSystem(options)),
+    Layer.provideMerge(Members.layer(options)),
     Layer.provide(LibraryRepo.layer),
     Layer.provide(Layer.succeed(CliKit.Root, root)),
   );
@@ -587,7 +586,7 @@ export const toolchain = Toolchain.layer({
 });
 
 /**
- * The Repo at CliKit's `Root`, and its `Members`, on the tools it uses.
+ * The Repo at CliKit's `Root`, and its `Members`, on git and the tools it uses.
  *
  * **Details**
  *
@@ -599,5 +598,5 @@ export const layer = (options: Options) =>
   CliKit.Root.pipe(
     Effect.map((root) => layerAt({ ...options, root })),
     Layer.unwrap,
-    Layer.provide(toolchain),
+    Layer.provide([toolchain, Git.layer]),
   );

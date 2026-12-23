@@ -9,14 +9,14 @@
 import { describe, expect, it, layer } from "@effect/vitest";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as TestDraft from "@camocado/clikit/testing/TestDraft";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
+import * as TestGit from "@camocado/clikit/testing/TestGit";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as TestRepo from "./utils/testRepo.ts";
@@ -30,7 +30,7 @@ import type * as Starters from "#src/repo/Starters";
 
 /**
  * Fixtures describe a repo by paths under a root; planners see them
- * absolute, over an in-memory Draft holding the repo's files, and these helpers
+ * absolute, over a disk in memory holding the repo's files, and these helpers
  * hand results back relative so the assertions read like the repo. Planners get
  * Effect's POSIX path service, so the paths are the same on every platform.
  */
@@ -90,32 +90,32 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
   };
 };
 
-/** The library's Repo over `repo`, whose root is already a real path. */
+/** The library's Repo over `repo`. */
 const libraryRepo = ({ root, listed }: RepoFiles) => {
   const { relative } = root.startsWith("/") ? posix : win32;
   return Repo.layer.pipe(
     Layer.provideMerge(
       TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) }),
     ),
-    Layer.provide(Layer.succeed(CliKit.Root, root)),
-    Layer.provide(FileSystem.layerNoop({ realPath: Effect.succeed })),
   );
 };
 
-/** Runs `effect` in `repo`: its members and settings, and an in-memory Draft holding its files. */
+/** Runs `effect` in `repo`: its members, settings and git, and a Draft, over a disk holding its files. */
 const inRepo =
   (repo: RepoFiles, settings = SETTINGS) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.provide([
-        Layer.succeed(Settings.Current, settings),
-        // With the build templates, where repokit's are.
-        TestDraft.layer({ files: { ...TestRepo.BUILD, ...repo.files } }),
-        Members.layer({
-          templatesDir: at("packages/repokit/templates"),
-          sources: Effect.succeed(Object.keys(repo.files)),
-        }).pipe(Layer.provide(libraryRepo(repo))),
-      ]),
+      Effect.provide(
+        Members.layer({ templatesDir: at("packages/repokit/templates") }).pipe(
+          Layer.provide(libraryRepo(repo)),
+          Layer.merge(TestGit.layer),
+          Layer.provide(Layer.succeed(CliKit.Root, repo.root)),
+          Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
+          // With the build templates, where repokit's are.
+          Layer.provide(TestFileSystem.layer({ files: { ...TestRepo.BUILD, ...repo.files } })),
+          Layer.merge(Layer.succeed(Settings.Current, settings)),
+        ),
+      ),
     );
 
 /** What the Draft holds, applied: its changes, and the text of each file it wrote. */

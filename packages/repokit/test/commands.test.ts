@@ -23,6 +23,7 @@ import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Git from "@camocado/clikit/repo/Git";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/commands/Rk";
 import * as RepoError from "#src/repo/RepoError";
@@ -142,16 +143,15 @@ const inMemory = Effect.fnUntraced(function* (
 ) {
   const { files = TestRepo.PACKAGES, overrides, ...toolchain } = options;
   const commits = yield* Ref.make<ReadonlyArray<Draft.Committed>>([]);
-  const memory = yield* draftFrom(TestDraft.layer({ files: { ...files, ...SET_UP } }));
+  const made = yield* TestRepo.make({ files: { ...files, ...SET_UP }, ...toolchain });
   const draft = Draft.Draft.of({
-    ...memory,
-    commit: Effect.tap(memory.commit, (committed) =>
+    ...made.draft,
+    commit: Effect.tap(made.draft.commit, (committed) =>
       committed.dryRun || committed.changes.length === 0
         ? Effect.void
         : Ref.update(commits, (all) => [...all, committed]),
     ),
   });
-  const made = yield* TestRepo.make({ files, ...toolchain });
   const service = Repo.Repo.of({
     ...made.service,
     checkExamples: () =>
@@ -258,7 +258,7 @@ const git = (dir: string, ...args: ReadonlyArray<string>) =>
     Effect.flatMap((spawner) => spawner.exitCode(ChildProcess.make("git", args, { cwd: dir }))),
   );
 
-/** Makes `dir` a git repository, which `ai-doc check`, `md check` and `lint check` ask for its files. */
+/** Makes `dir` a git repository, which every command that asks git for the Repo's files needs. */
 const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
 /** Run the CLI on `args` over the Repo in memory. */
@@ -333,6 +333,7 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
   ];
   const repoLayer = Repo.layerAt({ root: disk.dir, templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provide(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
+    Layer.provide(Git.layer.pipe(Layer.provide(Layer.succeed(CliKit.Root, disk.dir)))),
     Layer.provide(realProcesses),
   );
   return { ...disk, run: runOn(repoLayer) };
@@ -371,25 +372,17 @@ const withDocs = (
   docs: Readonly<Record<string, string>>,
   options: {
     readonly others?: Readonly<Record<string, string>>;
-    readonly ignored?: ReadonlyArray<string>;
   } = {},
 ) => {
   const under = (dir: string, files: Readonly<Record<string, string>>) =>
     Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
-  const { others = {}, ignored = [] } = options;
+  const { others = {} } = options;
   const files = {
     ...TestRepo.EMPTY,
     ...under(`${root}/ai-docs`, docs),
     ...under(root, others),
   };
-  return Effect.gen(function* () {
-    const { repo } = yield* inMemory({
-      files,
-      ignored: ignored.map((file) => `${root}/${file}`),
-    });
-    const draft = yield* draftFrom(TestDraft.layer({ files: { ...files, ...SET_UP } }));
-    return { service: repo.service, draft };
-  });
+  return Effect.map(inMemory({ files }), ({ repo }) => repo);
 };
 /** Run the check `args` name, and give each Finding's first line: its location and problem. */
 const findingsOf = Effect.fnUntraced(function* (repo: InMemory, args: ReadonlyArray<string>) {
@@ -1932,7 +1925,7 @@ layer(NodeServices.layer)((it) => {
           }),
       );
 
-      it.effect("made public is the same as one created public", () =>
+      it.effect("made public is the same as one created public, but for its README's heading", () =>
         Effect.gen(function* () {
           const added = yield* inMemory();
           expect((yield* run(added.repo, addCli("private"))).code).toBe(0);
@@ -1946,9 +1939,10 @@ layer(NodeServices.layer)((it) => {
             ...files,
             [`${dir}/package.json`]: JSON.parse(files[`${dir}/package.json`] ?? ""),
           });
-          expect(parsed(yield* read(made.repo, publicCli.files))).toEqual(
-            parsed(yield* read(created.repo, publicCli.files)),
-          );
+          expect({
+            ...parsed(yield* read(made.repo, publicCli.files)),
+            [`${dir}/README.md`]: before[`${dir}/README.md`]?.replace("@repo/", "@acme/"),
+          }).toEqual(parsed(yield* read(created.repo, publicCli.files)));
         }),
       );
 
@@ -2396,6 +2390,8 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("pkg make-public", () => {
+    /** The `package.json` of `@repo/foo`, private. */
+    const FOO = JSON.stringify({ name: "@repo/foo", private: true });
     const changes = [
       { _tag: "Update", path: "/repo/packages/foo/package.json" },
       { _tag: "Create", path: "/repo/packages/foo/tsconfig.build.json" },
@@ -2552,47 +2548,124 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("renames in dotfiles and dot-folders, but in no node_modules, dist or .git", () =>
-      Effect.gen(function* () {
-        const uses = '{ "uses": "@repo/foo" }\n';
-        const imports = 'import "@repo/foo";\n';
-        const { read, run } = yield* repoOnRealDisk({
-          "node_modules/.bin/tsrs": "#!/bin/sh\n",
-          "node_modules/.bin/effect-tsgo": "#!/bin/sh\n",
-          "packages/foo/package.json": JSON.stringify({ name: "@repo/foo", private: true }),
-          "packages/app/src/index.ts": imports,
-          "packages/app/.oxlintrc.json": uses,
-          ".config/settings.json": uses,
-          "node_modules/cache.json": uses,
-          "packages/app/node_modules/x.ts": imports,
-          "packages/app/dist/index.ts": imports,
-          ".git/state.json": uses,
-        });
-        expect((yield* run(["pkg", "make-public", "@repo/foo", "--no-install"])).code).toBe(0);
-        const named = (file: string) =>
-          Effect.map(read(file), (text) =>
+    describe("renames the package in the files git keeps", () => {
+      const imports = 'import "@repo/foo";\n';
+      const uses = '{ "uses": "@repo/foo" }\n';
+      /** Runs it in `repo`, and gives which name each of `files`, from the root, then has. */
+      const namesAfter = Effect.fnUntraced(function* (
+        repo: InMemory,
+        files: ReadonlyArray<string>,
+      ) {
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+        const names = yield* Effect.forEach(files, (file) =>
+          Effect.map(repo.draft.readFileString(`${root}/${file}`), (text) => [
+            file,
             text.includes("@acme/foo") ? "@acme/foo" : "@repo/foo",
+          ]),
+        );
+        return Object.fromEntries(names);
+      });
+
+      it.effect("that are .ts, .tsx or .json, in dotfiles and dot-folders too", () =>
+        Effect.gen(function* () {
+          const files = {
+            ".config/settings.json": uses,
+            "packages/app/.oxlintrc.json": uses,
+            "packages/app/README.md": uses,
+            "packages/app/src/App.tsx": imports,
+            "packages/app/src/index.ts": imports,
+          };
+          const repo = yield* withDocs(
+            {},
+            { others: { "packages/foo/package.json": FOO, ...files } },
           );
-        const files = [
-          ...["packages/app/src/index.ts", "packages/app/.oxlintrc.json", ".config/settings.json"],
-          ...["node_modules/cache.json", "packages/app/node_modules/x.ts"],
-          ...["packages/app/dist/index.ts", ".git/state.json"],
-        ];
-        expect(
-          Object.fromEntries(
-            yield* Effect.forEach(files, (file) => Effect.map(named(file), (name) => [file, name])),
-          ),
-        ).toEqual({
-          "packages/app/src/index.ts": "@acme/foo",
-          "packages/app/.oxlintrc.json": "@acme/foo",
-          ".config/settings.json": "@acme/foo",
-          "node_modules/cache.json": "@repo/foo",
-          "packages/app/node_modules/x.ts": "@repo/foo",
-          "packages/app/dist/index.ts": "@repo/foo",
-          ".git/state.json": "@repo/foo",
+          expect(yield* namesAfter(repo, Object.keys(files))).toEqual({
+            ".config/settings.json": "@acme/foo",
+            "packages/app/.oxlintrc.json": "@acme/foo",
+            "packages/app/README.md": "@repo/foo",
+            "packages/app/src/App.tsx": "@acme/foo",
+            "packages/app/src/index.ts": "@acme/foo",
+          });
+        }),
+      );
+
+      it.effect("and leaves alone those it ignores, and any in a node_modules", () =>
+        Effect.gen(function* () {
+          const files = {
+            "dist/committed.ts": imports,
+            "local/notes.json": uses,
+            "packages/app/generated/a.ts": imports,
+            "packages/app/node_modules/x/index.ts": imports,
+          };
+          const others = {
+            ".gitignore": "/local/\n",
+            "packages/app/.gitignore": "generated/\n",
+            "packages/foo/package.json": FOO,
+            ...files,
+          };
+          expect(yield* namesAfter(yield* withDocs({}, { others }), Object.keys(files))).toEqual({
+            // Only what a .gitignore names is build output.
+            "dist/committed.ts": "@acme/foo",
+            "local/notes.json": "@repo/foo",
+            "packages/app/generated/a.ts": "@repo/foo",
+            "packages/app/node_modules/x/index.ts": "@repo/foo",
+          });
+        }),
+      );
+    });
+
+    it.effect("of a package git ignores, renames it in its own package.json all the same", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, [`${root}/.gitignore`]: "/packages/foo/\n" },
         });
+        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+        expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
       }),
     );
+
+    describe("on the real disk", () => {
+      const files = {
+        "node_modules/.bin/tsrs": "#!/bin/sh\n",
+        "node_modules/.bin/effect-tsgo": "#!/bin/sh\n",
+        "packages/foo/package.json": FOO,
+        "packages/app/src/index.ts": 'import "@repo/foo";\n',
+      };
+      const command = ["pkg", "make-public", "@repo/foo", "--no-install"];
+
+      it.effect(
+        "renames in what git tracks and what isn't added yet, but not what it ignores",
+        () =>
+          Effect.gen(function* () {
+            const { dir, read, run } = yield* repoOnRealDisk({
+              ...files,
+              ".gitignore": "dist/\n",
+              "packages/app/dist/index.ts": files["packages/app/src/index.ts"],
+              "packages/app/new.ts": files["packages/app/src/index.ts"],
+            });
+            yield* gitInit(dir);
+            yield* git(dir, "add", "packages/app/src");
+            expect((yield* run(command)).code).toBe(0);
+            expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
+            expect(yield* read("packages/app/new.ts")).toContain("@acme/foo");
+            expect(yield* read("packages/app/dist/index.ts")).toContain("@repo/foo");
+          }),
+      );
+
+      it.effect("outside a git repository, changes nothing and says that git failed", () =>
+        Effect.gen(function* () {
+          const { left, read, run } = yield* repoOnRealDisk(files);
+          const before = yield* left(".");
+          const outcome = yield* run(command);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("ERROR\n  git ls-files exited with 128");
+          expect(yield* left(".")).toEqual(before);
+          for (const [file, text] of Object.entries(files)) {
+            expect(yield* read(file)).toBe(text);
+          }
+        }),
+      );
+    });
 
     it.effect("of a package that does not exist, fails listing the private packages", () =>
       Effect.gen(function* () {
@@ -5131,7 +5204,7 @@ layer(NodeServices.layer)((it) => {
               "cache/a.md": "",
               "node_modules/effect/README.md": "[x](./gone.md)",
             },
-            { ignored: ["ai-docs/draft.md", "ai-docs/cache/a.md"] },
+            { others: { ".gitignore": "ai-docs/draft.md\nai-docs/cache/\n" } },
           );
           expect(yield* findingsIn(repo)).toEqual([]);
         }),
@@ -5311,7 +5384,7 @@ layer(NodeServices.layer)((it) => {
             "_adrs/0001-a.md": "",
             "_tmp/draft.md": "[x](./gone.md)",
           },
-          { ignored: ["ai-docs/_tmp/draft.md"] },
+          { others: { ".gitignore": "_tmp/\n" } },
         );
         expect(yield* findingsIn(repo)).toEqual([]);
       }),
@@ -5562,10 +5635,8 @@ layer(NodeServices.layer)((it) => {
       );
     const blanket = "/* oxlint-disable */";
     /** A Repo whose only source files are those in `others`: git ignores the templates it comes with. */
-    const withOnly = (others: Readonly<Record<string, string>>) => {
-      const ignored = Object.keys(TestRepo.BUILD).map((file) => file.slice(root.length + 1));
-      return withDocs({}, { others, ignored });
-    };
+    const withOnly = (others: Readonly<Record<string, string>>) =>
+      withDocs({}, { others: { ".gitignore": "/packages/repokit/templates/\n", ...others } });
 
     it.effect("finding nothing exits 0 and says how many files it checked", () =>
       Effect.gen(function* () {
