@@ -20,6 +20,7 @@ import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import * as Paths from "../internal/paths.ts";
 
 /**
  * A failure to force on the files in memory.
@@ -87,12 +88,12 @@ const isDrive = (name: string) => /^[A-Za-z]:$/.test(name);
 const parse = (path: string) => {
   const names: Array<string> = [];
   const stepsFrom: Array<ReadonlyArray<string>> = [];
-  for (const step of path.split(/[/\\]/)) {
+  for (const step of Paths.split(path)) {
     if (step === "." || step === "..") stepsFrom.push([...names]);
     if (step === "..") names.pop();
     else if (step !== "" && step !== ".") names.push(step);
   }
-  return { names, stepsFrom, endsInSeparator: /[/\\]$/.test(path) };
+  return { names, stepsFrom };
 };
 
 const pathOf = ([first = "", ...rest]: ReadonlyArray<string>) =>
@@ -180,13 +181,14 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     use: (names: ReadonlyArray<string>) => Effect.Effect<A, Reason>,
   ) =>
     Effect.gen(function* () {
-      const { names, stepsFrom, endsInSeparator } = yield* absolute(path);
+      const { names, stepsFrom } = yield* absolute(path);
       const forced = failures.get(pathOf(names));
       failures.delete(pathOf(names));
       if (forced !== undefined) return yield* because(forced);
       if (!BY_TEXT.has(method)) {
         yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
-        if (endsInSeparator && (yield* isFile(names))) return yield* because("BadResource");
+        if (Paths.endsInSeparator(path) && (yield* isFile(names)))
+          return yield* because("BadResource");
       }
       return yield* use(names);
     }).pipe(
@@ -325,7 +327,7 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
               path,
               Effect.fnUntraced(function* (names) {
                 const { entries, name } = yield* placeOf(names, "BadResource");
-                if (entries.get(name)?._tag === "Directory" || parse(path).endsInSeparator) {
+                if (entries.get(name)?._tag === "Directory" || Paths.endsInSeparator(path)) {
                   return yield* because("BadResource");
                 }
                 entries.set(name, Entry.File({ contents: data.slice() }));

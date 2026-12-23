@@ -1,10 +1,21 @@
 /**
- * Absolute paths as the Draft compares them, with `/` or `\` between names,
- * so a layer works with the paths its platform's `Path` gives.
+ * Absolute paths as the Draft compares them, and `TestFileSystem` with it, with
+ * `/` or `\` between names, so a layer works with the paths its platform's `Path`
+ * gives.
  */
 import * as PlatformError from "effect/PlatformError";
 
 const isSeparator = (char: string | undefined) => char === "/" || char === "\\";
+
+/**
+ * The names in `path`, with an empty one wherever nothing is beside a separator.
+ *
+ * @internal
+ */
+export const split = (path: string) => path.split(/[/\\]/);
+
+/** @internal */
+export const endsInSeparator = (path: string) => isSeparator(path.at(-1));
 
 /**
  * `path` is inside `dir`.
@@ -31,7 +42,7 @@ export const isWithin = (options: { readonly dir: string; readonly path: string 
  */
 export const nameIn = (options: { readonly dir: string; readonly path: string }) => {
   const relative = options.path.slice(options.dir.length + 1);
-  const [name = relative] = relative.split(/[/\\]/, 1);
+  const [name = relative] = split(relative);
   return name;
 };
 
@@ -45,7 +56,7 @@ export const isChild = (options: { readonly dir: string; readonly path: string }
 
 /** @internal */
 export const withoutTrailingSeparator = (path: string) =>
-  path.length > 1 && isSeparator(path.at(-1)) ? path.slice(0, -1) : path;
+  path.length > 1 && endsInSeparator(path) ? path.slice(0, -1) : path;
 
 /**
  * Every directory above `path`, nearest first, up to the root.
