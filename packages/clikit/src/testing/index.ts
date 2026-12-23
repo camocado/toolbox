@@ -22,6 +22,14 @@ export * as TestDraft from "./TestDraft.ts";
 export * as TestFileSystem from "./TestFileSystem.ts";
 
 /**
+ * A `Git` that reads the `.gitignore` files of a Repo in memory, for testing
+ * code that asks which files git keeps without a git repository.
+ *
+ * @since 1.0.0
+ */
+export * as TestGit from "./TestGit.ts";
+
+/**
  * Runs a CLI in-process, as its entry point does, on a terminal a test
  * scripts, and gives back its exit code and what it showed.
  *

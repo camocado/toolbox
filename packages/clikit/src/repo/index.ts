@@ -22,6 +22,13 @@ export * as DependencyGraph from "./DependencyGraph.ts";
 export * as Formatter from "./Formatter.ts";
 
 /**
+ * Which of a Repo's files git keeps.
+ *
+ * @since 1.0.0
+ */
+export * as Git from "./Git.ts";
+
+/**
  * Reading and editing `package.json` through the Draft.
  *
  * @since 1.0.0
