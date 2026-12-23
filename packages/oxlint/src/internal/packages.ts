@@ -120,7 +120,7 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 /**
  * Whether `file` is named as a test, by either name Vitest runs. In a `src/`
- * it is no module and doesn't ship, and `test-files` reports it.
+ * it is no module and doesn't ship, and `no-tests-in-src` reports it.
  *
  * @internal
  */

@@ -13,7 +13,7 @@ const entryPoint = pkg("src", "index.ts");
 const nestedEntryPoint = pkg("src", "testing", "index.ts");
 const internalEntryPoint = pkg("src", "internal", "index.ts");
 const testFile = pkg("test", "Ask.test.ts");
-/** Tests where none belongs, which `test-files` reports: they are no modules. */
+/** Tests where none belongs, which `no-tests-in-src` reports: they are no modules. */
 const testsInSrc = [pkg("src", "Ask.test.ts"), pkg("src", "index.test.ts")];
 
 /** A Public Library that doesn't list `effect`: its versions matter to a consumer all the same. */

@@ -53,7 +53,8 @@ The rules and their messages use these terms:
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |
 | `type-id-identity` | Data under a type ID, which only marks what a value is |
-| `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it, or a test in `src/` |
+| `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it |
+| `no-tests-in-src` | A test in a package's `src/`, rather than in its `test/` |
 | `no-internal-imports` | A test importing an `internal/` module without saying why, or a Library's public module as `#src/` |
 | `disable-reasons` | A comment that turns a rule off without saying why after `--` |
 

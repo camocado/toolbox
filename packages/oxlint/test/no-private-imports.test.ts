@@ -41,7 +41,7 @@ const fromTooling = { messageId: "private", data: { name: "@repo/tooling", impor
 
 Tester.tester.run("no-private-imports", NoPrivateImports.rule, {
   valid: [
-    // A test in src/ doesn't ship: test-files says to move it.
+    // A test in src/ doesn't ship: no-tests-in-src says to move it.
     { code: `import * as B from "@repo/b";`, filename: testInSrc },
     // Public Repo packages and npm packages install with it.
     { code: `import * as C from "@acme/c";`, filename: shipped },

@@ -68,7 +68,7 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `import * as Internal from "#src/internal/x";`, filename: shipped },
     // Outside src/, a devDependency is listed enough.
     { code: `import { describe } from "vitest";`, filename: testFile },
-    // A test in src/ doesn't ship: test-files says to move it.
+    // A test in src/ doesn't ship: no-tests-in-src says to move it.
     { code: `import { describe } from "vitest";`, filename: testInSrc },
     { code: `import { defineConfig } from "vitest/config";`, filename: configFile },
     // In src/, a devDependency's types only: the import is erased from what ships.
