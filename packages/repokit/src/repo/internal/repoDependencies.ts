@@ -7,6 +7,7 @@
 import * as Effect from "effect/Effect";
 import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
+import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Members from "../Members.ts";
@@ -107,10 +108,35 @@ export const entriesFor = (options: {
   readonly name: string;
 }) => PackageJson.dependencies(options.manifest).filter(({ name }) => name === options.name);
 
+/** The packages, with an edge for each dependency `vp run -r build` orders them by. */
+const buildOrder = (members: ReadonlyArray<Members.Member>) =>
+  DependencyGraph.make(members, {
+    // Only what resolves in the Repo: a version from npm leads out of it.
+    where: ({ field, specifier }) =>
+      Dependencies.BUILD_ORDER_FIELDS.includes(field) && Dependencies.isRepoSpecifier(specifier),
+  });
+
+type BuildOrder = ReturnType<typeof buildOrder>;
+
+/** The shortest way from one package to another, both included, if there is one. */
+const shortestPath = (
+  graph: BuildOrder,
+  ends: { readonly from: Graph.NodeIndex; readonly to: Graph.NodeIndex },
+) =>
+  Graph.dijkstra(graph, { source: ends.from, target: ends.to, cost: () => 1 }).pipe(
+    Option.map(({ path }) => path),
+  );
+
+const membersAt = (graph: BuildOrder, path: ReadonlyArray<Graph.NodeIndex>) =>
+  path.flatMap((index) => Graph.getNode(graph, index).pipe(Option.toArray));
+
+const namesOf = (members: ReadonlyArray<Members.Member>) =>
+  members.flatMap(({ manifest }) => manifest.name ?? []);
+
 /**
  * The cycle that a new Repo dependency from `target` on `dependency` would
- * close through the fields builds follow, as names from `target` back to it,
- * or `undefined` when there is none.
+ * close through the fields `vp run -r build` orders packages by, as names from
+ * `target` back to it, or `undefined` when there is none.
  *
  * @internal
  */
@@ -120,29 +146,62 @@ export const cycleThrough = (options: {
   readonly dependency: string;
 }): ReadonlyArray<string> | undefined => {
   const { members, target, dependency } = options;
-  const graph = DependencyGraph.make(members, {
-    // Only what resolves in the Repo: a version from npm leads out of it.
-    where: ({ field, specifier }) =>
-      Dependencies.BUILD_DEPENDENCY_FIELDS.includes(field) &&
-      Dependencies.isRepoSpecifier(specifier),
-  });
+  const graph = buildOrder(members);
   const indexOf = (name: string) => Graph.findNode(graph, ({ manifest }) => manifest.name === name);
   // The shortest way back from the dependency, so the cycle reported is a shortest one.
   return Option.all([indexOf(dependency), indexOf(target)]).pipe(
-    Option.flatMap(([from, to]) =>
-      Graph.dijkstra(graph, { source: from, target: to, cost: () => 1 }),
-    ),
-    Option.map(({ path }) => [
-      target,
-      ...path.flatMap((index) =>
-        Graph.getNode(graph, index)
-          .pipe(Option.toArray)
-          .flatMap(({ manifest }) => manifest.name ?? []),
-      ),
-    ]),
+    Option.flatMap(([from, to]) => shortestPath(graph, { from, to })),
+    Option.map((path) => [target, ...namesOf(membersAt(graph, path))]),
     Option.getOrUndefined,
   );
 };
+
+/**
+ * A shortest cycle through the first package of each group that all depend on
+ * each other, as that package and the names from it back to it.
+ */
+const cyclesIn = (graph: BuildOrder) =>
+  Graph.stronglyConnectedComponents(graph)
+    .filter((group) => group.length > 1)
+    .flatMap((group) => {
+      const start = Math.min(...group);
+      const [shortest = []] = Graph.successors(graph, start)
+        // `vp` ignores a package that lists itself.
+        .filter((next) => next !== start)
+        .flatMap((from) => shortestPath(graph, { from, to: start }).pipe(Option.toArray))
+        .sort((a, b) => a.length - b.length);
+      return membersAt(graph, [start]).map((member) => ({
+        member,
+        names: namesOf(membersAt(graph, [start, ...shortest])),
+      }));
+    });
+
+/**
+ * Reports the cycles that stop `vp run -r build`: one for each group of
+ * packages that all depend on each other, at the first of them. Which
+ * dependency to drop is a person's to decide.
+ *
+ * **Details**
+ *
+ * It reports one whose packages have no `build` script too, since the first to
+ * gain one would stop every build. A package that lists itself is no cycle, nor
+ * is one through an app, since the dependency on the app is a Finding already.
+ *
+ * @internal
+ */
+export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) {
+  const findings = yield* Findings.Findings;
+  const graph = buildOrder(repo.members.filter((member) => !Packages.isApp({ ...repo, member })));
+  for (const { member, names } of cyclesIn(graph)) {
+    yield* findings.report({
+      location: Packages.manifestPath({ path: repo.path, member }),
+      problem: `${names.join(" -> ")} is a cycle, which stops vp run -r build once one of them has a build script`,
+      fix: Findings.manual(
+        "drop one of these dependencies, or move what they share into a package both depend on",
+      ),
+    });
+  }
+});
 
 /**
  * The field a Repo dependency of a member goes in when none is asked for:

@@ -48,6 +48,7 @@ A problem that isn't here has one fix, the one its Finding gives.
 | Problem | Fix |
 | --- | --- |
 | Has a scope that doesn't match, or none | Rename the package to the name given, in its `package.json`, in every package that depends on it and in every import, then install. Change the setting only when the person wants another scope |
+| `… is a cycle, which stops vp run -r build …` | Once one package in it has a `build` script, `vp run -r build` runs nothing at all. Remove one of its dependencies with `rk dep rm`, or by hand in the root's `package.json`. When both packages need what they share, move it into a package both depend on. Moving an entry to `devDependencies` doesn't help: the build order follows those too, so a package used only in tests counts |
 | `shares the name … with …` | Rename all but one. Which keeps the name is the person's to say when others import it |
 | `no package in the Repo is named that` | Correct the name to the one suggested, or remove the entry, with `rk dep rm`, or by hand in the root's `package.json`, which `rk dep rm` doesn't change |
 | Has a `bin` and exports modules, or has no `exports` | For a package that is only run, make `exports` hold only `./package.json`. For one that is imported too, split it into a Library and a CLI that depends on it |
