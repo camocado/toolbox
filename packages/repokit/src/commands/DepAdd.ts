@@ -29,8 +29,10 @@ export const DepAddResult = Schema.Struct({
   dependency: Schema.String,
   /** Whether the dependency is published to npm. */
   dependencyVisibility: Model.Visibility,
-  /** The field asked for. */
+  /** The field it is in now: the one asked for, or the target's default. */
   field: PackageJson.DependencyField,
+  /** Whether the target's bundle holds it, as a public CLI's does: nobody installs it then. */
+  bundled: Schema.Boolean,
   /** What changed in the target's manifest. */
   change: Plan.AddChange,
 });
@@ -58,12 +60,16 @@ const text = (result: DepAddResult) =>
     });
   });
 
-/** What is left to run, then, for a private package a public one lists, where it may be imported. */
+/**
+ * What is left to run, then, for a private package a public one lists and
+ * doesn't bundle, where it may be imported.
+ */
 const advice = Effect.fnUntraced(function* (result: DepAddResult) {
   const show = yield* PlanOutput.show;
   // A dry run warns as the real run would, so the warning comes before the choice is made.
   const privateInPublic =
     result.change._tag !== "Unchanged" &&
+    !result.bundled &&
     result.targetVisibility === "public" &&
     result.dependencyVisibility === "private";
   const note = privateInPublic
@@ -74,16 +80,16 @@ const advice = Effect.fnUntraced(function* (result: DepAddResult) {
   return [...(yield* PlanOutput.advice(result)), ...note];
 });
 
-/** The field `--dev` and `--peer` choose, refusing both. */
+/** The field `--dev` and `--peer` choose, refusing both: with neither, the target's default. */
 const fieldOf = (options: { readonly dev: boolean; readonly peer: boolean }) => {
   if (options.dev && options.peer) {
     return Effect.fail(Errors.ConflictingFlags.make({ flags: ["--dev", "--peer"] }));
   }
-  const field: Plan.AddableField = options.dev
+  const field: Plan.AddableField | undefined = options.dev
     ? "devDependencies"
     : options.peer
       ? "peerDependencies"
-      : "dependencies";
+      : undefined;
   return Effect.succeed(field);
 };
 
@@ -111,7 +117,7 @@ export const add = Command.make(
         param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
         choices: repo.addableDependencies({ target, field }),
-        what: `packages with exports or bin that ${target} doesn't list in ${field}`,
+        what: `packages with exports or bin that ${target} doesn't ${field === undefined ? "already list" : `list in ${field}`}`,
       });
       const plan = yield* repo.planAddDependency({
         target,
@@ -126,14 +132,15 @@ export const add = Command.make(
         targetVisibility: plan.targetVisibility,
         dependency: plan.dependency,
         dependencyVisibility: plan.dependencyVisibility,
-        field,
+        field: plan.field,
+        bundled: plan.bundled,
         change: plan.change,
       });
     }).pipe(RepoError.draftFailed, Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "List a package with exports or bin, never an app, as a Repo dependency of another package",
+    "List a package with exports or bin, never an app, as a Repo dependency of another package: in dependencies, or a public CLI's in devDependencies, since its bundle holds it",
   ),
   Options.examples([
     {

@@ -3916,6 +3916,118 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    describe("to a public CLI, whose bundle holds what it depends on", () => {
+      /** `@acme/c`, a public CLI that lists `dev` in its devDependencies. */
+      const withCli = (dev: object = {}) =>
+        inMemory({
+          files: {
+            ...withTooling,
+            ...TestRepo.publicCli("c", {
+              devDependencies: { "@camocado/clikit": "^0.0.0", ...dev },
+            }),
+          },
+        });
+      const toCli = ["dep", "add", "@acme/c", "@acme/b"];
+
+      it.effect("lists it in devDependencies, and says so", () =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* withCli();
+          const outcome = yield* run(repo, toCli);
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout).toBe("[added] @acme/b to devDependencies of @acme/c");
+          const written = yield* manifest("packages/c");
+          expect(written.devDependencies).toMatchObject({ "@acme/b": "workspace:*" });
+          expect(written).not.toHaveProperty("dependencies");
+        }),
+      );
+
+      it.effect.each([{ flags: [] }, { flags: ["--dry-run"] }])(
+        "--json with $flags names the field it is in",
+        ({ flags }) =>
+          Effect.gen(function* () {
+            const { repo } = yield* withCli();
+            const outcome = yield* run(repo, [...toCli, "--json", ...flags]);
+            expect(JSON.parse(outcome.stdout)).toMatchObject({
+              field: "devDependencies",
+              bundled: true,
+              change: { _tag: "Added", field: "devDependencies" },
+            });
+          }),
+      );
+
+      it.effect("already listed there: succeeds, changes and runs nothing, and says so", () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* withCli({ "@acme/b": "workspace:*" });
+          const outcome = yield* run(repo, toCli);
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout).toBe("[unchanged] @acme/c already has @acme/b in devDependencies");
+          expect(yield* commits).toEqual([]);
+          const json = JSON.parse((yield* run(repo, [...toCli, "--json"])).stdout);
+          expect(json).toMatchObject({ runs: [], change: { _tag: "Unchanged" } });
+        }),
+      );
+
+      it.effect.each([{ flags: [] }, { flags: ["--dev"] }])(
+        "with $flags, takes a private package, with no note on where to import it",
+        ({ flags }) =>
+          Effect.gen(function* () {
+            const { repo } = yield* withCli();
+            const outcome = yield* run(repo, ["dep", "add", "@acme/c", "@repo/tooling", ...flags]);
+            expect(outcome.code).toBe(0);
+            expect(outcome.stdout).toBe("[added] @repo/tooling to devDependencies of @acme/c");
+            expect(outcome.stderr).toBe("");
+          }),
+      );
+
+      it.effect("--peer still lists it in peerDependencies", () =>
+        Effect.gen(function* () {
+          const { manifest, repo } = yield* withCli();
+          const outcome = yield* run(repo, [...toCli, "--peer"]);
+          expect(outcome.code).toBe(0);
+          expect((yield* manifest("packages/c")).peerDependencies).toEqual({
+            "@acme/b": "workspace:^",
+          });
+        }),
+      );
+
+      it.effect("offers no package its devDependencies already list", () =>
+        Effect.gen(function* () {
+          const { repo } = yield* withCli({ "@acme/b": "workspace:*" });
+          const outcome = yield* run(repo, ["dep", "add", "@acme/c"]);
+          expect(outcome.stderr).toContain(
+            "Available: @acme/a (packages/a), @repo/tooling (packages/tooling)\n",
+          );
+        }),
+      );
+    });
+
+    it.effect("to a private CLI, lists it in dependencies", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("cli", {
+              bin: { cli: "./src/bin.ts" },
+              exports: { "./package.json": "./package.json" },
+            }),
+          },
+        });
+        const outcome = yield* run(repo, ["dep", "add", "@repo/cli", "@acme/b"]);
+        expect(outcome.code).toBe(0);
+        expect((yield* manifest("packages/cli")).dependencies).toEqual({
+          "@acme/b": "workspace:*",
+        });
+      }),
+    );
+
+    it.effect("--help says which field a public CLI's dependency goes in", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const { stdout } = yield* run(repo, ["dep", "add", "--help"]);
+        expect(stdout.replace(/\s+/g, " ")).toContain("a public CLI's in devDependencies");
+      }),
+    );
+
     it.effect.each([{ flags: ["--dev"] }, { flags: ["--dev", "--dry-run"] }])(
       "with $flags, a private dependency of a public package notes where it may be imported",
       ({ flags }) =>
@@ -3959,6 +4071,7 @@ layer(NodeServices.layer)((it) => {
           dependency: "@acme/b",
           dependencyVisibility: "public",
           field: "dependencies",
+          bundled: false,
           change: { _tag: "Added", field: "dependencies" },
         });
       }),

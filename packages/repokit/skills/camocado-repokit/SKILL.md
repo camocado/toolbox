@@ -34,7 +34,7 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 - **Preview with `--dry-run`.** It gives the Result the real run would, with `"dryRun": true`: `changes`, each file it would create, update or remove, a folder that goes whole being one, and `runs`, the tools it would run after.
 - **Use `rk` rather than editing by hand** to add, publish or remove a package, or to have one depend on another. It refuses what would break the Repo, such as a cycle, and changes every file the change touches.
 - **`rk pkg` and `rk dep` commands install and format after they write.** `--no-install` leaves both to you: they are in the Result's `userRuns`, and in the `[next]` line.
-- **A CLI lists every dependency in `devDependencies`**, since a public one's bundle holds them all: pass `--dev` to `rk dep add` for one.
+- **A CLI lists every dependency in `devDependencies`**, since a public one's bundle holds them all, private packages included. `rk dep add` does that by itself for a public CLI: pass `--dev` for a private one.
 
 ## Deleting
 

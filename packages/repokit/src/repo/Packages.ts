@@ -108,6 +108,18 @@ export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
     : "library";
 };
 
+/** Whether a member is published to npm: never an app, even one not yet marked private. */
+export const isPublic = (
+  options: Pick<Current, "root" | "path"> & { readonly member: Members.Member },
+) => !isPrivate(options.member) && !isApp(options);
+
+/**
+ * Whether a member is a public CLI, whose bundle holds every package it
+ * depends on, private ones included.
+ */
+export const isPublicCli = (options: Parameters<typeof isPublic>[0]) =>
+  isPublic(options) && kindOf(options.member) === "cli";
+
 /**
  * The entries of a member's `exports` beside `./package.json`, blocked ones
  * included: `.` for one that is a lone target or conditions, which Node reads

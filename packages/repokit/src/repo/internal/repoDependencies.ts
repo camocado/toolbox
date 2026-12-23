@@ -145,20 +145,31 @@ export const cycleThrough = (options: {
 };
 
 /**
- * What `dep add` offers as the dependency of `target` in `field`: every
- * package with `exports` or `bin` but an app, the target and those already in
- * that field. Those it would refuse for what the target is, such as a private
- * one for a public target, stay, so the refusal can say why.
+ * The field a Repo dependency of a member goes in when none is asked for:
+ * `devDependencies` for a public CLI, which syncing leaves no `dependencies`,
+ * and `dependencies` for any other package.
+ *
+ * @internal
+ */
+export const defaultFieldOf = (options: Parameters<typeof Packages.isPublicCli>[0]) =>
+  Packages.isPublicCli(options) ? "devDependencies" : "dependencies";
+
+/**
+ * What `dep add` offers as the dependency of `target` in `field`, or in the
+ * target's own default field: every package with `exports` or `bin` but an app,
+ * the target and those already in that field. Those it would refuse for what
+ * the target is, such as a private one for a public target, stay, so the
+ * refusal can say why.
  *
  * @internal
  */
 export const addChoices = Effect.fnUntraced(function* (options: {
   readonly target: string;
-  readonly field: PackageJson.DependencyField;
+  readonly field: PackageJson.DependencyField | undefined;
 }) {
-  const { field } = options;
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
+  const field = options.field ?? defaultFieldOf({ ...repo, member: target.member });
   const listed = target.member.manifest[field] ?? {};
   return candidates(repo)
     .filter(
