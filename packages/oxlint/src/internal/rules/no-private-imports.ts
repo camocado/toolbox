@@ -1,6 +1,6 @@
 /**
- * The `no-private-imports` rule: a public package's `src/` imports no private
- * package, unless the package is a CLI.
+ * The `no-private-imports` rule: the `src/` of a public package that isn't a
+ * CLI imports no private package.
  *
  * A public Library ships its modules as the compiler emits them, not as a
  * bundle, so every import in its `src/` still names its package once
@@ -13,8 +13,7 @@
  *
  * A private package is found only once `pnpm install` has linked it in the
  * importer's `node_modules`. Before that the rule is silent about a package
- * the importer lists; CI installs first, so it still reports the import there.
- * A package the importer doesn't list is never linked, and
+ * the importer lists. A package the importer doesn't list is never linked, and
  * `no-extraneous-dependencies` reports it unlisted.
  */
 import * as path from "node:path";

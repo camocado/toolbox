@@ -129,9 +129,8 @@ export const isTest = (file: string): boolean => TEST.test(file);
 /**
  * Whether what `filename` imports must install with its package, the one at
  * `owner`: it is a module in the `src/` of a package npm publishes that isn't
- * a CLI. A CLI ships as one bundle with every dependency inside. Tests,
- * wherever they are, and config files don't ship, nor does anything in a
- * `"private": true` package.
+ * a CLI. Tests, wherever they are, and config files don't ship, nor does
+ * anything in a `"private": true` package.
  *
  * @internal
  */

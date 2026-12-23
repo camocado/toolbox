@@ -25,8 +25,9 @@
  *   app, and a CLI: nobody installs the first, and what each ships is its
  *   bundle, with every dependency inside.
  * - A private package in the `src/` of a public package that isn't a CLI is
- *   left to `no-private-imports`, whose advice fits it: moving it to
- *   `dependencies` would only trade this report for that one.
+ *   left to `no-private-imports`, once `pnpm install` has linked it, whose
+ *   advice fits it: moving it to `dependencies` would only trade this report
+ *   for that one.
  */
 import { builtinModules } from "node:module";
 import * as path from "node:path";
