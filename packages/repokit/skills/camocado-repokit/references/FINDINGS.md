@@ -62,6 +62,7 @@ A problem that isn't here has one fix, the one its Finding gives.
 It reads the `.d.ts` files each public Library's build left in `dist/`, so fix the source, then build before you check again.
 
 - **`has no exported member …`, `likely because … is marked @internal`**: a public declaration names something the build leaves out, so whoever installs the package gets an error, or `any`. When callers need the type, move it to a public module and drop `@internal`. Otherwise change the parameter, return type or export that names it; a function's body may go on using it. If it isn't marked `@internal`, `dist/` is out of date: build.
+- **`the compiler checks nothing until this is fixed`**: a syntax error, often in a dependency's own `.d.ts`, hides everything else. Update or replace that dependency.
 - **Any other compiler error**: the location is in the built file. Fix the declaration in `src/` it was built from, often by writing out a type the compiler inferred.
 - **`has no declarations in dist/ to check`**: build the package.
 - **A tool `isn't in node_modules/.bin`**: as for `jsdoc`, below.

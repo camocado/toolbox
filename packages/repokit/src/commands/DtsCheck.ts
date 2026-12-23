@@ -9,6 +9,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Declarations from "../repo/Declarations.ts";
 import * as Repo from "../repo/Repo.ts";
+import type * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -61,7 +62,7 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
   if (yield* MissingTools.report([TsCompiler.compiler(tsCompiler)])) {
     return DtsCheckResult.make({ checked: 0, packages: [] });
   }
-  const { packages, unbuilt, failures } = yield* repo.checkDeclarations({
+  const { packages, unbuilt, failures, stopped } = yield* repo.checkDeclarations({
     compiler: [tsCompiler],
   });
   yield* Effect.forEach(
@@ -74,21 +75,33 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
       }),
     { concurrency: 1, discard: true },
   );
+  const reportError = (
+    { path, line, column, code, message }: RepoError.CompilerError,
+    fix: ReturnType<typeof Findings.manual> | typeof Findings.unknown,
+  ) =>
+    findings.report({
+      location: `${path}:${line}:${column}`,
+      problem: `${code} ${message}`,
+      fix,
+    });
+  yield* Effect.forEach(
+    stopped,
+    (error) =>
+      reportError(error, Findings.manual("the compiler checks nothing until this is fixed")),
+    { concurrency: 1, discard: true },
+  );
   yield* Effect.forEach(
     failures,
     (failure) => {
-      const { path, line, column, code, message } = failure;
       const name = Declarations.leftOut(failure);
-      return findings.report({
-        location: `${path}:${line}:${column}`,
-        problem: `${code} ${message}`,
-        fix:
-          name === undefined
-            ? Findings.unknown
-            : Findings.manual(
-                `likely because ${name} is marked @internal, so the build left it out: make ${name} public, or keep it out of the public declaration, then build again`,
-              ),
-      });
+      return reportError(
+        failure,
+        name === undefined
+          ? Findings.unknown
+          : Findings.manual(
+              `likely because ${name} is marked @internal, so the build left it out: make ${name} public, or keep it out of the public declaration, then build again`,
+            ),
+      );
     },
     { concurrency: 1, discard: true },
   );

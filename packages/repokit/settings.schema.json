@@ -23,7 +23,7 @@
     },
     "effectTsGo": {
       "type": "boolean",
-      "description": "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics."
+      "description": "Whether rk jsdoc check runs the compiler through effect-tsgo, which adds Effect's diagnostics."
     }
   },
   "required": ["privateScope", "publicScope", "tsCompiler", "effectTsGo"],

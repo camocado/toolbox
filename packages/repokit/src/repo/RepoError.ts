@@ -559,12 +559,19 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     compiler: Schema.String,
     /** Its exit code. */
     exitCode: Schema.Int,
+    /** The check that ran it. */
+    check: Schema.Literals(["jsdoc check", "dts check"]),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}, or pass jsdoc check another tsc-compatible one after --`;
+    // Only `jsdoc check` takes a compiler, and runs it through effect-tsgo.
+    const fix =
+      this.check === "jsdoc check"
+        ? `Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
+        : `Run vp install, or change the Repo's with "tsCompiler" in ${Settings.FILE}`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? ${fix}`;
   }
 
   override get [CliError.userMessage]() {

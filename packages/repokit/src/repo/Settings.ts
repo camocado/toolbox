@@ -66,14 +66,14 @@ export const Settings = Schema.Struct({
   publicScope: Scope.annotate({
     description: "The npm scope public packages publish under, such as @your-org.",
   }),
-  /** The TypeScript compiler, which `jsdoc check` runs. */
+  /** The TypeScript compiler, which `jsdoc check` and `dts check` run. */
   tsCompiler: TsCompiler.annotate({
     description: "The TypeScript compiler the Repo builds and checks with: tsc or tsrs.",
   }),
-  /** Whether checks run the compiler through effect-tsgo. */
+  /** Whether `jsdoc check` runs the compiler through effect-tsgo. */
   effectTsGo: Schema.Boolean.annotate({
     description:
-      "Whether checks run the compiler through effect-tsgo, which adds Effect's diagnostics.",
+      "Whether rk jsdoc check runs the compiler through effect-tsgo, which adds Effect's diagnostics.",
   }),
 });
 /**

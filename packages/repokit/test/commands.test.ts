@@ -170,6 +170,7 @@ const inMemory = Effect.fnUntraced(function* (
         ],
         unbuilt: [],
         failures: [],
+        stopped: [],
       }),
     ...overrides,
   });
@@ -4614,14 +4615,18 @@ layer(NodeServices.layer)((it) => {
           overrides: {
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({
+                  compiler: compiler.join(" "),
+                  exitCode: 254,
+                  check: "jsdoc check",
+                }),
               ),
           },
         });
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
-          'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json, or pass jsdoc check another tsc-compatible one after --',
+          'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
         );
       }),
     );
@@ -6371,7 +6376,11 @@ layer(NodeServices.layer)((it) => {
             check: fixesAndReports,
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({
+                  compiler: compiler.join(" "),
+                  exitCode: 254,
+                  check: "jsdoc check",
+                }),
               ),
           },
         });
@@ -6796,7 +6805,12 @@ layer(NodeServices.layer)((it) => {
           const link = repo.at(`node_modules/${tool}`);
           yield* repo.fs.makeDirectory(path.dirname(link), { recursive: true });
           yield* repo.fs.symlink(
-            path.resolve(import.meta.dirname, "../../../node_modules", tool),
+            // From this Repo's root, wherever the test links it.
+            path.resolve(
+              import.meta.dirname,
+              "../../../node_modules",
+              tool.replace(/^.*node_modules\//, ""),
+            ),
             link,
           );
         }
@@ -6831,14 +6845,81 @@ layer(NodeServices.layer)((it) => {
         Effect.gen(function* () {
           const { run } = yield* withBuild({
             ...built,
-            "packages/a/dist/Ask.d.ts": "export declare const ask: () => Missing;\n",
+            "packages/a/dist/Ask.d.ts":
+              "export declare const ask: () => Promise<string, number>;\n",
           });
           const outcome = yield* run(["dts", "check"]);
           expect(outcome.code).toBe(1);
           expect(problemsIn(outcome.stderr)).toEqual([
-            expect.stringMatching(/Ask\.d\.ts:1:33\]: TS2304 .*'Missing'/),
+            expect.stringContaining("[packages/a/dist/Ask.d.ts:1:33]: TS2314"),
           ]);
           expect(outcome.stderr).not.toContain("@internal");
+        }),
+      );
+
+      it.effect.each([
+        {
+          form: "a value's type",
+          code: 'import * as W from "./internal/w.ts";\nexport declare const ask: typeof W.gone;\n',
+          name: "gone",
+        },
+        {
+          form: "a namespace's member",
+          code: 'import type * as W from "./internal/w.ts";\nexport declare const ask: W.gone;\n',
+          name: "gone",
+        },
+        {
+          form: "a default export",
+          code: 'import gone from "./internal/w.ts";\nexport declare const ask: typeof gone;\n',
+          name: "the default export",
+        },
+        {
+          form: "a type in the same module",
+          code: "export declare const ask: gone;\n",
+          name: "gone",
+        },
+      ])("gives @internal as the likely cause for $form", ({ code, name }) =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({ ...built, "packages/a/dist/Ask.d.ts": code });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(`likely because ${name} is marked @internal`);
+        }),
+      );
+
+      it.effect("doesn't pass when a dependency's syntax error stops the compiler", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            ...built,
+            "packages/a/dist/Ask.d.ts": `import type { Dep } from "dep";\n${leak}export type D = Dep;\n`,
+            "packages/a/node_modules/dep/package.json": JSON.stringify({
+              name: "dep",
+              version: "1.0.0",
+              types: "./index.d.ts",
+            }),
+            "packages/a/node_modules/dep/index.d.ts": "export type Dep = ;\n",
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            expect.stringContaining("[packages/a/node_modules/dep/index.d.ts:1:19]: TS1110"),
+          ]);
+          expect(outcome.stderr).toContain("the compiler checks nothing until this is fixed");
+        }),
+      );
+
+      it.effect("says how to fix a compiler that can't run", () =>
+        Effect.gen(function* () {
+          const { at, fs, run } = yield* withBuild(
+            { ...built, "node_modules/.bin/tsrs": "#!/bin/sh\nexit 3\n" },
+            [],
+          );
+          // Not executable, it would be passed over for any other tsrs on the PATH.
+          yield* fs.chmod(at("node_modules/.bin/tsrs"), 0o755);
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("tsrs exited 3 without reporting an error it found");
+          expect(outcome.stderr).not.toContain("jsdoc check");
         }),
       );
 
@@ -6895,7 +6976,10 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("knows Node's types when the root has them", () =>
+      it.effect.each([
+        { where: "root", types: "@types/node" },
+        { where: "package", types: "../packages/a/node_modules/@types/node" },
+      ])("knows Node's types when the $where has them", ({ types }) =>
         Effect.gen(function* () {
           const { run } = yield* withBuild(
             {
@@ -6903,7 +6987,7 @@ layer(NodeServices.layer)((it) => {
               "packages/a/dist/Ask.d.ts":
                 'import type { Stats } from "node:fs";\nexport declare const ask: () => Stats;\n',
             },
-            [".bin/tsrs", "@types/node"],
+            [".bin/tsrs", types],
           );
           const outcome = yield* run(["dts", "check"]);
           expect(outcome.stderr).toBe("");

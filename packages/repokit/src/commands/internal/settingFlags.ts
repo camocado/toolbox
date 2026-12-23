@@ -48,7 +48,7 @@ export const compiler = {
   ),
   effectTsGo: Flag.Boolean("effect-tsgo").pipe(
     Flag.withDescription(
-      "Run checks' compiler through effect-tsgo, or --no-effect-tsgo to run it alone (kept when omitted)",
+      "Run jsdoc check's compiler through effect-tsgo, or --no-effect-tsgo to run it alone (kept when omitted)",
     ),
     Flag.optional,
   ),

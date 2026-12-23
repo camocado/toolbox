@@ -12,8 +12,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
-import * as DocExamples from "./internal/docExamples.ts";
+import * as CompilerRun from "./internal/compilerRun.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Packages from "./Packages.ts";
@@ -38,8 +37,10 @@ export interface Checked {
   readonly packages: ReadonlyArray<PackageDeclarations>;
   /** The `package.json`, absolute, of each public Library with none: it isn't built. */
   readonly unbuilt: ReadonlyArray<string>;
-  /** Every error in the declarations, as the compiler reports it. */
+  /** Every error in the declarations, as the compiler reports it; none when it was `stopped`. */
   readonly failures: ReadonlyArray<RepoError.CompilerError>;
+  /** The errors that stopped the compiler before it checked anything, wherever they are. */
+  readonly stopped: ReadonlyArray<RepoError.CompilerError>;
 }
 
 /** The compiler options of a consumer that checks the packages it installs. */
@@ -51,22 +52,43 @@ const CONSUMER_OPTIONS = {
   skipLibCheck: false,
 };
 
-/** The errors for a name a module or namespace doesn't export, which each quote the name. */
-const NOT_EXPORTED = /^TS(?:2305|2614|2694|2724)$/;
+/**
+ * A file with a type error, in every run. The compiler checks no types while
+ * any file, a dependency's included, has a syntax error, so a run that doesn't
+ * report this one found nothing because it looked at nothing.
+ */
+const CANARY = { name: "canary.ts", text: "export const checked: string = 0;\n" };
+
+/** What the compiler says of a name that isn't there, by error code. */
+const MISSING_NAME: Readonly<Record<string, RegExp>> = {
+  // Cannot find name 'W'.
+  TS2304: /name '([^']+)'/,
+  TS2552: /name '([^']+)'/,
+  // Module or namespace … has no exported member 'W'.
+  TS2305: /exported member '([^']+)'/,
+  TS2614: /exported member '([^']+)'/,
+  TS2694: /exported member '([^']+)'/,
+  TS2724: /exported member named '([^']+)'/,
+  // Property 'w' does not exist on type 'typeof import("…")'.
+  TS2339: /^Property '([^']+)' .* type 'typeof import\(/,
+  TS2551: /^Property '([^']+)' .* type 'typeof import\(/,
+};
 
 /**
- * The name a failure says a module doesn't export. The build type-checked
- * against the sources, so it is there, and the likely reason it isn't in the
- * declarations is that it is marked `@internal`. `undefined` for any other
- * error.
+ * What a failure says is missing, as a message names it. The build
+ * type-checked against the sources, so it is there, and the likely reason it
+ * isn't in the declarations is that it is marked `@internal`. `undefined` for
+ * any other error.
  */
 export const leftOut = ({ code, message }: RepoError.CompilerError): string | undefined =>
-  NOT_EXPORTED.test(code) ? /exported member (?:named )?'([^']+)'/.exec(message)?.[1] : undefined;
+  // Module … has no default export.
+  code === "TS1192" ? "the default export" : MISSING_NAME[code]?.exec(message)?.[1];
 
 /**
  * Type-checks the `.d.ts` files in the `dist/` of every public Library with
  * `compiler`, all in one run. An error in a file that isn't one of them, such
- * as a dependency's own declarations, is left out: nothing here can fix it.
+ * as a dependency's own declarations, is left out, since nothing here can fix
+ * it, unless it stopped the compiler from checking the rest.
  */
 export const check = Effect.fn("Declarations.check")(function* (options: {
   readonly compiler: TsCompiler.CompilerCommand;
@@ -74,7 +96,6 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
   const { compiler } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const toolchain = yield* Toolchain.Toolchain;
   const repo = yield* Packages.current;
   const exists = (file: string) =>
     fs.exists(file).pipe(fileSystemFailed({ operation: "stat", path: file }));
@@ -89,7 +110,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
         ? yield* SourceFiles.filesIn({
             dir: dist,
             prune: new Set(["node_modules"]),
-            extensions: [".d.ts"],
+            extensions: [".d.ts", ".d.mts", ".d.cts"],
           })
         : [];
       return { member, files: found.map((file) => path.join(dist, file)) };
@@ -108,46 +129,48 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
       .map(({ member }) => Packages.manifestPath({ path, member })),
   };
   const files = built.flatMap((one) => one.files);
-  if (files.length === 0) return { ...checked, failures: [] } satisfies Checked;
+  if (files.length === 0) return { ...checked, failures: [], stopped: [] } satisfies Checked;
 
-  // A Library may use Node's types without saying so, as its consumers have them.
-  const typeRoot = path.join(repo.root, "node_modules", "@types");
-  const types = (yield* exists(path.join(typeRoot, "node"))) ? ["node"] : [];
-  const failures = yield* Effect.scoped(
+  // A Library may use Node's types without saying so, as its consumers have them. A package can
+  // have them itself, where the root doesn't.
+  const typeRoots = yield* Effect.filter(
+    [repo.root, ...built.map(({ member }) => member.dir)].map((dir) =>
+      path.join(dir, "node_modules", "@types"),
+    ),
+    (typeRoot) => exists(path.join(typeRoot, "node")),
+  );
+  const types = typeRoots.length > 0 ? ["node"] : [];
+  return yield* Effect.scoped(
     Effect.gen(function* () {
-      // Outside the Repo, so no other tool reads it while the check runs.
+      const inTemp = fileSystemFailed({ operation: "write", path: "the system's temp folder" });
+      // Outside the Repo, so no other tool reads it while the check runs. Resolved, as the
+      // compiler reports it: on macOS the temp folder is behind a symlink.
       const tmp = yield* fs
         .makeTempDirectoryScoped({ prefix: "rk-dts-" })
-        .pipe(fileSystemFailed({ operation: "write", path: "the system's temp folder" }));
+        .pipe(Effect.flatMap(fs.realPath), inTemp);
       const project = path.join(tmp, "tsconfig.json");
+      const canary = path.join(tmp, CANARY.name);
       const tsconfig = {
-        compilerOptions: { ...CONSUMER_OPTIONS, typeRoots: [typeRoot], types },
-        files,
+        compilerOptions: { ...CONSUMER_OPTIONS, typeRoots, types },
+        files: [...files, canary],
       };
-      yield* fs
-        .writeFileString(project, JSON.stringify(tsconfig))
-        .pipe(fileSystemFailed({ operation: "write", path: project }));
-      const { output, exitCode } = yield* toolchain.exec([
-        ...compiler,
-        "-p",
-        project,
-        "--pretty",
-        "false",
-      ]);
-      const errors = DocExamples.failuresIn({
-        output,
-        resolve: (file) => path.resolve(repo.root, file),
-        written: new Map(),
-        config: project,
-      });
-      // One that reported nothing we can read, or an error in the config we wrote, checked nothing.
-      const unread = errors.length === 0 || errors.some((error) => error.path === project);
-      if (exitCode !== 0 && unread) {
-        return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode });
+      yield* fs.writeFileString(canary, CANARY.text).pipe(inTemp);
+      yield* fs.writeFileString(project, JSON.stringify(tsconfig)).pipe(inTemp);
+      const { errors, exitCode } = yield* CompilerRun.run({ root: repo.root, compiler, project });
+      if (errors.some((error) => error.path === canary)) {
+        const ours = new Set(files);
+        const failures = errors.filter((error) => ours.has(error.path));
+        return { ...checked, failures, stopped: [] } satisfies Checked;
       }
-      return errors;
+      // Nothing we can read, or an error in the config we wrote, is a failure of the tool.
+      if (errors.length === 0 || errors.some((error) => error.path === project)) {
+        return yield* RepoError.CompilerFailed.make({
+          compiler: compiler.join(" "),
+          exitCode,
+          check: "dts check",
+        });
+      }
+      return { ...checked, failures: [], stopped: errors } satisfies Checked;
     }),
   );
-  const ours = new Set(files);
-  return { ...checked, failures: failures.filter((one) => ours.has(one.path)) } satisfies Checked;
 });

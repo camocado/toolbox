@@ -1,6 +1,6 @@
 # @camocado/repokit
 
-`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the examples in JSDoc comments, and checks the AI docs and the links in every Markdown file. `rk doctor` runs every check, so CI can fail on what it finds.
+`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the `.d.ts` files public Libraries ship and the examples in JSDoc comments, and checks the AI docs and the links in every Markdown file. `rk doctor` runs every check, so CI can fail on what it finds.
 
 `rk` works with one layout, so a Repo laid out another way has to move its folders first:
 

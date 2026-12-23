@@ -1,5 +1,6 @@
 /* oxlint-disable camocado/no-internal-imports -- Finding doc examples and mapping compiler errors back to them, over a table of source texts. */
 import { describe, expect, it } from "@effect/vitest";
+import * as CompilerRun from "#src/repo/internal/compilerRun";
 import * as DocExamples from "#src/repo/internal/docExamples";
 
 /** A source file, one line per entry, as `examplesIn` reads it. */
@@ -79,12 +80,22 @@ describe("examplesIn", () => {
   });
 });
 
-describe("failuresIn", () => {
+describe("atSource, over what the compiler printed", () => {
   const example: DocExamples.Example = { line: 40, code: "a\nb\n", indents: [3, 5] };
   const written = new Map([
     ["/repo/pkg/.rk-docs-x/example-1.ts", { source: "/repo/pkg/src/A.ts", example }],
   ]);
   const resolve = (file: string) => (file.startsWith("/") ? file : `/repo/pkg/${file}`);
+
+  const project = "/repo/pkg/.rk-docs-x/tsconfig.json";
+  /** The failures `output` gives, over the one example above. */
+  const failures = (output: string) =>
+    DocExamples.atSource({
+      errors: CompilerRun.errorsIn({ output, resolve, project }),
+      written,
+      project,
+      config: "/repo/pkg/tsconfig.json",
+    });
 
   it("maps each error in an example to its source line and column, continuation lines kept", () => {
     const output = [
@@ -94,14 +105,7 @@ describe("failuresIn", () => {
       "",
       "Found 2 errors in the same file, starting at: .rk-docs-x/example-1.ts:2",
     ].join("\n");
-    expect(
-      DocExamples.failuresIn({
-        output,
-        resolve,
-        written,
-        config: "/repo/pkg/tsconfig.json",
-      }),
-    ).toEqual([
+    expect(failures(output)).toEqual([
       {
         path: "/repo/pkg/src/A.ts",
         line: 41,
@@ -118,10 +122,6 @@ describe("failuresIn", () => {
       },
     ]);
   });
-
-  /** The failures `output` gives, over the one example above. */
-  const failures = (output: string) =>
-    DocExamples.failuresIn({ output, resolve, written, config: "/repo/pkg/tsconfig.json" });
 
   it("keeps an error outside the examples where it is", () => {
     expect(failures("src/B.ts(3,2): error TS1005: ';' expected.")).toEqual([

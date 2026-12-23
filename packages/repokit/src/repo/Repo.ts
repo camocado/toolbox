@@ -44,6 +44,7 @@ import * as Fragments from "./internal/fragments.ts";
 import * as TsCompiler from "./TsCompiler.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Starters from "./Starters.ts";
+import * as CompilerRun from "./internal/compilerRun.ts";
 import * as DocExamples from "./internal/docExamples.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
@@ -429,22 +430,18 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed({ operation: "write", path: project }));
-        const { output, exitCode } = yield* toolchain.exec([
-          ...compiler,
-          "-p",
-          project,
-          "--pretty",
-          "false",
-        ]);
-        const failures = DocExamples.failuresIn({
-          output,
-          resolve: (file) => path.resolve(root, file),
-          written,
-          config,
-        });
+        const { errors, exitCode } = yield* CompilerRun.run({ root, compiler, project }).pipe(
+          Effect.provideService(Toolchain.Toolchain, toolchain),
+          Effect.provideService(Path.Path, path),
+        );
+        const failures = DocExamples.atSource({ errors, written, project, config });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode });
+          return yield* RepoError.CompilerFailed.make({
+            compiler: compiler.join(" "),
+            exitCode,
+            check: "jsdoc check",
+          });
         }
         return { examples: examples.length, failures };
       }),
