@@ -18,6 +18,13 @@ const RESTRICTED_IN_EFFECT_CODE = [
 ];
 
 /**
+ * A barrel of Effect's or CliKit's, such as `effect`, `effect/cli` or `@camocado/clikit/repo`: no
+ * part of its path after the package's name is in PascalCase, as a module's last part is. Keep the
+ * packages the same as `namespaceImportPackages` in tsconfig.base.json.
+ */
+const BARREL = "^(effect|@effect/platform-node|@camocado/clikit)(/[a-z][^/]*)*$";
+
+/**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
  * read it directly. The Effect rules need the Effect-patched Oxlint binding,
  * which `effect-tsgo` loads: the scripts run `effect-tsgo --tsrs-lint vp`, and
@@ -73,6 +80,20 @@ export default {
     "effecttsgo/deterministic-keys": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
+    // And from its own path: a barrel loads every module it exports in code Node runs unbundled.
+    // The rule above reports only a module taken by name; this one, any import from a barrel.
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          {
+            regex: BARREL,
+            message:
+              'This is a barrel, which loads every module it exports. Import the module by its own path, such as `import * as Schema from "effect/Schema"`. `pipe` is `Function.pipe` from "effect/Function", or a value\'s own `.pipe(…)`.',
+          },
+        ],
+      },
+    ],
     // JSON.parse is banned in source, where what it reads can be wrong.
     "no-restricted-properties": [
       "error",

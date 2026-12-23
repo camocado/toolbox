@@ -46,6 +46,7 @@
         "diagnostics": false,
         "effectFn": ["untraced"],
         // Exact names: a glob matches nothing. Read by effecttsgo/prefer-namespace-import.
+        // Keep the packages the same as `BARREL` in oxlint.config.ts.
         "namespaceImportPackages": ["@camocado/clikit", "effect", "@effect/platform-node"]
       }
     ]
