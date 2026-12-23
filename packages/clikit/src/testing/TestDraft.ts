@@ -45,10 +45,12 @@ export const layer = (options: {
 }): Layer.Layer<Draft.Draft> =>
   Effect.serviceOption(Path.Path).pipe(
     Effect.map(Option.match({ onNone: () => Path.layer, onSome: Layer.succeed(Path.Path) })),
-    Effect.map((path) =>
+    Effect.map((paths) =>
       // Effect builds a layer once for all it is given to, so without `fresh`, a Draft
       // given inside a block that has another would be that one, over its files.
-      Layer.fresh(Draft.layerFileSystem).pipe(Layer.provide([TestFileSystem.layer(options), path])),
+      Layer.fresh(Draft.layerFileSystem).pipe(
+        Layer.provide([TestFileSystem.layer(options), paths]),
+      ),
     ),
     Layer.unwrap,
   );

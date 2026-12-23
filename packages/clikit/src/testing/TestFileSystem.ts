@@ -12,6 +12,7 @@
  */
 import * as ByteSize from "effect/ByteSize";
 import * as Context from "effect/Context";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -57,32 +58,41 @@ export class TestFileSystem extends Context.Service<TestFileSystem, Service>()(
 
 type Reason = PlatformError.SystemErrorTag;
 
-interface File {
-  readonly _tag: "File";
-  readonly contents: Uint8Array;
-}
-interface Directory {
-  readonly _tag: "Directory";
-  readonly entries: Map<string, Entry>;
-}
 /** What is at a path. */
-type Entry = File | Directory;
+type Entry = Data.TaggedEnum<{
+  File: { readonly contents: Uint8Array };
+  Directory: { readonly entries: Map<string, Entry> };
+}>;
+const Entry = Data.taggedEnum<Entry>();
+type Directory = Data.TaggedEnum.Value<Entry, "Directory">;
 
-const emptyDirectory = (): Directory => ({ _tag: "Directory", entries: new Map() });
+const emptyDirectory = () => Entry.Directory({ entries: new Map() });
 
 /** Where temporary directories go, made with the first one that names no other place. */
 const TEMP = "/tmp";
 
+/** The methods Node works out a `.`, a `..` and a last separator for from the path's text alone. */
+const BY_TEXT: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
+  "makeTempDirectory",
+  "makeTempDirectoryScoped",
+  "realPath",
+] as const);
+
 const isDrive = (name: string) => /^[A-Za-z]:$/.test(name);
 
-/** The names from the root down to `path`, a Windows drive being the first of them. */
-const namesOf = (path: string) => {
+/**
+ * The names from the root down to `path`, a Windows drive being the first of
+ * them, and those down to each directory it takes a `.` or `..` from.
+ */
+const parse = (path: string) => {
   const names: Array<string> = [];
-  for (const name of path.split(/[/\\]/)) {
-    if (name === "..") names.pop();
-    else if (name !== "" && name !== ".") names.push(name);
+  const stepsFrom: Array<ReadonlyArray<string>> = [];
+  for (const step of path.split(/[/\\]/)) {
+    if (step === "." || step === "..") stepsFrom.push([...names]);
+    if (step === "..") names.pop();
+    else if (step !== "" && step !== ".") names.push(step);
   }
-  return names;
+  return { names, stepsFrom, endsInSeparator: /[/\\]$/.test(path) };
 };
 
 const pathOf = ([first = "", ...rest]: ReadonlyArray<string>) =>
@@ -118,10 +128,10 @@ const because = (reason: Reason) => Effect.fail(reason);
 
 const unsupported = (what: string) => new Error(`TestFileSystem doesn't support ${what}`);
 
-/** The names down to `path`, or a defect when it starts from a current folder, which there isn't. */
+/** `path`, parsed, or a defect when it starts from a current folder, which there isn't. */
 const absolute = (path: string) =>
   /^([/\\]|[A-Za-z]:)/.test(path)
-    ? Effect.succeed(namesOf(path))
+    ? Effect.succeed(parse(path))
     : Effect.die(unsupported(`a path that isn't absolute, "${path}"`));
 
 const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
@@ -129,32 +139,6 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
   /** Why the next use of a path fails, by the path as `pathOf` writes it. */
   const failures = new Map<string, Reason>();
   let temporaries = 0;
-
-  /**
-   * One use of `path` by `method`: `use` gets the names down to it, and fails
-   * with the reason alone, which becomes the error Effect's `FileSystem` gives.
-   * It isn't called when the path was set to fail.
-   */
-  const at = <A>(
-    method: keyof FileSystem.FileSystem,
-    path: string,
-    use: (names: ReadonlyArray<string>) => Effect.Effect<A, Reason>,
-  ) =>
-    absolute(path).pipe(
-      Effect.flatMap((names) => {
-        const forced = failures.get(pathOf(names));
-        failures.delete(pathOf(names));
-        return forced === undefined ? use(names) : because(forced);
-      }),
-      Effect.mapError((reason) =>
-        PlatformError.systemError({
-          _tag: reason,
-          module: "FileSystem",
-          method,
-          pathOrDescriptor: path,
-        }),
-      ),
-    );
 
   const lookUp = Effect.fnUntraced(function* (
     names: ReadonlyArray<string>,
@@ -178,6 +162,43 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     const entry = yield* lookUp(names);
     return entry._tag === "File" ? entry : yield* because("BadResource");
   });
+
+  const isFile = (names: ReadonlyArray<string>) =>
+    fileAt(names).pipe(
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+
+  /**
+   * One use of `path` by `method`: `use` gets the names down to it, and fails
+   * with the reason alone, which becomes the error Effect's `FileSystem` gives.
+   * It isn't called when the path was set to fail, or can't be followed.
+   */
+  const at = <A>(
+    method: keyof FileSystem.FileSystem,
+    path: string,
+    use: (names: ReadonlyArray<string>) => Effect.Effect<A, Reason>,
+  ) =>
+    Effect.gen(function* () {
+      const { names, stepsFrom, endsInSeparator } = yield* absolute(path);
+      const forced = failures.get(pathOf(names));
+      failures.delete(pathOf(names));
+      if (forced !== undefined) return yield* because(forced);
+      if (!BY_TEXT.has(method)) {
+        yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
+        if (endsInSeparator && (yield* isFile(names))) return yield* because("BadResource");
+      }
+      return yield* use(names);
+    }).pipe(
+      Effect.mapError((reason) =>
+        PlatformError.systemError({
+          _tag: reason,
+          module: "FileSystem",
+          method,
+          pathOrDescriptor: path,
+        }),
+      ),
+    );
 
   /** The directory a path is in, and its name there. The root is in none, so it fails with `atRoot`. */
   const placeOf = Effect.fnUntraced(function* (names: ReadonlyArray<string>, atRoot: Reason) {
@@ -221,30 +242,33 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
         options?.directory ?? TEMP,
         Effect.fnUntraced(function* (names) {
           if (options?.directory === undefined) yield* makeAll(names);
-          const { entries } = yield* directoryAt(names);
           temporaries += 1;
-          const name = `${options?.prefix ?? ""}${String(temporaries).padStart(6, "0")}`;
+          const suffix = String(temporaries).padStart(6, "0");
+          // Parsed again, since a prefix may lead into a folder.
+          const made = parse(`${pathOf(names)}/${options?.prefix ?? ""}${suffix}`).names;
+          const { entries, name } = yield* placeOf(made, "AlreadyExists");
           entries.set(name, emptyDirectory());
-          return pathOf([...names, name]);
+          return pathOf(made);
         }),
       );
 
-  const remove: FileSystem.FileSystem["remove"] = (path, options) =>
-    at("remove", path, (names) =>
-      Effect.gen(function* () {
+  const remove: FileSystem.FileSystem["remove"] = (path, options) => {
+    const removed = at(
+      "remove",
+      path,
+      Effect.fnUntraced(function* (names) {
         const { entries, name } = yield* placeOf(names, "Busy");
         const entry = entries.get(name);
         if (entry === undefined) return yield* because("NotFound");
         const holds = entry._tag === "Directory" && entry.entries.size > 0;
         if (holds && options?.recursive !== true) return yield* because("DirectoryNotEmpty");
         entries.delete(name);
-      }).pipe(
-        Effect.catchIf(
-          (reason) => options?.force === true && reason === "NotFound",
-          () => Effect.void,
-        ),
-      ),
+      }),
     );
+    return options?.force === true
+      ? Effect.catchReason(removed, "PlatformError", "NotFound", () => Effect.void)
+      : removed;
+  };
 
   const dies = (method: keyof FileSystem.FileSystem) => () => Effect.die(unsupported(method));
 
@@ -301,8 +325,10 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
               path,
               Effect.fnUntraced(function* (names) {
                 const { entries, name } = yield* placeOf(names, "BadResource");
-                if (entries.get(name)?._tag === "Directory") return yield* because("BadResource");
-                entries.set(name, { _tag: "File", contents: data.slice() });
+                if (entries.get(name)?._tag === "Directory" || parse(path).endsInSeparator) {
+                  return yield* because("BadResource");
+                }
+                entries.set(name, Entry.File({ contents: data.slice() }));
               }),
             ),
     }),
@@ -320,8 +346,9 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     { concurrency: 1, discard: true },
   ).pipe(Effect.orDie);
 
-  const failNext: Service["failNext"] = ({ path, reason }) =>
-    Effect.map(absolute(path), (names) => void failures.set(pathOf(names), reason));
+  const failNext = Effect.fn("TestFileSystem.failNext")(function* ({ path, reason }: Failure) {
+    failures.set(pathOf((yield* absolute(path)).names), reason);
+  });
 
   return Context.make(FileSystem.FileSystem, fs).pipe(Context.add(TestFileSystem, { failNext }));
 });
@@ -333,7 +360,9 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  * **Details**
  *
  * It has a root and what is put there, so there is no current folder, and a
- * path that isn't absolute is a defect. `/` and `\` both go between names.
+ * path that isn't absolute is a defect. `/` and `\` both go between names. A
+ * `.` or `..` steps from a directory that has to be there, as on a disk, though
+ * here a recursive `makeDirectory` doesn't make it.
  * `makeTempDirectory` makes its directories in `/tmp` unless told where.
  *
  * A write takes a mode and drops it, and any flag but `"w"` is a defect.
@@ -394,7 +423,7 @@ export const layer = (options: {
  * })
  * ```
  *
- * @category testing
+ * @category utils
  * @since 1.0.0
  */
 export const failNext = (failure: Failure): Effect.Effect<void, never, TestFileSystem> =>

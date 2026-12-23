@@ -171,6 +171,54 @@ for (const [name, disk] of disks) {
       }),
     );
 
+    it.effect(
+      "a `..` or `.` after what isn't a directory fails, though it leads to what is there",
+      () =>
+        Effect.gen(function* () {
+          const { fs, at } = yield* folder;
+          expect(yield* reasonOf(fs.readFileString(at("gone/../README.md")))).toBe("NotFound");
+          expect(yield* reasonOf(fs.stat(at("README.md/../src")))).toBe("BadResource");
+          expect(yield* reasonOf(fs.readFileString(at("README.md/.")))).toBe("BadResource");
+          expect(yield* reasonOf(fs.writeFileString(at("gone/../new.md"), ""))).toBe("NotFound");
+          expect(yield* fs.exists(at("new.md"))).toBe(false);
+        }),
+    );
+
+    it.effect("realPath works out a `..` from the path alone", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        const real = yield* fs.realPath(at("README.md"));
+        expect(yield* fs.realPath(at("gone/../README.md"))).toBe(real);
+      }),
+    );
+
+    it.effect("a separator after a file's name fails, and leaves the file", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        expect(yield* reasonOf(fs.readFileString(at("README.md/")))).toBe("BadResource");
+        expect(yield* reasonOf(fs.exists(at("README.md/")))).toBe("BadResource");
+        expect(yield* reasonOf(fs.remove(at("README.md/")))).toBe("BadResource");
+        expect(yield* fs.readFileString(at("README.md"))).toBe("# Toy");
+      }),
+    );
+
+    it.effect("a write to a name with a separator after it makes no file", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        expect(yield* reasonOf(fs.writeFileString(at("new.md/"), ""))).not.toBe("no failure");
+        expect(yield* fs.exists(at("new.md"))).toBe(false);
+      }),
+    );
+
+    it.effect("a separator after a directory's name changes nothing", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        expect(yield* fs.readDirectory(at("src/internal/"))).toEqual(["text.ts"]);
+        yield* fs.makeDirectory(at("docs/"));
+        expect(yield* fs.exists(at("docs"))).toBe(true);
+      }),
+    );
+
     it.effect("glob finds files by a wildcard, by name and by an absolute pattern", () =>
       Effect.gen(function* () {
         const { fs, root, at } = yield* folder;
@@ -220,6 +268,12 @@ for (const [name, disk] of disks) {
         const { fs, at } = yield* folder;
         yield* fs.makeDirectory(at("docs"));
         expect(yield* fs.readDirectory(at("docs"))).toEqual([]);
+      }),
+    );
+
+    it.effect("fails to make a directory in one that is not there, or in a file", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
         expect(yield* reasonOf(fs.makeDirectory(at("gone/docs")))).toBe("NotFound");
         expect(yield* reasonOf(fs.makeDirectory(at("README.md/docs")))).toBe("BadResource");
       }),
@@ -246,6 +300,13 @@ for (const [name, disk] of disks) {
           "internal",
         ]);
         expect(yield* fs.exists(at("src/a/b"))).toBe(true);
+      }),
+    );
+
+    it.effect("fails to make every directory a path needs where one of them is a file", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        const recursive = { recursive: true };
         const over = fs.makeDirectory(at("README.md"), recursive);
         expect(yield* reasonOf(over)).toBe("AlreadyExists");
         const below = fs.makeDirectory(at("README.md/a/b"), recursive);
@@ -262,26 +323,54 @@ for (const [name, disk] of disks) {
       }),
     );
 
-    it.effect("removes an empty directory, and one that holds something only when recursive", () =>
+    it.effect("removes an empty directory", () =>
       Effect.gen(function* () {
         const { fs, at } = yield* folder;
         yield* fs.remove(at("empty"));
         expect(yield* fs.exists(at("empty"))).toBe(false);
-        expect(yield* reasonOf(fs.remove(at("src")))).toBe("DirectoryNotEmpty");
-        expect(yield* reasonOf(fs.remove(at("src"), { force: true }))).toBe("DirectoryNotEmpty");
-        expect(yield* fs.exists(at("src/index.ts"))).toBe(true);
+      }),
+    );
+
+    it.effect("removes a directory that holds something, and all in it, when recursive", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
         yield* fs.remove(at("src"), { recursive: true });
         expect(yield* fs.exists(at("src"))).toBe(false);
       }),
     );
 
-    it.effect("fails to remove what isn't there, unless forced", () =>
+    it.effect(
+      "fails to remove a directory that holds something, forced or not, unless recursive",
+      () =>
+        Effect.gen(function* () {
+          const { fs, at } = yield* folder;
+          expect(yield* reasonOf(fs.remove(at("src")))).toBe("DirectoryNotEmpty");
+          expect(yield* reasonOf(fs.remove(at("src"), { force: true }))).toBe("DirectoryNotEmpty");
+          expect(yield* fs.exists(at("src/index.ts"))).toBe(true);
+        }),
+    );
+
+    it.effect("fails to remove what isn't there", () =>
       Effect.gen(function* () {
         const { fs, at } = yield* folder;
         expect(yield* reasonOf(fs.remove(at("gone")))).toBe("NotFound");
         expect(yield* reasonOf(fs.remove(at("gone"), { recursive: true }))).toBe("NotFound");
+      }),
+    );
+
+    it.effect("a forced removal of what isn't there does nothing", () =>
+      Effect.gen(function* () {
+        const { fs, at, root } = yield* folder;
         yield* fs.remove(at("gone"), { force: true });
         yield* fs.remove(at("gone/deeper"), { force: true, recursive: true });
+        yield* fs.remove(at("gone/../README.md"), { force: true });
+        expect((yield* fs.readDirectory(root)).toSorted()).toEqual(["README.md", "empty", "src"]);
+      }),
+    );
+
+    it.effect("a forced removal still fails below a file", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
         const below = fs.remove(at("README.md/deeper"), { force: true, recursive: true });
         expect(yield* reasonOf(below)).toBe("BadResource");
       }),
@@ -296,7 +385,24 @@ for (const [name, disk] of disks) {
         expect(new Set(names).size).toBe(2);
         expect(names.every((made) => made.startsWith("toy-") && made.length > 4)).toBe(true);
         expect((yield* fs.readDirectory(at("empty"))).toSorted()).toEqual(names.toSorted());
+      }),
+    );
+
+    it.effect("fails to make a temporary directory in one that isn't there", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
         const gone = fs.makeTempDirectory({ directory: at("gone") });
+        expect(yield* reasonOf(gone)).toBe("NotFound");
+      }),
+    );
+
+    it.effect("a prefix with a folder in it puts a temporary directory in that folder", () =>
+      Effect.gen(function* () {
+        const { fs, root, at } = yield* folder;
+        const made = yield* fs.makeTempDirectory({ directory: root, prefix: "empty/toy-" });
+        expect(yield* fs.exists(made)).toBe(true);
+        expect(yield* fs.readDirectory(at("empty"))).toEqual([made.slice(at("empty/").length)]);
+        const gone = fs.makeTempDirectory({ directory: root, prefix: "gone/toy-" });
         expect(yield* reasonOf(gone)).toBe("NotFound");
       }),
     );
@@ -383,6 +489,12 @@ layer(files, { buildPerTest: true })("what only TestFileSystem has", (it) => {
       expect(yield* defectOf(fs.writeFileString(file, "", { flag: "a" }))).toContain("writeFile");
       expect(yield* defectOf(fs.writeFileString(file, "", { flag: "a" }))).toContain('"a"');
       expect(yield* fs.readFileString(file)).toBe("# Toy");
+    }),
+  );
+
+  it.effect("a write takes the flag `w`, the one it has without any", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
       yield* fs.writeFileString(file, "# New", { flag: "w" });
       expect(yield* fs.readFileString(file)).toBe("# New");
     }),

@@ -160,7 +160,7 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
+  const { dirname } = yield* Path.Path;
   const state = yield* Ref.make<State>(empty);
   /** The files as this run has left them. */
   const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, fs)));
@@ -207,12 +207,12 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
 
   const applyOne = HeldChange.$match({
     // A new script can be run by its path at once. One already there keeps its mode.
-    Write: ({ path: file, contents }) =>
+    Write: ({ path, contents }) =>
       Effect.andThen(
-        fs.makeDirectory(path.dirname(file), { recursive: true }),
-        fs.writeFileString(file, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
+        fs.makeDirectory(dirname(path), { recursive: true }),
+        fs.writeFileString(path, contents, contents.startsWith("#!") ? { mode: 0o755 } : {}),
       ),
-    Remove: ({ path: target }) => fs.remove(target, { recursive: true, force: true }),
+    Remove: ({ path }) => fs.remove(path, { recursive: true, force: true }),
   });
 
   /** Applies `held` in order; when one fails, removes the directories they made. */
@@ -227,12 +227,12 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
         ),
       ),
     );
-    const applyNoting = Effect.fnUntraced(function* (change: HeldChange) {
+    const applyAndRecord = Effect.fnUntraced(function* (change: HeldChange) {
       const dir = yield* madeBy(change);
       if (dir !== undefined) yield* Ref.update(made, (dirs) => [...dirs, dir]);
       yield* applyOne(change);
     });
-    yield* Effect.forEach(held, applyNoting, { concurrency: 1, discard: true }).pipe(
+    yield* Effect.forEach(held, applyAndRecord, { concurrency: 1, discard: true }).pipe(
       Effect.onError(() => undoMade),
     );
   });
