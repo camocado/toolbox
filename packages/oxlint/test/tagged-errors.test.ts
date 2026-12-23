@@ -32,6 +32,9 @@ Tester.tester.run("tagged-errors", TaggedErrors.rule, {
     { code: effectForm, filename: publicModule },
     { code: effectForm, filename: internalModule },
     { code: effectForm, filename: cli },
+    // A tag however it is written.
+    { code: effectForm.replace('"NotFound"', "`NotFound`"), filename: publicModule },
+    { code: effectForm.replace('"NotFound"', '"NotFound" as const'), filename: publicModule },
     // A test's errors are its own.
     { code: plain, filename: testFile },
     { code: plain, filename: testInSrc },
@@ -43,6 +46,23 @@ Tester.tester.run("tagged-errors", TaggedErrors.rule, {
     { code: `${TYPE_ID}\n${plain}`, filename: cli, errors: [identifier, property] },
     {
       code: effectForm.replace("readonly [TypeId] = TypeId;", ""),
+      filename: publicModule,
+      errors: [property],
+    },
+    // A tag written as a template literal, or as const.
+    {
+      code: `${TYPE_ID}\n${plain.replace('"NotFound"', "`NotFound`")}`,
+      filename: publicModule,
+      errors: [identifier, property],
+    },
+    {
+      code: `${TYPE_ID}\n${plain.replace('"NotFound"', '"NotFound" as const')}`,
+      filename: publicModule,
+      errors: [identifier, property],
+    },
+    // A type ID property that can be written to.
+    {
+      code: effectForm.replace("readonly [TypeId]", "[TypeId]"),
       filename: publicModule,
       errors: [property],
     },

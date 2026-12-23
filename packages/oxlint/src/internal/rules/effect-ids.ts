@@ -12,9 +12,17 @@
  *   Effect's `internal/` declares `"effect/Clock"`, never the internal path;
  * - in a package that exports no modules, such as a CLI, the module's own
  *   namespace, without its source folder: `Members` for `repo/Members.ts`.
+ *   Two modules of one name, in different folders, may then share an ID, which
+ *   the rule doesn't report, as it would have to read the whole package. Nor
+ *   does the compiler, though Effect gives the service provided last for both
+ *   context keys: rename a module.
+ *
+ * An ID is read from a string or a template literal, `as const` or not. One
+ * with a `${}` in it is left alone, since its value isn't in the source.
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import * as Modules from "../modules.ts";
+import { stringOf } from "../strings.ts";
 
 const REFERENCE = "node_modules/effect/src";
 
@@ -45,14 +53,14 @@ const isContextConstructor = (node: ESTree.Node) =>
   node.property.type === "Identifier" &&
   (node.property.name === "Service" || node.property.name === "Reference");
 
-/** The string literal a context key is given in `call`, in either of its forms. */
+/** The argument a context key is given in `call`, in either of its forms. */
 const keyOf = (call: ESTree.CallExpression) => {
   // `Context.Service<A, S>()("key")`, the class form, or `Context.Service<S>("key")`.
   const named =
     (call.callee.type === "CallExpression" && isContextConstructor(call.callee.callee)) ||
     (isContextConstructor(call.callee) && call.arguments.length > 0);
   const [key] = call.arguments;
-  return named && key?.type === "Literal" && typeof key.value === "string" ? key : undefined;
+  return named ? key : undefined;
 };
 
 /**
@@ -71,8 +79,9 @@ export const rule = defineRule({
   },
   createOnce(context) {
     let module: Modules.Module | undefined;
-    const check = (node: ESTree.Node, id: string, messageId: "typeId" | "key") => {
-      if (module === undefined) return;
+    const check = (node: ESTree.Node | null | undefined, messageId: "typeId" | "key") => {
+      const id = stringOf(node);
+      if (module === undefined || !node || id === undefined) return;
       const prefix = `${messageId === "typeId" ? "~" : ""}${module.packageName}/`;
       const modules = allowedModules(module);
       if (matches(id, prefix, modules)) return;
@@ -84,18 +93,10 @@ export const rule = defineRule({
       },
       VariableDeclarator(node) {
         const { id, init } = node;
-        if (
-          id.type === "Identifier" &&
-          /(?:^|[a-z])TypeId$/.test(id.name) &&
-          init?.type === "Literal" &&
-          typeof init.value === "string"
-        ) {
-          check(init, init.value, "typeId");
-        }
+        if (id.type === "Identifier" && /(?:^|[a-z])TypeId$/.test(id.name)) check(init, "typeId");
       },
       CallExpression(node) {
-        const key = keyOf(node);
-        if (key !== undefined && typeof key.value === "string") check(key, key.value, "key");
+        check(keyOf(node), "key");
       },
     };
   },

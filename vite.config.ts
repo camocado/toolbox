@@ -7,8 +7,14 @@ export default defineConfig({
   },
   lint,
   test: {
-    // The Package skills `skills sync` links in: each is tested in its package.
-    exclude: [...configDefaults.exclude, ".agents/skills/**", ".claude/skills/**"],
+    exclude: [
+      ...configDefaults.exclude,
+      // The Package skills `skills sync` links in: each is tested in its package.
+      ".agents/skills/**",
+      ".claude/skills/**",
+      // Data a test reads, where a fake package may hold tests of its own.
+      "**/test/fixtures/**",
+    ],
   },
   run: {
     cache: true,

@@ -49,18 +49,19 @@ See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.te
 
 ## File names
 
-Every TypeScript file under a `test/` folder is one of two kinds:
+Every TypeScript file under a `test/` folder, but data and declaration files, is one of two kinds:
 
-- **A test**: `<module>.test.ts`, named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `docExamples.test.ts` for `src/repo/internal/docExamples.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint package's tests are kebab-case, as all its files are (see [MODULES.md](./MODULES.md)).
-- **A helper**: in `test/utils/`, where Vitest doesn't look for tests, named in camelCase.
+- **A test**: `<module>.test.ts`, or `.spec.ts`, which Vitest runs too, in any folder but `test/utils/` and `test/fixtures/`. It is named for the module it tests, in that module's case. `Draft.test.ts` for `src/Draft.ts`, `docExamples.test.ts` for `src/repo/internal/docExamples.ts`. A test of no one module is camelCase, such as `commands.test.ts` for a CLI's commands. The lint package's tests are kebab-case, as all its files are (see [MODULES.md](./MODULES.md)).
+- **A helper**: in `test/utils/`, which holds no tests, named in camelCase. Vitest would run one there.
 
-Data a test reads, such as a fake package, goes in `test/fixtures/`.
+Data a test reads, such as a fake package, goes in `test/fixtures/`, which the root `vite.config.ts` excludes from Vitest, so a fake package's own tests don't run. A declaration file, such as `env.d.ts`, may be anywhere in `test/`.
 
 ## Held by lint
 
 - The lint plugin's tests have `camocado/no-internal-imports` off, in the root config: the plugin exports rules, not the modules they are in.
 - A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`. `rk lint check` reports those that rule can't ([LINT.md](./repokit/LINT.md)).
-- A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`. So does a test in a package's `src/`: `camocado/no-tests-in-src`. Both are in `recommended`.
+- A file under a package's `test/`, but a declaration file, that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for its name: `camocado/test-files`, in `recommended`.
+- A test in `test/utils/` fails it by the same rule, and a test in a package's `src/` by `camocado/no-tests-in-src`, also in `recommended`.
 - A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.
 
 Whether a test's name matches its module is not checked.
