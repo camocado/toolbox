@@ -2,11 +2,12 @@
 
 ## The Draft
 
-A command changes files through the Draft, never by writing them itself ([ADR-0005](../_adrs/0005-clis-build-on-clikit.md)). `Draft.ts` is the contract and the layer on the disk, `TestDraft` the in-memory layer, and `internal/heldChanges.ts` what both share: held changes, reads that see them, after-commit actions and `commit`.
+A command changes files through the Draft, never by writing them itself ([ADR-0005](../_adrs/0005-clis-build-on-clikit.md)). `Draft.ts` is the contract and its one layer, over Effect's `FileSystem`, and `internal/heldChanges.ts` how it works: held changes, reads that see them, after-commit actions and `commit`. `TestDraft` is that layer over `TestFileSystem`, the files in memory.
 
 - **A Draft layer of a CLI's own isn't supported.** Only `HeldChanges` tells a check what each fix changed, so it is made public again only when a CLI needs to change files somewhere other than the disk.
 - **A command that needs no after-commit action when nothing changed queues none.**
-- `test/Draft.test.ts` covers the Draft over the in-memory layer, and `test/DraftFileSystem.test.ts` over a real temporary folder. A file-changing CLI needs CliKit alone: the release check runs one from `node_modules` to prove it.
+- **`TestDraft` wraps the layer in `Layer.fresh`.** Effect builds a layer once for all it is given to, and `Draft.layerFileSystem` is one value, so without it a Draft given inside a block that has another would be that one, over the wrong files. A test that puts `Draft.layerFileSystem` on `TestFileSystem` inside such a block does the same.
+- `test/Draft.test.ts` covers the Draft over files in memory, and `test/DraftFileSystem.test.ts` over a real temporary folder. `test/TestFileSystem.test.ts` runs one suite over both kinds of file, so what the fake does is what Node does: a method added to it gets its tests there. A file-changing CLI needs CliKit alone: the release check runs one from `node_modules` to prove it.
 
 ## Editing JSON
 

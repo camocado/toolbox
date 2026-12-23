@@ -6,7 +6,7 @@ The root re-exports each module as a namespace, and each is also its own path. T
 
 Three submodules sit outside the root, each with an `index.ts` of its own, so a CLI that never imports one carries none of it:
 
-- `testing`: `TestCli`, `TestDraft` and `TestPnpm`, as `effect/testing` is.
+- `testing`: `TestCli`, `TestDraft`, `TestFileSystem` and `TestPnpm`, as `effect/testing` is.
 - `repo`: see [REPO.md](./REPO.md). The release check builds a CLI without it to prove it bundles none of it.
 - `pack`: `Pack.cli`, the Pack options a CLI's Vite config imports. It is the one place CliKit reads the disk with `node:fs`.
 

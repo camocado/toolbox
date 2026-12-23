@@ -30,7 +30,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 | Recognise CliKit's own errors | `CliKitError` |
 | Work in a Repo | the `repo/` modules, and [REPO.md](REPO.md) |
 | Bundle the CLI | `pack/Pack` |
-| Test it | `testing/TestCli` and `testing/TestDraft`, and [TESTING.md](TESTING.md) |
+| Test it | `testing/TestCli`, `testing/TestDraft` and `testing/TestFileSystem`, and [TESTING.md](TESTING.md) |
 
 ## Putting the CLI together
 

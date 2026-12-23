@@ -29,10 +29,12 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | Need | Use |
 | --- | --- |
 | Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
+| Files read directly, with Effect's `FileSystem` | `TestFileSystem.layer({ files })`, from the same, with `Draft.layerFileSystem` on it when the code uses the Draft too, so both see the same files. Not `FileSystem.layerNoop`, whose reads all fail |
+| A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path |
 | A run of a CLI | `TestCli.run`, from the same |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |
-| What only a disk or the real tools show: git, symlinks, empty folders, pnpm and vp | A command test on the real disk, never a test below the CLI: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts` |
+| What only a disk or the real tools show: git, symlinks, file modes, pnpm and vp | A command test on the real disk, never a test below the CLI: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts` |
 
 A helper's file is named in camelCase for what it gives, as an internal module is, such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
 

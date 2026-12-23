@@ -1079,7 +1079,7 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
     });
 
     describe("clikit's test support from node_modules", () => {
-      it.effect("imports from @camocado/clikit/testing, and not from the root", () =>
+      it.effect("imports from @camocado/clikit/testing and by path, and not from the root", () =>
         Effect.gen(function* () {
           const { node } = yield* Consumer.Consumer;
           const result = yield* node([
@@ -1087,11 +1087,14 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             "-e",
             [
               'const testing = await import("@camocado/clikit/testing");',
+              'const testFileSystem = await import("@camocado/clikit/testing/TestFileSystem");',
               'const root = await import("@camocado/clikit");',
               "console.log(JSON.stringify({",
               "  testDraft: typeof testing.TestDraft.layer,",
               "  testCli: typeof testing.TestCli.run,",
-              '  inRoot: "TestDraft" in root || "TestCli" in root,',
+              "  testFileSystem: typeof testing.TestFileSystem.layer,",
+              "  byPath: typeof testFileSystem.layer,",
+              '  inRoot: ["TestDraft", "TestCli", "TestFileSystem"].filter((name) => name in root),',
               "}));",
             ].join("\n"),
           ]);
@@ -1099,7 +1102,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
           expect(JSON.parse(result.stdout)).toEqual({
             testDraft: "function",
             testCli: "function",
-            inRoot: false,
+            testFileSystem: "function",
+            byPath: "function",
+            inRoot: [],
           });
         }),
       );
