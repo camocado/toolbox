@@ -37,7 +37,8 @@ export const recommended = {
     // A file imports only packages its package.json lists, and the src/ of a published
     // package that isn't a CLI only those that install with the package.
     "camocado/no-extraneous-dependencies": "error",
-    // A public package's src/ imports no private package: consumers can't install it.
+    // The src/ of a public package that isn't a CLI imports no private package: consumers
+    // can't install it.
     "camocado/no-private-imports": "error",
     // A file that takes more than one export from a module of its own package imports it as
     // a namespace.

@@ -33,6 +33,28 @@ const priv = Tester.inPackage(
   linked,
 )("src", "main.ts");
 
+/** A public CLI, which ships one bundle with @repo/b inside: nobody has to install it. */
+const cli = Tester.inPackage(
+  {
+    name: "@acme/cli",
+    bin: { acme: "./dist/bin.js" },
+    exports: { "./package.json": "./package.json" },
+    devDependencies: { "@repo/b": "workspace:*" },
+  },
+  linked,
+)("src", "bin.ts");
+
+/** A `bin` beside a `.` export: other code imports it, so it is a Library. */
+const binLibrary = Tester.inPackage(
+  {
+    name: "@acme/both",
+    bin: { both: "./dist/bin.js" },
+    exports: { "./package.json": "./package.json", ".": "./dist/index.js" },
+    dependencies: { "@repo/b": "workspace:*" },
+  },
+  linked,
+)("src", "index.ts");
+
 /** A public package that doesn't list @repo/b: nothing is linked, so this rule leaves it. */
 const unlisting = Tester.inPackage({ name: "@acme/d" })("src", "index.ts");
 
@@ -57,6 +79,9 @@ Tester.tester.run("no-private-imports", NoPrivateImports.rule, {
     { code: `import * as Tooling from "@repo/tooling";`, filename: testFile },
     // A private package's source is never installed from npm.
     { code: `import * as B from "@repo/b";`, filename: priv },
+    // A CLI bundles the private packages it imports, types and all.
+    { code: `import * as B from "@repo/b";`, filename: cli },
+    { code: `import type { B } from "@repo/b";`, filename: cli },
     // Not listed, so not linked: no-extraneous-dependencies reports it.
     { code: `import * as B from "@repo/b";`, filename: unlisting },
   ],
@@ -75,6 +100,12 @@ Tester.tester.run("no-private-imports", NoPrivateImports.rule, {
     { code: `export type * from "@repo/b";`, filename: shipped, errors: [fromB] },
     // Dynamic import of a string literal.
     { code: `const b = await import("@repo/b");`, filename: shipped, errors: [fromB] },
+    // A bin beside a "." export is a Library, held to the rule.
+    {
+      code: `import * as B from "@repo/b";`,
+      filename: binLibrary,
+      errors: [{ messageId: "private", data: { name: "@repo/b", importer: "@acme/both" } }],
+    },
     // Whichever field lists it: devDependencies too, types only or not.
     { code: `import * as Tooling from "@repo/tooling";`, filename: shipped, errors: [fromTooling] },
     { code: `import type { T } from "@repo/tooling";`, filename: shipped, errors: [fromTooling] },

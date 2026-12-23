@@ -24,9 +24,9 @@
  *   they like, and so may a package with `"private": true`, such as a Vite
  *   app, and a CLI: nobody installs the first, and what each ships is its
  *   bundle, with every dependency inside.
- * - A private package in a public package's `src/` is left to
- *   `no-private-imports`, whose advice fits it: moving it to `dependencies`
- *   would only trade this report for that one.
+ * - A private package in the `src/` of a public package that isn't a CLI is
+ *   left to `no-private-imports`, whose advice fits it: moving it to
+ *   `dependencies` would only trade this report for that one.
  */
 import { builtinModules } from "node:module";
 import * as path from "node:path";
@@ -66,8 +66,7 @@ export const rule = defineRule({
         devTypesOnly =
           owner !== undefined &&
           listing !== undefined &&
-          listing.kind !== "cli" &&
-          Packages.ships({ owner, listing, filename: context.filename });
+          Packages.importsMustInstall({ owner, listing, filename: context.filename });
       },
       check: (specifier, node, typeOnly) => {
         const name = Specifiers.packageNameOf(specifier);
