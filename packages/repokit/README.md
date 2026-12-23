@@ -57,11 +57,12 @@ rk init --private-scope @acme --public-scope @acme-public
 | `rk dep add @acme/widget @acme/core` | Has one package depend on another |
 | `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, in every package that depends on it too |
 | `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
+| `rk dts check` | Lists the errors in the `.d.ts` files your public Libraries ship, such as a public type that names an `@internal` one |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
 | `rk ai-doc check` | Lists the skill names and routers in the AI docs that are wrong |
 | `rk doctor` | Runs every check, and fails listing each Finding |
 
-A public Library's JSDoc examples import its build, so build before `rk doctor`.
+`rk dts check` reads each public Library's build, and its JSDoc examples import it, so build before `rk doctor`.
 
 `rk md check` reports a link in any Markdown a Public package ships, such as its README, to anything the package doesn't ship, which would break once it is installed.
 

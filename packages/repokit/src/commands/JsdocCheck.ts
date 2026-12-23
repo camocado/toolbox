@@ -8,13 +8,12 @@ import * as Schema from "effect/Schema";
 import * as Argument from "effect/cli/Argument";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
-import * as Ask from "@camocado/clikit/Ask";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../repo/Repo.ts";
 import * as Settings from "../repo/Settings.ts";
-import * as SettingsFile from "../repo/SettingsFile.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
+import * as MissingTools from "./internal/missingTools.ts";
 import * as Options from "./internal/options.ts";
 import * as Passed from "./internal/passed.ts";
 import * as PlanOutput from "./internal/planOutput.ts";
@@ -65,20 +64,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   const settings = yield* Settings.Current;
   const given = Array.isReadonlyArrayNonEmpty(compiler) ? Option.some(compiler) : Option.none();
   if (Option.isNone(given)) {
-    const missing = yield* repo.missingTools(TsCompiler.tools(settings));
-    if (Array.isReadonlyArrayNonEmpty(missing)) {
-      const cli = yield* Ask.CommandTree;
-      const location = yield* SettingsFile.pathIn(repo.root);
-      yield* Effect.forEach(
-        missing,
-        (tool) =>
-          findings.report({
-            location,
-            problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
-            fix: Findings.manual(TsCompiler.fix({ cli: cli.name, tool })),
-          }),
-        { concurrency: 1, discard: true },
-      );
+    if (yield* MissingTools.report(TsCompiler.tools(settings))) {
       return JsdocCheckResult.make({ checked: 0, packages: [] });
     }
   }

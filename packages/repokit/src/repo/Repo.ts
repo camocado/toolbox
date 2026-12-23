@@ -27,6 +27,7 @@ import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./AiDocs.ts";
 import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
+import * as Declarations from "./Declarations.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
@@ -199,6 +200,11 @@ export interface Service {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: TsCompiler.CompilerCommand;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
+  /** `Declarations.check`. */
+  readonly checkDeclarations: (options: {
+    /** The compiler that built them, such as `["tsrs"]`. */
+    readonly compiler: TsCompiler.CompilerCommand;
+  }) => Effect.Effect<Declarations.Checked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
   /** `AiDocs.check` over the files git doesn't ignore. */
   readonly checkAiDocs: Effect.Effect<
     AiDocs.Checked,
@@ -272,7 +278,7 @@ export interface ExamplesChecked {
   /** Each package with examples. */
   readonly packages: ReadonlyArray<PackageExamples>;
   /** Every error in them, in file and line order. */
-  readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
+  readonly failures: ReadonlyArray<RepoError.CompilerError>;
 }
 
 /** The directory `checkExamples` writes a package's examples into, inside it. */
@@ -518,6 +524,11 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
+    checkDeclarations: (options) =>
+      inRepo(Declarations.check(options)).pipe(
+        Effect.provideService(Toolchain.Toolchain, toolchain),
+        Effect.provideContext(context),
+      ),
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),

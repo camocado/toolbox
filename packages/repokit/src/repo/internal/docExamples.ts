@@ -101,8 +101,8 @@ export const failuresIn = (options: {
   readonly written: ReadonlyMap<string, Written>;
   /** Absolute path of the package's own `tsconfig.json`, for an error that names no file. */
   readonly config: string;
-}): ReadonlyArray<RepoError.ExampleFailure> => {
-  const failures: Array<RepoError.ExampleFailure> = [];
+}): ReadonlyArray<RepoError.CompilerError> => {
+  const failures: Array<RepoError.CompilerError> = [];
   for (const line of options.output.split("\n")) {
     const at = located.exec(line);
     const bare = at === null ? unlocated.exec(line) : null;

@@ -23,7 +23,7 @@ vp install
 
 | Command | Does |
 | --- | --- |
-| `vpr build` | Builds every package, in dependency order, then type-checks the public Libraries' declarations |
+| `vpr build` | Builds every package, in dependency order |
 | `vpr check` | Builds, then formats, lints and typechecks, then runs `rk doctor` |
 | `vpr test` | Builds, then runs every test, the release check included |
 | `vpr dev` | Builds, then rebuilds each package as it changes |

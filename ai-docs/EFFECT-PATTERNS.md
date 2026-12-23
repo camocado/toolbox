@@ -12,7 +12,7 @@ The Effect rules that `vpr check` runs come from `@effect/tsgo`'s `correctness`,
 | A guard checks for the type ID, for a module whose errors are exported as a union | `isCliError`, `cli/CliError.ts:48` | `isCliKitError`, `clikit/src/CliKitError.ts:59` | review |
 | A context key: `"<package>/<Module>[/<Name>]"`, named for the public module it serves, even in `internal/` | `"effect/Clock"`, `internal/effect.ts:6509` | `"@camocado/clikit/Ask/CommandTree"`, `"@camocado/clikit/Spacing/Spacer"` in `internal/spacing.ts` | `camocado/effect-ids` |
 | Another package's module: imported as a namespace from its own path, never from a barrel such as `effect`, `effect/cli` or `@camocado/clikit/repo` | `effect/src` imports its own modules relatively; its packages show it: `@effect/platform-node`'s `src/NodeServices.ts:13` | `repokit/src/commands/Rk.ts:7`, and `Function` in `clikit/src/Draft.ts:25` | `effecttsgo/prefer-namespace-import`, for the packages `namespaceImportPackages` lists in `tsconfig.base.json` |
-| A public type names no internal one | [MODULES.md](./MODULES.md) | `Ask.Asked` | the root `build`, the release check |
+| A public type names no internal one | [MODULES.md](./MODULES.md) | `Ask.Asked` | `rk dts check`, the release check |
 
 ## This Repo's choices
 

@@ -8,7 +8,7 @@
 - **`init` never takes a suggestion unconfirmed**: a scope in use is only offered as the starting answer, and without a terminal a setting with no answer fails naming its flag.
 - **`init` ends by suggesting `skills sync`** whenever repokit's Package skill, `camocado-repokit`, is in neither `.agents/skills/` nor `.claude/skills/`, on a Repo already set up too, and syncs nothing ([ADR-0010](../_adrs/0010-a-package-ships-its-own-skill.md)). A skill installed for the user, outside the Repo, isn't seen.
 - **The compiler settings are read from the root manifest, never asked**: `tsrs` when listed, even beside `typescript`, else `tsc`, and `effectTsGo` when `@effect/tsgo` is listed (`repo/TsCompiler.ts`). The manifest, not `node_modules`, so it works before an install and isn't fooled by a compiler a dependency brings. Nothing falls back to `tsc`.
-- **A missing tool** is reported by `jsdoc check` as a Finding on the settings file, not as a failure, so `doctor` goes on with its other checks.
+- **A missing tool** is reported by `jsdoc check` and `dts check` as a Finding on the settings file, not as a failure, so `doctor` goes on with its other checks.
 - **The file goes through the Draft** (`repo/SettingsFile.ts`), so setup runs no tool. `init` fills in a missing setting but never overwrites a malformed one.
 - **Its `$schema`** is `settings.schema.json`, derived from `Settings.File`; `test/settingsSchema.test.ts` fails when the two differ. A pattern reaches the JSON Schema only with the `u` flag.
 - **Each setting's flag is declared once**, in `commands/internal/settingFlags.ts`.
