@@ -17,6 +17,8 @@ Tester.tester.run("no-relative-package-imports", NoRelativePackageImports.rule, 
       code: `import * as Deep from "../../app/src/internal/deep.ts";`,
       filename: Tester.inPackages("app", "src", "nested", "file.ts"),
     },
+    // The package's own folder.
+    { code: `import * as App from "..";`, filename: appFile },
     { code: `import * as Lib from "@repo/lib/Lib";`, filename: appFile },
     { code: `import * as fs from "node:fs";`, filename: appFile },
   ],
@@ -28,6 +30,17 @@ Tester.tester.run("no-relative-package-imports", NoRelativePackageImports.rule, 
         {
           message:
             "'../../lib/src/Lib.ts' leaves this package for ../lib: import it by its package name instead (@repo/lib).",
+        },
+      ],
+    },
+    // Another package's folder, with no file in it named.
+    {
+      code: `import * as Lib from "../../../lib";`,
+      filename: Tester.inPackages("app", "src", "internal", "deep.ts"),
+      errors: [
+        {
+          message:
+            "'../../../lib' leaves this package for ../lib: import it by its package name instead (@repo/lib).",
         },
       ],
     },
