@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { expect, onTestFinished } from "@effect/vitest";
+import { write } from "./write.ts";
 
 /** This package, as a Repo installs it: from its build in `dist/`. */
 const packageDir = path.join(import.meta.dirname, "..", "..");
@@ -41,13 +42,9 @@ interface Report {
 export const lint = (config: string, files: Readonly<Record<string, string>>) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "oxlint-repo-"));
   onTestFinished(() => fs.rmSync(dir, { recursive: true }));
-  const write = (file: string, text: string) => {
-    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-    fs.writeFileSync(path.join(dir, file), text);
-  };
-  write("package.json", JSON.stringify({ name: "repo", type: "module" }));
-  write("vite.config.ts", config);
-  for (const [file, text] of Object.entries(files)) write(file, text);
+  write(path.join(dir, "package.json"), JSON.stringify({ name: "repo", type: "module" }));
+  write(path.join(dir, "vite.config.ts"), config);
+  for (const [file, text] of Object.entries(files)) write(path.join(dir, file), text);
   fs.mkdirSync(path.join(dir, "node_modules", "@camocado"), { recursive: true });
   fs.symlinkSync(packageDir, path.join(dir, "node_modules", "@camocado", "oxlint"));
   fs.symlinkSync(

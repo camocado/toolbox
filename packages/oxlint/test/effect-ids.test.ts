@@ -1,17 +1,13 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
 import * as EffectIds from "#src/internal/rules/effect-ids";
 import * as Tester from "./utils/tester.ts";
+import { write } from "./utils/write.ts";
 
 /** A package's files on disk, since the rule reads which public modules it has. */
 const withFiles = (
   at: (...segments: ReadonlyArray<string>) => string,
   files: ReadonlyArray<string>,
 ) => {
-  for (const file of files) {
-    fs.mkdirSync(path.dirname(at(file)), { recursive: true });
-    fs.writeFileSync(at(file), "");
-  }
+  for (const file of files) write(at(file), "");
   return at;
 };
 
