@@ -59,6 +59,7 @@ layer(UserRepo.testLayer, { buildPerTest: true })("UserRepo", (it) => {
   const draft = Context.get(yield* Layer.build(layer), Draft.Draft)
   ```
 
+- **A layer given inside a block that has layers already** is built afresh: `Effect.provide(layer, { local: true })`, or `Layer.fresh(layer)` for `Layer.build` and a nested `it.layer`. Effect shares a constant layer with everything nested in it, so the inner test otherwise gets the outer block's.
 - **A helper that needs the platform** leaves it in its requirements, and the block provides it.
 
 ## Synchronization Instead Of Sleeps
