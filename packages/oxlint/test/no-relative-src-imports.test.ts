@@ -1,19 +1,9 @@
 import * as NoRelativeSrcImports from "#src/internal/rules/no-relative-src-imports";
 import * as Tester from "./utils/tester.ts";
 
-const imports = { "#src/*": "./src/*.ts" };
-const library = Tester.inPackage({
-  name: "@acme/a",
-  imports,
-  exports: { "./package.json": "./package.json", "./*": "./src/*.ts", "./internal/*": null },
-});
-const cli = Tester.inPackage({
-  name: "@acme/cli",
-  bin: { acme: "./src/bin.ts" },
-  imports,
-  exports: { "./package.json": "./package.json" },
-});
-const app = Tester.inPackage({ name: "@acme/app", private: true, imports });
+const library = Tester.inLibrary();
+const cli = Tester.inCli();
+const app = Tester.inApp();
 const libraryTest = library("test", "Draft.test.ts");
 const libraryHelper = library("test", "utils", "testRepo.ts");
 const cliTest = cli("test", "Plan.test.ts");
@@ -66,6 +56,11 @@ Tester.tester.run("no-relative-src-imports", NoRelativeSrcImports.rule, {
       code: `import * as Page from "../src/Page.ts";`,
       filename: app("test", "Page.test.ts"),
       errors: [relative("../src/Page.ts", "#src/Page")],
+    },
+    {
+      code: `import * as Schema from "../src/Draft.schema.ts";`,
+      filename: cliTest,
+      errors: [relative("../src/Draft.schema.ts", "#src/Draft.schema")],
     },
     // The folder itself is its index.
     {

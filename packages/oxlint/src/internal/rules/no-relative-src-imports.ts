@@ -6,8 +6,8 @@
  * `#src/*` is the entry in the package's `imports` that leads to its `src/`.
  * The path is the same from any folder of `test/`, and is easy to search for.
  *
- * A Library's public modules are left to `library-imports-by-name`, since a
- * test imports them neither way. Whether a test should import an internal
+ * A Library's public modules are left to `library-imports-by-name`, whose
+ * advice fits them: the package's name comes before either path. Whether a test should import an internal
  * module at all is left to `no-internal-imports`, so a comment that turns that
  * rule off doesn't excuse the path. A file that isn't `.ts` is left alone,
  * since `#src/*` leads only to those, and one in another package is left to
@@ -41,11 +41,12 @@ export const rule = defineRule({
       },
       check: (specifier, node) => {
         if (owner === undefined || !Specifiers.isRelative(specifier)) return;
-        const subpath = Specifiers.srcSubpathOf({ owner, filename: context.filename, specifier });
+        const module = Specifiers.srcModuleOf({ owner, filename: context.filename, specifier });
+        const subpath = module === undefined ? undefined : Specifiers.subpathOf(module);
         if (subpath === undefined) return;
         if (Packages.listingOf(owner).kind === "library" && !Specifiers.isInternal(subpath)) return;
         context.report({
-          node: node.parent ?? node,
+          node: Specifiers.importOf(node),
           messageId: "relative",
           data: { specifier, subpath },
         });

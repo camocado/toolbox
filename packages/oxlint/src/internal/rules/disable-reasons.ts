@@ -9,6 +9,9 @@
  * Which rules it turns off doesn't matter: every rule at once needs a reason
  * too. A comment that turns a rule back on needs none.
  *
+ * It can't report a file-level comment that turns off this rule too, by name
+ * or with every other: the comment silences the report.
+ *
  * `no-internal-imports` can't be turned off for a whole file, reason or not: it
  * asks why of each import, and a comment at the top would also excuse those
  * added later. That is reported here because the comment silences the rule

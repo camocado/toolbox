@@ -44,6 +44,29 @@ export const inPackage = (
   return (...segments: ReadonlyArray<string>) => path.join(dir, ...segments);
 };
 
+/** The entry that leads to a package's `src/`, for its tests. */
+const imports = { "#src/*": "./src/*.ts" };
+
+/** A Library, `@acme/a`, whose `exports` open every module but its internal ones. Gives a path inside it. */
+export const inLibrary = () =>
+  inPackage({
+    name: "@acme/a",
+    imports,
+    exports: { "./package.json": "./package.json", "./*": "./src/*.ts", "./internal/*": null },
+  });
+
+/** A CLI, `@acme/cli`, which exports no module. Gives a path inside it. */
+export const inCli = () =>
+  inPackage({
+    name: "@acme/cli",
+    bin: { acme: "./src/bin.ts" },
+    imports,
+    exports: { "./package.json": "./package.json" },
+  });
+
+/** A private app, `@acme/app`, with no `exports`. Gives a path inside it. */
+export const inApp = () => inPackage({ name: "@acme/app", private: true, imports });
+
 /**
  * A package, `@acme/closed`, that exports only its manifest and has no `bin`:
  * neither a Library nor a CLI, so an app to the rules. Gives a path inside it.

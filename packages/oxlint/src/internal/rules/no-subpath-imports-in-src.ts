@@ -9,7 +9,6 @@
  * A test in `src/` is left alone: `no-tests-in-src` says to move it to
  * `test/`, where `#src/` is right.
  */
-import * as path from "node:path";
 import { defineRule } from "vite-plus/lint/plugins";
 import * as Packages from "../packages.ts";
 import * as Specifiers from "../specifiers.ts";
@@ -32,19 +31,16 @@ export const rule = defineRule({
     let owner: string | undefined;
     return Specifiers.everySpecifier({
       onFile: () => {
-        const { filename } = context;
-        const dir = Packages.ownerOf(path.dirname(filename));
-        const inSrc = dir !== undefined && Packages.segmentsIn(dir, filename)[0] === "src";
-        owner = inSrc && !Packages.isTest(filename) ? dir : undefined;
+        owner = Packages.srcOwnerOf(context.filename);
       },
       check: (specifier, node) => {
-        if (owner === undefined || !specifier.startsWith("#src/")) return;
-        const target = path.join(owner, `${specifier.slice(1)}.ts`);
-        const to = path.relative(path.dirname(context.filename), target).split(path.sep).join("/");
+        if (owner === undefined || !Specifiers.isSubpath(specifier)) return;
+        const { filename } = context;
+        const relative = Specifiers.relativeOf({ owner, filename, subpath: specifier });
         context.report({
-          node: node.parent ?? node,
+          node: Specifiers.importOf(node),
           messageId: "subpath",
-          data: { specifier, relative: to.startsWith(".") ? to : `./${to}` },
+          data: { specifier, relative },
         });
       },
     });

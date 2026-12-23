@@ -57,7 +57,7 @@ The rules and their messages use these terms:
 | `no-tests-in-src` | A test in a package's `src/`, rather than in its `test/` |
 | `no-internal-imports` | A test importing an `internal/` module without a comment on the import that says why |
 | `library-imports-by-name` | A Library's test importing one of its public modules from `src/`, rather than by the package's name |
-| `no-relative-src-imports` | A test importing any other module of its package's `src/` by a relative path, rather than as `#src/<path>` |
+| `no-relative-src-imports` | A test importing its package's `src/` by a relative path, other than a Library's public modules,, rather than as `#src/<path>` |
 | `no-subpath-imports-in-src` | A module in `src/` importing another as `#src/<path>`, rather than by its relative path |
 | `disable-reasons` | A comment that turns a rule off without saying why after `--`, or turns `no-internal-imports` off for a whole file |
 

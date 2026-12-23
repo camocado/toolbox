@@ -1,19 +1,9 @@
 import * as NoInternalImports from "#src/internal/rules/no-internal-imports";
 import * as Tester from "./utils/tester.ts";
 
-const imports = { "#src/*": "./src/*.ts" };
-const library = Tester.inPackage({
-  name: "@acme/a",
-  imports,
-  exports: { "./package.json": "./package.json", "./*": "./src/*.ts", "./internal/*": null },
-});
-const cli = Tester.inPackage({
-  name: "@acme/cli",
-  bin: { acme: "./src/bin.ts" },
-  imports,
-  exports: { "./package.json": "./package.json" },
-});
-const app = Tester.inPackage({ name: "@acme/app", private: true, imports });
+const library = Tester.inLibrary();
+const cli = Tester.inCli();
+const app = Tester.inApp();
 const testFile = library("test", "Draft.test.ts");
 const helper = library("test", "utils", "testRepo.ts");
 const internalModule = library("src", "internal", "json.ts");

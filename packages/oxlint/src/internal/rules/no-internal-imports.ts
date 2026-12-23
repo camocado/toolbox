@@ -14,9 +14,7 @@
  * Some internal modules are worth testing directly, such as a decoder over a
  * table of inputs. The message lists what must hold, and the import carries
  * the reason in a disable comment of its own: `disable-reasons` reports one for
- * the whole file, which would also excuse the imports added to it later. The
- * report is on the whole statement, since a next-line comment covers only what
- * starts on the next line.
+ * the whole file, which would also excuse the imports added to it later.
  *
  * The `test/` folder is the package's own, beside its `package.json`, as for
  * `test-files`.
@@ -54,7 +52,7 @@ export const rule = defineRule({
       check: (specifier, node) => {
         if (inTest && Specifiers.isInternal(specifier)) {
           context.report({
-            node: node.parent ?? node,
+            node: Specifiers.importOf(node),
             messageId: "internal",
             data: { specifier },
           });

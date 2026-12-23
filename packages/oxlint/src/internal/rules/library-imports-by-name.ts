@@ -30,7 +30,7 @@ export const rule = defineRule({
     },
     messages: {
       byName:
-        "'{{specifier}}' reaches past the package's exports: import a Library's public modules by its name, {{name}}, as its consumers do. Where a test needs one it doesn't export, turn this rule off for the import, and say why.",
+        "'{{specifier}}' reaches past the package's exports: import a Library's public modules by its name, {{name}}, as its consumers do. Where a test needs one it doesn't export, import it as #src/<path>, turn this rule off for the import, and say why.",
     },
   },
   createOnce(context) {
@@ -47,10 +47,10 @@ export const rule = defineRule({
       check: (specifier, node) => {
         if (library === undefined) return;
         const { owner, name } = library;
-        const subpath = Specifiers.srcSubpathOf({ owner, filename: context.filename, specifier });
-        if (subpath === undefined || Specifiers.isInternal(subpath)) return;
+        const module = Specifiers.srcModuleOf({ owner, filename: context.filename, specifier });
+        if (module === undefined || Specifiers.isInternal(module)) return;
         context.report({
-          node: node.parent ?? node,
+          node: Specifiers.importOf(node),
           messageId: "byName",
           data: { specifier, name },
         });

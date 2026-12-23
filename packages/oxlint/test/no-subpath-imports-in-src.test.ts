@@ -1,18 +1,8 @@
 import * as NoSubpathImportsInSrc from "#src/internal/rules/no-subpath-imports-in-src";
 import * as Tester from "./utils/tester.ts";
 
-const imports = { "#src/*": "./src/*.ts" };
-const library = Tester.inPackage({
-  name: "@acme/a",
-  imports,
-  exports: { "./package.json": "./package.json", "./*": "./src/*.ts", "./internal/*": null },
-});
-const cli = Tester.inPackage({
-  name: "@acme/cli",
-  bin: { acme: "./src/bin.ts" },
-  imports,
-  exports: { "./package.json": "./package.json" },
-});
+const library = Tester.inLibrary();
+const cli = Tester.inCli();
 
 const subpath = (specifier: string, relative: string) => ({
   messageId: "subpath",

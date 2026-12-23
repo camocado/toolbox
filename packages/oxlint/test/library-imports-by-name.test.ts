@@ -1,18 +1,8 @@
 import * as LibraryImportsByName from "#src/internal/rules/library-imports-by-name";
 import * as Tester from "./utils/tester.ts";
 
-const imports = { "#src/*": "./src/*.ts" };
-const library = Tester.inPackage({
-  name: "@acme/a",
-  imports,
-  exports: { "./package.json": "./package.json", "./*": "./src/*.ts", "./internal/*": null },
-});
-const cli = Tester.inPackage({
-  name: "@acme/cli",
-  bin: { acme: "./src/bin.ts" },
-  imports,
-  exports: { "./package.json": "./package.json" },
-});
+const library = Tester.inLibrary();
+const cli = Tester.inCli();
 /** A package that isn't a CLI but exports no module either. */
 const closed = Tester.inClosedPackage();
 const testFile = library("test", "Draft.test.ts");
@@ -35,6 +25,8 @@ Tester.tester.run("library-imports-by-name", LibraryImportsByName.rule, {
     { code: `import * as Plan from "#src/Plan";`, filename: cli("test", "Plan.test.ts") },
     { code: `import * as Plan from "../src/Plan.ts";`, filename: cli("test", "Plan.test.ts") },
     { code: `import * as Plan from "#src/Plan";`, filename: closed("test", "Plan.test.ts") },
+    // Data has no name to import it by either.
+    { code: `import schema from "../src/schema.json";`, filename: testFile },
     // A module in src/.
     { code: `import * as Json from "./Json.ts";`, filename: library("src", "Draft.ts") },
   ],
@@ -45,7 +37,7 @@ Tester.tester.run("library-imports-by-name", LibraryImportsByName.rule, {
       errors: [
         {
           message:
-            "'#src/Draft' reaches past the package's exports: import a Library's public modules by its name, @acme/a, as its consumers do. Where a test needs one it doesn't export, turn this rule off for the import, and say why.",
+            "'#src/Draft' reaches past the package's exports: import a Library's public modules by its name, @acme/a, as its consumers do. Where a test needs one it doesn't export, import it as #src/<path>, turn this rule off for the import, and say why.",
         },
       ],
     },
@@ -60,6 +52,12 @@ Tester.tester.run("library-imports-by-name", LibraryImportsByName.rule, {
       errors: [byName("../../src/repo/Draft.ts")],
     },
     { code: `import * as A from "../src";`, filename: testFile, errors: [byName("../src")] },
+    // Whatever kind of module it is, and with a dot in its name.
+    ...["Button.tsx", "Button.jsx", "Draft.mts", "Draft.js", "Draft.schema.ts"].map((file) => ({
+      code: `import * as Module from "../src/${file}";`,
+      filename: testFile,
+      errors: [byName(`../src/${file}`)],
+    })),
     // One whose exports is a single module is a Library too.
     {
       code: `import * as Draft from "#src/Draft";`,
