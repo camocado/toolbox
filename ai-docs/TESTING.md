@@ -29,7 +29,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | Need | Use |
 | --- | --- |
 | Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
-| Files read directly, with Effect's `FileSystem` | `TestFileSystem.layer({ files })`, from the same, with `Draft.layerFileSystem` on it when the code uses the Draft too, so both see the same files. Not `FileSystem.layerNoop`, whose reads all fail |
+| Files read directly, with Effect's `FileSystem` | `TestFileSystem.layer({ files })`, from the same, with `Layer.fresh(Draft.layerFileSystem)` on it when the code uses the Draft too, so both see the same files. Not `FileSystem.layerNoop`, whose reads all fail |
 | A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path |
 | A run of a CLI | `TestCli.run`, from the same |
 | A fake one test file uses | Written in that file, at the bottom |

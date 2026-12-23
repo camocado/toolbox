@@ -373,9 +373,10 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  *
  * **Gotchas**
  *
- * Effect builds a layer once for all it is given to. Inside a block that has a
- * Draft already, `Draft.layerFileSystem` is that one, over its files: give the
- * test `Layer.fresh(Draft.layerFileSystem)`.
+ * Put `Layer.fresh(Draft.layerFileSystem)` on it, as the example does. Effect
+ * builds a constant layer once and shares it with all that is nested inside, so
+ * a test that gives itself `Draft.layerFileSystem`, in a block that did too, has
+ * the block's Draft, over the block's files.
  *
  * **Example** (Code that reads the disk directly and through the Draft)
  *
@@ -388,7 +389,7 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  * const disk = TestFileSystem.layer({ files: { "/repo/README.md": "# Repo" } })
  *
  * // Both see the same files.
- * const layer = Draft.layerFileSystem.pipe(
+ * const layer = Layer.fresh(Draft.layerFileSystem).pipe(
  *   Layer.provideMerge(Layer.merge(disk, Path.layer))
  * )
  * ```

@@ -25,8 +25,8 @@ import * as TestFileSystem from "./TestFileSystem.ts";
  * ones when it is given none.
  *
  * It gives only the Draft. For code that reads the disk directly too, provide
- * `TestFileSystem` with `Draft.layerFileSystem` on it, and both see the same
- * files: `TestFileSystem.layer` has the example.
+ * `TestFileSystem` with the Draft's disk layer on it, and both see the same files:
+ * `TestFileSystem.layer` has the example.
  *
  * **Example** (A test's Draft)
  *
