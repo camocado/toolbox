@@ -14,7 +14,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo, and the Package skills as `skills sync` links them from the tarballs | `packages/release-check/test/release.test.ts` |
 
-**A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers. A test or helper that imports an `internal/` module says why it tests below the seam, in a disable comment on the import (see Held by lint).
+**A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers.
 
 The tests in a Package skill, such as `packages/clikit/skills/camocado-clikit/examples/todo/test/commands.test.ts`, are examples that ship with it. `vpr test` runs them too, so the examples they drive are held to what they do, and not only to their types.
 
@@ -43,7 +43,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 - **Provide the platform to the test, never to the program**, usually with `layer(NodeServices.layer)` around the block: provided to the program, it would replace the scripted terminal and arguments.
 - **A failed run doesn't fail the test**: assert on `code`.
 - **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over the real `Repo` in memory (`packages/repokit/test/utils/testRepo.ts`). Replace a method only to force what the files can't, such as what a compiler found.
-- **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`: without it, a cold cache sends pnpm to the registry, which can outlast the 5s timeout.
+- **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`.
 
 See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
 
@@ -58,22 +58,8 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
 ## Held by lint
 
-- What a file under a package's `test/`, a test or a helper, imports from the package fails `vpr check` when it is written another way. The rules are `@camocado/oxlint`'s, in its `recommended` config:
-
-  | It imports | As | Rule |
-  | --- | --- | --- |
-  | A Library's public module | The package's name, such as `@camocado/clikit/Draft` | `camocado/library-imports-by-name` |
-  | Any module of a CLI or an app | `#src/<path>`, never a relative path | `camocado/no-relative-src-imports` |
-  | An `internal/` module, the root's or a source folder's | `#src/<path>` too, with a comment that says why | `camocado/no-internal-imports` |
-
-  The message of `no-internal-imports` lists what must hold for a test to import one. When it does, the reason goes above that import:
-
-  ```ts
-  // oxlint-disable-next-line camocado/no-internal-imports -- <the contract, and why the public API can't reach its cases>
-  ```
-
-  Each import has its own: `camocado/disable-reasons` reports a comment that turns the rule off for the whole file. It can't report one that turns every rule off, `/* oxlint-disable */`, which silences it too: look for that in review. The lint plugin's tests have the rule off, in the root config: the plugin exports rules, not the modules they are in.
-- A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`.
+- The lint plugin's tests have `camocado/no-internal-imports` off, in the root config: the plugin exports rules, not the modules they are in.
+- A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`. A bare `/* oxlint-disable */` gets past every rule, `disable-reasons` included: look for it in review.
 - A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`. So does a test in a package's `src/`: `camocado/no-tests-in-src`. Both are in `recommended`.
 - A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.
 
