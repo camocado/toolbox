@@ -1061,6 +1061,10 @@ export interface DependencyParties {
 export interface AddDependency extends DependencyParties {
   /** Whether the dependency is published to npm. */
   readonly dependencyVisibility: Model.Visibility;
+  /** The field it is in now: the one asked for, or the target's default. */
+  readonly field: AddableField;
+  /** Whether the target's bundle holds it, as a public CLI's does: nobody installs it then. */
+  readonly bundled: boolean;
   /** What changes in the target's manifest. */
   readonly change: AddChange;
 }
@@ -1081,8 +1085,8 @@ export interface AddDependencyInput {
   readonly target: Model.PackageRef;
   /** The package it depends on, in any folder but `apps/`, with `exports` or `bin`. */
   readonly dependency: Model.PackageRef;
-  /** The field to list it in. */
-  readonly field: AddableField;
+  /** The field to list it in, or `undefined` for the target's default. */
+  readonly field: AddableField | undefined;
 }
 
 /** Whether a member is published: never an app, even one not yet marked private. */
@@ -1112,6 +1116,10 @@ const partiesOf = (options: {
  *
  * **Details**
  *
+ * With no `field`, it goes in `dependencies`, or in a public CLI's
+ * `devDependencies`: its bundle holds what it depends on, so syncing leaves it
+ * no `dependencies`.
+ *
  * The entry is written with `workspace:*`, or `workspace:^` in
  * `peerDependencies`, where an exact version would make the consumer match it
  * exactly. One the target lists in another
@@ -1129,7 +1137,6 @@ const partiesOf = (options: {
  * - a cycle through `dependencies` and `peerDependencies`, with `DependencyCycle`.
  */
 export const addDependency = Effect.fn("Plan.addDependency")(function* (input: AddDependencyInput) {
-  const { field } = input;
   const repo = yield* Packages.current;
   const target = yield* RepoDependencies.find({
     ...repo,
@@ -1165,9 +1172,13 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       operation: "add",
     });
   }
+  const targetMember = { ...repo, member: target.member };
+  const field = input.field ?? RepoDependencies.defaultFieldOf(targetMember);
   const parties = {
     ...partiesOf({ repo, target, dependency: dependency.name }),
     dependencyVisibility: visibilityOf({ ...repo, member: dependency.member }),
+    field,
+    bundled: field === "devDependencies" && RepoDependencies.isPublicCli(targetMember),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
     return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;

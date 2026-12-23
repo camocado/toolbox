@@ -112,10 +112,10 @@ export interface Service {
     LoadError,
     Draft.Draft | Settings.Current
   >;
-  /** What `dep add` offers as a dependency of `target` in `field`, by name. */
+  /** What `dep add` offers as a dependency of `target` in `field`, or its default one, by name. */
   readonly addableDependencies: (input: {
     readonly target: Model.PackageRef;
-    readonly field: Plan.AddableField;
+    readonly field: Plan.AddableField | undefined;
   }) => Effect.Effect<
     ReadonlyArray<Model.ListedPackage>,
     LoadError | RepoError.UnknownPackage,

@@ -27,7 +27,9 @@ export const dependencyArgument = Argument.String("dependency").pipe(
 
 /** @internal */
 export const devFlag = Flag.Boolean("dev").pipe(
-  Flag.withDescription("List it in devDependencies: for tests and tools only, never built against"),
+  Flag.withDescription(
+    "List it in devDependencies: for tests and tools only, never built against (a public CLI's default)",
+  ),
   Flag.withDefault(false),
 );
 
