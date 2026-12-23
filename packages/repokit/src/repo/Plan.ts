@@ -783,21 +783,11 @@ const ensurePublishable = (
 /**
  * The step `pkg add --public` and `pkg make-public` share: drop `private` from
  * the member's manifest, then sync so it gains everything a public package
- * carries. It gives the manifest its `name` too, which the rename has done
- * already unless git ignores the package.
+ * carries.
  */
-const publish = Effect.fnUntraced(function* ({
-  dir,
-  name,
-}: {
-  readonly dir: string;
-  readonly name: string;
-}) {
+const publish = Effect.fnUntraced(function* (dir: string) {
   const path = yield* Path.Path;
-  yield* PackageJson.edit(path.join(dir, "package.json"), ({ private: _private, ...json }) => ({
-    ...json,
-    name,
-  }));
+  yield* PackageJson.edit(path.join(dir, "package.json"), ({ private: _private, ...json }) => json);
   yield* sync({ created: dir });
 });
 
@@ -836,15 +826,17 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 
   const { root } = yield* Members.Members;
   const git = yield* Git.Git;
-  for (const name of (yield* git.files).filter(Rename.reads)) {
-    const file = path.join(root, name);
+  for (const relative of (yield* git.files).filter(Rename.reads)) {
+    const file = path.join(root, relative);
     const contents = yield* draft.readFileString(file);
     const renamed = Rename.inText({ text: contents, from, to });
     if (renamed !== contents) {
       yield* draft.writeFileString(file, renamed);
     }
   }
-  yield* publish({ dir, name: to });
+  // Its own manifest even when git ignores it, or it would be public under its old name.
+  yield* PackageJson.edit(path.join(dir, "package.json"), (json) => ({ ...json, name: to }));
+  yield* publish(dir);
   return { from, to } satisfies MakePublic;
 });
 
@@ -944,7 +936,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     });
   }
   yield* visibility === "public"
-    ? publish({ dir: packagePath, name: packageName })
+    ? publish(packagePath)
     : sync({ created: packagePath, alone: true });
   return { packageName, packagePath } satisfies Create;
 });

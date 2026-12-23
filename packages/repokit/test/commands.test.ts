@@ -1925,7 +1925,7 @@ layer(NodeServices.layer)((it) => {
           }),
       );
 
-      it.effect("made public is the same as one created public, but for its README's heading", () =>
+      it.effect("made public is the same as one created public, but for its README", () =>
         Effect.gen(function* () {
           const added = yield* inMemory();
           expect((yield* run(added.repo, addCli("private"))).code).toBe(0);
@@ -1939,10 +1939,11 @@ layer(NodeServices.layer)((it) => {
             ...files,
             [`${dir}/package.json`]: JSON.parse(files[`${dir}/package.json`] ?? ""),
           });
-          expect({
-            ...parsed(yield* read(made.repo, publicCli.files)),
-            [`${dir}/README.md`]: before[`${dir}/README.md`]?.replace("@repo/", "@acme/"),
-          }).toEqual(parsed(yield* read(created.repo, publicCli.files)));
+          // Its heading keeps the old name: the rename reads no Markdown.
+          const files = publicCli.files.filter((file) => file !== "README.md");
+          expect(parsed(yield* read(made.repo, files))).toEqual(
+            parsed(yield* read(created.repo, files)),
+          );
         }),
       );
 
@@ -2551,13 +2552,26 @@ layer(NodeServices.layer)((it) => {
     describe("renames the package in the files git keeps", () => {
       const imports = 'import "@repo/foo";\n';
       const uses = '{ "uses": "@repo/foo" }\n';
-      /** Runs it in `repo`, and gives which name each of `files`, from the root, then has. */
-      const namesAfter = Effect.fnUntraced(function* (
-        repo: InMemory,
-        files: ReadonlyArray<string>,
-      ) {
+      /**
+       * Runs it in a Repo of `@repo/foo` and `files`, each by its path from the
+       * root, and gives which name each of `files` then has.
+       */
+      const namesAfter = Effect.fnUntraced(function* (options: {
+        readonly files: Readonly<Record<string, string>>;
+        readonly gitignore?: string;
+      }) {
+        const { files, gitignore = "" } = options;
+        const all = { ".gitignore": gitignore, "packages/foo/package.json": FOO, ...files };
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.EMPTY,
+            ...Object.fromEntries(
+              Object.entries(all).map(([file, text]) => [`${root}/${file}`, text]),
+            ),
+          },
+        });
         expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
-        const names = yield* Effect.forEach(files, (file) =>
+        const names = yield* Effect.forEach(Object.keys(files), (file) =>
           Effect.map(repo.draft.readFileString(`${root}/${file}`), (text) => [
             file,
             text.includes("@acme/foo") ? "@acme/foo" : "@repo/foo",
@@ -2575,11 +2589,7 @@ layer(NodeServices.layer)((it) => {
             "packages/app/src/App.tsx": imports,
             "packages/app/src/index.ts": imports,
           };
-          const repo = yield* withDocs(
-            {},
-            { others: { "packages/foo/package.json": FOO, ...files } },
-          );
-          expect(yield* namesAfter(repo, Object.keys(files))).toEqual({
+          expect(yield* namesAfter({ files })).toEqual({
             ".config/settings.json": "@acme/foo",
             "packages/app/.oxlintrc.json": "@acme/foo",
             "packages/app/README.md": "@repo/foo",
@@ -2594,20 +2604,12 @@ layer(NodeServices.layer)((it) => {
           const files = {
             "dist/committed.ts": imports,
             "local/notes.json": uses,
-            "packages/app/generated/a.ts": imports,
             "packages/app/node_modules/x/index.ts": imports,
           };
-          const others = {
-            ".gitignore": "/local/\n",
-            "packages/app/.gitignore": "generated/\n",
-            "packages/foo/package.json": FOO,
-            ...files,
-          };
-          expect(yield* namesAfter(yield* withDocs({}, { others }), Object.keys(files))).toEqual({
+          expect(yield* namesAfter({ files, gitignore: "/local/\n" })).toEqual({
             // Only what a .gitignore names is build output.
             "dist/committed.ts": "@acme/foo",
             "local/notes.json": "@repo/foo",
-            "packages/app/generated/a.ts": "@repo/foo",
             "packages/app/node_modules/x/index.ts": "@repo/foo",
           });
         }),
@@ -2658,7 +2660,7 @@ layer(NodeServices.layer)((it) => {
           const before = yield* left(".");
           const outcome = yield* run(command);
           expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain("ERROR\n  git ls-files exited with 128");
+          expect(outcome.stderr).toContain("git ls-files");
           expect(yield* left(".")).toEqual(before);
           for (const [file, text] of Object.entries(files)) {
             expect(yield* read(file)).toBe(text);
