@@ -127,18 +127,20 @@ const TEST = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 export const isTest = (file: string): boolean => TEST.test(file);
 
 /**
- * Whether `filename`, in the package at `owner`, is part of what that package
- * ships: a module in the `src/` of a package npm publishes. Tests,
- * wherever they are, and config files aren't, nor is anything in a `"private": true` package.
+ * Whether what `filename` imports must install with its package, the one at
+ * `owner`: it is a module in the `src/` of a package npm publishes that isn't
+ * a CLI. Tests, wherever they are, and config files don't ship, nor does
+ * anything in a `"private": true` package.
  *
  * @internal
  */
-export const ships = (options: {
+export const importsMustInstall = (options: {
   readonly owner: string;
   readonly listing: PackageListing;
   readonly filename: string;
 }): boolean =>
   options.listing.published &&
+  options.listing.kind !== "cli" &&
   segmentsIn(options.owner, options.filename)[0] === "src" &&
   !isTest(options.filename);
 

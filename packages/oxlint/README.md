@@ -47,7 +47,7 @@ The rules and their messages use these terms:
 | --- | --- |
 | `no-relative-package-imports` | A relative import that leaves its package, rather than reaching the other package by name |
 | `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or, in the `src/` of a public package that isn't a CLI, a package that doesn't install with it |
-| `no-private-imports` | A public package's `src/` importing a private package, which nobody can install |
+| `no-private-imports` | The `src/` of a public package that isn't a CLI importing a private package, which nobody can install |
 | `namespace-imports` | A file taking more than one export from a module of its own package by name, rather than as a namespace |
 | `since-tags` | An export of a public Library's public module, or the module's header, without `@since` |
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
