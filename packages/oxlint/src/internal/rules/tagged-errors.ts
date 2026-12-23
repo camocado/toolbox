@@ -12,6 +12,7 @@
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import { moduleAt } from "../modules.ts";
+import { stringOf } from "../strings.ts";
 
 const REFERENCE = "node_modules/effect/src/cli/CliError.ts";
 
@@ -33,7 +34,7 @@ const taggedErrorOf = (superClass: ESTree.Node | null) => {
   const [tag] = superClass.arguments;
   return {
     call: inner,
-    tag: tag?.type === "Literal" && typeof tag.value === "string" ? tag.value : undefined,
+    tag: stringOf(tag),
   };
 };
 

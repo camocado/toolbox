@@ -22,6 +22,7 @@
  */
 import { defineRule, type ESTree } from "vite-plus/lint/plugins";
 import * as Modules from "../modules.ts";
+import { stringOf } from "../strings.ts";
 
 const REFERENCE = "node_modules/effect/src";
 
@@ -51,15 +52,6 @@ const isContextConstructor = (node: ESTree.Node) =>
   node.object.name === "Context" &&
   node.property.type === "Identifier" &&
   (node.property.name === "Service" || node.property.name === "Reference");
-
-/** The string `node` is written as, or `undefined` when it is anything else. */
-const stringOf = (node: ESTree.Node | null | undefined): string | undefined => {
-  if (node?.type === "TSAsExpression") return stringOf(node.expression);
-  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) {
-    return node.quasis[0]?.value.cooked ?? undefined;
-  }
-  return node?.type === "Literal" && typeof node.value === "string" ? node.value : undefined;
-};
 
 /** The argument a context key is given in `call`, in either of its forms. */
 const keyOf = (call: ESTree.CallExpression) => {
