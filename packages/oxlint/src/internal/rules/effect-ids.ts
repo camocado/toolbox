@@ -13,8 +13,9 @@
  * - in a package that exports no modules, such as a CLI, the module's own
  *   namespace, without its source folder: `Members` for `repo/Members.ts`.
  *   Two modules of one name, in different folders, may then share an ID, which
- *   the rule doesn't report, as it would have to read the whole package. Two
- *   context keys with one ID are one service to Effect, so rename a module.
+ *   the rule doesn't report, as it would have to read the whole package. Nor
+ *   does the compiler, though Effect gives the service provided last for both
+ *   context keys: rename a module.
  *
  * An ID is read from a string or a template literal, `as const` or not. One
  * with a `${}` in it is left alone, since its value isn't in the source.
