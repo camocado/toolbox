@@ -61,6 +61,11 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
       filename: ask,
     },
     { code: 'const TypeId = "~@acme/a/cli/Prompt";', filename: prompt },
+    // An ID however it is written, and one with a part the rule can't read.
+    { code: 'const TypeId = "~@acme/a/Ask" as const;', filename: ask },
+    { code: "const TypeId = `~@acme/a/Ask`;", filename: ask },
+    { code: "const Ask = Context.Service<Ask>(`@acme/a/Ask`);", filename: ask },
+    { code: "const TypeId = `~${NAME}/Ask`;", filename: ask },
     // An internal module's keys, named for the public module they serve.
     {
       code: 'const AskWhen = Context.Service<never, string>("@acme/a/Ask/AskWhen");',
@@ -103,6 +108,22 @@ Tester.tester.run("effect-ids", EffectIds.rule, {
       code: 'const TypeId = "@acme/a/Ask";',
       filename: ask,
       errors: [typeId("@acme/a/Ask", "~@acme/a/Ask")],
+    },
+    // An ID written as const, or as a template literal.
+    {
+      code: 'const TypeId = "~wrong" as const;',
+      filename: ask,
+      errors: [typeId("~wrong", "~@acme/a/Ask")],
+    },
+    {
+      code: "const TypeId = `~wrong`;",
+      filename: ask,
+      errors: [typeId("~wrong", "~@acme/a/Ask")],
+    },
+    {
+      code: "const Ask = Context.Service<Ask>(`wrong`);",
+      filename: ask,
+      errors: [key("wrong", "@acme/a/Ask")],
     },
     // An internal module's key, named for its file, or for no public module.
     {
