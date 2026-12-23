@@ -1,6 +1,6 @@
 # @camocado/repokit
 
-`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the `.d.ts` files public Libraries ship and the examples in JSDoc comments, and checks the AI docs and the links in every Markdown file. `rk doctor` runs every check, so CI can fail on what it finds.
+`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the `.d.ts` files public Libraries ship and the examples in JSDoc comments, and checks the AI docs, the links in every Markdown file and the comments that turn lint rules off. `rk doctor` runs every check, so CI can fail on what it finds.
 
 `rk` works with one layout, so a Repo laid out another way has to move its folders first:
 
@@ -9,19 +9,28 @@
 
 ## What a Repo needs
 
-- Node 26 or later, and pnpm, with the folders of its packages listed in `pnpm-workspace.yaml`, such as `packages/*`.
-- A TypeScript compiler in the root `package.json`: `tsrs` or `typescript`. `@effect/tsgo` beside it is used too.
-- `vite-plus`, which runs the scripts `rk` writes.
+| Needs | Tested with | For |
+| --- | --- | --- |
+| Node 26 or later | 26.13 | Running `rk` |
+| git, with the Repo a git repository | | `rk ai-doc check`, `rk md check` and `rk lint check`, which read the files git doesn't ignore |
+| pnpm, with the folders of the Repo's packages listed in `pnpm-workspace.yaml`, such as `packages/*` | 12.18 | Finding and installing packages |
+| `vite-plus` in the root `package.json`, and its `vp` on the `PATH` when `rk` is installed globally | 1.11 | Listing packages, installing and formatting, the scripts `rk` writes, and the parser `rk lint check` reads source files with |
+| `tsrs` or `typescript` in the root `package.json` | `tsrs` 7.1 | `rk dts check`, `rk jsdoc check` and building public Libraries |
+| `@effect/tsgo` in the root `package.json`, optional | 0.79 | Adding Effect's diagnostics to `rk jsdoc check` |
+
+Older versions than those tested may work, but aren't tried.
 
 `rk pkg add` also needs the following. `rk` doesn't add any of them:
 
-- a `tsconfig.base.json` at the root for each package to extend;
-- `effect`, `@effect/vitest` and `@effect/platform-node` in an `effect` catalog;
-- `effect`'s range in a `peers` catalog;
-- `@types/node` in a `tooling` catalog;
-- `vite@*` overridden to `@voidzero-dev/vite-plus-core`.
+| Needs | Where |
+| --- | --- |
+| A `tsconfig.base.json` for each package to extend | The root |
+| `effect`, `@effect/vitest` and `@effect/platform-node`, tested with 4.2 | An `effect` catalog |
+| `effect`'s range | A `peers` catalog |
+| `@types/node` | A `tooling` catalog |
+| `vite@*` overridden to `@voidzero-dev/vite-plus-core` | `overrides` in `pnpm-workspace.yaml` |
 
-[This Repo's `pnpm-workspace.yaml`](https://github.com/camocado/toolbox/blob/main/pnpm-workspace.yaml) has them all.
+[This Repo's `pnpm-workspace.yaml`](https://github.com/camocado/toolbox/blob/main/pnpm-workspace.yaml) has all the catalogs and the override.
 
 ## Installing it
 
@@ -60,6 +69,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | `rk dts check` | Lists the errors in the `.d.ts` files your public Libraries ship, such as a public type that names an `@internal` one |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
 | `rk ai-doc check` | Lists the skill names and routers in the AI docs that are wrong |
+| `rk lint check` | Lists the `oxlint-disable` and `eslint-disable` comments that name no rule, and so turn off every one, or that turn off `camocado/disable-reasons`, with a reason or without |
 | `rk doctor` | Runs every check, and fails listing each Finding |
 
 `rk dts check` reads each public Library's build, and its JSDoc examples import it, so build before `rk doctor`.

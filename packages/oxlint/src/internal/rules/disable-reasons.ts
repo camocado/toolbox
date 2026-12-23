@@ -6,11 +6,11 @@
  * can't be checked when the code around it changes. The rule reports each
  * `oxlint-disable`, `oxlint-disable-line` and `oxlint-disable-next-line`
  * comment, and each `eslint-` one oxlint also obeys, with nothing after `--`.
- * Which rules it turns off doesn't matter: every rule at once needs a reason
- * too. A comment that turns a rule back on needs none.
+ * A comment that turns a rule back on needs none.
  *
- * It can't report a file-level comment that turns off this rule too, by name
- * or with every other: the comment silences the report.
+ * It can't report a comment that turns off this rule too, by name or with every
+ * other, for the file or for its own line: the comment silences the report.
+ * repokit's `rk lint check` reports those, reason or not, from outside lint.
  *
  * `no-internal-imports` can't be turned off for a whole file, reason or not: it
  * asks why of each import, and a comment at the top would also excuse those

@@ -258,7 +258,7 @@ const git = (dir: string, ...args: ReadonlyArray<string>) =>
     Effect.flatMap((spawner) => spawner.exitCode(ChildProcess.make("git", args, { cwd: dir }))),
   );
 
-/** Makes `dir` a git repository, which `ai-doc check` and `md check` ask for its files. */
+/** Makes `dir` a git repository, which `ai-doc check`, `md check` and `lint check` ask for its files. */
 const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
 /** Run the CLI on `args` over the Repo in memory. */
@@ -5363,6 +5363,170 @@ layer(NodeServices.layer)((it) => {
     );
   });
 
+  describe("lint check", () => {
+    /** Each Finding's first line in a Repo holding `files`, each by its path from the root. */
+    const findingsIn = (files: Readonly<Record<string, string>>) =>
+      Effect.flatMap(withDocs({}, { others: files }), (repo) =>
+        findingsOf(repo, ["lint", "check"]),
+      );
+    const blanket = "/* oxlint-disable */";
+    /** A Repo whose only source files are those in `others`: git ignores the templates it comes with. */
+    const withOnly = (others: Readonly<Record<string, string>>) => {
+      const ignored = Object.keys(TestRepo.BUILD).map((file) => file.slice(root.length + 1));
+      return withDocs({}, { others, ignored });
+    };
+
+    it.effect("finding nothing exits 0 and says how many files it checked", () =>
+      Effect.gen(function* () {
+        const others = { "a.ts": "export {};\n", "b.ts": "", "README.md": blanket };
+        const outcome = yield* run(yield* withOnly(others), ["lint", "check"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("[pass] All 2 source files name each lint rule they turn off");
+        expect(outcome.stderr).toBe("");
+      }),
+    );
+
+    it.effect("--json gives the Result", () =>
+      Effect.gen(function* () {
+        const repo = yield* withOnly({ "a.ts": "" });
+        const outcome = yield* run(repo, ["lint", "check", "--json"]);
+        expect(outcome.code).toBe(0);
+        expect(JSON.parse(outcome.stdout)).toEqual({ checked: 1 });
+      }),
+    );
+
+    it.effect("fails listing each comment, where it is, and what to do about it", () =>
+      Effect.gen(function* () {
+        const others = {
+          "a.ts": `const a = 1;\n  ${blanket}\n`,
+          "b.ts": "/* oxlint-disable camocado/disable-reasons */\n",
+        };
+        const outcome = yield* run(yield* withDocs({}, { others }), ["lint", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stdout).toBe("");
+        expect(outcome.stderr).toContain(
+          [
+            "ERROR",
+            "  [a.ts:2:3]: oxlint-disable names no rule, so it turns off every one",
+            "    name each rule it is for, and say why after --: oxlint-disable <rule> -- <reason>",
+            "  [b.ts:1:1]: oxlint-disable turns off camocado/disable-reasons, which asks each such comment for its reason",
+            "    remove camocado/disable-reasons from it, and say why after -- in each comment that turns a rule off",
+            "  rk lint check: 2 problems found",
+          ].join("\n"),
+        );
+      }),
+    );
+
+    // Each is one oxlint obeys: run on it, `vp lint` reports nothing the comment covers.
+    it.effect.each([
+      { comment: "/* oxlint-disable -- a reason */", problem: "names no rule" },
+      { comment: "/* oxlint-disable - a reason */", problem: "names no rule" },
+      { comment: "/*oxlint-disable*/", problem: "names no rule" },
+      { comment: "/* oxlint-disable\n*/", problem: "names no rule" },
+      { comment: "// oxlint-disable", problem: "names no rule" },
+      { comment: "/* eslint-disable */", problem: "names no rule" },
+      { comment: "debugger; // oxlint-disable-line", problem: "names no rule" },
+      { comment: "debugger; // oxlint-disable-line -- a reason", problem: "names no rule" },
+      { comment: "// oxlint-disable-next-line -- a reason", problem: "names no rule" },
+      {
+        comment: "debugger; // oxlint-disable-line camocado/disable-reasons -- a reason",
+        problem: "turns off camocado/disable-reasons",
+      },
+      {
+        comment: "/* oxlint-disable no-console, camocado/disable-reasons -- a reason */",
+        problem: "turns off camocado/disable-reasons",
+      },
+      { comment: "const a = `${1 /* oxlint-disable */}`;", problem: "names no rule" },
+      { comment: "const a = /[/*]/; /* oxlint-disable */", problem: "names no rule" },
+      {
+        comment: "/* oxlint-disable no-console camocado/disable-reasons */",
+        problem: "turns off camocado/disable-reasons",
+      },
+      {
+        comment: "/* oxlint-disable camocado/disable-reasons-- a reason */",
+        problem: "turns off camocado/disable-reasons",
+      },
+      {
+        comment: "const a = b! / 2; /* oxlint-disable */ const c = 1 / 4;",
+        problem: "names no rule",
+      },
+    ])("reports `$comment`", ({ comment, problem }) =>
+      Effect.gen(function* () {
+        expect(yield* findingsIn({ "a.ts": `${comment}\ndebugger;\n` })).toEqual([
+          expect.stringContaining(problem),
+        ]);
+      }),
+    );
+
+    it.effect.each([
+      { code: "/* oxlint-disable no-console -- a CLI prints */" },
+      { code: "// oxlint-disable-next-line no-console, no-debugger -- a reason" },
+      // Whether there is a reason is the lint rule's to say.
+      { code: "/* oxlint-disable no-console */" },
+      { code: "/* oxlint-disable no-console -- not camocado/disable-reasons */" },
+      { code: "/* oxlint-enable */" },
+      { code: "/* oxlint-disable no-console - not camocado/disable-reasons */" },
+      // oxlint reads none of these as turning a rule off.
+      { code: "/* oxlint-disable -no-console */" },
+      { code: "/** oxlint-disable */" },
+      { code: "// The oxlint-disable comments here say why." },
+      { code: 'const a = "/* oxlint-disable */";' },
+      { code: "const a = `\n/* oxlint-disable */\n`;" },
+      { code: "const a = /[/*] oxlint-disable *\\//;" },
+    ])("leaves `$code` alone", ({ code }) =>
+      Effect.gen(function* () {
+        expect(yield* findingsIn({ "a.ts": `${code}\n` })).toEqual([]);
+      }),
+    );
+
+    it.effect("without vite-plus installed, says so and checks nothing", () =>
+      Effect.gen(function* () {
+        const { dir, run } = yield* repoOnRealDisk({ "a.ts": blanket });
+        yield* gitInit(dir);
+        const outcome = yield* run(["lint", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(problemsIn(outcome.stderr)).toEqual([
+          "  [package.json]: vite-plus, whose parser reads the source files, isn't installed, or is too old",
+        ]);
+      }),
+    );
+
+    it.effect("reads JSX, where text is no comment", () =>
+      Effect.gen(function* () {
+        const found = yield* findingsIn({
+          "a.tsx": "const a = <p>it's /* oxlint-disable */</p>;\n",
+          "b.tsx": "const b = <p>it's {/* oxlint-disable */}</p>;\n",
+          "d.js": "const d = <p>it's</p>;\n/* oxlint-disable */\n",
+          "e.cjs": "const e = <p>it's</p>;\nreturn; /* oxlint-disable */\n",
+          "c.tsx": "const c = <T,>(x: T) => x;\n/* oxlint-disable */\n",
+        });
+        expect(found.map((line) => line.replace(/: .*$/, ""))).toEqual([
+          "[b.tsx:1:20]",
+          "[c.tsx:2:1]",
+          "[d.js:2:1]",
+          "[e.cjs:2:9]",
+        ]);
+      }),
+    );
+
+    it.effect("reads every source file but those in the skill folders and node_modules", () =>
+      Effect.gen(function* () {
+        const read = ["a.cjs", "a.cts", "a.js", "a.jsx", "a.mjs", "a.mts", "apps/web/src/a.tsx"];
+        const skipped = [
+          ".agents/skills/tdd/a.ts",
+          ".claude/skills/tdd/a.ts",
+          "a.txt",
+          "node_modules/x/a.js",
+        ];
+        const files = Object.fromEntries([...read, ...skipped].map((file) => [file, blanket]));
+        const found = yield* findingsIn(files);
+        expect(found.map((line) => line.replace(/:1:1\]: .*$/, "]"))).toEqual(
+          read.map((file) => `[${file}]`),
+        );
+      }),
+    );
+  });
+
   describe("ai-doc clean", () => {
     /** A Repo on the real disk holding `files`, each by its path from the root. */
     const repoInTempFolder = (files: ReadonlyArray<string>) =>
@@ -6235,6 +6399,7 @@ layer(NodeServices.layer)((it) => {
             "(jsdoc)  [pass] 1 example in @acme/b typechecks",
             "(ai-doc) [pass] No AI docs to check",
             "(md)     [pass] No Markdown files to check",
+            "(lint)   [pass] No source files to check",
           ]);
           expect(outcome.stderr).toBe("");
         }),
@@ -6266,6 +6431,7 @@ layer(NodeServices.layer)((it) => {
             },
             aiDocs: { checked: 0 },
             markdown: { checked: 0 },
+            sources: { checked: 0 },
           });
         }),
       );
@@ -6315,10 +6481,14 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("runs ai-doc check and md check, and names each in its Findings", () =>
+    it.effect("runs ai-doc check, md check and lint check, and names each in its Findings", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
-          files: { ...TestRepo.EMPTY, "/repo/ai-docs/+router.md": "[b](./B.md)\n" },
+          files: {
+            ...TestRepo.EMPTY,
+            "/repo/ai-docs/+router.md": "[b](./B.md)\n",
+            "/repo/a.ts": "/* oxlint-disable */\n",
+          },
         });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
@@ -6326,6 +6496,7 @@ layer(NodeServices.layer)((it) => {
         expect(problemsIn(outcome.stderr).map((line) => line.replace(/\]: .*$/, "]"))).toEqual([
           "  (ai-doc) [ai-docs/+router.md]",
           "  (md)     [ai-docs/+router.md]",
+          "  (lint)   [a.ts:1:1]",
         ]);
       }),
     );
@@ -6364,6 +6535,7 @@ layer(NodeServices.layer)((it) => {
             "(jsdoc)",
             "(ai-doc)",
             "(md)",
+            "(lint)",
           ]);
         }),
       );
@@ -7177,6 +7349,8 @@ layer(NodeServices.layer)((it) => {
       { args: ["ai-doc", "check"], example: "rk ai-doc check --json" },
       { args: ["md"], example: "rk md check" },
       { args: ["md", "check"], example: "rk md check --json" },
+      { args: ["lint"], example: "rk lint check" },
+      { args: ["lint", "check"], example: "rk lint check --json" },
       { args: ["ai-doc", "clean"], example: "rk ai-doc clean --all --dry-run" },
       { args: ["doctor"], example: "rk doctor --fix" },
       { args: ["pkg", "rm"], example: "rk pkg rm @repo/widget --auto-confirm" },

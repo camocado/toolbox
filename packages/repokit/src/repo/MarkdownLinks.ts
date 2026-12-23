@@ -25,10 +25,6 @@ export interface Checked {
   readonly checked: number;
 }
 
-/** Whether a file, from the root, is in a skill folder: skills are often copied in from elsewhere. */
-const isInSkills = (file: string) =>
-  KeptFiles.SKILL_FOLDERS.some((folder) => file.startsWith(`${folder}/`));
-
 /** A public package, by what it ships. */
 interface Package {
   /** Its folder, absolute. */
@@ -139,7 +135,9 @@ export const check = Effect.fn("MarkdownLinks.check")(function* <E, R>(options: 
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const files = yield* KeptFiles.present(options);
-  const markdown = files.filter((file) => KeptFiles.isMarkdown(file) && !isInSkills(file));
+  const markdown = files.filter(
+    (file) => KeptFiles.isMarkdown(file) && !KeptFiles.isInSkills(file),
+  );
   // Before the packages are listed, which runs the package manager.
   if (markdown.length === 0) {
     return { checked: 0 } satisfies Checked;

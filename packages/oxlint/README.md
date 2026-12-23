@@ -63,6 +63,8 @@ The rules and their messages use these terms:
 
 Each rule's message says how to fix what it reports.
 
+`disable-reasons` can't report a comment that turns it off too, such as `/* oxlint-disable */`, with or without a reason: the comment silences the report. `rk lint check`, from `@camocado/repokit`, reports those.
+
 `no-relative-src-imports` and `no-subpath-imports-in-src` rely on each package having `"imports": { "#src/*": "./src/*.ts" }` in its `package.json`. A Repo without that entry turns both off in its own `rules`, and the others still hold:
 
 ```ts
