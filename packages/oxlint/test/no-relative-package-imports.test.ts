@@ -39,8 +39,8 @@ Tester.tester.run("no-relative-package-imports", NoRelativePackageImports.rule, 
       filename: Tester.inPackages("app", "src", "internal", "deep.ts"),
       errors: [
         {
-          message:
-            "'../../../lib' leaves this package for ../lib: import it by its package name instead (@repo/lib).",
+          messageId: "leavesPackage",
+          data: { specifier: "../../../lib", target: "../lib", name: " (@repo/lib)" },
         },
       ],
     },
