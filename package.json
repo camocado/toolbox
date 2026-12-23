@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "vp run -r build",
+    "build": "vp run -r build && vp run build:declarations",
+    "build:declarations": "tsrs -p tsconfig.declarations.json || (echo 'A declaration in dist/ is broken. If it names an @internal type, make that type public, or keep it out of the public signature.' && exit 1)",
     "check": "vp run build && effect-tsgo --tsrs-lint vp check && rk doctor",
     "dev": "vp run build && vp run -r --parallel dev",
     "lint": "effect-tsgo --tsrs-lint vp lint",

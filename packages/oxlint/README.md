@@ -49,7 +49,6 @@ The rules and their messages use these terms:
 | `no-extraneous-dependencies` | An import of a package the file's `package.json` doesn't list, or, in the `src/` of a public package that isn't a CLI, a package that doesn't install with it |
 | `no-private-imports` | A public package's `src/` importing a private package, which nobody can install |
 | `namespace-imports` | A file taking more than one export from a module of its own package by name, rather than as a namespace |
-| `no-internal-in-public-types` | A public module's exported declaration naming a type from an internal module |
 | `since-tags` | An export of a public Library's public module, or the module's header, without `@since` |
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |

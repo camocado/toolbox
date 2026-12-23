@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Type-checks the declarations every public Library's build just wrote, as a consumer without
+  // `skipLibCheck` reads them. The root `build` runs it, so `vpr check` and `vpr test` do too.
+  // `stripInternal` leaves `@internal` declarations out of `dist/`, so a public one that names one
+  // is an error only here: the build that writes it passes.
+  "compilerOptions": {
+    "target": "es2025",
+    "module": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "types": []
+  },
+  "include": ["packages/**/dist/**/*.d.ts"]
+}

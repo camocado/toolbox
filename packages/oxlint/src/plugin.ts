@@ -10,7 +10,6 @@ import * as NamespaceImports from "./internal/rules/namespace-imports.ts";
 import * as NoRelativePackageImports from "./internal/rules/no-relative-package-imports.ts";
 import * as NoExtraneousDependencies from "./internal/rules/no-extraneous-dependencies.ts";
 import * as NoInternalImports from "./internal/rules/no-internal-imports.ts";
-import * as NoInternalInPublicTypes from "./internal/rules/no-internal-in-public-types.ts";
 import * as NoPrivateImports from "./internal/rules/no-private-imports.ts";
 import * as SinceTags from "./internal/rules/since-tags.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
@@ -28,7 +27,6 @@ export const rules = {
   "namespace-imports": NamespaceImports.rule,
   "no-extraneous-dependencies": NoExtraneousDependencies.rule,
   "no-internal-imports": NoInternalImports.rule,
-  "no-internal-in-public-types": NoInternalInPublicTypes.rule,
   "no-private-imports": NoPrivateImports.rule,
   "no-relative-package-imports": NoRelativePackageImports.rule,
   "since-tags": SinceTags.rule,

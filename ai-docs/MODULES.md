@@ -22,8 +22,12 @@ Its `internal/` holds what any package's does: `rules/`, since a consumer names 
 
 ## Public types name no internal one
 
-- `camocado/no-internal-in-public-types` reports an internal type written in a public module's exported declaration, in a Library or a CLI.
-- The release check type-checks every shipped `.d.ts` with `skipLibCheck: false`, which also catches an inferred type and a stripped import.
+A public function may use an internal type in its body, but not in its parameters, its return type or any type it exports. The build strips `@internal` declarations from the `.d.ts` files it writes, so a public one that names one would ship a reference to nothing: an error for a consumer, or `any` under `skipLibCheck`.
+
+- The root `build` ends by type-checking every `.d.ts` in the public Libraries' `dist/` with `skipLibCheck: false` (`tsconfig.declarations.json`), so `vpr check` and `vpr test` fail on one, inferred types included. Building one package alone doesn't run it. The check is a script of its own, `build:declarations`, so that the root `build` stays a plain `&&` chain: Vite+ skips the root's own `build` in `vp run -r build` only when it can parse the script. With other shell syntax in it, such as parentheses or `||`, each build starts another without end.
+- The release check does the same to the packages as npm ships them.
+
+No lint rule covers it: syntax doesn't show what the compiler will emit. Nothing checks a CLI or a private Library, which ship no types.
 
 ## Public exports carry `@since`
 
