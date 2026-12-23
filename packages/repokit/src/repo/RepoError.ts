@@ -509,11 +509,11 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   });
 
 /**
- * An error the compiler found in an example in a doc comment, at the line and
- * column of the source it came from.
+ * An error the compiler found, at its line and column. One in an example in a
+ * doc comment is at those of the source it came from.
  */
-export interface ExampleFailure {
-  /** Absolute path of the source file. */
+export interface CompilerError {
+  /** Absolute path of the file. */
   readonly path: string;
   /** From 1. */
   readonly line: number;
@@ -549,7 +549,7 @@ export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalle
 }
 
 /**
- * The compiler `jsdoc check` ran failed without reporting an error it found,
+ * The compiler a check ran failed without reporting an error it found,
  * such as one the Repo doesn't have installed.
  */
 export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId}/CompilerFailed`)(
@@ -559,12 +559,19 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     compiler: Schema.String,
     /** Its exit code. */
     exitCode: Schema.Int,
+    /** The check that ran it. */
+    check: Schema.Literals(["jsdoc check", "dts check"]),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`;
+    // Only `jsdoc check` takes a compiler, and runs it through effect-tsgo.
+    const fix =
+      this.check === "jsdoc check"
+        ? `Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
+        : `Run vp install, or change the Repo's with "tsCompiler" in ${Settings.FILE}`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? ${fix}`;
   }
 
   override get [CliError.userMessage]() {

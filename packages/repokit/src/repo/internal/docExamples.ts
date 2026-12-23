@@ -82,55 +82,30 @@ export interface Written {
   readonly example: Example;
 }
 
-const located = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
-const unlocated = /^error (TS\d+): (.*)$/;
-
 /**
- * The errors in `output`, the compiler's report under `--pretty false`. An
- * error in a written example is moved to the line and column it came from;
- * any other stays where it is, and one naming no file is put on `config`.
+ * `errors` with each one in a written example moved to the line and column it
+ * came from. One naming no file, which is on `project`, is put on `config`; any
+ * other stays where it is.
  *
  * @internal
  */
-export const failuresIn = (options: {
-  /** The compiler's report. */
-  readonly output: string;
-  /** A path as the compiler printed it, made absolute. */
-  readonly resolve: (file: string) => string;
+export const atSource = (options: {
+  readonly errors: ReadonlyArray<RepoError.CompilerError>;
   /** Each example by the absolute path it was written to. */
   readonly written: ReadonlyMap<string, Written>;
-  /** Absolute path of the package's own `tsconfig.json`, for an error that names no file. */
+  /** Absolute path of the config the examples were checked with. */
+  readonly project: string;
+  /** Absolute path of the package's own `tsconfig.json`. */
   readonly config: string;
-}): ReadonlyArray<RepoError.ExampleFailure> => {
-  const failures: Array<RepoError.ExampleFailure> = [];
-  for (const line of options.output.split("\n")) {
-    const at = located.exec(line);
-    const bare = at === null ? unlocated.exec(line) : null;
-    if (at !== null) {
-      const [, file = "", row = "1", col = "1", code = "", message = ""] = at;
-      const path = options.resolve(file);
-      const from = options.written.get(path);
-      const rowNumber = Number(row);
-      failures.push(
-        from === undefined
-          ? { path, line: rowNumber, column: Number(col), code, message }
-          : {
-              path: from.source,
-              line: from.example.line + rowNumber - 1,
-              column: Number(col) + (from.example.indents[rowNumber - 1] ?? 0),
-              code,
-              message,
-            },
-      );
-    } else if (bare !== null) {
-      const [, code = "", message = ""] = bare;
-      failures.push({ path: options.config, line: 1, column: 1, code, message });
-    } else if (/^\s/.test(line) && line.trim() !== "" && failures.length > 0) {
-      const last = failures.pop();
-      if (last !== undefined) {
-        failures.push({ ...last, message: `${last.message}\n${line}` });
-      }
-    }
-  }
-  return failures;
-};
+}): ReadonlyArray<RepoError.CompilerError> =>
+  options.errors.map((error) => {
+    if (error.path === options.project) return { ...error, path: options.config };
+    const from = options.written.get(error.path);
+    if (from === undefined) return error;
+    return {
+      ...error,
+      path: from.source,
+      line: from.example.line + error.line - 1,
+      column: error.column + (from.example.indents[error.line - 1] ?? 0),
+    };
+  });

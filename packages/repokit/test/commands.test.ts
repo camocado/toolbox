@@ -162,6 +162,16 @@ const inMemory = Effect.fnUntraced(function* (
         ],
         failures: [],
       }),
+    checkDeclarations: () =>
+      Effect.succeed({
+        packages: [
+          { packageName: "@acme/a", packagePath: "/repo/packages/a", declarations: 2 },
+          { packageName: "@acme/b", packagePath: "/repo/packages/b", declarations: 1 },
+        ],
+        unbuilt: [],
+        failures: [],
+        stopped: [],
+      }),
     ...overrides,
   });
   return {
@@ -953,6 +963,7 @@ layer(NodeServices.layer)((it) => {
       ["dep", "add", "@acme/a", "@acme/b"],
       ["dep", "rm", "@acme/a", "@acme/b", "--auto-confirm"],
       ["jsdoc", "check"],
+      ["dts", "check"],
       ["ai-doc", "check"],
       ["md", "check"],
       ["ai-doc", "clean", "--tmp"],
@@ -4604,7 +4615,11 @@ layer(NodeServices.layer)((it) => {
           overrides: {
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({
+                  compiler: compiler.join(" "),
+                  exitCode: 254,
+                  check: "jsdoc check",
+                }),
               ),
           },
         });
@@ -6214,6 +6229,8 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.code).toBe(0);
           expect(outcome.stdout.split("\n")).toEqual([
             "(pkg)    [pass] All 2 packages are set up correctly in package.json and tsconfig.build.json",
+            "(dts)    [pass] All 2 declaration files in @acme/a typecheck",
+            "(dts)    [pass] 1 declaration file in @acme/b typechecks",
             "(jsdoc)  [pass] All 3 examples in @acme/a typecheck",
             "(jsdoc)  [pass] 1 example in @acme/b typechecks",
             "(ai-doc) [pass] No AI docs to check",
@@ -6238,6 +6255,13 @@ layer(NodeServices.layer)((it) => {
               packages: [
                 { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
                 { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
+              ],
+            },
+            declarations: {
+              checked: 3,
+              packages: [
+                { packageName: "@acme/a", packagePath: "/repo/packages/a", declarations: 2 },
+                { packageName: "@acme/b", packagePath: "/repo/packages/b", declarations: 1 },
               ],
             },
             aiDocs: { checked: 0 },
@@ -6284,6 +6308,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("(pkg)    [packages/foo/package.json]");
+        expect(outcome.stderr).toContain("(dts)    [.rk/settings.json]");
         expect(outcome.stderr).toContain("(jsdoc)  [.rk/settings.json]");
         expect(outcome.stderr).toContain("(ai-doc) [ai-docs/+router.md]");
         expect(outcome.stderr).toContain("(md)     [ai-docs/+router.md]");
@@ -6333,6 +6358,8 @@ layer(NodeServices.layer)((it) => {
           // Each line is a check that passed, under its name.
           expect(checked.map((line) => line.replace(/ +\[pass\] .*/, ""))).toEqual([
             "(pkg)",
+            "(dts)",
+            "(dts)",
             "(jsdoc)",
             "(jsdoc)",
             "(ai-doc)",
@@ -6349,7 +6376,11 @@ layer(NodeServices.layer)((it) => {
             check: fixesAndReports,
             checkExamples: ({ compiler }) =>
               Effect.fail(
-                RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode: 254 }),
+                RepoError.CompilerFailed.make({
+                  compiler: compiler.join(" "),
+                  exitCode: 254,
+                  check: "jsdoc check",
+                }),
               ),
           },
         });
@@ -6744,6 +6775,248 @@ layer(NodeServices.layer)((it) => {
               (yield* left("packages/a")).filter((file) => file.startsWith(".rk-docs-")),
             ).toEqual([]);
           }),
+      );
+    });
+
+    describe("dts check", () => {
+      const library = (name: string, json: object = {}) =>
+        JSON.stringify({
+          name,
+          type: "module",
+          exports: { "./*": "./dist/*.js" },
+          ...json,
+        });
+      /** A public Library's build, as the compiler leaves it once `stripInternal` has emptied `w.d.ts`. */
+      const built = {
+        "packages/a/package.json": library("@acme/a"),
+        "packages/a/dist/Ask.d.ts": "export declare const ask: () => string;\n",
+        "packages/a/dist/internal/w.d.ts": "export {};\n",
+      };
+      const leak =
+        'import type { W } from "./internal/w.ts";\nexport declare const ask: () => W;\n';
+      /** A Repo of `files` with this Repo's `tools` linked in, as an install would link them. */
+      const withBuild = Effect.fnUntraced(function* (
+        files: Readonly<Record<string, string>>,
+        tools: ReadonlyArray<string> = [".bin/tsrs"],
+      ) {
+        const repo = yield* onRealToolchain(files);
+        const path = yield* Path.Path;
+        for (const tool of tools) {
+          const link = repo.at(`node_modules/${tool}`);
+          yield* repo.fs.makeDirectory(path.dirname(link), { recursive: true });
+          yield* repo.fs.symlink(
+            // From this Repo's root, wherever the test links it.
+            path.resolve(
+              import.meta.dirname,
+              "../../../node_modules",
+              tool.replace(/^.*node_modules\//, ""),
+            ),
+            link,
+          );
+        }
+        return repo;
+      });
+
+      it.effect("passes on declarations that name nothing the build left out", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild(built);
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout).toBe("[pass] All 2 declaration files in @acme/a typecheck");
+        }),
+      );
+
+      it.effect("fails on a public declaration that names an @internal type, and says how", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({ ...built, "packages/a/dist/Ask.d.ts": leak });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            expect.stringMatching(/^ {2}\[packages\/a\/dist\/Ask\.d\.ts:1:15\]: TS2305 .*'W'/),
+          ]);
+          expect(outcome.stderr).toContain(
+            "likely because W is marked @internal, so the build left it out: make W public, or keep it out of the public declaration, then build again",
+          );
+        }),
+      );
+
+      it.effect("blames no @internal type for any other error", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            ...built,
+            "packages/a/dist/Ask.d.ts":
+              "export declare const ask: () => Promise<string, number>;\n",
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            expect.stringContaining("[packages/a/dist/Ask.d.ts:1:33]: TS2314"),
+          ]);
+          expect(outcome.stderr).not.toContain("@internal");
+        }),
+      );
+
+      it.effect.each([
+        {
+          form: "a value's type",
+          code: 'import * as W from "./internal/w.ts";\nexport declare const ask: typeof W.gone;\n',
+          name: "gone",
+        },
+        {
+          form: "a namespace's member",
+          code: 'import type * as W from "./internal/w.ts";\nexport declare const ask: W.gone;\n',
+          name: "gone",
+        },
+        {
+          form: "a default export",
+          code: 'import gone from "./internal/w.ts";\nexport declare const ask: typeof gone;\n',
+          name: "the default export",
+        },
+        {
+          form: "a type in the same module",
+          code: "export declare const ask: gone;\n",
+          name: "gone",
+        },
+      ])("gives @internal as the likely cause for $form", ({ code, name }) =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({ ...built, "packages/a/dist/Ask.d.ts": code });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(`likely because ${name} is marked @internal`);
+        }),
+      );
+
+      it.effect("doesn't pass when a dependency's syntax error stops the compiler", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            ...built,
+            "packages/a/dist/Ask.d.ts": `import type { Dep } from "dep";\n${leak}export type D = Dep;\n`,
+            "packages/a/node_modules/dep/package.json": JSON.stringify({
+              name: "dep",
+              version: "1.0.0",
+              types: "./index.d.ts",
+            }),
+            "packages/a/node_modules/dep/index.d.ts": "export type Dep = ;\n",
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            expect.stringContaining("[packages/a/node_modules/dep/index.d.ts:1:19]: TS1110"),
+          ]);
+          expect(outcome.stderr).toContain("the compiler checks nothing until this is fixed");
+        }),
+      );
+
+      it.effect("says how to fix a compiler that can't run", () =>
+        Effect.gen(function* () {
+          const { at, fs, run } = yield* withBuild(
+            { ...built, "node_modules/.bin/tsrs": "#!/bin/sh\nexit 3\n" },
+            [],
+          );
+          // Not executable, it would be passed over for any other tsrs on the PATH.
+          yield* fs.chmod(at("node_modules/.bin/tsrs"), 0o755);
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("tsrs exited 3 without reporting an error it found");
+          expect(outcome.stderr).not.toContain("jsdoc check");
+        }),
+      );
+
+      it.effect("asks for a build of a public Library that has none, and checks the others", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            ...built,
+            "packages/a/dist/Ask.d.ts": leak,
+            "packages/b/package.json": library("@acme/b"),
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            "  [packages/b/package.json]: has no declarations in dist/ to check",
+            expect.stringContaining("[packages/a/dist/Ask.d.ts:1:15]"),
+          ]);
+        }),
+      );
+
+      it.effect("skips private packages and CLIs, whose types never ship", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            "packages/a/package.json": library("@repo/a", { private: true }),
+            "packages/a/dist/Ask.d.ts": leak,
+            "packages/tool/package.json": JSON.stringify({
+              name: "@acme/tool",
+              bin: "./bin/bin.mjs",
+              exports: { "./package.json": "./package.json" },
+            }),
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(0);
+          expect(outcome.stdout).toBe("[pass] No public Libraries to check");
+        }),
+      );
+
+      it.effect("leaves alone an error in a dependency's own declarations", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild({
+            ...built,
+            "packages/a/dist/Ask.d.ts":
+              'import type { Dep } from "dep";\nexport declare const ask: () => Dep;\n',
+            "packages/a/node_modules/dep/package.json": JSON.stringify({
+              name: "dep",
+              version: "1.0.0",
+              types: "./index.d.ts",
+            }),
+            "packages/a/node_modules/dep/index.d.ts":
+              "export type Dep = string;\nexport type Broken = Missing;\n",
+          });
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
+        }),
+      );
+
+      it.effect.each([
+        { where: "root", types: "@types/node" },
+        { where: "package", types: "../packages/a/node_modules/@types/node" },
+      ])("knows Node's types when the $where has them", ({ types }) =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild(
+            {
+              ...built,
+              "packages/a/dist/Ask.d.ts":
+                'import type { Stats } from "node:fs";\nexport declare const ask: () => Stats;\n',
+            },
+            [".bin/tsrs", types],
+          );
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
+        }),
+      );
+
+      it.effect("reports a compiler that isn't installed as a Finding on the settings", () =>
+        Effect.gen(function* () {
+          const { run } = yield* withBuild(built, []);
+          const outcome = yield* run(["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            expect.stringContaining('[.rk/settings.json]: "tsCompiler"'),
+          ]);
+        }),
+      );
+
+      it.effect("--json gives the Result, and leaves the package as it was", () =>
+        Effect.gen(function* () {
+          const { at, left, run } = yield* withBuild(built);
+          const before = yield* left("packages/a");
+          const outcome = yield* run(["dts", "check", "--json"]);
+          expect(JSON.parse(outcome.stdout)).toEqual({
+            checked: 2,
+            packages: [{ packageName: "@acme/a", packagePath: at("packages/a"), declarations: 2 }],
+          });
+          expect(yield* left("packages/a")).toEqual(before);
+        }),
       );
     });
   });

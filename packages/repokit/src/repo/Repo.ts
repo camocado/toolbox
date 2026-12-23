@@ -27,6 +27,7 @@ import type * as Findings from "@camocado/clikit/Findings";
 import * as AiDocs from "./AiDocs.ts";
 import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
+import * as Declarations from "./Declarations.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
@@ -43,6 +44,7 @@ import * as Fragments from "./internal/fragments.ts";
 import * as TsCompiler from "./TsCompiler.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Starters from "./Starters.ts";
+import * as CompilerRun from "./internal/compilerRun.ts";
 import * as DocExamples from "./internal/docExamples.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
@@ -199,6 +201,11 @@ export interface Service {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: TsCompiler.CompilerCommand;
   }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
+  /** `Declarations.check`. */
+  readonly checkDeclarations: (options: {
+    /** The compiler that built them, such as `["tsrs"]`. */
+    readonly compiler: TsCompiler.CompilerCommand;
+  }) => Effect.Effect<Declarations.Checked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
   /** `AiDocs.check` over the files git doesn't ignore. */
   readonly checkAiDocs: Effect.Effect<
     AiDocs.Checked,
@@ -272,7 +279,7 @@ export interface ExamplesChecked {
   /** Each package with examples. */
   readonly packages: ReadonlyArray<PackageExamples>;
   /** Every error in them, in file and line order. */
-  readonly failures: ReadonlyArray<RepoError.ExampleFailure>;
+  readonly failures: ReadonlyArray<RepoError.CompilerError>;
 }
 
 /** The directory `checkExamples` writes a package's examples into, inside it. */
@@ -423,22 +430,18 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         yield* fs
           .writeFileString(project, JSON.stringify(tsconfig, null, 2))
           .pipe(fileSystemFailed({ operation: "write", path: project }));
-        const { output, exitCode } = yield* toolchain.exec([
-          ...compiler,
-          "-p",
-          project,
-          "--pretty",
-          "false",
-        ]);
-        const failures = DocExamples.failuresIn({
-          output,
-          resolve: (file) => path.resolve(root, file),
-          written,
-          config,
-        });
+        const { errors, exitCode } = yield* CompilerRun.run({ root, compiler, project }).pipe(
+          Effect.provideService(Toolchain.Toolchain, toolchain),
+          Effect.provideService(Path.Path, path),
+        );
+        const failures = DocExamples.atSource({ errors, written, project, config });
         // A failed run that reported nothing we can read is a failure of the tool.
         if (exitCode !== 0 && failures.length === 0) {
-          return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode });
+          return yield* RepoError.CompilerFailed.make({
+            compiler: compiler.join(" "),
+            exitCode,
+            check: "jsdoc check",
+          });
         }
         return { examples: examples.length, failures };
       }),
@@ -518,6 +521,11 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
     checkExamples,
+    checkDeclarations: (options) =>
+      inRepo(Declarations.check(options)).pipe(
+        Effect.provideService(Toolchain.Toolchain, toolchain),
+        Effect.provideContext(context),
+      ),
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),

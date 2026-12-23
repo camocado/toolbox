@@ -5,7 +5,7 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 
 # rk
 
-`rk`, from `@camocado/repokit`, manages a **Repo**: TypeScript packages in one repository, installed with pnpm and run by Vite+, its root marked by `.rk/settings.json`. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` right for how each is built, manages which packages depend on each other, and checks the examples in doc comments, the AI docs (the Markdown files that tell agents about the Repo, in `ai-docs/` and `work/`) and the links in Markdown. `rk doctor` runs every check.
+`rk`, from `@camocado/repokit`, manages a **Repo**: TypeScript packages in one repository, installed with pnpm and run by Vite+, its root marked by `.rk/settings.json`. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` right for how each is built, manages which packages depend on each other, and checks the `.d.ts` files public Libraries ship, the examples in doc comments, the AI docs (the Markdown files that tell agents about the Repo, in `ai-docs/` and `work/`) and the links in Markdown. `rk doctor` runs every check.
 
 `rk --help` lists the commands, and `rk <command> --help` gives each one's flags and examples. The README, `node_modules/@camocado/repokit/README.md`, says what a Repo needs, and how `rk` is installed and set up.
 
@@ -50,6 +50,6 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 
 ## Before you finish
 
-Run `rk doctor --no-input` after changing packages, dependencies or docs. When it fails, read [references/FINDINGS.md](references/FINDINGS.md) before you fix anything: it says what `rk` holds each package to, and which fix to pick.
+Build, then run `rk doctor --no-input`, after changing packages, dependencies or docs. When it fails, read [references/FINDINGS.md](references/FINDINGS.md) before you fix anything: it says what `rk` holds each package to, and which fix to pick.
 
 When the Repo lints with `@camocado/oxlint`, its README, `node_modules/@camocado/oxlint/README.md`, says what each `camocado/` rule catches.

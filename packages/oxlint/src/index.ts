@@ -5,16 +5,15 @@
  * exported from here.
  *
  * The rules keep packages apart: packages reach each other only by name, only
- * when declared, and a public package never through a private one. Two more
- * keep public modules public: where a module is decides whether it is public,
- * and its file name shows it, and a public one's exported declarations name no
- * internal type. One has a file import its own package's modules as
- * namespaces. Two keep tests running and at their seam: every file in a
- * `test/` folder is a test, a helper or data, and none imports its package's
- * internal modules unless it says why. One has every comment that turns a rule
- * off say why. One has every export of a public Library carry the version it
- * first shipped in. The rest hold Effect code to the form Effect's own library
- * modules use: tagged errors, type IDs and context keys.
+ * when declared, and a public package never through a private one. A module's
+ * folder decides whether it is public, and its file name shows it. One rule
+ * has a file import its own package's modules as namespaces. Two keep tests
+ * running and at their seam: every file in a `test/` folder is a test, a
+ * helper or data, and none imports its package's internal modules unless it
+ * says why. One has every comment that turns a rule off say why. One has every
+ * export of a public Library carry the version it first shipped in. The rest
+ * hold Effect code to the form Effect's own library modules use: tagged
+ * errors, type IDs and context keys.
  *
  * @since 1.0.0
  */

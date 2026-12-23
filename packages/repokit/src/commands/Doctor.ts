@@ -12,6 +12,8 @@ import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import { aiDoc } from "./AiDoc.ts";
 import * as AiDocCheck from "./AiDocCheck.ts";
+import { dts } from "./Dts.ts";
+import * as DtsCheck from "./DtsCheck.ts";
 import { jsdoc } from "./Jsdoc.ts";
 import * as JsdocCheck from "./JsdocCheck.ts";
 import { md } from "./Md.ts";
@@ -23,6 +25,8 @@ import * as PkgCheck from "./PkgCheck.ts";
 /** What `doctor` fixed, and what its checks read. */
 export const DoctorResult = Schema.Struct({
   ...Draft.Committed.fields,
+  /** What `dts check` checked. */
+  declarations: DtsCheck.DtsCheckResult,
   /** What `jsdoc check` checked. */
   examples: JsdocCheck.JsdocCheckResult,
   /** What `ai-doc check` checked. */
@@ -40,6 +44,7 @@ const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Ch
       name: pkg.name,
       lines: yield* PkgCheck.text(result, checked),
     },
+    { name: dts.name, lines: yield* DtsCheck.text(result.declarations) },
     { name: jsdoc.name, lines: yield* JsdocCheck.text(result.examples) },
     { name: aiDoc.name, lines: yield* AiDocCheck.text(result.aiDocs) },
     { name: md.name, lines: yield* MdCheck.text(result.markdown) },
@@ -52,12 +57,13 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     const repo = yield* Repo.Repo;
     const draft = yield* Draft.Draft;
     const checked = yield* repo.check.pipe(Check.named(pkg.name));
+    const declarations = yield* DtsCheck.checkDeclarations().pipe(Check.named(dts.name));
     const examples = yield* JsdocCheck.checkExamples().pipe(Check.named(jsdoc.name));
     const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(aiDoc.name));
     const markdown = yield* repo.checkMarkdown.pipe(Check.named(md.name));
     // Last, so a check that can't run leaves nothing written.
     const committed = yield* draft.commit;
-    return { ...committed, examples, aiDocs, markdown, checked };
+    return { ...committed, declarations, examples, aiDocs, markdown, checked };
   }).pipe(
     RepoError.draftFailed,
     Check.failOnFindings,

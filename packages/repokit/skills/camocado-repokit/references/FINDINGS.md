@@ -1,6 +1,6 @@
 # Acting on Findings
 
-A **Check** changes nothing and fails listing every **Finding**: what is wrong at a location, and its fix, one `--fix` makes, one a person has to, or none given when `rk` can't tell. `rk doctor` runs `rk pkg check`, `rk jsdoc check`, `rk ai-doc check` and `rk md check`, and names the one each Finding came from:
+A **Check** changes nothing and fails listing every **Finding**: what is wrong at a location, and its fix, one `--fix` makes, one a person has to, or none given when `rk` can't tell. `rk doctor` runs `rk pkg check`, `rk dts check`, `rk jsdoc check`, `rk ai-doc check` and `rk md check`, and names the one each Finding came from:
 
 ```text
 ERROR
@@ -56,6 +56,16 @@ A problem that isn't here has one fix, the one its Finding gives.
 | A private package has a build config or `publishConfig` | Delete it. If it was meant to be public, run `rk pkg make-public` instead |
 | The `peers` catalog, the ranges in `pnpm-workspace.yaml` that Libraries give their consumers, doesn't allow a version | A peer range is a promise to consumers, so ask the person: widen it to keep supporting the older versions, or raise it to drop them |
 | `vite isn't overridden with Vite+'s core` | Add the override it gives, at the version of `@voidzero-dev/vite-plus-core` the installed `vite-plus` depends on, and install |
+
+## From `dts`
+
+It reads the `.d.ts` files each public Library's build left in `dist/`, so fix the source, then build before you check again.
+
+- **`has no exported member …`, `likely because … is marked @internal`**: a public declaration names something the build leaves out, so whoever installs the package gets an error, or `any`. When callers need the type, move it to a public module and drop `@internal`. Otherwise change the parameter, return type or export that names it; a function's body may go on using it. If it isn't marked `@internal`, `dist/` is out of date: build.
+- **`the compiler checks nothing until this is fixed`**: a syntax error, often in a dependency's own `.d.ts`, hides everything else. Update or replace that dependency.
+- **Any other compiler error**: the location is in the built file. Fix the declaration in `src/` it was built from, often by writing out a type the compiler inferred.
+- **`has no declarations in dist/ to check`**: build the package.
+- **A tool `isn't in node_modules/.bin`**: as for `jsdoc`, below.
 
 ## From `jsdoc`
 

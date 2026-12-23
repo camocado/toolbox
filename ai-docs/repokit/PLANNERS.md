@@ -15,4 +15,5 @@ Every command that changes files plans and commits through the Draft. A handler 
 A new check is its own command, the `check` of its group, and is added to `doctor`, which labels it with the group's name (`Check.named`).
 
 - **A check that finds nothing says what holds**, as `[pass]` lines (`commands/internal/passed.ts`), so a healthy `doctor` run shows each check ran. `Draft.outputText` alone prints nothing for an empty Result.
+- **`dts check`** runs the compiler that built the declarations, once over every public Library, with options of its own (`repo/Declarations.ts`): it stands in for a strict consumer, so no Repo sets them. It writes its config to the system's temp folder, where no other tool reads it, and leaves out errors in a dependency's declarations, which nothing in the Repo can fix. A syntax error in one stops the compiler from checking any types, so each run includes a file with a known type error (`CANARY`): when it isn't reported, the check fails.
 - **`pkg check`** runs its rules over every package, and two over the workspace file: the `peers` catalog and the `vite` override.

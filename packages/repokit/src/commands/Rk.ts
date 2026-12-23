@@ -1,7 +1,8 @@
 /**
  * repokit's CLI, `rk`, which manages a Repo: its packages, their manifests and
- * build configs, its settings in `.rk/settings.json`, the examples in its doc
- * comments, its AI docs, and the links in its Markdown.
+ * build configs, its settings in `.rk/settings.json`, the declarations its
+ * public Libraries ship, the examples in its doc comments, its AI docs, and the
+ * links in its Markdown.
  */
 import type * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
@@ -10,6 +11,7 @@ import { aiDoc } from "./AiDoc.ts";
 import { config } from "./Config.ts";
 import { dep } from "./Dep.ts";
 import { doctor } from "./Doctor.ts";
+import { dts } from "./Dts.ts";
 import * as Init from "./Init.ts";
 import { jsdoc } from "./Jsdoc.ts";
 import { md } from "./Md.ts";
@@ -41,6 +43,7 @@ export const make = <E, R>(repo: Layer.Layer<Repo.Repo, E, R>) =>
       doctor.pipe(Command.provide(repo), Settings.provide),
       pkg.pipe(Command.provide(repo), Settings.provide),
       dep.pipe(Command.provide(repo), Settings.provide),
+      dts.pipe(Command.provide(repo), Settings.provide),
       jsdoc.pipe(Command.provide(repo), Settings.provide),
       aiDoc.pipe(Command.provide(repo), Settings.provide),
       md.pipe(Command.provide(repo), Settings.provide),

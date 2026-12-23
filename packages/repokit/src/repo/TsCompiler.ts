@@ -60,7 +60,7 @@ export const listed = (manifest: unknown) => {
 export type CompilerCommand = Array.NonEmptyReadonlyArray<string>;
 
 /**
- * The command a check runs the compiler with, such as `effect-tsgo tsrs`:
+ * The command `jsdoc check` runs the compiler with, such as `effect-tsgo tsrs`:
  * effect-tsgo wraps either compiler.
  */
 export const command = (settings: CompilerSettings): CompilerCommand =>
@@ -94,7 +94,7 @@ export const compiler = (tsCompiler: Settings.TsCompiler): Tool => ({
 });
 
 /**
- * Every tool a check runs under `settings`: the compiler, and effect-tsgo
+ * Every tool `jsdoc check` runs under `settings`: the compiler, and effect-tsgo
  * when it is on.
  */
 export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<Tool> => [

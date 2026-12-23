@@ -22,8 +22,12 @@ Its `internal/` holds what any package's does: `rules/`, since a consumer names 
 
 ## Public types name no internal one
 
-- `camocado/no-internal-in-public-types` reports an internal type written in a public module's exported declaration, in a Library or a CLI.
-- The release check type-checks every shipped `.d.ts` with `skipLibCheck: false`, which also catches an inferred type and a stripped import.
+The build strips `@internal` declarations from the `.d.ts` files it writes, so a public one that names one would ship a reference to nothing: an error for a consumer, or `any` under `skipLibCheck`.
+
+- `rk dts check`, which `rk doctor` and so `vpr check` run, type-checks every `.d.ts` in each public Library's `dist/` with `skipLibCheck: false`, inferred types included. It reads the build, so build first.
+- The release check does the same to the packages as npm ships them.
+
+No lint rule covers it: syntax doesn't show what the compiler will emit. Nothing checks a CLI or a private Library, which ship no types.
 
 ## Public exports carry `@since`
 
