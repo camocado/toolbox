@@ -13,8 +13,6 @@ const cli = Tester.inPackage({
   imports,
   exports: { "./package.json": "./package.json" },
 });
-/** A package that isn't a CLI but exports no module either. */
-const closed = Tester.inClosedPackage();
 const app = Tester.inPackage({ name: "@acme/app", private: true, imports });
 const testFile = library("test", "Draft.test.ts");
 const helper = library("test", "utils", "testRepo.ts");
@@ -27,12 +25,11 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
     // A package's public modules, by its name, and another package.
     { code: `import * as Draft from "@acme/a/Draft";`, filename: testFile },
     { code: `import { Effect } from "effect";`, filename: testFile },
-    // A package that exports no modules has no other way in: one whose exports
-    // is only its manifest, a CLI or not, and one with no exports at all.
+    // A module in no internal/ folder, whose path is other rules' to check.
+    { code: `import * as Draft from "#src/Draft";`, filename: testFile },
+    { code: `import * as Draft from "../src/Draft.ts";`, filename: testFile },
+    { code: `import * as Internals from "#src/internals/Draft";`, filename: testFile },
     { code: `import * as Plan from "#src/Plan";`, filename: cli("test", "Plan.test.ts") },
-    { code: `import * as Plan from "#src/repo/Plan";`, filename: cli("test", "utils", "plans.ts") },
-    { code: `import * as Plan from "#src/Plan";`, filename: closed("test", "Plan.test.ts") },
-    { code: `import * as Page from "#src/Page";`, filename: app("test", "Page.test.ts") },
     // The test's own helpers and data.
     { code: `import * as TestRepo from "./utils/testRepo.ts";`, filename: testFile },
     { code: `import * as Sample from "#fixtures/sample";`, filename: testFile },
@@ -55,30 +52,38 @@ Tester.tester.run("no-internal-imports", NoInternalImports.rule, {
       filename: testFile,
       errors: [
         {
-          message:
-            "'#src/internal/json' is an internal module: test a Library through its public modules and a CLI through its commands. Where a test needs it, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
+          message: [
+            "'#src/internal/json' is an internal module. Test what it does through a Library's public modules, or a CLI's commands. Import it only if all of these hold:",
+            "- It has a contract of its own, such as a parser's or a path helper's.",
+            "- It has many cases, and reaching them through the public API is slow or impractical.",
+            "- No test at the public API already covers them.",
+            "That it is easier, or not exported, is no reason. If they all hold, put this above the import:",
+            "// oxlint-disable-next-line camocado/no-internal-imports -- <the contract, and why the public API can't reach its cases>",
+          ].join("\n"),
         },
       ],
     },
-    // A Library's public module has a name to import it by.
+    // By a relative path too, and in another package.
     {
-      code: `import * as Draft from "#src/Draft";`,
+      code: `import * as Json from "../src/internal/json.ts";`,
       filename: testFile,
-      errors: [
-        {
-          message:
-            "'#src/Draft' reaches into src/: import a Library's public modules by the package's name, as its consumers do. Where a test needs a module it doesn't export, say why: /* oxlint-disable camocado/no-internal-imports -- <reason> */",
-        },
-      ],
+      errors: [internal("../src/internal/json.ts")],
     },
-    // One whose exports is a single module is a Library too.
     {
-      code: `import * as Draft from "#src/Draft";`,
-      filename: Tester.inPackage({ name: "@acme/b", exports: "./src/index.ts" })(
-        "test",
-        "Draft.test.ts",
-      ),
-      errors: [{ messageId: "publicModule", data: { specifier: "#src/Draft" } }],
+      code: `import * as Json from "../../src/repo/internal/json.ts";`,
+      filename: helper,
+      errors: [internal("../../src/repo/internal/json.ts")],
+    },
+    {
+      code: `import * as Json from "@acme/other/internal/json";`,
+      filename: testFile,
+      errors: [internal("@acme/other/internal/json")],
+    },
+    // On the statement's first line, where a comment above it turns the rule off.
+    {
+      code: `import {\n  parse,\n} from "#src/internal/json";`,
+      filename: testFile,
+      errors: [{ ...internal("#src/internal/json"), line: 1 }],
     },
     // A source folder's internal/ is held as the root's is, and in every package.
     {

@@ -81,3 +81,27 @@ it("recommended reports a comment that turns off a rule with nothing to silence"
     },
   ]);
 });
+
+it("recommended excuses an internal import by the comment above it alone", () => {
+  const importing = (comment: string) =>
+    `${comment}\nimport {\n  json,\n} from "#src/internal/json";\nimport "#src/Ask";\nexport const x = json;\n`;
+  const reports = LintRepo.lint(CONFIG, {
+    "packages/lib/package.json": JSON.stringify({
+      name: "@acme/lib",
+      imports: { "#src/*": "./src/*.ts" },
+      exports: { "./*": "./src/*.ts", "./internal/*": null },
+    }),
+    "packages/lib/test/each.test.ts": importing(
+      "// oxlint-disable-next-line camocado/no-internal-imports -- a table of inputs",
+    ),
+    "packages/lib/test/file.test.ts": importing(
+      "/* oxlint-disable camocado/no-internal-imports -- a table of inputs */",
+    ),
+  });
+  // Neither comment excuses #src/Ask, a public module.
+  expect(reports.map(({ file, line, rule }) => ({ file, line, rule }))).toEqual([
+    { file: "packages/lib/test/each.test.ts", line: 5, rule: "camocado(library-imports-by-name)" },
+    { file: "packages/lib/test/file.test.ts", line: 1, rule: "camocado(disable-reasons)" },
+    { file: "packages/lib/test/file.test.ts", line: 5, rule: "camocado(library-imports-by-name)" },
+  ]);
+});

@@ -58,19 +58,21 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
 ## Held by lint
 
-- A file under a package's `test/`, a test or a helper, that imports an `internal/` module, the root's or a source folder's, fails `vpr check`: `camocado/no-internal-imports`, in `@camocado/oxlint`'s `recommended` config. So does one that imports a Library's public module as `#src/`, not by the package's name; a CLI's `#src/<Module>` needs no comment. Where a test needs an internal module, the file says why in oxlint's disable comment for the rule, either for the whole file, at its top:
+- What a file under a package's `test/`, a test or a helper, imports from the package fails `vpr check` when it is written another way. The rules are `@camocado/oxlint`'s, in its `recommended` config:
+
+  | It imports | As | Rule |
+  | --- | --- | --- |
+  | A Library's public module | The package's name, such as `@camocado/clikit/Draft` | `camocado/library-imports-by-name` |
+  | Any module of a CLI or an app | `#src/<path>`, never a relative path | `camocado/no-relative-src-imports` |
+  | An `internal/` module, the root's or a source folder's | `#src/<path>` too, with a comment that says why | `camocado/no-internal-imports` |
+
+  The message of `no-internal-imports` lists what must hold for a test to import one. When it does, the reason goes above that import:
 
   ```ts
-  /* oxlint-disable camocado/no-internal-imports -- Finding doc examples and mapping compiler errors back to them, over a table of source texts. */
+  // oxlint-disable-next-line camocado/no-internal-imports -- <the contract, and why the public API can't reach its cases>
   ```
 
-  or for the import on the next line:
-
-  ```ts
-  // oxlint-disable-next-line camocado/no-internal-imports -- <why this test needs the module>
-  ```
-
-  No test is exempt by its name, and adding one changes nothing in `oxlint.config.ts`. The lint plugin's tests have the rule off, in the root config: the plugin exports rules, not the modules they are in.
+  Each import has its own: `camocado/disable-reasons` reports a comment that turns the rule off for the whole file. The lint plugin's tests have the rule off, in the root config: the plugin exports rules, not the modules they are in.
 - A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`.
 - A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`. So does a test in a package's `src/`: `camocado/no-tests-in-src`. Both are in `recommended`.
 - A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.

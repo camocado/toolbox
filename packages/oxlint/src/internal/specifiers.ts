@@ -1,4 +1,6 @@
+import * as path from "node:path";
 import type { ESTree } from "vite-plus/lint/plugins";
+import * as Packages from "./packages.ts";
 
 /**
  * The package a bare specifier names, such as `@camocado/clikit` for
@@ -17,6 +19,39 @@ export const packageNameOf = (specifier: string): string | undefined =>
  * @internal
  */
 export const isRelative = (specifier: string): boolean => /^\.\.?(?:\/|$)/.test(specifier);
+
+/**
+ * Whether a specifier leads into an `internal/` folder, such as
+ * `#src/repo/internal/json`.
+ *
+ * @internal
+ */
+export const isInternal = (specifier: string): boolean => /(?:^|\/)internal\//.test(specifier);
+
+/** How a package's tests name a module in its `src/`, by the module's path there. */
+const SUBPATH = "#src/";
+
+/**
+ * The module a specifier in `filename` leads to in the `src/` of the package
+ * at `owner`, as `#src/<path>`, whether the specifier is that or a relative
+ * path. `undefined` when it leads anywhere else, or to a file `#src/*` can't
+ * name, since that opens only `.ts` files.
+ *
+ * @internal
+ */
+export const srcSubpathOf = (options: {
+  readonly owner: string;
+  readonly filename: string;
+  readonly specifier: string;
+}): string | undefined => {
+  if (options.specifier.startsWith(SUBPATH)) return options.specifier;
+  if (!isRelative(options.specifier)) return undefined;
+  const target = path.resolve(path.dirname(options.filename), options.specifier);
+  const [folder, ...inSrc] = Packages.segmentsIn(options.owner, target);
+  if (folder !== "src") return undefined;
+  const module = (inSrc.length === 0 ? "index" : inSrc.join("/")).replace(/\.[jt]s$/, "");
+  return path.extname(module) === "" ? `${SUBPATH}${module}` : undefined;
+};
 
 /**
  * Visitors that call `check` with every module specifier a file names as a

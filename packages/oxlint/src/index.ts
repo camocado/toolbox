@@ -1,16 +1,18 @@
 /**
  * oxlint for `@camocado` Repos: the plugin `camocado` and the `recommended`
  * config that turns it on, and the pieces a config of its own is built from:
- * `Presets`, `RestrictedImports` and `RestrictedProperties`. Everything is
+ * `Presets` and `RestrictedProperties`. Everything is
  * exported from here.
  *
  * The rules keep packages apart: packages reach each other only by name, only
  * when declared, and a public package never through a private one. A module's
  * folder decides whether it is public, and its file name shows it. One rule
- * has a file import its own package's modules as namespaces. Two keep tests
+ * has a file import its own package's modules as namespaces. Some keep tests
  * running and at their seam: every file in a `test/` folder is a test, a
- * helper or data, and none imports its package's internal modules unless it
- * says why. One has every comment that turns a rule off say why. One has every
+ * helper or data, none imports an internal module unless it says why, and a
+ * Library's import its public modules by name. Two give the rest of a
+ * package's `src/` one path each way: `#src/` from tests, and a relative one
+ * inside it. One has every comment that turns a rule off say why. One has every
  * export of a public Library carry the version it first shipped in. The rest
  * hold Effect code to the form Effect's own library modules use: tagged
  * errors, type IDs and context keys.
@@ -39,14 +41,6 @@ export { recommended } from "./recommended.ts";
  * @since 1.0.0
  */
 export * as Presets from "./presets.ts";
-
-/**
- * Patterns for oxlint's `no-restricted-imports` rule, for a config's own
- * `patterns`.
- *
- * @since 1.0.0
- */
-export * as RestrictedImports from "./restricted-imports.ts";
 
 /**
  * Entries for oxlint's `no-restricted-properties` rule, for a config's own

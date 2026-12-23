@@ -5,12 +5,7 @@ import {
   recommended,
   style,
 } from "@effect/tsgo/oxlint-presets";
-import {
-  Presets,
-  RestrictedImports,
-  RestrictedProperties,
-  recommended as camocado,
-} from "@camocado/oxlint";
+import { Presets, RestrictedProperties, recommended as camocado } from "@camocado/oxlint";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**
@@ -125,30 +120,10 @@ export default {
       rules: { "camocado/no-extraneous-dependencies": "off" },
     },
     {
-      // A test reaches a package's public modules by its name, so the `exports` map holds
-      // for it too. An internal module, by exception, is `#src/<path>`, which
-      // `camocado/no-internal-imports` asks the file to say why it needs.
-      files: ["**/test/**/*.ts", "**/*.test.ts"],
-      rules: { "no-restricted-imports": ["error", { patterns: [RestrictedImports.relativeSrc] }] },
-    },
-    {
       // The lint plugin exports rules, not the modules they are in, and a rule is what its
       // tester runs: its tests reach them in src/.
       files: ["packages/oxlint/test/**/*.ts"],
       rules: { "camocado/no-internal-imports": "off" },
-    },
-    {
-      // `#src/*` is for tests: it leads to `src/`'s TypeScript, which the build in `dist/`
-      // never imports and Node won't run from `node_modules`.
-      files: ["**/src/**/*.ts"],
-      rules: {
-        "no-restricted-imports": [
-          "error",
-          {
-            patterns: [RestrictedImports.srcImportInSrc],
-          },
-        ],
-      },
     },
     {
       // The lint package's files aren't named as Effect's are, by choice: ai-docs/MODULES.md.

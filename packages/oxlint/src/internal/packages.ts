@@ -37,6 +37,17 @@ export const segmentsIn = (owner: string, filename: string): ReadonlyArray<strin
   path.relative(owner, filename).split(path.sep);
 
 /**
+ * The package `filename` is a test or a helper of: the one that owns it, when
+ * the file is in that package's own `test/`, and `undefined` otherwise.
+ *
+ * @internal
+ */
+export const testOwnerOf = (filename: string): string | undefined => {
+  const owner = ownerOf(path.dirname(filename));
+  return owner !== undefined && segmentsIn(owner, filename)[0] === "test" ? owner : undefined;
+};
+
+/**
  * What a package is for, read from its `exports` and `bin`. Any kind may be
  * public or private, which `published` says.
  *
