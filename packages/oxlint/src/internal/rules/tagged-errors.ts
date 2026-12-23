@@ -52,6 +52,7 @@ const hasTypeIdProperty = (body: ESTree.ClassBody) =>
     (member) =>
       member.type === "PropertyDefinition" &&
       member.computed &&
+      member.readonly === true &&
       member.key.type === "Identifier" &&
       member.key.name === "TypeId" &&
       member.value?.type === "Identifier" &&

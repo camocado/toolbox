@@ -46,6 +46,12 @@ Tester.tester.run("tagged-errors", TaggedErrors.rule, {
       filename: publicModule,
       errors: [property],
     },
+    // A type ID property that can be written to.
+    {
+      code: effectForm.replace("readonly [TypeId]", "[TypeId]"),
+      filename: publicModule,
+      errors: [property],
+    },
     // An identifier that isn't the type ID and the error's own tag.
     {
       code: effectForm.replace("`${TypeId}/NotFound`", "`${TypeId}/Missing`"),
