@@ -28,6 +28,7 @@ import * as AiDocs from "./AiDocs.ts";
 import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
 import * as Declarations from "./Declarations.ts";
+import * as DisableComments from "./DisableComments.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
 import * as KeptFiles from "./internal/keptFiles.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
@@ -42,6 +43,7 @@ import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as TsCompiler from "./TsCompiler.ts";
+import * as SourceComments from "./internal/sourceComments.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Starters from "./Starters.ts";
 import * as CompilerRun from "./internal/compilerRun.ts";
@@ -218,6 +220,12 @@ export interface Service {
     LoadError,
     Draft.Draft | Findings.Findings
   >;
+  /** `DisableComments.check` over the files git doesn't ignore. */
+  readonly checkDisableComments: Effect.Effect<
+    DisableComments.Checked,
+    CliKitError.ProcessFailed | PlatformError.PlatformError,
+    Draft.Draft | Findings.Findings
+  >;
   /** `Areas.decodeNew` for the area a person named `input`. */
   readonly newArea: (
     input: string,
@@ -301,6 +309,8 @@ export interface Options extends Pick<Members.Options, "templatesDir"> {}
 export interface MakeOptions {
   /** Every file in the Repo git doesn't ignore, from the root. */
   readonly keptFiles: Effect.Effect<ReadonlyArray<string>, CliKitError.ProcessFailed>;
+  /** Reads a source file's comments; none when the Repo hasn't installed the parser. */
+  readonly commentsIn: Effect.Effect<Option.Option<SourceComments.CommentsIn>>;
   /** The Starter `pkg add` copies for a kind. */
   readonly starter: (
     kind: Model.NewKind,
@@ -316,7 +326,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
   const toolchain = yield* Toolchain.Toolchain;
   const members = yield* Members.Members;
   const { root } = members;
-  const { keptFiles, starter } = options;
+  const { commentsIn, keptFiles, starter } = options;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   /** Planners read this Repo's members, with the same platform path service the disk work uses. */
@@ -528,6 +538,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       ),
     checkAiDocs: inRepo(AiDocs.check({ root, keptFiles })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root, keptFiles })),
+    checkDisableComments: inRepo(DisableComments.check({ root, keptFiles, commentsIn })),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),
@@ -555,6 +566,7 @@ export const layerAt = ({ root, ...options }: RootOptions) =>
         ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | FileSystem.FileSystem | Path.Path
       >();
       return yield* make({
+        commentsIn: Effect.provideContext(SourceComments.load(root), context),
         keptFiles: Effect.provideContext(GitFiles.keptIn(root), context),
         starter: (kind) => Effect.provideContext(Starters.read({ ...options, kind }), context),
       });

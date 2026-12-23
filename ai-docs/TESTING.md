@@ -59,7 +59,7 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 ## Held by lint
 
 - The lint plugin's tests have `camocado/no-internal-imports` off, in the root config: the plugin exports rules, not the modules they are in.
-- A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`. One that names no rule, or names `camocado/disable-reasons`, can silence that rule too, so `rk lint check` reports it, reason or not ([LINT.md](./repokit/LINT.md)).
+- A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`. `rk lint check` reports those that rule can't ([LINT.md](./repokit/LINT.md)).
 - A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`. So does a test in a package's `src/`: `camocado/no-tests-in-src`. Both are in `recommended`.
 - A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.
 

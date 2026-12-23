@@ -16,6 +16,8 @@ import { dts } from "./Dts.ts";
 import * as DtsCheck from "./DtsCheck.ts";
 import { jsdoc } from "./Jsdoc.ts";
 import * as JsdocCheck from "./JsdocCheck.ts";
+import { lint } from "./Lint.ts";
+import * as LintCheck from "./LintCheck.ts";
 import { md } from "./Md.ts";
 import * as MdCheck from "./MdCheck.ts";
 import * as Options from "./internal/options.ts";
@@ -33,6 +35,8 @@ export const DoctorResult = Schema.Struct({
   aiDocs: AiDocCheck.AiDocCheckResult,
   /** What `md check` checked. */
   markdown: MdCheck.MdCheckResult,
+  /** What `lint check` checked. */
+  sources: LintCheck.LintCheckResult,
 });
 /** What `doctor` fixed, and what its checks read. */
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
@@ -48,6 +52,7 @@ const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Ch
     { name: jsdoc.name, lines: yield* JsdocCheck.text(result.examples) },
     { name: aiDoc.name, lines: yield* AiDocCheck.text(result.aiDocs) },
     { name: md.name, lines: yield* MdCheck.text(result.markdown) },
+    { name: lint.name, lines: yield* LintCheck.text(result.sources) },
   ]);
 });
 
@@ -61,9 +66,10 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     const examples = yield* JsdocCheck.checkExamples().pipe(Check.named(jsdoc.name));
     const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(aiDoc.name));
     const markdown = yield* repo.checkMarkdown.pipe(Check.named(md.name));
+    const sources = yield* repo.checkDisableComments.pipe(Check.named(lint.name));
     // Last, so a check that can't run leaves nothing written.
     const committed = yield* draft.commit;
-    return { ...committed, declarations, examples, aiDocs, markdown, checked };
+    return { ...committed, declarations, examples, aiDocs, markdown, sources, checked };
   }).pipe(
     RepoError.draftFailed,
     Check.failOnFindings,

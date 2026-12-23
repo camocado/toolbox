@@ -6,7 +6,7 @@ What `pkg check` holds a package to depends on where it is and what kind it is. 
 
 - **Managed packages** are those under `packages/`, at any depth. They come from the list pnpm gives, not a glob of rk's, so a group folder such as `packages/tooling/` needs its own Workspace pattern, which is the operator's to add. `pkg add` picks a folder only from a pattern whose wildcards are all at its end.
 - **Apps** are under `apps/`. rk checks that one is `private: true`, has no `exports`, and that nothing depends on it; `--fix` resolves none of these. It creates and removes no app.
-- **Anything else** is held only to a name of its own and to depending on no app. What only reads the Repo, such as `jsdoc check`, `ai-doc check` and `md check`, covers every package. `dts check` covers only the public Libraries under `packages/`, the ones that ship types.
+- **Anything else** is held only to a name of its own and to depending on no app. What only reads the Repo, such as `jsdoc check`, `ai-doc check`, `md check` and `lint check`, covers every package. `dts check` covers only the public Libraries under `packages/`, the ones that ship types.
 
 ## Kinds
 

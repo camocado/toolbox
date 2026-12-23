@@ -1,6 +1,6 @@
 # @camocado/repokit
 
-`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the `.d.ts` files public Libraries ship and the examples in JSDoc comments, and checks the AI docs and the links in every Markdown file. `rk doctor` runs every check, so CI can fail on what it finds.
+`rk`, the CLI that manages a Repo: TypeScript packages in one repository, installed with pnpm and run by Vite+. It creates packages and makes them public, keeps their `package.json` and `tsconfig.json` set up for how each is built, manages which packages depend on each other, typechecks the `.d.ts` files public Libraries ship and the examples in JSDoc comments, and checks the AI docs, the links in every Markdown file and the comments that turn lint rules off. `rk doctor` runs every check, so CI can fail on what it finds.
 
 `rk` works with one layout, so a Repo laid out another way has to move its folders first:
 
@@ -9,9 +9,13 @@
 
 ## What a Repo needs
 
-- Node 26 or later, and pnpm, with the folders of its packages listed in `pnpm-workspace.yaml`, such as `packages/*`.
+- Node 26 or later.
+- git, with the Repo a git repository: `rk ai-doc check`, `rk md check` and `rk lint check` read the files git doesn't ignore.
+- pnpm, with the folders of its packages listed in `pnpm-workspace.yaml`, such as `packages/*`.
+- `vite-plus` in the root `package.json`. `rk` lists packages, installs and formats with its `vp`, which must be on the `PATH` when `rk` is installed globally; the scripts `rk` writes run it; and `rk lint check` reads source files with the parser in the Vite it depends on.
 - A TypeScript compiler in the root `package.json`: `tsrs` or `typescript`. `@effect/tsgo` beside it is used too.
-- `vite-plus`, which runs the scripts `rk` writes.
+
+`rk` is tested with Node 26.13, pnpm 12.18, `vite-plus` 1.11, `tsrs` 7.1 and `effect` 4.2. Older versions of these may work, but aren't tried.
 
 `rk pkg add` also needs the following. `rk` doesn't add any of them:
 
@@ -60,6 +64,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | `rk dts check` | Lists the errors in the `.d.ts` files your public Libraries ship, such as a public type that names an `@internal` one |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
 | `rk ai-doc check` | Lists the skill names and routers in the AI docs that are wrong |
+| `rk lint check` | Lists the `oxlint-disable` and `eslint-disable` comments that name no rule, and so turn off every one, or that turn off `camocado/disable-reasons`, with a reason or without |
 | `rk doctor` | Runs every check, and fails listing each Finding |
 
 `rk dts check` reads each public Library's build, and its JSDoc examples import it, so build before `rk doctor`.

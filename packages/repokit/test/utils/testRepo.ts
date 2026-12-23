@@ -17,9 +17,13 @@ import * as Members from "#src/repo/Members";
 import * as Model from "#src/repo/Model";
 import * as Repo from "#src/repo/Repo";
 import * as Starters from "#src/repo/Starters";
+// oxlint-disable-next-line camocado/no-internal-imports -- Loads the native parser `Repo.layerAt` would, for a Repo in memory that has no `node_modules` to load it from.
+import * as SourceComments from "#src/repo/internal/sourceComments";
 import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";
+/** The root of the repo these tests are in, on the real disk. */
+const REAL_ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 const TEMPLATES = `${ROOT}/packages/repokit/templates`;
 const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
@@ -216,6 +220,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     Layer.build,
   );
   const service = yield* Repo.make({
+    // Vite's own parser, from the repo these tests are in.
+    commentsIn: Effect.provideContext(SourceComments.load(REAL_ROOT), disk),
     starter: (kind) => Effect.provideContext(starter(kind), disk),
     keptFiles: Effect.succeed(
       Object.keys(files)

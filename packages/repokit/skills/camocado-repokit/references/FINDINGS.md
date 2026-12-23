@@ -1,6 +1,6 @@
 # Acting on Findings
 
-A **Check** changes nothing and fails listing every **Finding**: what is wrong at a location, and its fix, one `--fix` makes, one a person has to, or none given when `rk` can't tell. `rk doctor` runs `rk pkg check`, `rk dts check`, `rk jsdoc check`, `rk ai-doc check` and `rk md check`, and names the one each Finding came from:
+A **Check** changes nothing and fails listing every **Finding**: what is wrong at a location, and its fix, one `--fix` makes, one a person has to, or none given when `rk` can't tell. `rk doctor` runs `rk pkg check`, `rk dts check`, `rk jsdoc check`, `rk ai-doc check`, `rk md check` and `rk lint check`, and names the one each Finding came from:
 
 ```text
 ERROR
@@ -88,3 +88,12 @@ A folder of AI docs, the Markdown files that tell agents about the Repo, has a R
 - **`doesn't exist`**: find where the file went, and link to it there. Remove the link only when the file is gone for good.
 - **`outside the package`**, or **`which the package doesn't ship`**: the file ships in a Public package, and the link would break once it is installed. Link to a file that ships, add the file to `files` when consumers need it, or use a full URL.
 - **`outside the repo`**: use a full URL, or remove it.
+
+## From `lint`
+
+It reads the comments in source files that turn lint rules off, and runs no linter: run the Repo's own lint after a fix, to see what the comment was hiding.
+
+- **`names no rule, so it turns off every one`**: remove the comment and lint the file. Fix what is reported. For what has to stay, turn off that one rule, where it is reported, with the reason after `--`: `// oxlint-disable-next-line <rule> -- <reason>`. A reason alone doesn't settle it: the comment would also cover code added later.
+- **`turns off camocado/disable-reasons`**: remove that name, then give each comment lint reports its reason.
+- **In a generated file**: have the generator leave the comment out, and list the file in the lint config's `ignorePatterns`. `rk` doesn't read that config, so listing it isn't enough.
+- **`vite-plus … isn't installed, or is too old`**: install first. When it is still reported, add `vite-plus` to the root's `devDependencies`, or update it. Nothing was checked until then.

@@ -1,6 +1,6 @@
 /**
- * The files the checks of a Repo's Markdown read: those git doesn't ignore,
- * and which of them are Markdown or skills.
+ * The files the checks of a Repo's Markdown and source read: those git doesn't
+ * ignore, and which of them are Markdown or in a skill folder.
  */
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
@@ -12,6 +12,14 @@ import * as Draft from "@camocado/clikit/Draft";
  * @internal
  */
 export const SKILL_FOLDERS = [".agents/skills", ".claude/skills"];
+
+/**
+ * Whether a file, from the root, is in a skill folder: skills are often copied in from elsewhere.
+ *
+ * @internal
+ */
+export const isInSkills = (file: string) =>
+  SKILL_FOLDERS.some((folder) => file.startsWith(`${folder}/`));
 
 /** @internal */
 export const isMarkdown = (file: string) => file.endsWith(".md");
