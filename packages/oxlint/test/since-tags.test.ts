@@ -13,6 +13,8 @@ const entryPoint = pkg("src", "index.ts");
 const nestedEntryPoint = pkg("src", "testing", "index.ts");
 const internalEntryPoint = pkg("src", "internal", "index.ts");
 const testFile = pkg("test", "Ask.test.ts");
+/** Tests where none belongs, which `test-files` reports: they are no modules. */
+const testsInSrc = [pkg("src", "Ask.test.ts"), pkg("src", "index.test.ts")];
 
 /** A Public Library that doesn't list `effect`: its versions matter to a consumer all the same. */
 const plainPkg = Tester.inPackage({ name: "@acme/plain", exports: { "./*": "./src/*.ts" } });
@@ -75,6 +77,7 @@ Tester.tester.run("since-tags", SinceTags.rule, {
     { code: UNTAGGED, filename: internalModule },
     { code: UNTAGGED, filename: internalEntryPoint },
     { code: UNTAGGED, filename: testFile },
+    ...testsInSrc.map((filename) => ({ code: UNTAGGED, filename })),
     { code: UNTAGGED, filename: app },
     { code: UNTAGGED, filename: cli },
     // A package that exports only its manifest: its modules and its index.ts.
@@ -97,6 +100,22 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `${HEADER}/** @since 1.0.0 */\nexport function ask(a: string): string;\n/** @since 1.0.0 */\nexport function ask(a: number): number;\nexport function ask(a: unknown) {\n  return a;\n}`,
       filename: publicModule,
     },
+    {
+      code: `${HEADER}/** @since 1.0.0 */\nexport default function ask(a: string): string;\nexport default function ask(a: unknown) {\n  return a;\n}`,
+      filename: publicModule,
+    },
+    // Another comment between an export and its doc comment.
+    {
+      code: `${HEADER}/** @since 1.0.0 */\n// oxlint-disable-next-line some/rule -- why\nexport const answer = 42;`,
+      filename: publicModule,
+    },
+    {
+      code: `${HEADER}/** @since 1.0.0 */\n/* A note. */\nexport default 42;`,
+      filename: publicModule,
+    },
+    { code: `${HEADER}import fs = require("node:fs");`, filename: publicModule },
+    // A header, then a blank line, then a declaration that isn't exported.
+    { code: `${HEADER}\nconst answer = 42;`, filename: publicModule },
   ],
   invalid: [
     // A Library that isn't Effect code, its public modules and entry points alike.
@@ -175,7 +194,7 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       errors: [missing(`export * from "./Draft.ts"`)],
     },
     {
-      code: `${HEADER}const ask = () => {};\n/** Asks. */\nexport { ask };`,
+      code: `${HEADER}\nconst ask = () => {};\n/** Asks. */\nexport { ask };`,
       filename: publicModule,
       errors: [missing("ask")],
     },
@@ -205,6 +224,35 @@ Tester.tester.run("since-tags", SinceTags.rule, {
       code: `/** @since 1.0.0 */\nexport const answer = 42;`,
       filename: publicModule,
       errors: [missing("The module")],
+    },
+    // A doc comment touching a declaration that isn't exported is that declaration's, not a header.
+    {
+      code: `/** @since 1.0.0 */\nconst answer = 42;\n/** @since 1.0.0 */\nexport { answer };`,
+      filename: publicModule,
+      errors: [{ messageId: "touching" }],
+    },
+    {
+      code: `/** @since 1.0.0 */\n// A note.\ninterface Question {}`,
+      filename: publicModule,
+      errors: [{ messageId: "touching" }],
+    },
+    // One default export is overloaded, and an interface shares its name.
+    {
+      code: `${HEADER}/** @since 1.0.0 */\nexport default function ask(a: string): string;\nexport default function ask(a: unknown) {\n  return a as string;\n}\nexport default interface Ask {}`,
+      filename: publicModule,
+      errors: [missing("default")],
+    },
+    // A comment below a doc comment with no tag hides nothing.
+    {
+      code: `${HEADER}/** The answer. */\n// A note.\nexport const answer = 42;`,
+      filename: publicModule,
+      errors: [missing("answer")],
+    },
+    // A default overload's signature without its own tag.
+    {
+      code: `${HEADER}/** Asks. */\nexport default function ask(a: string): string;\nexport default function ask(a: unknown) {\n  return a;\n}`,
+      filename: publicModule,
+      errors: [missing("default")],
     },
     // A minor or patch version: @since names the major version an export came in.
     {

@@ -1,8 +1,8 @@
 /**
  * The module a file is, in its package's `src/`: its path there, whether it
  * is public, and the package's public modules. Those are a Library's or a
- * CLI's files outside `internal/` that are no entry point, whatever their
- * case, which `unicorn/filename-case` checks. Others import only a Library's;
+ * CLI's files outside `internal/` that are no entry point or test, whatever
+ * their case, which `unicorn/filename-case` checks. Others import only a Library's;
  * an app has none.
  */
 import * as fs from "node:fs";
@@ -79,11 +79,13 @@ interface Source {
 
 /**
  * Where `filename` is in its package's `src/`, or `undefined` for a file
- * outside one or a declaration file.
+ * outside one, a declaration file or a test.
  */
 const sourceAt = (filename: string): Source | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
-  if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
+  if (owner === undefined || filename.endsWith(".d.ts") || Packages.isTest(filename)) {
+    return undefined;
+  }
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);
   if (root !== "src") return undefined;
   const { name: packageName, kind } = Packages.listingOf(owner);
@@ -99,7 +101,7 @@ const sourceAt = (filename: string): Source | undefined => {
 
 /**
  * The module `filename` is, or `undefined` for a file outside a named
- * package's `src/`, a declaration file or an entry point.
+ * package's `src/`, a declaration file, a test or an entry point.
  *
  * @internal
  */

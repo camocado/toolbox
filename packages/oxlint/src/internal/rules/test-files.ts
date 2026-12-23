@@ -1,11 +1,13 @@
 /**
  * The `test-files` rule: every file in a package's `test/` folder is a test
- * or a helper, so none goes unrun.
+ * or a helper, so none goes unrun, and no test is in its `src/`.
  *
  * Vitest runs only files named `*.test.ts`, so a test named otherwise passes
  * by never running. A test is `<module>.test.ts`, in any folder of `test/`;
  * a helper is in `test/utils/`, where Vitest doesn't look; data a test reads,
  * whatever it is, is in `test/fixtures/`. The rule reports any other file.
+ *
+ * `src/` is what a package builds and ships, so a test there is reported too.
  *
  * The `test/` folder is the package's own, beside its `package.json`, so a
  * folder named `test` above the package, or inside its `src/`, is not one.
@@ -28,8 +30,13 @@ const NON_TEST_FOLDERS = new Set(["utils", "fixtures"]);
 export const rule = defineRule({
   meta: {
     type: "problem",
-    docs: { description: "Every file in a package's test/ folder is a test or a helper." },
+    docs: {
+      description:
+        "Every file in a package's test/ folder is a test or a helper, and no test is in src/.",
+    },
     messages: {
+      inSrc:
+        "{{file}} is a test in src/, which holds only what the package is built from: move it to the package's test/ folder, as <module>.test.ts.",
       neither:
         "{{file}} is neither a test nor a helper, so Vitest never runs it: name a test <module>.test.ts, or move a helper into test/utils/ and data into test/fixtures/.",
     },
@@ -42,6 +49,9 @@ export const rule = defineRule({
         const segments = Packages.segmentsIn(owner, context.filename);
         const file = segments.join("/");
         const [folder, inTest] = segments;
+        if (folder === "src" && Packages.isTest(file)) {
+          return context.report({ node, messageId: "inSrc", data: { file } });
+        }
         if (folder !== "test" || inTest === undefined) return;
         if (NON_TEST_FOLDERS.has(inTest) || TEST.test(file)) return;
         context.report({ node, messageId: "neither", data: { file } });

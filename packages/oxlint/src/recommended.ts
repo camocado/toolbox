@@ -48,7 +48,8 @@ export const recommended = {
     "camocado/tagged-errors": "error",
     "camocado/effect-ids": "error",
     "camocado/type-id-identity": "error",
-    // Every file in a package's test/ is a test or a helper, so none goes unrun.
+    // Every file in a package's test/ is a test or a helper, so none goes unrun, and no test
+    // is in src/.
     "camocado/test-files": "error",
     // A test reaches its package through the seam a person or a caller uses, not an internal/
     // module, unless it says why in a disable comment, nor a Library's public module as #src/.

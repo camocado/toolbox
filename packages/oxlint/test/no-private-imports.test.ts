@@ -21,6 +21,7 @@ const pub = Tester.inPackage(
 const shipped = pub("src", "index.ts");
 const nested = pub("src", "deep", "module.ts");
 const testFile = pub("test", "index.test.ts");
+const testInSrc = pub("src", "index.test.ts");
 
 /** A private package listing the same: nobody installs it. */
 const priv = Tester.inPackage(
@@ -40,6 +41,8 @@ const fromTooling = { messageId: "private", data: { name: "@repo/tooling", impor
 
 Tester.tester.run("no-private-imports", NoPrivateImports.rule, {
   valid: [
+    // A test in src/ doesn't ship: test-files says to move it.
+    { code: `import * as B from "@repo/b";`, filename: testInSrc },
     // Public Repo packages and npm packages install with it.
     { code: `import * as C from "@acme/c";`, filename: shipped },
     { code: `import { Effect } from "effect";`, filename: shipped },

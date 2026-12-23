@@ -12,6 +12,7 @@ const app = Tester.inPackage({
 const shipped = app("src", "index.ts");
 const nested = app("src", "deep", "module.ts");
 const testFile = app("test", "index.test.ts");
+const testInSrc = app("src", "index.test.ts");
 const configFile = app("vite.config.ts");
 
 /** A public package listing a private one for its tests: no-private-imports reports it in src/. */
@@ -67,6 +68,8 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     { code: `import * as Internal from "#src/internal/x";`, filename: shipped },
     // Outside src/, a devDependency is listed enough.
     { code: `import { describe } from "vitest";`, filename: testFile },
+    // A test in src/ doesn't ship: test-files says to move it.
+    { code: `import { describe } from "vitest";`, filename: testInSrc },
     { code: `import { defineConfig } from "vitest/config";`, filename: configFile },
     // In src/, a devDependency's types only: the import is erased from what ships.
     { code: `import type { TestContext } from "vitest";`, filename: shipped },

@@ -41,7 +41,7 @@ The rules and their messages use these terms:
 - A **Library** is a package whose `exports` open a module, which is anything besides `./package.json`. Others import it.
 - A **CLI** is a package with a `bin` whose `exports` hold only `./package.json`. It is run, never imported, and a public one ships as one bundle with its dependencies inside.
 - An **internal module** is a file under an `internal/` folder in a package's `src/`, such as `src/internal/json.ts` or `src/repo/internal/json.ts`.
-- A **public module** is any other file in a Library's or a CLI's `src/`, except `.d.ts` files and its entry points, `index.ts` and `bin.ts`.
+- A **public module** is any other file in a Library's or a CLI's `src/`, except `.d.ts` files, tests and its entry points, `index.ts` and `bin.ts`.
 
 | Rule | Catches |
 | --- | --- |
@@ -53,7 +53,7 @@ The rules and their messages use these terms:
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |
 | `type-id-identity` | Data under a type ID, which only marks what a value is |
-| `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it |
+| `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it, or a test in `src/` |
 | `no-internal-imports` | A test importing an `internal/` module without saying why, or a Library's public module as `#src/` |
 | `disable-reasons` | A comment that turns a rule off without saying why after `--` |
 

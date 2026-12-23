@@ -72,7 +72,7 @@ Data a test reads, such as a fake package, goes in `test/fixtures/`.
 
   No test is exempt by its name, and adding one changes nothing in `oxlint.config.ts`. The lint plugin's tests have the rule off, in the root config: the plugin exports rules, not the modules they are in.
 - A disable comment, for any rule, fails `vpr check` without a reason after `--` (`camocado/disable-reasons`), and when it silences nothing (`reportUnusedDisableDirectives`). Both are in `recommended`.
-- A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`: `camocado/test-files`, in `@camocado/oxlint`'s `recommended` config.
+- A file under a package's `test/` that is neither a test nor in `test/utils/` or `test/fixtures/` fails `vpr check`, so no test goes unrun for want of `.test.ts`. So does a test in a package's `src/`. Both are `camocado/test-files`, in `@camocado/oxlint`'s `recommended` config.
 - A test not in PascalCase or camelCase, or a helper not in camelCase, fails `vpr check`: `unicorn/filename-case`, by folder in the same config, as for `src/`. An app's tests, and `test/fixtures/`, are left alone.
 
 Whether a test's name matches its module is not checked.
