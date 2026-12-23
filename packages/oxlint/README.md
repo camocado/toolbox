@@ -52,7 +52,6 @@ The rules and their messages use these terms:
 | `since-tags` | An export of a public Library's public module, or the module's header, without `@since` |
 | `tagged-errors` | A `Schema.TaggedError` not in the form Effect's own modules give theirs |
 | `effect-ids` | A type ID or context key not named for its module, as Effect's are |
-| `type-id-identity` | Data under a type ID, which only marks what a value is |
 | `test-files` | A file in `test/` that is neither a test nor in `test/utils/` or `test/fixtures/`, so Vitest never runs it, or a test in `test/utils/`. Declaration files may be anywhere. Vitest does run a test in `test/fixtures/`, so exclude `**/test/fixtures/**` in its config when a fake package there has its own |
 | `no-tests-in-src` | A test in a package's `src/`, rather than in its `test/` |
 | `no-internal-imports` | A test importing an `internal/` module without a comment on the import that says why |
