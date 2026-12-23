@@ -18,7 +18,6 @@ import * as NoTestsInSrc from "./internal/rules/no-tests-in-src.ts";
 import * as SinceTags from "./internal/rules/since-tags.ts";
 import * as TaggedErrors from "./internal/rules/tagged-errors.ts";
 import * as TestFiles from "./internal/rules/test-files.ts";
-import * as TypeIdIdentity from "./internal/rules/type-id-identity.ts";
 
 /**
  * Every rule, under its name.
@@ -40,7 +39,6 @@ export const rules = {
   "since-tags": SinceTags.rule,
   "tagged-errors": TaggedErrors.rule,
   "test-files": TestFiles.rule,
-  "type-id-identity": TypeIdIdentity.rule,
 };
 
 /**

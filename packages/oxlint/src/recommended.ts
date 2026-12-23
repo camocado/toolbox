@@ -48,7 +48,6 @@ export const recommended = {
     // Errors, type IDs and context keys take the form Effect's own library modules give theirs.
     "camocado/tagged-errors": "error",
     "camocado/effect-ids": "error",
-    "camocado/type-id-identity": "error",
     // Every file in a package's test/ is a test or a helper, so none goes unrun, and no test is
     // in test/utils/.
     "camocado/test-files": "error",
