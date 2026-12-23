@@ -140,7 +140,7 @@ export const add = Command.make(
 ).pipe(
   DryRun.provide,
   Command.withDescription(
-    "List a package with exports or bin, never an app, as a Repo dependency of another package: in dependencies, or a public CLI's in devDependencies, since its bundle holds it. A dependency that would close a cycle is refused in any field, since vp run -r build can't order one, devDependencies included",
+    "List a package with exports or bin, never an app, as a Repo dependency of another package: in dependencies, or a public CLI's in devDependencies, since its bundle holds it. A dependency that would close a cycle is refused in any field, devDependencies included, since it stops vp run -r build",
   ),
   Options.examples([
     {

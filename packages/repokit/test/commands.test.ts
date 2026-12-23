@@ -3905,7 +3905,7 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    describe("a cycle, which stops every build", () => {
+    describe("a cycle, which stops builds", () => {
       const onA = { "@acme/a": "workspace:*" };
       const onC = { "@acme/c": "workspace:*" };
       /** `@acme/b`, a public Library, with `json` in its manifest. */
@@ -3969,7 +3969,7 @@ layer(NodeServices.layer)((it) => {
           const { repo } = yield* inMemory({ files: libraryB({ dependencies: onA }) });
           const { stderr } = yield* run(repo, args);
           expect(stderr).toContain(
-            "@acme/a -> @acme/b -> @acme/a would be a cycle, which vp run -r build can't order, whether through dependencies, devDependencies or peerDependencies; move what they share into a package both depend on",
+            "@acme/a -> @acme/b -> @acme/a would be a cycle through dependencies, devDependencies or peerDependencies, which stops vp run -r build once one of them has a build script; move what they share into a package both depend on",
           );
           expect(stderr).not.toContain("--dev");
         }),
@@ -6744,7 +6744,7 @@ layer(NodeServices.layer)((it) => {
           const { commits, repo } = yield* inMemory({
             files: {
               ...TestRepo.EMPTY,
-              ...depending("a", "dependencies", "@repo/b"),
+              ...depending("a", "dependencies", "@repo/a", "@repo/b"),
               ...depending("b", "devDependencies", "@repo/c", "@repo/d"),
               ...depending("c", "peerDependencies", "@repo/a"),
               ...depending("d", "devDependencies", "@repo/e"),
@@ -6755,8 +6755,8 @@ layer(NodeServices.layer)((it) => {
             const outcome = yield* run(repo, ["doctor", ...flags]);
             expect(outcome.code).toBe(1);
             expect(problemsIn(outcome.stderr)).toEqual([
-              "  (pkg) [packages/a/package.json]: @repo/a -> @repo/b -> @repo/c -> @repo/a is a cycle, which vp run -r build can't order",
-              "  (pkg) [packages/d/package.json]: @repo/d -> @repo/e -> @repo/d is a cycle, which vp run -r build can't order",
+              "  (pkg) [packages/a/package.json]: @repo/a -> @repo/b -> @repo/c -> @repo/a is a cycle, which stops vp run -r build once one of them has a build script",
+              "  (pkg) [packages/d/package.json]: @repo/d -> @repo/e -> @repo/d is a cycle, which stops vp run -r build once one of them has a build script",
             ]);
             expect(outcome.stderr).toContain(
               "    drop one of these dependencies, or move what they share into a package both depend on",

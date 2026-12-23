@@ -710,7 +710,7 @@ export interface Checked {
  * app or share another's name, the root's included. The workspace file's `peers`
  * catalog allows each version its other catalogs have, and a Repo that tests
  * with `@effect/vitest` under Vite+ overrides `vite` with its core. No packages
- * depend on each other in a cycle, which would stop every build.
+ * depend on each other in a cycle, which stops builds.
  *
  * **Details**
  *
@@ -731,6 +731,7 @@ export const check = Effect.fn("Plan.check")(function* () {
   yield* ViteOverride.check;
   const { relinks } = yield* runRules();
   const current = yield* Packages.current;
+  // After the rules, whose fixes can add a dependency.
   yield* RepoDependencies.checkCycles(current);
   return {
     packages: Packages.managed(current).among.length,

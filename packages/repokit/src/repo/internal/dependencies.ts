@@ -2,7 +2,7 @@ import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 
 /**
  * The fields whose `workspace:` entries a package is built against, and its
- * consumers install: devDependencies only reach tests.
+ * consumers install: `devDependencies` reach only its tests, or a CLI's bundle.
  *
  * @internal
  */
@@ -13,7 +13,7 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<PackageJson.DependencyField>
 
 /**
  * The fields `vp run -r build` orders packages by: it refuses to run when their
- * `workspace:` entries form a cycle. It doesn't follow `optionalDependencies`.
+ * `workspace:` entries form a cycle through a package with a `build` script. It doesn't follow `optionalDependencies`.
  *
  * @internal
  */

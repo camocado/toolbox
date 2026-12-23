@@ -39,7 +39,7 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  * The graph of `packages`, through the dependencies `where` keeps, or
  * through all. A dependency on a name none of them has, such as one from npm, is left out.
  *
- * **Example** (Whether the packages can be built)
+ * **Example** (Whether `vp run -r` can order the packages)
  *
  * ```ts
  * import * as Effect from "effect/Effect"
@@ -50,7 +50,7 @@ export type DependencyGraph<P extends Node = Repo.Package> = Graph.DirectedGraph
  * const buildable = Effect.gen(function* () {
  *   const packages = yield* (yield* Repo.Repo).packages
  *   return Graph.isAcyclic(
- *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+ *     DependencyGraph.make(packages, { where: ({ field }) => field !== "optionalDependencies" })
  *   )
  * })
  * ```
@@ -63,7 +63,7 @@ export const make: {
    * The graph of `packages`, through the dependencies `where` keeps, or
    * through all. A dependency on a name none of them has, such as one from npm, is left out.
    *
-   * **Example** (Whether the packages can be built)
+   * **Example** (Whether `vp run -r` can order the packages)
    *
    * ```ts
    * import * as Effect from "effect/Effect"
@@ -74,7 +74,7 @@ export const make: {
    * const buildable = Effect.gen(function* () {
    *   const packages = yield* (yield* Repo.Repo).packages
    *   return Graph.isAcyclic(
-   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "optionalDependencies" })
    *   )
    * })
    * ```
@@ -90,7 +90,7 @@ export const make: {
    * The graph of `packages`, through the dependencies `where` keeps, or
    * through all. A dependency on a name none of them has, such as one from npm, is left out.
    *
-   * **Example** (Whether the packages can be built)
+   * **Example** (Whether `vp run -r` can order the packages)
    *
    * ```ts
    * import * as Effect from "effect/Effect"
@@ -101,7 +101,7 @@ export const make: {
    * const buildable = Effect.gen(function* () {
    *   const packages = yield* (yield* Repo.Repo).packages
    *   return Graph.isAcyclic(
-   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "devDependencies" })
+   *     DependencyGraph.make(packages, { where: ({ field }) => field !== "optionalDependencies" })
    *   )
    * })
    * ```

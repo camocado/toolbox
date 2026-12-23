@@ -157,34 +157,45 @@ export const cycleThrough = (options: {
 };
 
 /**
+ * A shortest cycle through the first package of each group that all depend on
+ * each other, as that package and the names from it back to it.
+ */
+const cyclesIn = (graph: BuildOrder) =>
+  Graph.stronglyConnectedComponents(graph)
+    .filter((group) => group.length > 1)
+    .flatMap((group) => {
+      const start = Math.min(...group);
+      const [shortest = []] = Graph.successors(graph, start)
+        // `vp` ignores a package that lists itself.
+        .filter((next) => next !== start)
+        .flatMap((from) => shortestPath(graph, { from, to: start }).pipe(Option.toArray))
+        .sort((a, b) => a.length - b.length);
+      return membersAt(graph, [start]).map((member) => ({
+        member,
+        names: namesOf(membersAt(graph, [start, ...shortest])),
+      }));
+    });
+
+/**
  * Reports the cycles that stop `vp run -r build`: one for each group of
  * packages that all depend on each other, at the first of them. Which
  * dependency to drop is a person's to decide.
  *
  * **Details**
  *
- * A package that lists itself is no cycle: `vp` ignores it. Nor is one through
- * an app, since the dependency on the app is a Finding already.
+ * It reports one whose packages have no `build` script too, since the first to
+ * gain one would stop every build. A package that lists itself is no cycle, nor
+ * is one through an app, since the dependency on the app is a Finding already.
  *
  * @internal
  */
 export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) {
   const findings = yield* Findings.Findings;
   const graph = buildOrder(repo.members.filter((member) => !Packages.isApp({ ...repo, member })));
-  for (const group of Graph.stronglyConnectedComponents(graph)) {
-    const [start, ...others] = group.toSorted((a, b) => a - b);
-    if (start === undefined || others.length === 0) continue;
-    const [shortest] = Graph.successors(graph, start)
-      .filter((next) => others.includes(next))
-      .flatMap((from) => shortestPath(graph, { from, to: start }).pipe(Option.toArray))
-      .sort((a, b) => a.length - b.length);
-    if (shortest === undefined) continue;
-    const cycle = membersAt(graph, [start, ...shortest]);
-    const [first] = cycle;
-    if (first === undefined) continue;
+  for (const { member, names } of cyclesIn(graph)) {
     yield* findings.report({
-      location: Packages.manifestPath({ path: repo.path, member: first }),
-      problem: `${namesOf(cycle).join(" -> ")} is a cycle, which vp run -r build can't order`,
+      location: Packages.manifestPath({ path: repo.path, member }),
+      problem: `${names.join(" -> ")} is a cycle, which stops vp run -r build once one of them has a build script`,
       fix: Findings.manual(
         "drop one of these dependencies, or move what they share into a package both depend on",
       ),
