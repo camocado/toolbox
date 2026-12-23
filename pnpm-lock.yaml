@@ -236,6 +236,9 @@ importers:
       '@types/node':
         specifier: catalog:tooling
         version: 26.6.12
+      effect:
+        specifier: catalog:effect
+        version: 4.2.1
       skills:
         specifier: catalog:tooling
         version: 1.12.2

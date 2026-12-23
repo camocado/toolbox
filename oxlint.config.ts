@@ -1,3 +1,4 @@
+import * as fs from "node:fs";
 import {
   antipattern,
   correctness,
@@ -6,6 +7,9 @@ import {
   style,
 } from "@effect/tsgo/oxlint-presets";
 import { Presets, RestrictedProperties, recommended as camocado } from "@camocado/oxlint";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Jsonc from "effect/encoding/Jsonc";
 import type { OxlintConfig } from "vite-plus/lint";
 
 /**
@@ -16,6 +20,26 @@ const RESTRICTED_IN_EFFECT_CODE = [
   RestrictedProperties.fallbackPrompt,
   ...RestrictedProperties.minusOneMethods,
 ];
+
+/** The part of tsconfig.base.json read here. Without the list, linting fails. */
+const TsconfigBase = Schema.Struct({
+  compilerOptions: Schema.Struct({
+    plugins: Schema.Tuple([
+      Schema.Struct({ namespaceImportPackages: Schema.NonEmptyArray(Schema.String) }),
+    ]),
+  }),
+});
+
+const tsconfigBase = Jsonc.parse(
+  fs.readFileSync(new URL("./tsconfig.base.json", import.meta.url), "utf8"),
+).pipe(Result.getOrThrow, Schema.decodeUnknownSync(TsconfigBase));
+
+/**
+ * A barrel of a package `namespaceImportPackages` lists, such as `effect`, `effect/cli` or
+ * `@camocado/clikit/repo`: every part of its path after the package's name is lowercase, where a
+ * module's last part is in PascalCase. A part with a dot is a file, such as `package.json`.
+ */
+const BARREL = `^(${tsconfigBase.compilerOptions.plugins[0].namespaceImportPackages.join("|")})(/[a-z][^/.]*)*$`;
 
 /**
  * The one lint config. `vite.config.ts` imports it for `vpr check`, and editors
@@ -73,6 +97,20 @@ export default {
     "effecttsgo/deterministic-keys": "off",
     // Another package's module is imported as a namespace. tsconfig.base.json lists the packages.
     "effecttsgo/prefer-namespace-import": "error",
+    // And from its own path: a barrel loads every module it exports in code Node runs unbundled.
+    // The rule above reports only a module taken by name; this one, any import from a barrel.
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          {
+            regex: BARREL,
+            message:
+              'This is a barrel, which loads every module it exports. Import the module by its own path, such as `import * as Schema from "effect/Schema"`. `pipe` is `Function.pipe` from "effect/Function", or a value\'s own `.pipe(…)`.',
+          },
+        ],
+      },
+    ],
     // JSON.parse is banned in source, where what it reads can be wrong.
     "no-restricted-properties": [
       "error",
@@ -112,6 +150,11 @@ export default {
       // Pack's options run only while a CLI is built, outside any Effect.
       files: ["packages/clikit/src/pack/**/*.ts"],
       rules: { "effecttsgo/node-builtin-import": "off" },
+    },
+    {
+      // This file runs as lint starts, outside any Effect, and what it can't read should throw.
+      files: ["oxlint.config.ts"],
+      rules: { "effecttsgo/node-builtin-import": "off", "effecttsgo/schema-sync": "off" },
     },
     {
       // `rk pkg add` generates a new package's dependencies, so the manifest beside a
