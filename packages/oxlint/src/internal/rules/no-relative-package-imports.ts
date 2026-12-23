@@ -37,7 +37,9 @@ export const rule = defineRule({
       check: (specifier, node) => {
         if (!Specifiers.isRelative(specifier) || from === undefined) return;
         const resolved = path.resolve(path.dirname(context.filename), specifier);
-        const target = Packages.ownerOf(path.dirname(resolved));
+        // From the path itself, which may be a package's folder. A file holds no package.json, so
+        // its folder is next.
+        const target = Packages.ownerOf(resolved);
         if (target === from) return;
         // Read only here, on the way to a report, so an import that stays costs nothing.
         const name = target === undefined ? undefined : Packages.listingOf(target).name;
