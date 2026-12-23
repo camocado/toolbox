@@ -34,7 +34,7 @@ A module that imports from `effect`, or new code going into one → read [[types
 | Schema-derived types | Reach for `Pick`/`Omit`/`Parameters`/`ReturnType`/`Awaited`/`typeof` before declaring a new interface. |
 | No cycles | Modules never import each other in a cycle, inside a package or across packages. The lint enforces it (`references/TOOLCHAIN.md`). |
 | Object args | Pass objects, not positional arguments, so argument order is self-documenting. Skip on hot paths (per-frame render, tokenizers, parsers). |
-| Tests | Read [[tdd]]. A test imports a package's public modules by its name, and its own internal modules as `#src/<path>`, never by a relative path into `src/` (`references/TSCONFIG.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
+| Tests | Read [[tdd]]. A test imports a Library's public modules by the package's name and the rest of `src/` as `#src/<path>`, an internal module only with a reason (`references/MODULES.md`). The lint enforces it (`references/TOOLCHAIN.md`). |
 | Structured telemetry | Structured logger diagnostics with enough context to debug from an id. No `console.log` in shipped code. |
 
 ## Verifying
@@ -46,10 +46,10 @@ Run `vpr check` and `vpr test`, both, before calling work done: a passing typech
 | Task | Read |
 | --- | --- |
 | An example of a rule above | [`references/PATTERNS.md`](./references/PATTERNS.md) |
-| Public and internal modules, deciding what is public, imports, export names | [`references/MODULES.md`](./references/MODULES.md) |
+| Public and internal modules, deciding what is public, how `src/` and tests write an import, export names | [`references/MODULES.md`](./references/MODULES.md) |
 | Writing a doc comment or a comment: module headers, export docs, examples, categories, `@internal` | [`references/COMMENTS.md`](./references/COMMENTS.md) |
 | Running a script or task, adding one, installing, Node and pnpm versions, lint config | [`references/TOOLCHAIN.md`](./references/TOOLCHAIN.md) |
 | Adding or removing a package, the exports map, the boundary guard, the package scope | [`references/PACKAGES.md`](./references/PACKAGES.md) |
-| tsconfig layering, build configs, how tests import | [`references/TSCONFIG.md`](./references/TSCONFIG.md) |
+| tsconfig layering, build configs, the `#src/*` entry | [`references/TSCONFIG.md`](./references/TSCONFIG.md) |
 | Adding a dependency or changing a version | [`references/DEPENDENCIES.md`](./references/DEPENDENCIES.md) |
 | Renaming or moving a package | [`references/MOVING.md`](./references/MOVING.md) |

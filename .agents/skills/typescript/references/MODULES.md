@@ -6,8 +6,8 @@ A public module is something a caller names and uses: in a Library, a file consu
 name. Every file outside an `internal/` folder is one. An internal module is how public modules do
 their work, kept under `src/internal/` or a source folder's `src/<folder>/internal/`, and out of the
 package's exports. Which one a file is follows [Deciding where code goes](#deciding-where-code-goes).
-Testing is never the reason: a test reaches internal modules directly (see
-[`TSCONFIG.md`](./TSCONFIG.md)).
+Testing is never the reason to make a module public: a test that needs an internal one can import
+it (see [Import paths](#import-paths)).
 
 An export that must stay in a public module without being API, such as one whose move to
 `internal/` would create an import cycle, carries `@internal`. A build config with
@@ -59,6 +59,18 @@ import { decodeText } from "./internal/text.ts"; // the only export used from th
 
 const plan = yield* Plan.create(snapshot, template, name, "private");
 ```
+
+### Import paths
+
+| Importing | Written as |
+| --- | --- |
+| Another module of the package, from `src/` | A relative path, `./Plan.ts` |
+| A Library's public module, from its tests | The package's name, `@repo/pkg/Plan`, as a consumer does, so the `exports` map holds for tests too |
+| Any other module of the package, from its tests | `#src/<path>`: `#src/internal/json`, or a CLI's `#src/Plan`, since a CLI exports no modules |
+
+`#src/*` is an entry in the package's `imports`: see [`TSCONFIG.md`](./TSCONFIG.md).
+
+**A test imports an internal module only with a reason.** Test through the public modules, or a CLI's commands, so a test breaks only when something a caller sees does. Import the internal module when all of these hold: it has a contract of its own, such as a parser's or a path helper's; its cases are many, and slow or impractical to reach through the public API; and no test there covers them already. A comment on each such import says which contract, and why the public API can't reach its cases.
 
 ## Export names
 
