@@ -5,9 +5,9 @@
  * exported from here.
  *
  * The rules keep packages apart: packages reach each other only by name, only
- * when declared, and a public package never through a private one. File names
- * show which modules are public, which where a module is decides. One rule has
- * a file import its own package's modules as namespaces. Two keep tests
+ * when declared, and a public package never through a private one. A module's
+ * folder decides whether it is public, and its file name shows it. One rule
+ * has a file import its own package's modules as namespaces. Two keep tests
  * running and at their seam: every file in a `test/` folder is a test, a
  * helper or data, and none imports its package's internal modules unless it
  * says why. One has every comment that turns a rule off say why. One has every

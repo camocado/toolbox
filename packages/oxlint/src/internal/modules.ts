@@ -61,10 +61,8 @@ const publicModulesIn = (src: string): ReadonlySet<string> => {
 
 /**
  * Where a file is in its package's `src/`, an entry point included.
- *
- * @internal
  */
-export interface Source {
+interface Source {
   /** The package's `src/`. */
   readonly src: string;
   /** The package's name, when its manifest has one. */
@@ -82,10 +80,8 @@ export interface Source {
 /**
  * Where `filename` is in its package's `src/`, or `undefined` for a file
  * outside one or a declaration file.
- *
- * @internal
  */
-export const sourceAt = (filename: string): Source | undefined => {
+const sourceAt = (filename: string): Source | undefined => {
   const owner = Packages.ownerOf(path.dirname(filename));
   if (owner === undefined || filename.endsWith(".d.ts")) return undefined;
   const [root, ...folders] = Packages.segmentsIn(owner, filename).slice(0, -1);

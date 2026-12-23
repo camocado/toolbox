@@ -1,6 +1,6 @@
 # @camocado/oxlint
 
-oxlint rules for a Repo of TypeScript packages on Effect, as the `camocado` plugin. They keep packages apart, keep public modules public, keep tests running, and hold Effect code to the form Effect's own modules use.
+oxlint rules for a Repo of TypeScript packages on Effect, as the `camocado` plugin. They keep packages apart, name files by whether their module is public, keep tests running, and hold Effect code to the form Effect's own modules use.
 
 ## Installing it
 
