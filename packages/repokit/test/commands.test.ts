@@ -2616,16 +2616,6 @@ layer(NodeServices.layer)((it) => {
       );
     });
 
-    it.effect("of a package git ignores, renames it in its own package.json all the same", () =>
-      Effect.gen(function* () {
-        const { manifest, repo } = yield* inMemory({
-          files: { ...TestRepo.PACKAGES, [`${root}/.gitignore`]: "/packages/foo/\n" },
-        });
-        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
-        expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
-      }),
-    );
-
     describe("on the real disk", () => {
       const files = {
         "node_modules/.bin/tsrs": "#!/bin/sh\n",

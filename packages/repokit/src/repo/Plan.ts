@@ -804,8 +804,8 @@ export interface MakePublicInput {
  *
  * **Details**
  *
- * It renames the package into the Repo's public scope in its own manifest, and
- * in every TypeScript and JSON file git keeps, drops `private`, and syncs. It
+ * It renames the package into the Repo's public scope in every TypeScript and
+ * JSON file git keeps, its manifest included, drops `private`, and syncs. It
  * refuses a name no managed package has, a package that is already public, and
  * one that depends on an app or on private packages.
  */
@@ -834,8 +834,6 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
       yield* draft.writeFileString(file, renamed);
     }
   }
-  // Its own manifest even when git ignores it, or it would be public under its old name.
-  yield* PackageJson.edit(path.join(dir, "package.json"), (json) => ({ ...json, name: to }));
   yield* publish(dir);
   return { from, to } satisfies MakePublic;
 });
