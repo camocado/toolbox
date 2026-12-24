@@ -1,20 +1,15 @@
 /**
- * Which files `pkg make-public` rewrites a package's name in, across the Repo, and how.
+ * Which files `pkg make-public` rewrites a package's name in, of those git keeps, and how.
  */
 
+const EXTENSIONS = [".ts", ".tsx", ".json"];
+
 /**
- * Directories a repo-wide rename never enters.
+ * Whether the rename reads `file`: TypeScript or JSON, a `package.json` included.
  *
  * @internal
  */
-export const REPO_PRUNE: ReadonlySet<string> = new Set([
-  "node_modules",
-  "dist",
-  ".git",
-  "coverage",
-]);
-/** @internal */
-export const REPO_EXTENSIONS: ReadonlyArray<string> = [".ts", ".tsx", ".json"];
+export const reads = (file: string) => EXTENSIONS.some((extension) => file.endsWith(extension));
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 

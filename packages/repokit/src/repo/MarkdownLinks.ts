@@ -10,9 +10,10 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as Git from "@camocado/clikit/repo/Git";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as BuildConfig from "./internal/buildConfig.ts";
-import * as KeptFiles from "./internal/keptFiles.ts";
+import * as FileKinds from "./internal/fileKinds.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
 import * as Packages from "./Packages.ts";
@@ -125,18 +126,17 @@ const checkPaths = Effect.fnUntraced(function* (options: {
  * Checks where every link and image leads in the Repo's Markdown files, less
  * those in its skill folders, and reports what is wrong to `Findings`.
  */
-export const check = Effect.fn("MarkdownLinks.check")(function* <E, R>(options: {
+export const check = Effect.fn("MarkdownLinks.check")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
-  /** Every file in the Repo git doesn't ignore, from the root. */
-  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
 }) {
   const { root } = options;
+  const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const files = yield* KeptFiles.present(options);
+  const files = yield* git.files;
   const markdown = files.filter(
-    (file) => KeptFiles.isMarkdown(file) && !KeptFiles.isInSkills(file),
+    (file) => FileKinds.isMarkdown(file) && !FileKinds.isInSkills(file),
   );
   // Before the packages are listed, which runs the package manager.
   if (markdown.length === 0) {

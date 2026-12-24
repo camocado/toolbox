@@ -10,9 +10,10 @@ import * as Path from "effect/Path";
 import * as PathFilter from "effect/PathFilter";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
+import * as Git from "@camocado/clikit/repo/Git";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Clean from "./Clean.ts";
-import * as KeptFiles from "./internal/keptFiles.ts";
+import * as FileKinds from "./internal/fileKinds.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
 
@@ -126,7 +127,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
         const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
-      return !KeptFiles.isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
+      return !FileKinds.isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
@@ -142,17 +143,15 @@ const checkRouter = Effect.fnUntraced(function* (options: {
 
 /**
  * Checks every Markdown file `PATTERNS` cover, and reports what is wrong to
- * `Findings`. `keptFiles` is every file in the Repo git doesn't ignore, from
- * the root; it isn't run in a Repo with none of the folders AI docs are in,
- * which needs no git.
+ * `Findings`. It asks git for the files only in a Repo with one of the folders
+ * AI docs are in, so another needs no git.
  */
-export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
+export const check = Effect.fn("AiDocs.check")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
-  /** Every file in the Repo git doesn't ignore, from the root. */
-  readonly keptFiles: Effect.Effect<ReadonlyArray<string>, E, R>;
 }) {
   const { root } = options;
+  const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const inRoot = (file: string) => path.join(root, file);
@@ -161,9 +160,9 @@ export const check = Effect.fn("AiDocs.check")(function* <E, R>(options: {
     return { checked: 0 } satisfies Checked;
   }
 
-  const files = yield* KeptFiles.present(options);
-  const docs = files.filter(KeptFiles.isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(KeptFiles.SKILL_FOLDERS.map(inRoot), (folder) =>
+  const files = yield* git.files;
+  const docs = files.filter(FileKinds.isMarkdown).filter(isAiDoc);
+  const folders = yield* Effect.filter(FileKinds.SKILL_FOLDERS.map(inRoot), (folder) =>
     draft.exists(folder),
   );
   for (const file of docs) {

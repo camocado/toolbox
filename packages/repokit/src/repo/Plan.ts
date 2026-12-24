@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
+import * as Git from "@camocado/clikit/repo/Git";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import * as Members from "./Members.ts";
@@ -803,13 +804,14 @@ export interface MakePublicInput {
  *
  * **Details**
  *
- * It renames the package into the Repo's public scope in every source file and
- * manifest, drops `private`, and syncs. It refuses a name no managed package
- * has, a package that is already public, and one that depends on an app or on
- * private packages.
+ * It renames the package into the Repo's public scope in every TypeScript and
+ * JSON file git keeps, its manifest included, drops `private`, and syncs. It
+ * refuses a name no managed package has, a package that is already public, and
+ * one that depends on an app or on private packages.
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const draft = yield* Draft.Draft;
+  const path = yield* Path.Path;
   const repo = yield* Packages.current;
   const { member: target, folder } = yield* findManaged(repo, input.name);
   const dir = target.dir;
@@ -822,8 +824,10 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const from: string = input.name;
   const to = `${publicScope}/${from.split("/").pop() ?? folder}`;
 
-  const { sources } = yield* Members.Members;
-  for (const file of yield* sources) {
+  const { root } = yield* Members.Members;
+  const git = yield* Git.Git;
+  for (const relative of (yield* git.files).filter(Rename.reads)) {
+    const file = path.join(root, relative);
     const contents = yield* draft.readFileString(file);
     const renamed = Rename.inText({ text: contents, from, to });
     if (renamed !== contents) {

@@ -18,6 +18,7 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 - **Code that also reads the disk directly**, with Effect's `FileSystem`, gets `TestFileSystem.layer({ files })` in place of `TestDraft`, with `Layer.fresh(Draft.layerFileSystem)` on it. Both then see the same files, and the doc comment on `TestFileSystem.layer` has the layer to copy.
 - **`TestFileSystem.failNext({ path, reason })` makes the next use of a path fail**, such as with `"PermissionDenied"`, to test what the CLI says when the disk refuses it.
 - **`TestFileSystem` has no symlinks, file modes, open files or streams.** A method it doesn't support stops the test and names itself: test that code in a temporary folder on the disk.
+- **`TestGit.layer` stands in for `Git.layer`**, over the files of `TestFileSystem`: a test puts a `.gitignore` among them, in any folder, and what it names is left out. Its doc comment has the layer to copy. Only git shows what is tracked, or a folder that is no git repository: test those in a temporary folder on the disk.
 - **A dry run is tested by reading the files after it**, which hold what they did before.
 
 ## Questions

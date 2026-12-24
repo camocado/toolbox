@@ -13,6 +13,7 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 | Read or edit a `tsconfig.json` | `TsConfig` |
 | Find which packages depend on which, an order to build them in, or a cycle | `DependencyGraph`, with Effect's `Graph` |
 | Find the package manager, install, format, or run a tool the Repo has installed | `Toolchain`, given `VitePlus` or `Pnpm` |
+| Find the files to check or change across the Repo, less what it ignores | `Git` |
 | Copy a folder of files the CLI ships into the Repo | `Template` |
 | Tell whether npm would pack a file | `Packlist` |
 
@@ -20,6 +21,7 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 
 - **`Repo.layer` is the Repo at `CliKit.Root`**, the folder the CLI was run in, or the nearest one holding its `rootMarker`, so a CLI that works on a Repo from anywhere inside it gives `CliKit.layer` a `rootMarker`, such as `pnpm-workspace.yaml`.
 - **It needs a `Toolchain`**: the tools the Repo uses, found from the Repo itself. `Toolchain.layer` takes the package managers the CLI supports: `VitePlus.pnpm`, for pnpm run through Vite+, or `Pnpm.packageManager`, for pnpm on its own. A Repo on another fails, naming the one it found. Give it `formatters`, such as `VitePlus.formatter`, to format what the CLI writes.
+- **`Git.layer` is git at `CliKit.Root`.** Take it, or the layer it goes into, as an argument of the function that makes the root command, as a test puts `TestGit.layer` in its place ([TESTING.md](TESTING.md)).
 - **Provide them on the commands that need them**, with `Command.provide`. Building the `Toolchain` reads the Repo, so on the root command it would fail every command run outside one, `--help` aside.
 
 ## Using it
@@ -28,6 +30,7 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 - **Edit a manifest with `PackageJson.edit`**, or `setDependency` and `removeDependency` for one dependency. They go through `Json.edit`, so keys CliKit doesn't know, and the order of every key, stay as they were.
 - **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `DependencyGraph.make` follows those alone; a dependency from npm is left out.
 - **A Workspace pattern** is one of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package carries those that match it, as `patterns`.
+- **`git.files` is every file git tracks or would add**, each from the Root, sorted, less any the run has removed. Filter it for the files a command is about. It leaves out a `node_modules` whether or not the Repo ignores it, and fails outside a git repository, so read it before the first change is held.
 - **Install and format once the files are written**: queue `toolchain.install` as an After-commit action ([CHANGES.md](CHANGES.md)), so a dry run lists it and doesn't run it.
 - **Files the CLI copies in** ship with the CLI. `Template.read` gives each one's text by its path, for the command to change, such as a name, and write through the Draft.
 - **A failure reading the disk is Effect's `PlatformError`**, which has no `userMessage`: map it to an error of the CLI's own ([COMMANDS.md](COMMANDS.md)).

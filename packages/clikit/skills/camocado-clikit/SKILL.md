@@ -48,5 +48,5 @@ For a whole CLI on CliKit, with many commands, a Repo, checks and its tests, rea
 | Start a CLI, write a command, return a Result, add an error, run another tool, or bundle the CLI | [references/COMMANDS.md](references/COMMANDS.md) |
 | Ask for a value, or confirm before acting | [references/ASKING.md](references/ASKING.md) |
 | Write or edit a file, add `--dry-run`, or write a check | [references/CHANGES.md](references/CHANGES.md) |
-| Read a Repo's packages, manifests or dependency graph, install, run its tools, or copy a folder of files into it | [references/REPO.md](references/REPO.md) |
+| Read a Repo's packages, manifests or dependency graph, list the files git keeps, install, run its tools, or copy a folder of files into it | [references/REPO.md](references/REPO.md) |
 | Test the CLI | [references/TESTING.md](references/TESTING.md) |

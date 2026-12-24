@@ -19,8 +19,6 @@ import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
-import * as Rename from "./internal/rename.ts";
-import * as SourceFiles from "./internal/sourceFiles.ts";
 
 /** One of the Repo's packages, or its root. */
 export interface Member {
@@ -67,8 +65,6 @@ export interface Service {
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
   /** The package in `dir`, such as one this run created, which isn't listed yet. */
   readonly at: (dir: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
-  /** Every source file a Repo-wide rename may touch, absolute, less those this run removed. */
-  readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed, Draft.Draft>;
 }
 
 /**
@@ -80,8 +76,6 @@ export interface Options {
    * CLI, and in `starters`, a Starter for each kind of package.
    */
   readonly templatesDir: string;
-  /** Every source file on the disk a Repo-wide rename may touch, absolute. */
-  readonly sources: Effect.Effect<ReadonlyArray<string>, RepoError.FileSystemFailed>;
 }
 
 /**
@@ -93,7 +87,7 @@ export class Members extends Context.Service<Members, Service>()("@camocado/repo
 
 /** Builds the `Members` service over CliKit's `Repo` and `Toolchain`. */
 export const make = Effect.fnUntraced(function* (options: Options) {
-  const { templatesDir } = options;
+  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repo = yield* LibraryRepo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
@@ -127,7 +121,9 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
     catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
     overrides: toolchain.overrides.pipe(RepoError.draftFailed),
-    templatesDir,
+    templatesDir: yield* fs
+      .realPath(options.templatesDir)
+      .pipe(fileSystemFailed({ operation: "resolve", path: options.templatesDir })),
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       RepoError.draftFailed,
@@ -137,42 +133,8 @@ export const make = Effect.fnUntraced(function* (options: Options) {
       const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
       return yield* memberOf({ dir, json, patterns: [] });
     }, RepoError.draftFailed),
-    sources: Effect.gen(function* () {
-      const draft = yield* Draft.Draft;
-      const files = yield* options.sources;
-      return yield* Effect.filter(files, (file) =>
-        draft.exists(file).pipe(fileSystemFailed({ operation: "stat", path: file })),
-      );
-    }).pipe(Effect.withSpan("Members.sources")),
   });
 });
 
-/** `Members` over the source files it is given. */
+/** `Members` over CliKit's `Repo` and `Toolchain`. */
 export const layer = (options: Options) => Layer.effect(Members, make(options));
-
-/**
- * `Members` over the source files on the disk.
- */
-export const layerFileSystem = (options: Pick<Options, "templatesDir">) =>
-  Layer.effect(
-    Members,
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const { root } = yield* LibraryRepo.Repo;
-      const resolved = (dir: string) =>
-        fs.realPath(dir).pipe(fileSystemFailed({ operation: "resolve", path: dir }));
-      return yield* make({
-        templatesDir: yield* resolved(options.templatesDir),
-        sources: SourceFiles.filesIn({
-          dir: root,
-          prune: Rename.REPO_PRUNE,
-          extensions: Rename.REPO_EXTENSIONS,
-        }).pipe(
-          Effect.map((files) => files.map((file) => path.join(root, file))),
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.withSpan("Members.filesOnDisk"),
-        ),
-      });
-    }),
-  );

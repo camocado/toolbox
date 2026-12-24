@@ -1,16 +1,19 @@
 /**
  * A Repo held in memory, for testing the commands that work in one: the real
  * `Repo`, planners and refusals included, so what a command asks for is what
- * changes. Only what reaches past the Draft is given: the Toolchain, and the
- * Starters read from disk.
+ * changes. Only the disk, git and the Toolchain are fakes. The Starters, and the
+ * parser of a source file's comments, are read from the real disk.
  */
 /// <reference types="vite-plus/client" />
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as Draft from "@camocado/clikit/Draft";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
+import * as TestGit from "@camocado/clikit/testing/TestGit";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Members from "#src/repo/Members";
@@ -188,48 +191,41 @@ const starter = (kind: Model.NewKind) =>
   });
 
 export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
-  /** Each file, absolute: the same ones the run's Draft holds. */
+  /** Each file, absolute. Those a `.gitignore` among them names are ignored. */
   readonly files: Readonly<Record<string, string>>;
-  /** Those of `files` git ignores, each absolute. */
-  readonly ignored?: ReadonlyArray<string>;
 }
 
-/** The `Repo` of `files`, at `/repo`, and the Toolchain it runs, which records what it was asked. */
+/**
+ * The `Repo` of `files`, at `/repo`, the Draft over the same files, and the
+ * Toolchain it runs, which records what it was asked.
+ */
 export const make = Effect.fnUntraced(function* (options: Options) {
-  const { files, ignored = [], ...toolchain } = options;
+  const { files, ...toolchain } = options;
   // Starters are on the real disk, not the one below that holds only `files`.
   const disk = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
   const members = Object.keys(files)
     .filter((file) => file.endsWith("/package.json"))
     .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
   // Built in the test's scope: the Repo given back goes on using these services.
-  const services = yield* Members.layer({
-    templatesDir: TEMPLATES,
-    sources: Effect.succeed(Object.keys(files)),
-  }).pipe(
+  const services = yield* Members.layer({ templatesDir: TEMPLATES }).pipe(
+    Layer.merge(TestGit.layer),
     Layer.provide(LibraryRepo.layer),
     Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
     Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
-    Layer.provideMerge(
-      FileSystem.layerNoop({
-        realPath: Effect.succeed,
-        exists: (file) => Effect.succeed(file in files),
-      }),
-    ),
-    Layer.provideMerge(Path.layer),
+    Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
+    Layer.provideMerge(Layer.merge(TestFileSystem.layer({ files }), Path.layer)),
     Layer.build,
   );
   const service = yield* Repo.make({
     // Vite's own parser, from the repo these tests are in.
     commentsIn: Effect.provideContext(SourceComments.load(REAL_ROOT), disk),
     starter: (kind) => Effect.provideContext(starter(kind), disk),
-    keptFiles: Effect.succeed(
-      Object.keys(files)
-        .filter((file) => !ignored.includes(file))
-        .map((file) => file.slice(ROOT.length + 1)),
-    ),
   }).pipe(Effect.provideContext(services));
-  return { service, toolchain: Context.get(services, TestToolchain.TestToolchain) };
+  return {
+    service,
+    draft: Context.get(services, Draft.Draft),
+    toolchain: Context.get(services, TestToolchain.TestToolchain),
+  };
 });
 
 /** An existing package as a person names it: its package.json name. */
