@@ -7,6 +7,7 @@
  */
 import type * as Model from "../Model.ts";
 import * as AiDocsRouter from "../AiDocsRouter.ts";
+import * as Folders from "../Folders.ts";
 
 /** A folder's files: each one's text, by its path inside the folder. */
 type Files = Readonly<Record<string, string>>;
@@ -16,7 +17,10 @@ const titleOf = (name: Model.AreaName) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
 
 /** What every area has beside its AI docs, by name: `work/`'s glossary says what each is for. */
-const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
+const AREA_FOLDERS = Object.values(Folders.EMPTIED)
+  .map((folder) => `\`${folder}/\``)
+  .join(", ")
+  .replace(/, (?=[^,]*$)/, " and ");
 
 /**
  * The router of `work/` itself, which the first area's entry is added to. It
@@ -70,7 +74,7 @@ export const area = (options: {
   const { name, purpose } = options;
   const title = titleOf(name);
   return {
-    [`_ai-docs/${AiDocsRouter.FILE}`]: AiDocsRouter.make({
+    [`${Folders.AREA_AI_DOCS}/${AiDocsRouter.FILE}`]: AiDocsRouter.make({
       title,
       intro: `The AI docs of the ${name} area, \`work/${name}/\`. It has its own ${AREA_FOLDERS} folders for work in this area.`,
       description: [purpose],
@@ -79,12 +83,12 @@ export const area = (options: {
         `- [GLOSSARY.md](./GLOSSARY.md): terms specific to ${name}. Read before naming a concept here.`,
       ],
     }),
-    "_ai-docs/GLOSSARY.md": `# ${title}
+    [`${Folders.AREA_AI_DOCS}/GLOSSARY.md`]: `# ${title}
 
 ## Language
 `,
-    "_inbox/.gitkeep": "",
-    "_outbox/.gitkeep": "",
-    "_tmp/.gitkeep": "",
+    ...Object.fromEntries(
+      Object.values(Folders.EMPTIED).map((folder) => [`${folder}/${Folders.KEPT}`, ""]),
+    ),
   };
 };

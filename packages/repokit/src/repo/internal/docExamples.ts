@@ -2,7 +2,7 @@
  * The `ts` examples in a source file's doc comments, and the compiler's
  * report on them, mapped back to the lines they came from.
  */
-import type * as RepoError from "../RepoError.ts";
+import type * as CompilerRun from "../CompilerRun.ts";
 
 /**
  * One example: the code of a ` ```ts ` block in a doc comment, with the
@@ -90,14 +90,14 @@ export interface Written {
  * @internal
  */
 export const atSource = (options: {
-  readonly errors: ReadonlyArray<RepoError.CompilerError>;
+  readonly errors: ReadonlyArray<CompilerRun.CompilerError>;
   /** Each example by the absolute path it was written to. */
   readonly written: ReadonlyMap<string, Written>;
   /** Absolute path of the config the examples were checked with. */
   readonly project: string;
   /** Absolute path of the package's own `tsconfig.json`. */
   readonly config: string;
-}): ReadonlyArray<RepoError.CompilerError> =>
+}): ReadonlyArray<CompilerRun.CompilerError> =>
   options.errors.map((error) => {
     if (error.path === options.project) return { ...error, path: options.config };
     const from = options.written.get(error.path);

@@ -10,6 +10,7 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
+import * as Examples from "../repo/Examples.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
@@ -23,7 +24,7 @@ export const JsdocCheckResult = Schema.Struct({
   /** How many examples were checked, in every package. */
   checked: Schema.Int,
   /** Each package whose `src/` has examples, with how many. */
-  packages: Schema.Array(Repo.PackageExamples),
+  packages: Schema.Array(Examples.PackageExamples),
 });
 /** What `jsdoc check` read. */
 export interface JsdocCheckResult extends Schema.Schema.Type<typeof JsdocCheckResult> {}

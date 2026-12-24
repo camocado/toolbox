@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-// oxlint-disable-next-line camocado/no-internal-imports -- Reads a compiler's output, over a table of outputs: through rk, each case is a run of the compiler.
-import * as CompilerRun from "#src/repo/internal/compilerRun";
+import * as CompilerRun from "#src/repo/CompilerRun";
 // oxlint-disable-next-line camocado/no-internal-imports -- Finds doc examples and maps errors back to them, over a table of source texts: through rk, each case is a Repo and a compiler run.
 import * as DocExamples from "#src/repo/internal/docExamples";
 

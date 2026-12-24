@@ -10,6 +10,7 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
+import * as Folders from "../repo/Folders.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
@@ -68,7 +69,7 @@ export const rm = Command.make(
       const confirmed = yield* Confirmation.confirm({
         question: Ask.ConfirmTyped,
         provided: options.autoConfirm,
-        message: `Delete work/${area.name} and everything in it, its inbox and temp folder included?`,
+        message: `Delete ${Folders.WORK}/${area.name} and everything in it, its inbox and temp folder included?`,
       });
       if (!confirmed) {
         return RmAreaResult.cases.Aborted.make(target);

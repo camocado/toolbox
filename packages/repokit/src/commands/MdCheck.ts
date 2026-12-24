@@ -9,6 +9,7 @@ import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
+import * as Skills from "../repo/Skills.ts";
 import * as Options from "./internal/options.ts";
 import * as Passed from "./internal/passed.ts";
 
@@ -42,7 +43,7 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    "Check that each link and image in the repo's Markdown files leads to a file or folder in the repo, and in a file a public package ships, its README included, to one that ships with it. Covers every Markdown file git doesn't ignore but those in .agents/skills/ and .claude/skills/; follows no link to the web, and changes nothing",
+    `Check that each link and image in the repo's Markdown files leads to a file or folder in the repo, and in a file a public package ships, its README included, to one that ships with it. Covers every Markdown file git doesn't ignore but those in ${Skills.WHERE}; follows no link to the web, and changes nothing`,
   ),
   Options.examples([
     { args: "", description: "Exit 1 listing each link and image that leads nowhere" },

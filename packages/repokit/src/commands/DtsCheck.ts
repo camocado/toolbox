@@ -2,14 +2,15 @@
  * `dts check`, which typechecks the declarations public Libraries ship.
  */
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
+import type * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Declarations from "../repo/Declarations.ts";
 import * as Repo from "../repo/Repo.ts";
-import type * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -76,7 +77,7 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
     { concurrency: 1, discard: true },
   );
   const reportError = (
-    { path, line, column, code, message }: RepoError.CompilerError,
+    { path, line, column, code, message }: CompilerRun.CompilerError,
     fix: ReturnType<typeof Findings.manual> | typeof Findings.unknown,
   ) =>
     findings.report({
@@ -92,17 +93,17 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
   );
   yield* Effect.forEach(
     failures,
-    (failure) => {
-      const name = Declarations.leftOut(failure);
-      return reportError(
+    (failure) =>
+      reportError(
         failure,
-        name === undefined
-          ? Findings.unknown
-          : Findings.manual(
+        Option.match(Declarations.leftOut(failure), {
+          onNone: () => Findings.unknown,
+          onSome: (name) =>
+            Findings.manual(
               `likely because ${name} is marked @internal, so the build left it out: make ${name} public, or keep it out of the public declaration, then build again`,
             ),
-      );
-    },
+        }),
+      ),
     { concurrency: 1, discard: true },
   );
   const checked = packages.reduce((sum, one) => sum + one.declarations, 0);

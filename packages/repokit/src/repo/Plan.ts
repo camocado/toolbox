@@ -40,6 +40,7 @@ import * as PublishFields from "./internal/publishFields.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as SourceImports from "./internal/sourceImports.ts";
 import * as Starters from "./Starters.ts";
+import * as Templates from "./Templates.ts";
 import * as ViteConfigs from "./internal/viteConfigs.ts";
 import * as ViteOverride from "./internal/viteOverride.ts";
 import repokitManifest from "../../package.json" with { type: "json" };
@@ -526,14 +527,6 @@ const addSourceImports = (manifest: string) =>
     ),
   );
 
-/** The text of the build template `file`, which rk writes as it is, or nearly. */
-const buildTemplate = Effect.fnUntraced(function* (file: string) {
-  const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
-  const { templatesDir } = yield* Members.Members;
-  return yield* draft.readFileString(path.join(templatesDir, "build", file));
-});
-
 /**
  * Writes `text` into `file` as a fix, whose Finding says whether it was
  * `missing` or `different`. A file that already holds it is left unwritten.
@@ -589,6 +582,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
+  const templates = yield* Templates.Templates;
   const fields = [
     ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(Packages.binNames(member))],
     [
@@ -630,13 +624,13 @@ const cliRules = Effect.fnUntraced(function* (options: {
   }
   yield* keepFile({
     file: path.join(member.dir, CliBuild.STUB),
-    text: yield* buildTemplate(CliBuild.STUB_TEMPLATE),
+    text: yield* templates.build(CliBuild.STUB_TEMPLATE),
     missing: "a CLI has no stub for its bins to run",
     different: "the stub isn't the one rk writes",
   });
   // The Vite config is the package's: written once, then never read or rewritten.
   if (!(yield* ViteConfigs.hasConfig(member.dir))) {
-    const text = yield* buildTemplate(ViteConfigs.FILE);
+    const text = yield* templates.build(ViteConfigs.FILE);
     yield* findings.fix(
       "a CLI has no Vite config",
       draft.writeFileString(path.join(member.dir, ViteConfigs.FILE), text),

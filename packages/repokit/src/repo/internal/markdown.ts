@@ -25,6 +25,13 @@ export interface Pointers {
   readonly skills: ReadonlyArray<string>;
 }
 
+/**
+ * Whether a file is Markdown, by its name.
+ *
+ * @internal
+ */
+export const isFile = (file: string) => file.endsWith(".md");
+
 const SKILL_NAME = /\[\[([^[\]]+)\]\]/g;
 
 /** An inline and every inline in it. */

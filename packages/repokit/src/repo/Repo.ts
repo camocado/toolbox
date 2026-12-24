@@ -14,7 +14,6 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
@@ -28,24 +27,21 @@ import * as Areas from "./Areas.ts";
 import * as Clean from "./Clean.ts";
 import * as Declarations from "./Declarations.ts";
 import * as DisableComments from "./DisableComments.ts";
-import * as FileKinds from "./internal/fileKinds.ts";
+import * as Examples from "./Examples.ts";
+import type * as Folders from "./Folders.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
-import * as RepoError from "./RepoError.ts";
+import type * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import type * as Settings from "./Settings.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
-import * as Fragments from "./internal/fragments.ts";
 import * as TsCompiler from "./TsCompiler.ts";
 import * as SourceComments from "./SourceComments.ts";
-import * as SourceFiles from "./internal/sourceFiles.ts";
-import * as Starters from "./Starters.ts";
-import * as CompilerRun from "./internal/compilerRun.ts";
-import * as DocExamples from "./internal/docExamples.ts";
+import * as Skills from "./Skills.ts";
+import * as Templates from "./Templates.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as Workspaces from "./Workspaces.ts";
@@ -81,10 +77,7 @@ export interface Service {
     LoadError,
     Draft.Draft
   >;
-  /**
-   * Whether the skill `name` is in the Repo, in `.agents/skills/` or
-   * `.claude/skills/`. A skill installed for the user, outside it, isn't seen.
-   */
+  /** `Skills.has`. */
   readonly hasSkill: (
     name: string,
   ) => Effect.Effect<boolean, PlatformError.PlatformError, Draft.Draft>;
@@ -191,16 +184,11 @@ export interface Service {
     Effect.Error<ReturnType<typeof Plan.remove>>,
     Draft.Draft | Settings.Current
   >;
-  /**
-   * Typecheck the `ts` examples in the doc comments of every package's
-   * `src/` with `compiler`, each as a file in its own package, with the package's
-   * `tsconfig.json` and the compiler options examples need. Writes
-   * nothing that outlives the check.
-   */
+  /** `Examples.check`. */
   readonly checkExamples: (options: {
     /** The Repo's tsc-compatible compiler, such as `["effect-tsgo", "tsrs"]`. */
     readonly compiler: TsCompiler.CompilerCommand;
-  }) => Effect.Effect<ExamplesChecked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
+  }) => Effect.Effect<Examples.Checked, LoadError | RepoError.CompilerFailed, Draft.Draft>;
   /** `Declarations.check`. */
   readonly checkDeclarations: (options: {
     /** The compiler that built them, such as `["tsrs"]`. */
@@ -253,43 +241,13 @@ export interface Service {
   }) => Effect.Effect<void, Effect.Error<ReturnType<typeof Areas.planRemove>>, Draft.Draft>;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
-    readonly folders: ReadonlyArray<Clean.Folder>;
+    readonly folders: ReadonlyArray<Folders.Emptied>;
   }) => Effect.Effect<
     Clean.Contents,
     RepoError.FileSystemFailed | PlatformError.PlatformError,
     Draft.Draft
   >;
 }
-
-/**
- * A package whose `src/` has examples in its doc comments, with how many.
- */
-export const PackageExamples = Schema.Struct({
-  /** Its `package.json` name. */
-  packageName: Schema.String,
-  /** Absolute. */
-  packagePath: Schema.String,
-  /** How many examples it has. */
-  examples: Schema.Int,
-});
-/**
- * A package whose `src/` has examples in its doc comments, with how many.
- */
-export interface PackageExamples extends Schema.Schema.Type<typeof PackageExamples> {}
-
-/**
- * What `checkExamples` found: each package with examples, and every error in
- * them, in file and line order. No errors means every example typechecks.
- */
-export interface ExamplesChecked {
-  /** Each package with examples. */
-  readonly packages: ReadonlyArray<PackageExamples>;
-  /** Every error in them, in file and line order. */
-  readonly failures: ReadonlyArray<RepoError.CompilerError>;
-}
-
-/** The directory `checkExamples` writes a package's examples into, inside it. */
-const EXAMPLES_DIR_PREFIX = ".rk-docs-";
 
 /**
  * The Repo the CLI is working in.
@@ -299,7 +257,7 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Re
 /**
  * What a CLI brings to `Repo`.
  */
-export interface Options extends Members.Options {}
+export interface Options extends Templates.Options {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -308,13 +266,15 @@ const make = Effect.gen(function* () {
   const git = yield* Git.Git;
   const sourceComments = yield* SourceComments.SourceComments;
   const members = yield* Members.Members;
-  const { root, templatesDir } = members;
+  const templates = yield* Templates.Templates;
+  const { root } = members;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
-  /** Planners and checks read this Repo's members and git, with the same platform path service the disk work uses. */
+  /** Planners and checks read this Repo's members, git and repokit's templates, with the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(Members.Members, members),
+      Effect.provideService(Templates.Templates, templates),
       Effect.provideService(Git.Git, git),
       Effect.provideService(Path.Path, path),
     );
@@ -362,117 +322,6 @@ const make = Effect.gen(function* () {
   const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
     change._tag !== "Unchanged";
 
-  /** The examples in one package's `src/`, checked; none when it has no `src/` or `tsconfig.json`. */
-  const checkPackageExamples = Effect.fn("Repo.checkPackageExamples")(function* (
-    dir: string,
-    compiler: TsCompiler.CompilerCommand,
-  ) {
-    const src = path.join(dir, "src");
-    const config = path.join(dir, "tsconfig.json");
-    const checkable =
-      (yield* fs.exists(src).pipe(fileSystemFailed({ operation: "stat", path: src }))) &&
-      (yield* fs.exists(config).pipe(fileSystemFailed({ operation: "stat", path: config })));
-    if (!checkable) {
-      return { examples: 0, failures: [] };
-    }
-    // A run killed outright never removed its directory: this one does.
-    for (const entry of yield* fs
-      .readDirectory(dir)
-      .pipe(fileSystemFailed({ operation: "read", path: dir }))) {
-      if (entry.startsWith(EXAMPLES_DIR_PREFIX)) {
-        const left = path.join(dir, entry);
-        yield* fs
-          .remove(left, { recursive: true, force: true })
-          .pipe(fileSystemFailed({ operation: "remove", path: left }));
-      }
-    }
-    const sources = yield* SourceFiles.textsIn({
-      dir: src,
-      prune: new Set(["node_modules"]),
-      extensions: [".ts"],
-    }).pipe(Effect.provideContext(context));
-    const examples = [...sources].flatMap(([file, text]) =>
-      DocExamples.examplesIn(text).map((example): DocExamples.Written => ({
-        source: path.join(src, file),
-        example,
-      })),
-    );
-    if (examples.length === 0) {
-      return { examples: 0, failures: [] };
-    }
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        const tmp = yield* fs
-          .makeTempDirectoryScoped({ directory: dir, prefix: EXAMPLES_DIR_PREFIX })
-          .pipe(fileSystemFailed({ operation: "write", path: dir }));
-        const written = new Map<string, DocExamples.Written>();
-        for (const [index, one] of examples.entries()) {
-          const file = path.join(tmp, `example-${index + 1}.ts`);
-          yield* fs
-            .writeFileString(file, one.example.code)
-            .pipe(fileSystemFailed({ operation: "write", path: file }));
-          written.set(file, one);
-        }
-        const project = path.join(tmp, "tsconfig.json");
-        // Its own compilerOptions override those of the config it extends.
-        const tsconfig = {
-          extends: config,
-          compilerOptions: Fragments.examplesCompilerOptions,
-          include: ["example-*.ts"],
-        };
-        yield* fs
-          .writeFileString(project, JSON.stringify(tsconfig, null, 2))
-          .pipe(fileSystemFailed({ operation: "write", path: project }));
-        const { errors, exitCode } = yield* CompilerRun.run({ root, compiler, project }).pipe(
-          Effect.provideService(Toolchain.Toolchain, toolchain),
-          Effect.provideService(Path.Path, path),
-        );
-        const failures = DocExamples.atSource({ errors, written, project, config });
-        // A failed run that reported nothing we can read is a failure of the tool.
-        if (exitCode !== 0 && failures.length === 0) {
-          return yield* RepoError.CompilerFailed.make({
-            compiler: compiler.join(" "),
-            exitCode,
-            check: "jsdoc check",
-          });
-        }
-        return { examples: examples.length, failures };
-      }),
-    );
-  });
-
-  const checkExamples = Effect.fn("Repo.checkExamples")(function* (options: {
-    readonly compiler: TsCompiler.CompilerCommand;
-  }) {
-    const all = yield* members.all;
-    const checked = yield* Effect.forEach(
-      all,
-      (member) =>
-        Effect.map(checkPackageExamples(member.dir, options.compiler), (result) => ({
-          member,
-          ...result,
-        })),
-      { concurrency: 4 },
-    );
-    const withExamples = checked.filter((one) => one.examples > 0);
-    return {
-      packages: withExamples.map(({ member, examples }) => ({
-        packageName: member.manifest.name ?? path.relative(root, member.dir),
-        packagePath: member.dir,
-        examples,
-      })),
-      failures: withExamples
-        .flatMap((one) => one.failures)
-        // By code point, not locale, so the order is the same on every machine.
-        .sort(
-          (a, b) =>
-            (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) ||
-            a.line - b.line ||
-            a.column - b.column,
-        ),
-    } satisfies ExamplesChecked;
-  });
-
   return Repo.of({
     root,
     workspacePatterns: members.patterns,
@@ -482,16 +331,7 @@ const make = Effect.gen(function* () {
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),
     ),
-    hasSkill: Effect.fnUntraced(function* (name) {
-      const draft = yield* Draft.Draft;
-      for (const folder of FileKinds.SKILL_FOLDERS) {
-        // Its SKILL.md, so a link left pointing at nothing doesn't count.
-        if (yield* draft.exists(path.join(root, folder, name, "SKILL.md"))) {
-          return true;
-        }
-      }
-      return false;
-    }),
+    hasSkill: (name) => inRepo(Skills.has({ root, name })),
     missingTools: (tools) =>
       TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),
@@ -502,9 +342,8 @@ const make = Effect.gen(function* () {
     check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
     planCreate: ({ install, ...input }) =>
       withTools(
-        Starters.read({ templatesDir, kind: input.kind }).pipe(
-          Effect.provideContext(context),
-          Effect.flatMap((starter) => Plan.create({ ...input, starter })),
+        Effect.flatMap(templates.starter(input.kind), (starter) =>
+          Plan.create({ ...input, starter }),
         ),
         { install, relinks: always },
       ),
@@ -519,7 +358,11 @@ const make = Effect.gen(function* () {
       withTools(Plan.addDependency(input), { install, relinks: changed }),
     planRemoveDependency: ({ install, ...input }) =>
       withTools(Plan.removeDependency(input), { install, relinks: changed }),
-    checkExamples,
+    checkExamples: (options) =>
+      inRepo(Examples.check(options)).pipe(
+        Effect.provideService(Toolchain.Toolchain, toolchain),
+        Effect.provideContext(context),
+      ),
     checkDeclarations: (options) =>
       inRepo(Declarations.check(options)).pipe(
         Effect.provideService(Toolchain.Toolchain, toolchain),
@@ -551,7 +394,7 @@ export interface RootOptions extends Options {
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
   Layer.effect(Repo, make).pipe(
-    Layer.provideMerge(Members.layer(options)),
+    Layer.provideMerge(Layer.mergeAll(Members.layer, Templates.layer(options))),
     Layer.provide(LibraryRepo.layer),
     Layer.provide(Layer.succeed(CliKit.Root, root)),
   );

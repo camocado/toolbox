@@ -12,15 +12,13 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
-import * as Clean from "./Clean.ts";
-import * as FileKinds from "./internal/fileKinds.ts";
+import * as Folders from "./Folders.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
-
-const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
+import * as Skills from "./Skills.ts";
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
-const FOLDERS = [AI_DOCS_FOLDER, WORK];
+const FOLDERS = [Folders.AI_DOCS, Folders.WORK];
 
 /**
  * Where a Repo's AI docs are, from the root: `ai-docs/`, and in `work/` what
@@ -28,10 +26,10 @@ const FOLDERS = [AI_DOCS_FOLDER, WORK];
  * there. Each pattern covers what it matches and everything under it.
  */
 export const PATTERNS = [
-  `${AI_DOCS_FOLDER}/*`,
-  `${WORK}/*.md`,
-  `${WORK}/_adrs/*`,
-  `${WORK}/*/_ai-docs/*`,
+  `${Folders.AI_DOCS}/*`,
+  `${Folders.WORK}/*.md`,
+  `${Folders.WORK}/${Folders.ADRS}/*`,
+  `${Folders.WORK}/*/${Folders.AREA_AI_DOCS}/*`,
 ];
 
 /**
@@ -59,20 +57,15 @@ interface Doc {
   readonly pointers: Markdown.Pointers;
 }
 
-/** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
+/** Each skill named is in one of `folders`, absolute. */
 const checkSkills = Effect.fnUntraced(function* (options: {
   readonly folders: ReadonlyArray<string>;
   readonly doc: Doc;
 }) {
   const { folders, doc } = options;
-  const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
-  const path = yield* Path.Path;
-  for (const name of folders.length === 0 ? [] : doc.pointers.skills) {
-    const found = yield* Effect.findFirst(folders, (folder) =>
-      draft.exists(path.join(folder, name, "SKILL.md")),
-    );
-    if (Option.isNone(found)) {
+  for (const name of doc.pointers.skills) {
+    if (!(yield* Skills.isIn({ folders, name }))) {
       yield* findings.report({
         location: doc.location,
         problem: `names the skill [[${name}]], which doesn't exist`,
@@ -127,7 +120,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
         const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
-      return !FileKinds.isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
+      return !Markdown.isFile(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
@@ -161,10 +154,8 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
   }
 
   const files = yield* git.files;
-  const docs = files.filter(FileKinds.isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(FileKinds.SKILL_FOLDERS.map(inRoot), (folder) =>
-    draft.exists(folder),
-  );
+  const docs = files.filter(Markdown.isFile).filter(isAiDoc);
+  const skillFolders = yield* Skills.folders(root);
   for (const file of docs) {
     const location = inRoot(file);
     const text = yield* draft.readFileString(location);
@@ -174,7 +165,10 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
       text,
       pointers: Markdown.pointersIn(text),
     };
-    yield* checkSkills({ folders, doc });
+    // In a Repo with no folder for skills, the names go unchecked.
+    if (skillFolders.length > 0) {
+      yield* checkSkills({ folders: skillFolders, doc });
+    }
     if (path.basename(location) === AiDocsRouter.FILE) {
       yield* checkRouter({ doc, files: files.map(inRoot) });
     }

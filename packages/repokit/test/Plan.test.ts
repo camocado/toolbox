@@ -10,6 +10,7 @@ import { describe, expect, it, layer } from "@effect/vitest";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
@@ -1106,7 +1107,7 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
 /** A small Starter, whose files name their package by its placeholder. */
 const STARTER: Starters.Starter = {
   packageName: "@starter/library",
-  command: undefined,
+  command: Option.none(),
   files: new Map([
     ["src/index.ts", "export const greet = 1;\n"],
     ["test/index.test.ts", 'import { greet } from "@starter/library";\n'],
