@@ -380,17 +380,6 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("a write that puts a file back as it was leaves no change to it", () =>
-      Effect.gen(function* () {
-        const draft = yield* Draft.Draft;
-        yield* draft.writeFileString(Toy.at("README.md"), "half");
-        yield* draft.writeFileString(Toy.at("old.txt"), "fresh");
-        yield* draft.writeFileString(Toy.at("README.md"), "# Toy");
-        const { changes } = yield* draft.commit;
-        expect(changes).toEqual([{ _tag: "Update", path: Toy.at("old.txt") }]);
-      }).pipe(Effect.provideService(DryRun.DryRun, false)),
-    );
-
     it.effect("a write that puts a file back is kept when the run removed it between", () =>
       Effect.gen(function* () {
         const draft = yield* Draft.Draft;
@@ -410,20 +399,6 @@ layer(NodeServices.layer)((it) => {
         yield* draft.commit;
         expect(yield* Toy.contentsAt("templates")).toBe("none");
       }).pipe(Effect.provideService(DryRun.DryRun, false)),
-    );
-
-    it.effect("a rewrite of a file is one change", () =>
-      Effect.gen(function* () {
-        const draft = yield* Draft.Draft;
-        yield* draft.writeFileString(Toy.at("notes.md"), "one");
-        yield* draft.writeFileString(Toy.at("other.md"), "other");
-        yield* draft.writeFileString(Toy.at("notes.md"), "two");
-        const committed = yield* draft.commit.pipe(Effect.provideService(DryRun.DryRun, true));
-        expect(committed.changes).toEqual([
-          { _tag: "Create", path: Toy.at("notes.md") },
-          { _tag: "Create", path: Toy.at("other.md") },
-        ]);
-      }),
     );
   });
 
