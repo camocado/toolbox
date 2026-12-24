@@ -1,8 +1,7 @@
-import type * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as PackageManager from "../PackageManager.ts";
-import type * as CommandsAtRoot from "./commandsAtRoot.ts";
+import * as CommandsAtRoot from "./commandsAtRoot.ts";
 
 const Projects = Schema.Struct({ path: Schema.String }).pipe(Schema.Array, Schema.fromJsonString);
 
@@ -14,12 +13,12 @@ const Projects = Schema.Struct({ path: Schema.String }).pipe(Schema.Array, Schem
  */
 export const listedPackages = Effect.fnUntraced(function* (
   commands: CommandsAtRoot.CommandsAtRoot,
-  command: Array.NonEmptyReadonlyArray<string>,
+  ls: CommandsAtRoot.Command,
 ) {
-  const output = yield* commands.output(command);
+  const output = yield* commands.output(ls);
   const projects = yield* Schema.decodeEffect(Projects)(output).pipe(
     Effect.mapError(() =>
-      PackageManager.UnexpectedOutput.make({ command: command.join(" "), output }),
+      PackageManager.UnexpectedOutput.make({ command: CommandsAtRoot.nameOf(ls), output }),
     ),
   );
   return projects.map((project) => project.path);

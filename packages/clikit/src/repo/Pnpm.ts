@@ -80,11 +80,7 @@ const make = Effect.gen(function* () {
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),
-    exec: Effect.fn("Pnpm.exec")(function* (tool) {
-      const command = ["pnpm", "exec", ...tool] as const;
-      const { output, exitCode } = yield* commands.outputAndExitCode(command);
-      return { command: command.join(" "), output, exitCode } satisfies PackageManager.Ran;
-    }),
+    exec: Effect.fn("Pnpm.exec")((tool) => commands.outputAndExitCode(["pnpm", "exec", ...tool])),
   });
 });
 

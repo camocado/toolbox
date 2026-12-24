@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -60,20 +61,38 @@ const filesFrom =
       Effect.provide(gitLayer.pipe(Layer.provide(Layer.succeed(CliKit.Root, root)))),
     );
 
+/** The `Git` of `gitLayer` at `root`, there until the test ends. */
+const builtFrom =
+  <R>(gitLayer: Layer.Layer<Git.Git, never, R>) =>
+  (root: string) =>
+    gitLayer.pipe(
+      Layer.provide(Layer.succeed(CliKit.Root, root)),
+      Layer.fresh,
+      Layer.build,
+      Effect.map(Context.get(Git.Git)),
+    );
+
 /** Node's services, with what git prints on stderr dropped. */
 const node = Layer.merge(NodeServices.layer, Stdio.layerTest({}));
 
 const kinds = [
-  { name: "Git", disk: node, folder: repositoryOf, filesIn: filesFrom(Git.layer) },
+  {
+    name: "Git",
+    disk: node,
+    folder: repositoryOf,
+    filesIn: filesFrom(Git.layer),
+    gitAt: builtFrom(Git.layer),
+  },
   {
     name: "TestGit",
     disk: Layer.provideMerge(TestFileSystem.layer({ files: {} }), node),
     folder: folderOf,
     filesIn: filesFrom(TestGit.layer),
+    gitAt: builtFrom(TestGit.layer),
   },
 ];
 
-for (const { name, disk, folder, filesIn } of kinds) {
+for (const { name, disk, folder, filesIn, gitAt } of kinds) {
   layer(Draft.layerFileSystem.pipe(Layer.provideMerge(disk)), { buildPerTest: true })(
     name,
     (it) => {
@@ -167,6 +186,16 @@ for (const { name, disk, folder, filesIn } of kinds) {
           const { root, at } = yield* folder({ "kept.md": "", "removed.md": "" });
           yield* (yield* Draft.Draft).remove(at("removed.md"));
           expect(yield* filesIn(root)).toEqual(["kept.md"]);
+        }),
+      );
+
+      it.effect("goes by the Draft it is asked with, not one there when it was built", () =>
+        Effect.gen(function* () {
+          const { root, at } = yield* folder({ "kept.md": "", "removed.md": "" });
+          const { files } = yield* gitAt(root);
+          const drafts = yield* Draft.layerFileSystem.pipe(Layer.fresh, Layer.build);
+          yield* Context.get(drafts, Draft.Draft).remove(at("removed.md"));
+          expect(yield* files.pipe(Effect.provideContext(drafts))).toEqual(["kept.md"]);
         }),
       );
 
