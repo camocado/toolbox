@@ -498,7 +498,7 @@ export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
   }
 }
 
-/** `FileSystem`'s methods whose names don't read as what was being done. */
+/** What a message calls some of `FileSystem`'s methods; it calls any other by its own name. */
 const OPERATIONS: Readonly<Record<string, string>> = {
   // What `exists` calls.
   access: "stat",
@@ -515,9 +515,9 @@ const OPERATIONS: Readonly<Record<string, string>> = {
  *
  * **When to use**
  *
- * Pipe a command's handler through it, since whatever reads or writes files,
- * through the Draft or not, fails with a `PlatformError`. What runs outside a
- * handler, such as a layer, is piped through it on its own.
+ * Pipe a command's handler through it, since reading or changing files, through
+ * the Draft or not, can fail with a `PlatformError`. A handler's pipe doesn't
+ * reach what fails before it runs, such as `Templates.make`: that needs its own.
  *
  * **Details**
  *
