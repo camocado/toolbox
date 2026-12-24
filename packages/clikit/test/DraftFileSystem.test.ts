@@ -77,6 +77,28 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect.each([
+      { path: "through a file", file: "README.md/a.md" },
+      { path: "with a NUL in it", file: "a\0b.md" },
+      { path: "with a name too long for the disk", file: `${"a".repeat(300)}.md` },
+    ])("nothing exists at a path nothing can be at: $path", ({ file }) =>
+      Effect.gen(function* () {
+        const { root } = yield* folder;
+        const draft = yield* Draft.Draft;
+        expect(yield* draft.exists(`${root}/${file}`)).toBe(false);
+      }),
+    );
+
+    it.effect("a write through a file fails at once, and is not held", () =>
+      Effect.gen(function* () {
+        const { at } = yield* folder;
+        const draft = yield* Draft.Draft;
+        const error = yield* Effect.flip(draft.writeFileString(at("README.md/a.md"), "a"));
+        expect(error.reason._tag).toBe("BadResource");
+        expect(yield* draft.changes).toEqual([]);
+      }),
+    );
+
     it.effect("runs the after-commit actions in order, once the disk has the changes", () =>
       Effect.gen(function* () {
         const { at } = yield* folder;
@@ -87,7 +109,7 @@ layer(NodeServices.layer)((it) => {
         const record = (label: string) =>
           Effect.flatMap(onDisk(at("widget/package.json")), (manifest) =>
             Ref.update(ran, (labels) => [...labels, `${label}: ${manifest}`]),
-          );
+          ).pipe(Effect.orDie);
         yield* draft.afterCommitAction("install", record("install"));
         yield* draft.afterCommitAction("format", record("format"));
         yield* commit(false);

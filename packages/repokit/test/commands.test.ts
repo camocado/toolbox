@@ -61,13 +61,14 @@ type Errors = {
   ]: (typeof RepoError)[Name] extends abstract new (...args: never) => infer E ? E : never;
 };
 /**
- * The errors that don't set `userMessage`. Effect declares it optional on every
- * `Error`, so having the key isn't enough: it must always be a string.
+ * An error Effect prints as one meant for people. It declares `userMessage`
+ * optional on every `Error`, so having the key isn't enough: it must always be
+ * a string.
  */
+type Printed = { readonly [Key in CliError.userMessage]: string };
+/** The errors that don't set `userMessage`. */
 type Unprinted = {
-  [Name in keyof Errors]: Errors[Name] extends { readonly [Key in CliError.userMessage]: string }
-    ? never
-    : Name;
+  [Name in keyof Errors]: Errors[Name] extends Printed ? never : Name;
 }[keyof Errors];
 
 /**
@@ -82,19 +83,16 @@ export const found: "HasDependents" extends keyof Errors ? true : false = true;
 /** What the Repo's services fail with as they load, and `rk` over them. */
 type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
 type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
-type Unnamed = Extract<Failure, PlatformError.PlatformError>;
+type Unnamed = Exclude<Failure, Printed>;
 
 /**
- * Type-level: a `PlatformError` that a command, or a service that loads with
- * the Repo, leaves rk with is one the runtime would print as a stack trace. It
- * fails `vpr check` here until `RepoError.fromPlatformError` names it. The
- * second line fails if the services ever stop giving `Rk.make` one to name.
- *
- * It can't see one whose type TypeScript has merged into `YieldableError`,
- * which `PlatformError` extends and `Draft.commit` fails with, as in a ternary
- * between an effect that fails with each.
+ * Type-level: whatever a command, or a service that loads with the Repo, fails
+ * with gives a `userMessage`. One without it, such as a `PlatformError` that
+ * `RepoError.fromPlatformError` was left off, would be printed as a stack trace,
+ * and fails `vpr check` here. The second line fails if the services ever stop
+ * giving `Rk.make` a `PlatformError` to name.
  */
-export const unnamed: [Unnamed] extends [never] ? "none" : Unnamed = "none";
+export const unnamed: [Unnamed] extends [never] ? "none" : { readonly unnamed: Unnamed } = "none";
 export const loadFails: PlatformError.PlatformError extends LoadFailure ? true : false = true;
 
 const root = TestRepo.ROOT;
@@ -5608,6 +5606,54 @@ layer(NodeServices.layer)((it) => {
         expect(yield* findingsIn(repo)).toEqual([
           "[ai-docs/A.md]: links to ./gone.md, which doesn't exist",
         ]);
+      }),
+    );
+
+    it.effect("fails when the disk won't say whether a link leads anywhere", () =>
+      Effect.gen(function* () {
+        const { failNextOnDisk, repo } = yield* inMemory({
+          files: { ...TestRepo.EMPTY, [`${root}/A.md`]: "[x](./B.md)" },
+        });
+        yield* failNextOnDisk({ path: `${root}/B.md`, reason: "PermissionDenied" });
+        const outcome = yield* run(repo, ["md", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  Failed to stat B.md: ");
+      }),
+    );
+
+    it.effect("leaves out what git has of a folder that is now a file", () =>
+      Effect.gen(function* () {
+        const {
+          at,
+          dir,
+          fs,
+          run: runOn,
+        } = yield* repoOnRealDisk({
+          "README.md": "",
+          "docs/a.md": "",
+        });
+        yield* gitInit(dir);
+        yield* git(dir, "add", "--all");
+        yield* fs.remove(at("docs"), { recursive: true });
+        yield* fs.writeFileString(at("docs"), "");
+        const outcome = yield* runOn(["md", "check"]);
+        expect(outcome.stderr).toBe("");
+        expect(outcome.stdout).toBe("[pass] 1 Markdown file has no broken links");
+      }),
+    );
+
+    // On a real disk, since Node alone refuses some of these paths.
+    it.effect.each([
+      { path: "through a file", text: "[x](./README.md/a.md)", says: "links to ./README.md/a.md" },
+      { path: "with a NUL in it", text: "[x](./a%00b.md)", says: "links to ./a%00b.md" },
+      { path: "with one, to an image", text: "![x](./%00.png)", says: "shows the image ./%00.png" },
+    ])("finds a link to a path nothing can be at: $path", ({ text, says }) =>
+      Effect.gen(function* () {
+        const { dir, run: runOn } = yield* repoOnRealDisk({ "README.md": text });
+        yield* gitInit(dir);
+        const outcome = yield* runOn(["md", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`  [README.md]: ${says}, which doesn't exist\n`);
       }),
     );
 

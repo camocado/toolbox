@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Schema from "effect/Schema";
+import type * as CliError from "effect/cli/CliError";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
 import type { DryRun } from "./DryRun.ts";
@@ -61,6 +62,24 @@ export const Committed: Schema.Struct<{
 export interface Committed extends Schema.Schema.Type<typeof Committed> {}
 
 /**
+ * What an after-commit action may fail with: an error that has a `userMessage`,
+ * which Effect prints as one meant for people.
+ *
+ * **Details**
+ *
+ * Effect's `PlatformError` has none, so an action that reads or writes files
+ * maps it to an error of the CLI's own. An error with no `userMessage` is
+ * printed as a stack trace.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface AfterCommitError extends Cause.YieldableError {
+  /** What a person reads. */
+  readonly [CliError.userMessage]: string;
+}
+
+/**
  * What a Draft offers a command. Every path is absolute. A change reads the
  * files to decide what it holds, so it fails as a read does.
  *
@@ -70,7 +89,11 @@ export interface Committed extends Schema.Schema.Type<typeof Committed> {}
 export interface Service {
   /** A file's text as this run has left it. */
   readonly readFileString: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
-  /** Whether a file or directory is there, as this run has left it. */
+  /**
+   * Whether a file or directory is there, as this run has left it. None is at a
+   * path nothing can be at, such as one through a file, so a path read from a
+   * file can be asked about as it is.
+   */
   readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /** The names in a directory as this run has left it, sorted. */
   readonly readDirectory: (
@@ -101,11 +124,12 @@ export interface Service {
   /**
    * Queues an after-commit action: `commit` runs it once the changes are
    * applied, after those queued before it, and a dry run lists it by `label`.
-   * Its requirements are taken from where it is queued. With `leaveToUser`,
+   * Its requirements are taken from where it is queued, and it may fail only
+   * with an error that has a `userMessage`. With `leaveToUser`,
    * such as for an install `--no-install` turned off, it doesn't run: the
    * Result names it, and `outputAdvice` tells the user to run it.
    */
-  readonly afterCommitAction: <E extends Cause.YieldableError, R>(
+  readonly afterCommitAction: <E extends AfterCommitError, R>(
     label: string,
     action: Effect.Effect<void, E, R>,
     options?: {
@@ -120,11 +144,7 @@ export interface Service {
    * changed queues none. When a change fails, the directories this commit
    * made are removed, with all they hold.
    */
-  readonly commit: Effect.Effect<
-    Committed,
-    PlatformError.PlatformError | Cause.YieldableError,
-    DryRun
-  >;
+  readonly commit: Effect.Effect<Committed, PlatformError.PlatformError | AfterCommitError, DryRun>;
 }
 
 /**

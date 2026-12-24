@@ -8,13 +8,13 @@
  * `TestDraft.layer`, is this one over files in memory.
  */
 import * as Array from "effect/Array";
-import type * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Change from "../Change.ts";
 import type * as Draft from "../Draft.ts";
@@ -42,6 +42,29 @@ const ifNotFound =
   <B, E2, R2>(orElse: () => Effect.Effect<B, E2, R2>) =>
   <A, R>(self: Effect.Effect<A, PlatformError.PlatformError, R>) =>
     Effect.catchReason(self, "PlatformError", "NotFound", orElse);
+
+const isTooLong = (cause: unknown) =>
+  Predicate.hasProperty(cause, "code") && cause.code === "ENAMETOOLONG";
+
+/**
+ * The files on the disk, where nothing exists at a path nothing can be at: one
+ * through a file, with a NUL in it, or with a name too long. The disk refuses
+ * these rather than not finding them. Any other refusal is a failure, since
+ * something may be there.
+ */
+const onDisk = (fs: FileSystem.FileSystem): DraftWatch.Reads => ({
+  readFileString: (path) => fs.readFileString(path),
+  readDirectory: (path) => fs.readDirectory(path),
+  exists: (path) =>
+    fs.exists(path).pipe(
+      Effect.catchReasons("PlatformError", {
+        BadArgument: () => Effect.succeed(false),
+        BadResource: () => Effect.succeed(false),
+        Unknown: (reason, error) =>
+          isTooLong(reason.cause) ? Effect.succeed(false) : Effect.fail(error),
+      }),
+    ),
+});
 
 /** A directory's names, or none when nothing is there. */
 const listing = (reads: DraftWatch.Reads, dir: string) =>
@@ -135,7 +158,7 @@ const changeOf = HeldChange.$match({
 
 type Action = Data.TaggedEnum<{
   /** One `commit` runs. */
-  Run: { readonly label: string; readonly run: Effect.Effect<void, Cause.YieldableError> };
+  Run: { readonly label: string; readonly run: Effect.Effect<void, Draft.AfterCommitError> };
   /** One left for the user to run. */
   LeftToUser: { readonly label: string };
 }>;
@@ -161,9 +184,10 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
 > {
   const fs = yield* FileSystem.FileSystem;
   const { dirname } = yield* Path.Path;
+  const disk = onDisk(fs);
   const state = yield* Ref.make<State>(empty);
   /** The files as this run has left them. */
-  const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, fs)));
+  const view = Ref.get(state).pipe(Effect.map((s) => s.held.reduce(overlay, disk)));
 
   /** Holds `change`, or drops the write it undoes when it puts a file back as it was. */
   const hold = Effect.fnUntraced(function* (change: HeldChange) {
@@ -267,7 +291,7 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
     }),
     changes: Ref.get(state).pipe(Effect.map(({ held }) => held.map(changeOf))),
     afterCommitAction: Effect.fn("Draft.afterCommitAction")(function* <
-      E extends Cause.YieldableError,
+      E extends Draft.AfterCommitError,
       R,
     >(
       label: string,
@@ -284,7 +308,7 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
     commit: Effect.gen(function* () {
       const dryRun = yield* DryRun;
       const { beforeCommit } = yield* DraftWatch.Watch;
-      yield* beforeCommit({ before: fs, after: yield* view });
+      yield* beforeCommit({ before: disk, after: yield* view });
       const { held, actions } = yield* Ref.getAndSet(state, empty);
       const runs = actions.filter(Action.$is("Run"));
       if (!dryRun) {

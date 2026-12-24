@@ -2,6 +2,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
@@ -469,3 +470,13 @@ export const withoutDraft: Effect.Effect<boolean, PlatformError.PlatformError> =
 // @ts-expect-error: the `Path` is missing from what the layer is given
 // @effect-diagnostics-next-line missingLayerContext:off
 export const withoutPath: Layer.Layer<Draft.Draft> = TestDraft.layer({ files: disk });
+
+/**
+ * Type-level: an after-commit action that can fail with an error nobody could
+ * read, as Effect's own of a file is, must not compile. If it starts to, its
+ * line fails `vpr check`.
+ */
+export const unreadableFailure = (draft: Draft.Service, fs: FileSystem.FileSystem) =>
+  // @ts-expect-error: a PlatformError has no userMessage
+  // @effect-diagnostics-next-line missingEffectError:off
+  draft.afterCommitAction("tidy", fs.remove("/toy/a.txt"));
