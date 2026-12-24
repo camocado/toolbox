@@ -7916,14 +7916,14 @@ layer(NodeServices.layer)((it) => {
             // The real Toolchain is found, so it needs a file that says which.
             files: { ...TestRepo.PACKAGES, [`${root}/pnpm-workspace.yaml`]: "packages: []\n" },
           });
-          const layer = Services.layer({
-            templatesDir: `${root}/node_modules/@camocado/repokit/templates`,
-          }).pipe(
+          const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+          const layer = Services.layer({ templatesDir }).pipe(
             // As it starts to load, and no sooner: finding the root resolves it too.
             Effect.succeed,
             Effect.tap(failNextOnDisk({ reason: "PermissionDenied", ...refused })),
             Layer.unwrap,
-            Layer.provide(realProcesses),
+            // Loading spawns nothing, so a run that gets past it is a defect.
+            Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
           );
           const outcome = yield* runIn({ ...repo, layer }, args).pipe(
             Effect.provideService(FileSystem.FileSystem, repo.disk),

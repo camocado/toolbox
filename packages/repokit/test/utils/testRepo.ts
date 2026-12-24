@@ -177,6 +177,10 @@ export interface Options extends Pick<TestToolchain.Options, "exec" | "patterns"
   readonly root?: string;
 }
 
+/** Where an install puts the files repokit copies, in the Repo at `root`. */
+export const templatesIn = (path: Path.Path, root: string) =>
+  path.join(root, "node_modules/@camocado/repokit/templates");
+
 /** Vite's own parser, from the repo these tests are in: a native module, which no Repo in memory can hold. */
 const parser = SourceComments.layer.pipe(
   Layer.provide(Layer.succeed(CliKit.Root, fileURLToPath(new URL("../../../..", import.meta.url)))),
@@ -193,7 +197,7 @@ const parser = SourceComments.layer.pipe(
 export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
   Path.Path.pipe(
     Effect.map((path) => {
-      const templatesDir = path.join(root, "node_modules/@camocado/repokit/templates");
+      const templatesDir = templatesIn(path, root);
       const templates = Object.entries(TEMPLATES).map(([file, text]) => [
         path.join(templatesDir, file),
         text,
