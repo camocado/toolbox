@@ -134,7 +134,7 @@ export const add = Command.make(
         bundled: plan.bundled,
         change: plan.change,
       });
-    }).pipe(RepoError.draftFailed, Output.command({ result: DepAddResult, text, advice })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: DepAddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

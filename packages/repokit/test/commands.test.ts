@@ -7849,6 +7849,62 @@ layer(NodeServices.layer)((it) => {
     );
   });
 
+  describe("a disk that refuses", () => {
+    it.effect.each([
+      { asks: "the package manager", file: "node_modules/.bin/tsrs" },
+      { asks: "the Draft", file: "packages/a/tsconfig.build.json" },
+      { asks: "the disk itself", file: "packages/a/src" },
+    ])("to say whether a file is there fails naming it, when rk asks $asks", ({ file }) =>
+      Effect.gen(function* () {
+        const { failNextOnDisk, repo } = yield* inMemory({ files: ONE_EXAMPLE });
+        yield* failNextOnDisk({ path: `${root}/${file}`, reason: "PermissionDenied" });
+        const outcome = yield* run(repo, ["jsdoc", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`ERROR\n  Failed to stat ${file}: `);
+      }),
+    );
+
+    it.effect.each([
+      { command: "jsdoc check", args: ["jsdoc", "check"], folder: "packages/a" },
+      { command: "ai-doc clean", args: ["ai-doc", "clean", "--all"], folder: "ai-docs" },
+    ])("to list a folder fails naming it: $command", ({ args, folder }) =>
+      Effect.gen(function* () {
+        const { failNextOnDisk, repo } = yield* inMemory({
+          files: { ...ONE_EXAMPLE, ...ROOT_AI_DOCS },
+        });
+        yield* failNextOnDisk({ path: `${root}/${folder}`, reason: "PermissionDenied" });
+        const outcome = yield* run(repo, args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`ERROR\n  Failed to read ${folder}: `);
+      }),
+    );
+
+    it.effect("a folder in the system's own temp folder fails saying so, not naming a path", () =>
+      Effect.gen(function* () {
+        const { failNextOnDisk, repo } = yield* compiled(BUILT);
+        yield* failNextOnDisk({ path: "/tmp", reason: "PermissionDenied" });
+        const outcome = yield* run(repo, ["dts", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  Failed to write the system's temp folder: ");
+      }),
+    );
+
+    it.effect("to find the templates repokit ships fails naming their folder", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const layer = Layer.merge(
+          Layer.succeedContext(repo.services),
+          Templates.layer({ templatesDir: "/nowhere" }),
+        );
+        const outcome = yield* runIn({ ...repo, layer }, ["pkg", "check"]).pipe(
+          Effect.provideService(FileSystem.FileSystem, repo.disk),
+        );
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  Failed to resolve /nowhere: ");
+      }),
+    );
+  });
+
   describe("paths", () => {
     it.effect("in an error, show relative to the Repo root, wherever the run started", () =>
       Effect.gen(function* () {

@@ -135,7 +135,7 @@ export const add = Command.make(
         visibility,
         linked: link,
       });
-    }).pipe(RepoError.draftFailed, Output.command({ result: AddResult, text, advice })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: AddResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.provideEffectDiscard((input) =>

@@ -14,7 +14,6 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as CompilerRun from "./CompilerRun.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Packages from "./Packages.ts";
 import type * as TsCompiler from "./TsCompiler.ts";
@@ -99,8 +98,6 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repo = yield* Packages.current;
-  const exists = (file: string) =>
-    fs.exists(file).pipe(fileSystemFailed({ operation: "stat", path: file }));
 
   const libraries = yield* Effect.forEach(
     Packages.managed(repo).among.filter(
@@ -108,7 +105,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
     ),
     Effect.fnUntraced(function* (member) {
       const dist = path.join(member.dir, "dist");
-      const found = (yield* exists(dist))
+      const found = (yield* fs.exists(dist))
         ? yield* SourceFiles.filesIn({
             dir: dist,
             prune: new Set(["node_modules"]),
@@ -139,7 +136,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
     [repo.root, ...built.map(({ member }) => member.dir)].map((dir) =>
       path.join(dir, "node_modules", "@types"),
     ),
-    (typeRoot) => exists(path.join(typeRoot, "node")),
+    (typeRoot) => fs.exists(path.join(typeRoot, "node")),
   );
   const types = typeRoots.length > 0 ? ["node"] : [];
   /** Whether the compiler checked types at all. */

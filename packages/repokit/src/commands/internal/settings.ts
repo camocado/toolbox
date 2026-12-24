@@ -52,7 +52,7 @@ export const required = <const Name extends string, Input, ContextInput, E, R>(
       if (!(yield* draft.exists(file))) {
         return yield* notSetUp;
       }
-    }).pipe(RepoError.draftFailed),
+    }).pipe(RepoError.fromPlatformError),
   );
 
 /**
@@ -63,4 +63,4 @@ export const required = <const Name extends string, Input, ContextInput, E, R>(
  */
 export const provide = <const Name extends string, Input, ContextInput, E, R>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
-) => Command.provideEffect(command, Settings.Current, read().pipe(RepoError.draftFailed));
+) => Command.provideEffect(command, Settings.Current, read().pipe(RepoError.fromPlatformError));

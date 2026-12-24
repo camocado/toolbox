@@ -114,7 +114,7 @@ export const clean = Command.make(
         return yield* Errors.FoldersChanged.make();
       }
       return CleanResult.cases.Cleaned.make({ ...(yield* draft.commit), ...contents });
-    }).pipe(RepoError.draftFailed, Output.command({ result: CleanResult, text })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: CleanResult, text })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

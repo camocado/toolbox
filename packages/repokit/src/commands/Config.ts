@@ -46,7 +46,7 @@ export const config = Command.make(
       });
       return yield* SettingsOutput.commit(settings);
     }).pipe(
-      RepoError.draftFailed,
+      RepoError.fromPlatformError,
       Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text }),
     ),
 ).pipe(

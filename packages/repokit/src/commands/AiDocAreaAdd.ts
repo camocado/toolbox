@@ -82,7 +82,7 @@ export const add = Command.make(
       yield* Areas.plan({ area: found, purpose });
       const outcome = yield* (yield* Draft.Draft).commit;
       return AddAreaResult.make({ ...outcome, areaName: found.name, areaPath: found.dir });
-    }).pipe(RepoError.draftFailed, Output.command({ result: AddAreaResult, text })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: AddAreaResult, text })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

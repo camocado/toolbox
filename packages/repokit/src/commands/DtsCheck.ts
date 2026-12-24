@@ -10,6 +10,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import type * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Declarations from "../repo/Declarations.ts";
+import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -110,7 +111,11 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
 
 /** The `dts check` command. */
 export const check = Command.make("check", {}, () =>
-  checkDeclarations().pipe(Check.failOnFindings, Output.command({ result: DtsCheckResult, text })),
+  checkDeclarations().pipe(
+    RepoError.fromPlatformError,
+    Check.failOnFindings,
+    Output.command({ result: DtsCheckResult, text }),
+  ),
 ).pipe(
   Command.withDescription(
     "Typecheck the .d.ts files in each public Library's dist/ as a consumer without skipLibCheck would, which finds a public declaration that names an @internal one. Build first; changes nothing",

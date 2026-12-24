@@ -36,7 +36,7 @@ export const text = ({ checked }: LintCheckResult) =>
 /** The `lint check` command. */
 export const check = Command.make("check", {}, () =>
   DisableComments.check().pipe(
-    RepoError.draftFailed,
+    RepoError.fromPlatformError,
     Check.failOnFindings,
     Effect.map((checked) => LintCheckResult.make(checked)),
     Output.command({ result: LintCheckResult, text }),
