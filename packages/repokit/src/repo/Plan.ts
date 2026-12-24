@@ -183,31 +183,53 @@ const bothKinds = (options: {
 const UNSCOPED_NAME = /^[a-z0-9][a-z0-9._~-]*$/;
 
 /**
- * That a package is named outside the scope its visibility gives it. The
- * setting is the single source of truth: moving a package into its scope is a
- * rename, by hand. It names the new name only when that one can be used.
+ * The name a member has once it is in the scope its visibility gives it, and
+ * whether it can have that one: npm may not take it, or another member has it.
  */
-const outsideScope = (options: {
+const nameInScope = (options: {
+  readonly name: string;
   readonly member: Members.Member;
-  readonly manifest: string;
   readonly members: ReadonlyArray<Members.Member>;
   readonly settings: Settings.Settings;
-}): ReadonlyArray<Findings.Reported> => {
-  const { member, manifest, members, settings } = options;
-  const { name } = member.manifest;
-  if (name === undefined) return [];
+}) => {
+  const { name, member, members, settings } = options;
   const visibility = Packages.isPrivate(member) ? "private" : "public";
   const key = Settings.SCOPE_SETTING[visibility];
   const scope = settings[key];
   const { scope: own, unscoped } = Packages.splitName(name);
+  const renamed = `${scope}/${unscoped}`;
+  const availability = !UNSCOPED_NAME.test(unscoped)
+    ? ("invalid" as const)
+    : members.some((other) => other.dir !== member.dir && other.manifest.name === renamed)
+      ? ("taken" as const)
+      : ("free" as const);
+  return { visibility, key, scope, own, unscoped, renamed, availability };
+};
+
+/** What the rules on a member's name read. */
+interface NameRule {
+  readonly member: Members.Member;
+  readonly manifest: string;
+  readonly members: ReadonlyArray<Members.Member>;
+  readonly settings: Settings.Settings;
+}
+
+/**
+ * That a package is named outside the scope its visibility gives it. The
+ * setting is the single source of truth: moving a package into its scope is a
+ * rename, by hand. It names the new name only when that one can be used.
+ */
+const outsideScope = ({ manifest, ...options }: NameRule): ReadonlyArray<Findings.Reported> => {
+  const { name } = options.member.manifest;
+  if (name === undefined) return [];
+  const { visibility, key, scope, own, renamed, availability } = nameInScope({ ...options, name });
   if (own === scope) return [];
   const subject = `${visibility} package ${name}`;
-  const renamed = `${scope}/${unscoped}`;
-  const rename = !UNSCOPED_NAME.test(unscoped)
-    ? `a name in ${scope}, such as ${scope}/my-package`
-    : members.some((other) => other.manifest.name === renamed)
-      ? `a name in ${scope}, other than ${renamed}, which is taken`
-      : renamed;
+  const rename = {
+    invalid: `a name in ${scope}, such as ${scope}/my-package`,
+    taken: `a name in ${scope}, other than ${renamed}, which is taken`,
+    free: renamed,
+  }[availability];
   const setting = Settings.asWritten({ key, value: scope });
   return [
     {
@@ -217,6 +239,39 @@ const outsideScope = (options: {
           ? `${subject} has scope ${own}, which does not match ${setting}`
           : `${subject} has no scope, but ${setting} sets one`,
       fix: Findings.manual(`rename it to ${rename}`),
+    },
+  ];
+};
+
+/**
+ * That a package's folder isn't named as the package is, less its scope, as `create` names
+ * it. Which of the two is right is a person's to say, of those that can be renamed: the
+ * folder only when the package can keep its name and no other package is there.
+ */
+const otherFolder = ({
+  manifest,
+  path,
+  ...options
+}: NameRule & { readonly path: Path.Path }): ReadonlyArray<Findings.Reported> => {
+  const { member, members } = options;
+  const { name } = member.manifest;
+  if (name === undefined) return [];
+  const { unscoped, availability } = nameInScope({ ...options, name });
+  const folder = path.basename(member.dir);
+  if (unscoped === folder) return [];
+  const moved = path.join(path.dirname(member.dir), unscoped);
+  const canMove = availability === "free" && !members.some(({ dir }) => dir === moved);
+  const fixes = [
+    ...(canMove ? [`rename the folder to ${unscoped}`] : []),
+    ...(UNSCOPED_NAME.test(folder) ? ["rename the package to match its folder"] : []),
+  ];
+  return [
+    {
+      location: manifest,
+      problem: `is named ${name}, but its folder is named ${folder}`,
+      fix: Findings.manual(
+        fixes.length === 0 ? "rename both to one name that npm takes" : fixes.join(", or "),
+      ),
     },
   ];
 };
@@ -355,6 +410,11 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     yield* Effect.forEach(outsideScope({ member, manifest, members, settings }), findings.report, {
       concurrency: 1,
     });
+    yield* Effect.forEach(
+      otherFolder({ member, manifest, members, settings, path }),
+      findings.report,
+      { concurrency: 1 },
+    );
     if (Packages.isPrivate(member)) {
       yield* Effect.forEach(privateLeftovers(member, path), findings.report, { concurrency: 1 });
       yield* blockInternals({ member, manifest });

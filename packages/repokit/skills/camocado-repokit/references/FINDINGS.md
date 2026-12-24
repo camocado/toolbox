@@ -28,7 +28,7 @@ A **Public package** is published to npm under the Repo's Public scope, `publicS
 
 | Where | Held to |
 | --- | --- |
-| Under `packages/` | Everything: a name in the scope of its visibility, internal modules out of reach, and for a public one the fields and build its kind needs |
+| Under `packages/` | Everything: a name in the scope of its visibility, a folder of the same name without the scope, internal modules out of reach, and for a public one the fields and build its kind needs |
 | Under `apps/` | It is private and has no `exports`, nothing depends on it, and its tests can import its modules as `#src/*` |
 | Anywhere else | A name no other package has, and no dependency on an App. The root's Repo dependencies, those it declares with the `workspace:` protocol, must also be on packages there are |
 
@@ -47,7 +47,8 @@ A problem that isn't here has one fix, the one its Finding gives.
 
 | Problem | Fix |
 | --- | --- |
-| Has a scope that doesn't match, or none | Rename the package to the name given, in its `package.json`, in every package that depends on it and in every import, then install. Change the setting only when the person wants another scope |
+| Has a scope that doesn't match, or none | [Rename the package](#renaming-a-package) to the name given. Change the setting only when the person wants another scope |
+| `is named …, but its folder is named …` | One of the two was renamed without the other, so `git log` on the folder often shows which is right. Finish [the rename](#renaming-a-package), or put the old name back |
 | `… is a cycle, which stops vp run -r build …` | Once one package in it has a `build` script, `vp run -r build` runs nothing at all. Remove one of its dependencies with `rk dep rm`, or by hand in the root's `package.json`. When both packages need what they share, move it into a package both depend on. Moving an entry to `devDependencies` doesn't help: the build order follows those too, so a package used only in tests counts |
 | `shares the name … with …` | Rename all but one. Which keeps the name is the person's to say when others import it |
 | `no package in the Repo is named that` | Correct the name to the one suggested, or remove the entry, with `rk dep rm`, or by hand in the root's `package.json`, which `rk dep rm` doesn't change |
@@ -57,6 +58,18 @@ A problem that isn't here has one fix, the one its Finding gives.
 | A private package has a build config or `publishConfig` | Delete it. If it was meant to be public, run `rk pkg make-public` instead |
 | The `peers` catalog, the ranges in `pnpm-workspace.yaml` that Libraries give their consumers, doesn't allow a version | A peer range is a promise to consumers, so ask the person: widen it to keep supporting the older versions, or raise it to drop them |
 | `vite isn't overridden with Vite+'s core` | Add the override it gives, at the version of `@voidzero-dev/vite-plus-core` the installed `vite-plus` depends on, and install |
+
+### Renaming a package
+
+`rk` has no command for it. A Public package that is on npm keeps its old name there, and whoever installs it has to change, so ask the person first.
+
+1. **Change the full name everywhere**, such as `@acme/old` to `@acme/new`: in its `package.json`, the packages that depend on it, imports, docs and CI workflows. Search for the old name in every file git doesn't ignore. Leave `pnpm-lock.yaml` and synced skills, which step 3 writes.
+2. **Move the folder when the part after the scope changed**, with `git mv packages/old packages/new`. Then change each path that leads to it, such as a link in Markdown or a path in a CI workflow or a config file.
+3. **Install**, which links it under its new name, then run `skills sync` when the package ships a skill.
+4. **Run `rk pkg check --fix`, then the Repo's formatter.** The first corrects the Build references to its folder, which would stop the build. A name of another length can change how a line is formatted.
+5. **Build, then run `rk doctor`, the Repo's own typecheck and lint, and its tests**, until each passes. They find an import, a dependency or a link that was missed. Nothing checks prose or CI workflows, so search for the old name and the old path once more, until neither is found.
+
+A CLI's command is a name of its own when `bin` gives it as a key, so leave it, unless the person wants it changed too. When `bin` is only a path, the command is the package's name without its scope, and changes with it: to keep it, write `bin` as `{ "old": "<path>" }`.
 
 ## From `dts`
 
