@@ -99,7 +99,7 @@ A folder of AI docs, the Markdown files that tell agents about the Repo, has a R
 
 ## From `md`
 
-- **`doesn't exist`**: find where the file went, and link to it there. Remove the link only when the file is gone for good.
+- **`doesn't exist`**: find where the file went, and link to it there. Remove the link only when the file is gone for good. A path that goes through a file, such as `./README.md/part`, was never there: correct it, with `#` before a heading.
 - **`outside the package`**, or **`which the package doesn't ship`**: the file ships in a Public package, and the link would break once it is installed. Link to a file that ships, add the file to `files` when consumers need it, or use a full URL.
 - **`outside the repo`**: use a full URL, or remove it.
 

@@ -89,7 +89,11 @@ export interface AfterCommitError extends Cause.YieldableError {
 export interface Service {
   /** A file's text as this run has left it. */
   readonly readFileString: (path: string) => Effect.Effect<string, PlatformError.PlatformError>;
-  /** Whether a file or directory is there, as this run has left it. */
+  /**
+   * Whether a file or directory is there, as this run has left it. None is at a
+   * path nothing can be at, such as one through a file, so a path read from a
+   * file can be asked about as it is.
+   */
   readonly exists: (path: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /** The names in a directory as this run has left it, sorted. */
   readonly readDirectory: (

@@ -61,13 +61,14 @@ type Errors = {
   ]: (typeof RepoError)[Name] extends abstract new (...args: never) => infer E ? E : never;
 };
 /**
- * The errors that don't set `userMessage`. Effect declares it optional on every
- * `Error`, so having the key isn't enough: it must always be a string.
+ * An error Effect prints as one meant for people. It declares `userMessage`
+ * optional on every `Error`, so having the key isn't enough: it must always be
+ * a string.
  */
+type Printed = { readonly [Key in CliError.userMessage]: string };
+/** The errors that don't set `userMessage`. */
 type Unprinted = {
-  [Name in keyof Errors]: Errors[Name] extends { readonly [Key in CliError.userMessage]: string }
-    ? never
-    : Name;
+  [Name in keyof Errors]: Errors[Name] extends Printed ? never : Name;
 }[keyof Errors];
 
 /**
@@ -82,7 +83,7 @@ export const found: "HasDependents" extends keyof Errors ? true : false = true;
 /** What the Repo's services fail with as they load, and `rk` over them. */
 type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
 type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
-type Unnamed = Exclude<Failure, { readonly [Key in CliError.userMessage]: string }>;
+type Unnamed = Exclude<Failure, Printed>;
 
 /**
  * Type-level: whatever a command, or a service that loads with the Repo, fails
@@ -5605,6 +5606,39 @@ layer(NodeServices.layer)((it) => {
         expect(yield* findingsIn(repo)).toEqual([
           "[ai-docs/A.md]: links to ./gone.md, which doesn't exist",
         ]);
+      }),
+    );
+
+    it.effect("fails when the disk won't say whether a link leads anywhere", () =>
+      Effect.gen(function* () {
+        const { failNextOnDisk, repo } = yield* inMemory({
+          files: { ...TestRepo.EMPTY, [`${root}/A.md`]: "[x](./B.md)" },
+        });
+        yield* failNextOnDisk({ path: `${root}/B.md`, reason: "PermissionDenied" });
+        const outcome = yield* run(repo, ["md", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("ERROR\n  Failed to stat B.md: ");
+      }),
+    );
+
+    it.effect("leaves out what git has of a folder that is now a file", () =>
+      Effect.gen(function* () {
+        const {
+          at,
+          dir,
+          fs,
+          run: runOn,
+        } = yield* repoOnRealDisk({
+          "README.md": "",
+          "docs/a.md": "",
+        });
+        yield* gitInit(dir);
+        yield* git(dir, "add", "--all");
+        yield* fs.remove(at("docs"), { recursive: true });
+        yield* fs.writeFileString(at("docs"), "");
+        const outcome = yield* runOn(["md", "check"]);
+        expect(outcome.stderr).toBe("");
+        expect(outcome.stdout).toBe("[pass] 1 Markdown file has no broken links");
       }),
     );
 
