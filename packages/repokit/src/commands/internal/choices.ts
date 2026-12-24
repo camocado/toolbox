@@ -6,8 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Ask from "@camocado/clikit/Ask";
+import * as Members from "../../repo/Members.ts";
 import * as Model from "../../repo/Model.ts";
-import * as Repo from "../../repo/Repo.ts";
 import * as RepoError from "../../repo/RepoError.ts";
 import * as Workspaces from "../../repo/Workspaces.ts";
 
@@ -20,7 +20,7 @@ export const asChoices = Effect.fnUntraced(function* <E, R>(
   listed: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>,
 ) {
   const path = yield* Path.Path;
-  const { root } = yield* Repo.Repo;
+  const { root } = yield* Members.Members;
   return (yield* listed).map((one) => {
     const description = Model.describeListed({ path, root, listed: one });
     return {
@@ -48,7 +48,7 @@ export const managed = (what: string) => `${what} in ${Workspaces.WHERE}`;
  * @internal
  */
 export const listingAvailable =
-  <R2>(choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, Repo.LoadError, R2>) =>
+  <R2>(choices: Effect.Effect<ReadonlyArray<Model.ListedPackage>, Members.LoadError, R2>) =>
   <A, E, R>(effect: Effect.Effect<A, E | RepoError.UnknownPackage, R>) =>
     effect.pipe(
       Effect.catchIf(Schema.is(RepoError.UnknownPackage), (error) =>

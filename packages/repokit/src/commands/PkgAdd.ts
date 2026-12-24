@@ -10,11 +10,13 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as BuildConfig from "../repo/internal/buildConfig.ts";
 import * as CliBuild from "../repo/internal/cliBuild.ts";
+import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
 import * as Packages from "../repo/Packages.ts";
 import * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
+import * as Templates from "../repo/Templates.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Workspaces from "../repo/Workspaces.ts";
 import * as Compiler from "./internal/pkg/compiler.ts";
@@ -51,7 +53,7 @@ const text = (result: AddResult) =>
  */
 const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
-  const { root } = yield* Repo.Repo;
+  const { root } = yield* Members.Members;
   const path = yield* Path.Path;
   const folder = BuildConfig.toPosix({ path, relative: path.relative(root, result.packagePath) });
   const command = Packages.splitName(result.packageName).unscoped;
@@ -102,7 +104,6 @@ export const add = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
       const kind = yield* Questions.chooseKind(options.kind);
       // Before any other question, so nothing is answered for nothing.
       if (kind !== "cli" && Option.contains(options.link, true)) {
@@ -119,14 +120,12 @@ export const add = Command.make(
       const link =
         kind === "cli" &&
         (yield* Questions.chooseLink({ provided: options.link, command: name.name }));
-      const plan = yield* repo.planCreate({
-        kind,
-        folder,
-        name,
-        visibility,
-        link,
-        install: options.install,
-      });
+      const templates = yield* Templates.Templates;
+      const starter = yield* templates.starter(kind);
+      const plan = yield* PlanTools.queueAfter(
+        Plan.create({ kind, starter, folder, name, visibility, link }),
+        { install: options.install, relinks: PlanTools.always },
+      );
       const outcome = yield* (yield* Draft.Draft).commit;
       return AddResult.make({
         ...outcome,

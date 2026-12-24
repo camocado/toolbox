@@ -30,7 +30,9 @@ import * as Rk from "#src/commands/Rk";
 import type * as RepoError from "#src/repo/RepoError";
 import * as Settings from "#src/repo/Settings";
 import * as SourceComments from "#src/repo/SourceComments";
+import * as Members from "#src/repo/Members";
 import * as Repo from "#src/repo/Repo";
+import * as Templates from "#src/repo/Templates";
 import * as TestRepo from "./utils/testRepo.ts";
 import * as TestToolchain from "./utils/testToolchain.ts";
 
@@ -123,7 +125,7 @@ const dependencyChanges = [
 
 /** A Repo in memory, with the Draft its commands commit, and the disk under both. */
 interface InMemory {
-  readonly service: Repo.Service;
+  readonly services: Context.Context<Repo.Services>;
   readonly draft: Draft.Service;
   readonly disk: FileSystem.FileSystem;
 }
@@ -222,7 +224,14 @@ const inMemory = Effect.fnUntraced(function* (
         (text) => JSON.parse(text),
       ),
     repo: {
-      service: Context.get(built, Repo.Repo),
+      // Only what `rk`'s layer gives: `built` has a Draft too, which would replace the one that records commits.
+      services: Context.pick(
+        Repo.Repo,
+        Members.Members,
+        Templates.Templates,
+        Git.Git,
+        Toolchain.Toolchain,
+      )(built),
       draft,
       disk: Context.get(built, FileSystem.FileSystem),
     } satisfies InMemory,
@@ -276,7 +285,7 @@ const runIn = <
   E,
   RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio = never,
 >(
-  repo: { readonly layer: Layer.Layer<Repo.Repo, E, RIn>; readonly draft: Draft.Service },
+  repo: { readonly layer: Layer.Layer<Repo.Services, E, RIn>; readonly draft: Draft.Service },
   args: ReadonlyArray<string>,
   { whileAsked = Effect.void, ...machine }: Machine = {},
 ) => {
@@ -308,11 +317,11 @@ const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (
-  { service, draft, disk }: InMemory,
+  { services, draft, disk }: InMemory,
   args: ReadonlyArray<string>,
   machine: Machine = {},
 ) =>
-  runIn({ layer: Layer.succeed(Repo.Repo, service), draft }, args, machine).pipe(
+  runIn({ layer: Layer.succeedContext(services), draft }, args, machine).pipe(
     Effect.provideService(FileSystem.FileSystem, disk),
   );
 
@@ -358,7 +367,7 @@ const writtenToDisk = Effect.fnUntraced(function* (files: Readonly<Record<string
     /** Run the CLI on `args` in it, over the Repo of `layer`. */
     runOn:
       <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio>(
-        layer: Layer.Layer<Repo.Repo, E, RIn>,
+        layer: Layer.Layer<Repo.Services, E, RIn>,
       ) =>
       (args: ReadonlyArray<string>, machine: Machine = {}) =>
         runIn({ layer, draft }, args, { cwd: dir, ...machine }),
@@ -386,8 +395,8 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
       .map((file) => path.dirname(file)),
   ];
   const repoLayer = Repo.layerAt({ root: disk.dir, templatesDir: TEMPLATES_DIR }).pipe(
-    Layer.provide(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
-    Layer.provide(
+    Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
+    Layer.provideMerge(
       Layer.merge(Git.layer, SourceComments.layer).pipe(
         Layer.provide(Layer.succeed(CliKit.Root, disk.dir)),
       ),
@@ -7816,9 +7825,10 @@ layer(NodeServices.layer)((it) => {
   describe("a repo that can't be loaded", () => {
     it.effect("under --json prints its message on stderr, with stdout empty", () =>
       Effect.gen(function* () {
-        const failing = Effect.fail(
-          Toolchain.UnsupportedPackageManager.make({ root: "/nowhere", supported: ["pnpm"] }),
-        ).pipe(Layer.effect(Repo.Repo));
+        const failing: Layer.Layer<Repo.Services, Toolchain.UnsupportedPackageManager> =
+          Effect.fail(
+            Toolchain.UnsupportedPackageManager.make({ root: "/nowhere", supported: ["pnpm"] }),
+          ).pipe(Layer.effectContext);
         const { repo } = yield* inMemory();
         const outcome = yield* runIn({ ...repo, layer: failing }, ["pkg", "check", "--json"]).pipe(
           Effect.provideService(FileSystem.FileSystem, repo.disk),

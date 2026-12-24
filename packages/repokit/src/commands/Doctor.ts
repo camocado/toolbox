@@ -61,7 +61,7 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
   Effect.gen(function* () {
     const repo = yield* Repo.Repo;
     const draft = yield* Draft.Draft;
-    const checked = yield* repo.check.pipe(Check.named(pkg.name));
+    const checked = yield* PkgCheck.checkPackages.pipe(Check.named(pkg.name));
     const declarations = yield* DtsCheck.checkDeclarations().pipe(Check.named(dts.name));
     const examples = yield* JsdocCheck.checkExamples().pipe(Check.named(jsdoc.name));
     const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(aiDoc.name));
