@@ -1,6 +1,6 @@
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { describe, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as PlatformError from "effect/PlatformError";
@@ -177,6 +177,69 @@ layer(NodeServices.layer)((it) => {
         expect(committed.changes).toEqual([]);
       }),
     );
+  });
+
+  describe.each([
+    { run: "a real run", dryRun: false },
+    { run: "a dry run", dryRun: true },
+  ])("the changes it holds, in $run", ({ dryRun }) => {
+    it.layer(Layer.merge(draftLayer, Layer.succeed(DryRun.DryRun, dryRun)), {
+      buildPerTest: true,
+    })((it) => {
+      it.effect("are each file written, created or updated, in order", () =>
+        Effect.gen(function* () {
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(Toy.at("notes.md"), "one");
+          yield* draft.writeFileString(Toy.at("README.md"), "# Changed");
+          expect(yield* draft.changes).toEqual([
+            { _tag: "Create", path: Toy.at("notes.md") },
+            { _tag: "Update", path: Toy.at("README.md") },
+          ]);
+        }),
+      );
+
+      it.effect("have a file written twice once, where it was first", () =>
+        Effect.gen(function* () {
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(Toy.at("notes.md"), "one");
+          yield* draft.writeFileString(Toy.at("other.md"), "other");
+          yield* draft.writeFileString(Toy.at("notes.md"), "two");
+          expect(yield* draft.changes).toEqual([
+            { _tag: "Create", path: Toy.at("notes.md") },
+            { _tag: "Create", path: Toy.at("other.md") },
+          ]);
+        }),
+      );
+
+      it.effect("have a removal", () =>
+        Effect.gen(function* () {
+          const draft = yield* Draft.Draft;
+          yield* draft.remove(Toy.at("old.txt"));
+          expect(yield* draft.changes).toEqual([{ _tag: "Remove", path: Toy.at("old.txt") }]);
+        }),
+      );
+
+      it.effect("lose a file a write puts back as it was", () =>
+        Effect.gen(function* () {
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(Toy.at("README.md"), "half");
+          yield* draft.writeFileString(Toy.at("old.txt"), "fresh");
+          yield* draft.writeFileString(Toy.at("README.md"), "# Toy");
+          expect(yield* draft.changes).toEqual([{ _tag: "Update", path: Toy.at("old.txt") }]);
+        }),
+      );
+
+      it.effect("are those a commit reports, and none after it", () =>
+        Effect.gen(function* () {
+          const draft = yield* Draft.Draft;
+          yield* draft.writeFileString(Toy.at("notes.md"), "one");
+          yield* draft.remove(Toy.at("old.txt"));
+          const held = yield* draft.changes;
+          expect((yield* draft.commit).changes).toEqual(held);
+          expect(yield* draft.changes).toEqual([]);
+        }),
+      );
+    });
   });
 
   it.layer(draftLayer, { buildPerTest: true })("a dry run", (it) => {
