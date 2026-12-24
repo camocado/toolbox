@@ -6,8 +6,8 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as RepoError from "./RepoError.ts";
 import type * as TsCompiler from "./TsCompiler.ts";
 
@@ -75,6 +75,12 @@ export interface Report {
   /** The errors, in the compiler's order. */
   readonly errors: ReadonlyArray<CompilerError>;
 }
+
+/** Names a filesystem failure in our own words, for where they say more than the error does. */
+const fileSystemFailed =
+  ({ operation, path }: { readonly operation: string; readonly path: string }) =>
+  <A, R>(effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+    Effect.mapError(effect, (cause) => RepoError.FileSystemFailed.make({ operation, path, cause }));
 
 /** Names a failed write in the system's own temporary folder, where the path the error has says nothing. */
 const inSystemTemp = fileSystemFailed({ operation: "write", path: "the system's temp folder" });

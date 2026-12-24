@@ -14,7 +14,7 @@ import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Manifest from "./Manifest.ts";
-import * as RepoError from "./RepoError.ts";
+import type * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 
 /** One of the Repo's packages, or its root. */
@@ -37,13 +37,11 @@ export interface Member {
  * Failures reading the Repo.
  */
 export type LoadError =
-  | RepoError.FileSystemFailed
   | RepoError.InvalidManifest
   | CliKitError.ProcessFailed
   | PackageJson.InvalidPackageJson
   | PackageManager.InvalidWorkspace
   | PackageManager.UnexpectedOutput
-  // What `RepoError.fromPlatformError` can't name a path for.
   | PlatformError.PlatformError;
 
 /** The shape of the `Members` service. */
@@ -97,19 +95,17 @@ export const make = Effect.gen(function* () {
     root,
     patterns: packageManager.patterns.pipe(
       Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
-      RepoError.fromPlatformError,
     ),
-    catalogs: packageManager.catalogs.pipe(RepoError.fromPlatformError),
-    overrides: packageManager.overrides.pipe(RepoError.fromPlatformError),
+    catalogs: packageManager.catalogs,
+    overrides: packageManager.overrides,
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
-      RepoError.fromPlatformError,
       Effect.withSpan("Members.all"),
     ),
     at: Effect.fn("Members.at")(function* (dir) {
       const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
       return yield* memberOf({ dir, json, patterns: [] });
-    }, RepoError.fromPlatformError),
+    }),
   });
 });
 
