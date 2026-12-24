@@ -31,8 +31,15 @@ export const pnpm: PackageManager.Definition = {
       return PackageManager.PackageManager.of({
         ...(yield* PackageManager.PackageManager),
         // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
-        packages: listedPackages(commands, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
-        install: commands.run(["vp", "install"]),
+        packages: listedPackages(commands, [
+          "vp",
+          "pm",
+          "ls",
+          "-r",
+          "--only-projects",
+          "--json",
+        ]).pipe(Effect.withSpan("VitePlus.packages")),
+        install: commands.run(["vp", "install"]).pipe(Effect.withSpan("VitePlus.install")),
       });
     }),
   ).pipe(Layer.provide(Pnpm.packageManager.layer)),

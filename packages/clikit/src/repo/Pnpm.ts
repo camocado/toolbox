@@ -75,8 +75,10 @@ const make = Effect.gen(function* () {
       Effect.map((workspace) => ({ file, entries: workspace?.overrides ?? {} })),
       Effect.withSpan("Pnpm.overrides"),
     ),
-    packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
-    install: commands.run(["pnpm", "install"]),
+    packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]).pipe(
+      Effect.withSpan("Pnpm.packages"),
+    ),
+    install: commands.run(["pnpm", "install"]).pipe(Effect.withSpan("Pnpm.install")),
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),
