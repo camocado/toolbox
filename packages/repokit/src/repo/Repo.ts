@@ -1,6 +1,7 @@
 /**
  * The Repo the CLI is working in: the layer `rk`'s commands run with, and a
- * service the commands other than `pkg` and `dep` reach repokit's modules through.
+ * service some of them reach repokit's modules through. The `pkg` and `dep`
+ * commands use it only to check that the compiler is installed.
  *
  * Every operation is decided before anything is written: a `plan*` method holds
  * its changes in the Draft, for the command to commit. Every read goes through

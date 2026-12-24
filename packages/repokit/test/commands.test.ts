@@ -224,6 +224,7 @@ const inMemory = Effect.fnUntraced(function* (
         (text) => JSON.parse(text),
       ),
     repo: {
+      // Only what `rk`'s layer gives: `built` has a Draft too, which would replace the one that records commits.
       services: Context.pick(
         Repo.Repo,
         Members.Members,
