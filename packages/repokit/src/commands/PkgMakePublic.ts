@@ -4,7 +4,9 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
-import * as Repo from "../repo/Repo.ts";
+import * as Packages from "../repo/Packages.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as Draft from "@camocado/clikit/Draft";
@@ -58,17 +60,19 @@ export const makePublic = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
       const name = yield* Choices.choosePackage({
         provided: options.name,
         param: Options.nameArgument,
         message: "Which package?",
-        choices: repo.privatePackages,
+        choices: Packages.privatePackages,
         what: Choices.managed("private packages"),
       });
-      const planned = yield* repo.planMakePublic({ name, install: options.install }).pipe(
-        Choices.listingAvailable(repo.privatePackages),
+      const planned = yield* PlanTools.queueAfter(Plan.makePublic({ name }), {
+        install: options.install,
+        relinks: PlanTools.always,
+      }).pipe(
+        Choices.listingAvailable(Packages.privatePackages),
         Effect.catchTag("RefusedAlreadyPublic", ({ dir }) =>
           Effect.succeed(MakePublicResult.cases.AlreadyPublic.make({ path: dir })),
         ),

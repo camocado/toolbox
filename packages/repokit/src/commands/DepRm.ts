@@ -11,7 +11,8 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
+import * as RepoDependencies from "../repo/internal/repoDependencies.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Choices from "./internal/choices.ts";
 import * as Options from "./internal/options.ts";
@@ -89,7 +90,6 @@ export const rm = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
       const target = yield* Arguments.chooseTarget({
         provided: options.target,
         message: "Which package loses the dependency?",
@@ -98,14 +98,13 @@ export const rm = Command.make(
         provided: options.dependency,
         param: Arguments.dependencyArgument,
         message: `Which Repo dependency of ${target}?`,
-        choices: repo.removableDependencies({ target }),
+        choices: RepoDependencies.removeChoices({ target }),
         what: `Repo dependencies of ${target}`,
       });
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* repo.planRemoveDependency({
-        target,
-        dependency,
+      const plan = yield* PlanTools.queueAfter(Plan.removeDependency({ target, dependency }), {
         install: options.install,
+        relinks: PlanTools.whenChanged,
       });
       const named = { target: plan.target, dependency: plan.dependency };
       if (plan.change._tag === "Unchanged") {

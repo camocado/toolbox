@@ -7,7 +7,6 @@ import * as Option from "effect/Option";
 import * as Flag from "effect/cli/Flag";
 import * as Model from "../../../repo/Model.ts";
 import * as Packages from "../../../repo/Packages.ts";
-import * as Repo from "../../../repo/Repo.ts";
 import * as RepoError from "../../../repo/RepoError.ts";
 import * as Settings from "../../../repo/Settings.ts";
 import * as Workspaces from "../../../repo/Workspaces.ts";
@@ -189,7 +188,7 @@ export const folderFlag = Flag.String("folder").pipe(
  * @internal
  */
 export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option<string>) {
-  const folders = yield* (yield* Repo.Repo).newPackageFolders;
+  const folders = yield* Workspaces.newPackageFolders;
   const [only, ...others] = folders;
   if (Option.isSome(provided) && only !== undefined) {
     const folder = Workspaces.trimmed(provided.value);

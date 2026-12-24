@@ -33,7 +33,7 @@ import * as Settings from "./internal/settings.ts";
  * file, or for `init`, that it isn't inside another Repo. Loading first would
  * fail on the Repo's tools instead, which isn't what is wrong.
  */
-export const make = <E, R>(repo: Layer.Layer<Repo.Repo, E, R>) =>
+export const make = <E, R>(repo: Layer.Layer<Repo.Services, E, R>) =>
   Command.make("rk").pipe(
     // Before its commands are added, so it holds only for `rk` with none given.
     Settings.required,

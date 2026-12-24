@@ -10,7 +10,8 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Model from "../repo/Model.ts";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
+import * as RepoDependencies from "../repo/internal/repoDependencies.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Choices from "./internal/choices.ts";
 import * as Errors from "./Errors.ts";
@@ -107,7 +108,6 @@ export const add = Command.make(
   (options) =>
     Effect.gen(function* () {
       const field = yield* fieldOf(options);
-      const repo = yield* Repo.Repo;
       const target = yield* Arguments.chooseTarget({
         provided: options.target,
         message: "Which package gains the dependency?",
@@ -116,14 +116,12 @@ export const add = Command.make(
         provided: options.dependency,
         param: Arguments.dependencyArgument,
         message: `Which package does ${target} depend on?`,
-        choices: repo.addableDependencies({ target, field }),
+        choices: RepoDependencies.addChoices({ target, field }),
         what: `packages with exports or bin that ${target} doesn't ${field === undefined ? "already list" : `list in ${field}`}`,
       });
-      const plan = yield* repo.planAddDependency({
-        target,
-        dependency,
-        field,
+      const plan = yield* PlanTools.queueAfter(Plan.addDependency({ target, dependency, field }), {
         install: options.install,
+        relinks: PlanTools.whenChanged,
       });
       const outcome = yield* (yield* Draft.Draft).commit;
       return DepAddResult.make({

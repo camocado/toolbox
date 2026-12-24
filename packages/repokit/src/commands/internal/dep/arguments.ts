@@ -2,7 +2,7 @@ import type * as Option from "effect/Option";
 import * as Argument from "effect/cli/Argument";
 import * as Flag from "effect/cli/Flag";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../../repo/Repo.ts";
+import * as Packages from "../../../repo/Packages.ts";
 import * as Workspaces from "../../../repo/Workspaces.ts";
 import * as Choices from "../choices.ts";
 import * as Effect from "effect/Effect";
@@ -50,11 +50,10 @@ export const chooseTarget = Effect.fnUntraced(function* (options: {
   /** The question shown at the prompt. */
   readonly message: string;
 }) {
-  const repo = yield* Repo.Repo;
   return yield* Choices.choosePackage({
     ...options,
     param: targetArgument,
-    choices: repo.dependencyTargets,
+    choices: Packages.targetPackages,
     what: `packages in ${Workspaces.WHERE_WITH_APPS}`,
   });
 });

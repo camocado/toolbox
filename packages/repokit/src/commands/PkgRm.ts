@@ -9,8 +9,10 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as Members from "../repo/Members.ts";
+import * as Packages from "../repo/Packages.ts";
 import * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Output from "@camocado/clikit/Output";
 import * as PlanOutput from "./internal/planOutput.ts";
@@ -67,23 +69,24 @@ export const rm = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
+      const { root } = yield* Members.Members;
       const draft = yield* Draft.Draft;
       const path = yield* Path.Path;
       const name = yield* Choices.choosePackage({
         provided: options.name,
         param: Options.nameArgument,
         message: "Which package?",
-        choices: repo.removablePackages,
+        choices: Packages.managedPackages,
         what: Choices.managed("removable packages"),
       });
 
       // Planned before asking, so a "yes" is never followed by a refusal.
-      const plan = yield* repo
-        .planRemove({ name, install: options.install })
-        .pipe(Choices.listingAvailable(repo.removablePackages));
+      const plan = yield* PlanTools.queueAfter(Plan.remove({ name }), {
+        install: options.install,
+        relinks: PlanTools.always,
+      }).pipe(Choices.listingAvailable(Packages.managedPackages));
       const target = { packageName: plan.packageName, packagePath: plan.packagePath };
-      const message = `Delete ${plan.packageName} (${path.relative(repo.root, plan.packagePath)})${plan.unlinked ? " and its entry in the root's devDependencies" : ""}?`;
+      const message = `Delete ${plan.packageName} (${path.relative(root, plan.packagePath)})${plan.unlinked ? " and its entry in the root's devDependencies" : ""}?`;
       const confirmed = yield* Confirmation.confirm({
         question: Ask.Confirm,
         provided: options.autoConfirm,

@@ -6,8 +6,8 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
-import type * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as Plan from "../repo/Plan.ts";
+import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
 import * as Passed from "./internal/passed.ts";
@@ -30,12 +30,20 @@ export const text = Effect.fnUntraced(function* (
   ];
 });
 
+/**
+ * `Plan.check` over the Repo as the run has left it, with the tools that follow
+ * its fixes queued to run once the Draft is committed.
+ */
+export const checkPackages = PlanTools.queueAfter(Plan.check(), {
+  install: true,
+  relinks: ({ relinks }) => relinks,
+});
+
 /** The `pkg check` command. */
 export const check = Command.make("check", { fix: Check.flag }, () =>
   Effect.gen(function* () {
-    const repo = yield* Repo.Repo;
     const draft = yield* Draft.Draft;
-    const checked = yield* repo.check;
+    const checked = yield* checkPackages;
     return { ...(yield* draft.commit), checked };
   }).pipe(
     RepoError.draftFailed,

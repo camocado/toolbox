@@ -7,8 +7,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Style from "@camocado/clikit/Style";
+import * as Members from "../../repo/Members.ts";
 import * as PlanTools from "../../repo/PlanTools.ts";
-import * as Repo from "../../repo/Repo.ts";
 
 /**
  * How text shows a Result: styled by meaning, with paths relative to the Repo root.
@@ -28,18 +28,17 @@ export interface Show {
 }
 
 /** @internal */
-export const show: Effect.Effect<Show, never, Style.Style | Repo.Repo | Path.Path> = Effect.gen(
-  function* () {
+export const show: Effect.Effect<Show, never, Style.Style | Members.Members | Path.Path> =
+  Effect.gen(function* () {
     const style = yield* Style.Style;
-    const { root } = yield* Repo.Repo;
+    const { root } = yield* Members.Members;
     const path = yield* Path.Path;
     return {
       style,
       path: (absolute) => style.code(path.relative(root, absolute)),
       tag: (word, meaning) => `[${style[meaning](word)}]`,
     };
-  },
-);
+  });
 
 /**
  * The text of a deletion declined at its confirmation.
