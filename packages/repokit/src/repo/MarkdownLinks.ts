@@ -13,10 +13,10 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as BuildConfig from "./internal/buildConfig.ts";
-import * as FileKinds from "./internal/fileKinds.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
 import * as Packages from "./Packages.ts";
+import * as Skills from "./Skills.ts";
 
 /**
  * What `check` covered.
@@ -135,9 +135,7 @@ export const check = Effect.fn("MarkdownLinks.check")(function* (options: {
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const files = yield* git.files;
-  const markdown = files.filter(
-    (file) => FileKinds.isMarkdown(file) && !FileKinds.isInSkills(file),
-  );
+  const markdown = files.filter((file) => Markdown.isFile(file) && !Skills.isInFolder(file));
   // Before the packages are listed, which runs the package manager.
   if (markdown.length === 0) {
     return { checked: 0 } satisfies Checked;

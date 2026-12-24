@@ -13,9 +13,9 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Clean from "./Clean.ts";
-import * as FileKinds from "./internal/fileKinds.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
+import * as Skills from "./Skills.ts";
 
 const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
 
@@ -59,20 +59,15 @@ interface Doc {
   readonly pointers: Markdown.Pointers;
 }
 
-/** Each skill named is in one of `folders`, absolute; unchecked when there are none. */
+/** Each skill named is in the Repo. */
 const checkSkills = Effect.fnUntraced(function* (options: {
-  readonly folders: ReadonlyArray<string>;
+  readonly root: string;
   readonly doc: Doc;
 }) {
-  const { folders, doc } = options;
-  const draft = yield* Draft.Draft;
+  const { root, doc } = options;
   const findings = yield* Findings.Findings;
-  const path = yield* Path.Path;
-  for (const name of folders.length === 0 ? [] : doc.pointers.skills) {
-    const found = yield* Effect.findFirst(folders, (folder) =>
-      draft.exists(path.join(folder, name, "SKILL.md")),
-    );
-    if (Option.isNone(found)) {
+  for (const name of doc.pointers.skills) {
+    if (!(yield* Skills.has({ root, name }))) {
       yield* findings.report({
         location: doc.location,
         problem: `names the skill [[${name}]], which doesn't exist`,
@@ -127,7 +122,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
         const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
         return isLinked ? [] : [`./${first}/`];
       }
-      return !FileKinds.isMarkdown(first) || first === AiDocsRouter.FILE || linked.includes(target)
+      return !Markdown.isFile(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
@@ -161,10 +156,9 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
   }
 
   const files = yield* git.files;
-  const docs = files.filter(FileKinds.isMarkdown).filter(isAiDoc);
-  const folders = yield* Effect.filter(FileKinds.SKILL_FOLDERS.map(inRoot), (folder) =>
-    draft.exists(folder),
-  );
+  const docs = files.filter(Markdown.isFile).filter(isAiDoc);
+  // A Repo that keeps no skills may name those its agents have installed elsewhere.
+  const keepsSkills = yield* Skills.hasFolder(root);
   for (const file of docs) {
     const location = inRoot(file);
     const text = yield* draft.readFileString(location);
@@ -174,7 +168,9 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
       text,
       pointers: Markdown.pointersIn(text),
     };
-    yield* checkSkills({ folders, doc });
+    if (keepsSkills) {
+      yield* checkSkills({ root, doc });
+    }
     if (path.basename(location) === AiDocsRouter.FILE) {
       yield* checkRouter({ doc, files: files.map(inRoot) });
     }

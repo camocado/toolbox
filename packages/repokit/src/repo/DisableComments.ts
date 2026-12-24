@@ -9,7 +9,7 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
-import * as FileKinds from "./internal/fileKinds.ts";
+import * as Skills from "./Skills.ts";
 import * as SourceComments from "./SourceComments.ts";
 
 /**
@@ -77,9 +77,7 @@ export const check = Effect.fn("DisableComments.check")(function* (options: {
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const sourceComments = yield* SourceComments.SourceComments;
-  const files = (yield* git.files).filter(
-    (file) => SOURCE.test(file) && !FileKinds.isInSkills(file),
-  );
+  const files = (yield* git.files).filter((file) => SOURCE.test(file) && !Skills.isInFolder(file));
   // Before the parser is loaded, which only a Repo with source needs installed.
   if (files.length === 0) {
     return { checked: 0 } satisfies Checked;

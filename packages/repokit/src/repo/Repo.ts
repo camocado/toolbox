@@ -28,7 +28,6 @@ import * as Clean from "./Clean.ts";
 import * as Declarations from "./Declarations.ts";
 import * as DisableComments from "./DisableComments.ts";
 import * as Examples from "./Examples.ts";
-import * as FileKinds from "./internal/fileKinds.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
@@ -40,6 +39,7 @@ import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import type * as Settings from "./Settings.ts";
 import * as TsCompiler from "./TsCompiler.ts";
 import * as SourceComments from "./SourceComments.ts";
+import * as Skills from "./Skills.ts";
 import * as Starters from "./Starters.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
@@ -76,10 +76,7 @@ export interface Service {
     LoadError,
     Draft.Draft
   >;
-  /**
-   * Whether the skill `name` is in the Repo, in `.agents/skills/` or
-   * `.claude/skills/`. A skill installed for the user, outside it, isn't seen.
-   */
+  /** `Skills.has`. */
   readonly hasSkill: (
     name: string,
   ) => Effect.Effect<boolean, PlatformError.PlatformError, Draft.Draft>;
@@ -331,16 +328,7 @@ const make = Effect.gen(function* () {
       Effect.map((member) => TsCompiler.listed(member.json)),
       Effect.withSpan("Repo.listedCompiler"),
     ),
-    hasSkill: Effect.fnUntraced(function* (name) {
-      const draft = yield* Draft.Draft;
-      for (const folder of FileKinds.SKILL_FOLDERS) {
-        // Its SKILL.md, so a link left pointing at nothing doesn't count.
-        if (yield* draft.exists(path.join(root, folder, name, "SKILL.md"))) {
-          return true;
-        }
-      }
-      return false;
-    }),
+    hasSkill: (name) => inRepo(Skills.has({ root, name })),
     missingTools: (tools) =>
       TsCompiler.missing({ root, tools }).pipe(Effect.provideContext(context)),
     privatePackages: inRepo(Packages.privatePackages),

@@ -9,7 +9,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Members from "../Members.ts";
 import type * as Packages from "../Packages.ts";
-import * as FileKinds from "./fileKinds.ts";
+import * as Skills from "../Skills.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
@@ -20,7 +20,7 @@ const wholeName = (name: string) => new RegExp(`${escapeRegExp(name)}(?![\\w-])`
  * Whether a tool writes a file, from the root: the Repo's lockfile, which the install
  * writes, and skills, which may be held to a hash of what they were copied from.
  */
-const isWrittenByTool = (file: string) => file === "pnpm-lock.yaml" || FileKinds.isInSkills(file);
+const isWrittenByTool = (file: string) => file === "pnpm-lock.yaml" || Skills.isInFolder(file);
 
 /**
  * Whether a file's bytes are text: a NUL is in none, and reading bytes that aren't UTF-8 as
