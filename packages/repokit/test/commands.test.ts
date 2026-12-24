@@ -79,16 +79,20 @@ type Unprinted = {
 export const unprinted: [Unprinted] extends [never] ? "none" : Unprinted = "none";
 export const found: "HasDependents" extends keyof Errors ? true : false = true;
 
-/** What `rk` can fail with over the services it is run with. */
+/** What the Repo's services fail with as they load, and `rk` over them. */
 type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
 type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
 type Unnamed = Extract<Failure, PlatformError.PlatformError>;
 
 /**
- * Type-level: no command, and no service that loads with the Repo, leaves rk a
- * `PlatformError`, which the runtime would print as a stack trace. One that
- * does fails `vpr check` here until `RepoError.fromPlatformError` names it. The
+ * Type-level: a `PlatformError` that a command, or a service that loads with
+ * the Repo, leaves rk with is one the runtime would print as a stack trace. It
+ * fails `vpr check` here until `RepoError.fromPlatformError` names it. The
  * second line fails if the services ever stop giving `Rk.make` one to name.
+ *
+ * It can't see one whose type TypeScript has merged into `YieldableError`,
+ * which `PlatformError` extends and `Draft.commit` fails with, as in a ternary
+ * between an effect that fails with each.
  */
 export const unnamed: [Unnamed] extends [never] ? "none" : Unnamed = "none";
 export const loadFails: PlatformError.PlatformError extends LoadFailure ? true : false = true;
@@ -7862,33 +7866,6 @@ layer(NodeServices.layer)((it) => {
         );
       }),
     );
-
-    it.effect.each([
-      {
-        failure: "names no path",
-        error: PlatformError.systemError({
-          _tag: "Unknown",
-          module: "FileSystem",
-          method: "readFile",
-        }),
-      },
-      {
-        failure: "rejects an argument",
-        error: PlatformError.badArgument({ module: "FileSystem", method: "readFile" }),
-      },
-    ])("by a platform error that $failure is a defect", ({ error }) =>
-      Effect.gen(function* () {
-        const { repo } = yield* inMemory();
-        const failing: Layer.Layer<Services.Services, PlatformError.PlatformError> = Effect.fail(
-          error,
-        ).pipe(Layer.effectContext);
-        const exit = yield* runIn({ ...repo, layer: failing }, ["pkg", "check"]).pipe(
-          Effect.provideService(FileSystem.FileSystem, repo.disk),
-          Effect.exit,
-        );
-        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
-      }),
-    );
   });
 
   describe("a disk that refuses", () => {
@@ -7974,6 +7951,36 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.stdout).toBe("");
           expect(outcome.stderr).toContain(`ERROR\n  ${fails}`);
         }),
+    );
+
+    it.effect.each([
+      {
+        failure: "names no path",
+        error: PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "readFile",
+        }),
+      },
+      {
+        failure: "is a rejected argument",
+        error: PlatformError.badArgument({ module: "FileSystem", method: "readFile" }),
+      },
+    ])("something while the Repo loads is a defect, when the error $failure", ({ error }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const disk = FileSystem.make({ ...repo.disk, readFile: () => Effect.fail(error) });
+        const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+        const layer = Services.layer({ templatesDir }).pipe(
+          Layer.provide(Layer.succeed(FileSystem.FileSystem, disk)),
+          Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
+        );
+        const exit = yield* runIn({ ...repo, layer }, ["pkg", "check"]).pipe(
+          Effect.provideService(FileSystem.FileSystem, repo.disk),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
+      }),
     );
 
     it.effect("to find the templates repokit ships fails naming their folder", () =>

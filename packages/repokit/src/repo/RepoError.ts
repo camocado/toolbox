@@ -8,8 +8,10 @@
  */
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Filter from "effect/Filter";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as Settings from "./Settings.ts";
@@ -510,6 +512,22 @@ const OPERATIONS: Readonly<Record<string, string>> = {
   writeFile: "write",
 };
 
+const platformError = Filter.instanceOf(PlatformError.PlatformError);
+
+/** The failure `error` becomes, or the defect when there is no path to name. */
+const reasonFor = (error: PlatformError.PlatformError) => {
+  const { reason } = error;
+  return reason._tag === "BadArgument" || typeof reason.pathOrDescriptor !== "string"
+    ? Cause.makeDieReason(error)
+    : Cause.makeFailReason(
+        FileSystemFailed.make({
+          operation: OPERATIONS[reason.method] ?? reason.method,
+          path: reason.pathOrDescriptor,
+          cause: error,
+        }),
+      );
+};
+
 /**
  * Turns Effect's `PlatformError` into `FileSystemFailed`, which Effect prints,
  * naming what was being done, and to which path, as the error has them.
@@ -528,29 +546,20 @@ const OPERATIONS: Readonly<Record<string, string>> = {
  * something nobody foresaw. Any other failure passes through.
  */
 export const fromPlatformError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.catchCause(effect, (cause) =>
-    Effect.failCause(cause).pipe(
-      Effect.catchIf(
-        (error): error is Extract<E, PlatformError.PlatformError> =>
-          PlatformError.isPlatformError(error),
-        (error) => {
-          const { reason } = error;
-          const named =
-            reason._tag === "BadArgument" || typeof reason.pathOrDescriptor !== "string"
-              ? Cause.die(error)
-              : Cause.fail(
-                  FileSystemFailed.make({
-                    operation: OPERATIONS[reason.method] ?? reason.method,
-                    path: reason.pathOrDescriptor,
-                    cause: error,
-                  }),
-                );
-          // The cause holds the trace to where it failed, which a new one starts without.
-          return named.pipe(Cause.annotate(Cause.annotations(cause)), Effect.failCause);
-        },
-      ),
-    ),
-  );
+  Effect.catchCause(effect, (cause) => {
+    const reasons = cause.reasons.map((reason) => {
+      if (!Cause.isFailReason(reason)) return reason;
+      const converted = Result.match(platformError(reason.error), {
+        onSuccess: reasonFor,
+        onFailure: Cause.makeFailReason,
+      });
+      // The annotations hold the trace to where it failed, which a new reason starts without.
+      return converted.annotate(Cause.reasonAnnotations(reason));
+    });
+    return Effect.failCause(
+      Cause.fromReasons<Exclude<E, PlatformError.PlatformError> | FileSystemFailed>(reasons),
+    );
+  });
 
 /**
  * The Repo's compiler isn't installed, so a command that writes a public
