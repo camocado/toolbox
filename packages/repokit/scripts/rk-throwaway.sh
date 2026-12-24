@@ -14,12 +14,21 @@ if [ "${1-}" = --before ]; then
 fi
 
 repokit=$(cd "$(dirname "$0")/.." && pwd -P)
+root=$(cd "$repokit/../.." && pwd -P)
 cd "$repokit"
 # Vite+'s own node reads the root package.json before it starts Node, so with an unreadable one it
 # would fail before rk starts. rk runs on the Node behind it instead.
 node=$(node -p process.execPath)
 
-tmp=$(mktemp -d "${TMPDIR:-/tmp}/rk-throwaway-XXXXXX")
+# In this Repo, rk would find its settings file from the throwaway one, and --fix would change it.
+temp=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+case $temp/ in
+  "$root"/*)
+    echo "rk wasn't run: the temp folder, $temp, is inside this Repo. Set TMPDIR to one outside it" >&2
+    exit 1
+    ;;
+esac
+tmp=$(mktemp -d "$temp/rk-throwaway-XXXXXX")
 cleanup() {
   cd /
   # Nothing in a folder made unreadable can be removed until it is readable again.
@@ -47,7 +56,7 @@ cp -R bin dist templates package.json "$install"
     // The pnpm this Repo has installed, so none is looked up online.
     devEngines: { packageManager: { ...devEngines.packageManager, onFail: "ignore" } },
   });
-' "$repokit/../../package.json" >"$repo/package.json"
+' "$root/package.json" >"$repo/package.json"
 cd "$repo"
 printf 'packages:\n  - packages/*\n' >pnpm-workspace.yaml
 printf 'node_modules/\n' >.gitignore

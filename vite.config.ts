@@ -23,7 +23,7 @@ export default defineConfig({
       // instead of attaching a TTY, so prompts print and then exit immediately.
       rk: { command: "rk", cache: false },
       // The built rk in a throwaway Repo, to look at: ai-docs/TESTING.md says when.
-      // The build's log goes to stderr, so stdout holds only what the script shows.
+      // The build's log goes to stderr, apart from what the script shows.
       "rk:throwaway": {
         command: "vp run build >&2 && sh packages/repokit/scripts/rk-throwaway.sh",
         cache: false,

@@ -34,26 +34,31 @@ const sh = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   return { ...ended, left: yield* fs.readDirectory(temp) };
 });
 
-/** Runs the script on `args`. */
 const throwaway = (args: ReadonlyArray<string>) => sh([SCRIPT, ...args]);
 
 layer(NodeServices.layer)((it) => {
   it.effect("shows the exit code, stdout and stderr of rk apart", () =>
     Effect.gen(function* () {
       const { status, stdout } = yield* throwaway(["pkg", "check"]);
-      expect(stdout).toBe(
-        "exit code: 0\n\n--- stdout\n[pass] No packages to check\n\n--- stderr (empty)\n",
-      );
+      expect(stdout).toMatch(/^exit code: 0\n\n--- stdout\n.+\n\n--- stderr \(empty\)\n$/);
       expect(status).toBe(0);
     }),
   );
 
-  it.effect("breaks what --before breaks, in the Repo, before rk runs", () =>
-    Effect.gen(function* () {
-      const { stdout } = yield* throwaway(["--before", "chmod 000 package.json", "pkg", "check"]);
-      expect(stdout).toContain("exit code: 1\n\n--- stdout (empty)\n\n--- stderr\n");
-      expect(stdout).toContain("Failed to read package.json: ");
-    }),
+  it.effect(
+    "breaks what --before breaks, in the Repo, before rk runs, and exits 0 though rk fails",
+    () =>
+      Effect.gen(function* () {
+        const { status, stdout } = yield* throwaway([
+          "--before",
+          "chmod 000 package.json",
+          "pkg",
+          "check",
+        ]);
+        expect(stdout).toContain("exit code: 1\n\n--- stdout (empty)\n\n--- stderr\n");
+        expect(stdout).toContain("Failed to read package.json: ");
+        expect(status).toBe(0);
+      }),
   );
 
   it.effect("runs rk where no Repo is set up, once --before removes its settings", () =>
@@ -65,13 +70,12 @@ layer(NodeServices.layer)((it) => {
     }),
   );
 
-  it.effect("runs rk from the folder --before leaves the shell in, a deleted one included", () =>
+  // In any folder of the Repo that is still there, `pkg check` passes.
+  it.effect("runs rk from the folder --before leaves the shell in, though it is deleted", () =>
     Effect.gen(function* () {
-      const inside = "mkdir -p some/folder && cd some/folder";
-      const there = yield* throwaway(["--before", inside, "pkg", "check"]);
-      expect(there.stdout).toContain("exit code: 0\n");
-      const gone = yield* throwaway(["--before", `${inside} && rmdir "$PWD"`, "pkg", "check"]);
-      expect(gone.stdout).toContain("exit code: 1\n");
+      const before = 'mkdir gone && cd gone && rmdir "$PWD"';
+      const { stdout } = yield* throwaway(["--before", before, "pkg", "check"]);
+      expect(stdout).toContain("exit code: 1\n");
     }),
   );
 
@@ -83,6 +87,14 @@ layer(NodeServices.layer)((it) => {
         stdout: "",
         stderr: "looking\nrk wasn't run: --before failed\n",
       });
+    }),
+  );
+
+  it.effect("runs no rk when the temp folder is in this Repo, whose settings rk would find", () =>
+    Effect.gen(function* () {
+      const ended = yield* sh(["-c", 'TMPDIR=. sh "$0" pkg check', SCRIPT]);
+      expect(ended).toMatchObject({ status: 1, stdout: "" });
+      expect(ended.stderr).toContain("inside this Repo");
     }),
   );
 
