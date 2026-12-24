@@ -64,7 +64,7 @@ rk init --private-scope @acme --public-scope @acme-public
 | --- | --- |
 | `rk pkg add @acme/widget --kind library --visibility private` | Creates a package, a Library or a CLI, with its config, a README to fill in, and a Starter's source and tests |
 | `rk dep add @acme/widget @acme/core` | Has one package depend on another |
-| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core`, in every package that depends on it too |
+| `rk pkg make-public @acme/core --dry-run` | Shows what making a package publishable to npm would change. Without `--dry-run` it does it, renaming the package into the Public scope as `@acme-public/core` in every text file git doesn't ignore, but for `pnpm-lock.yaml` and the skills in `.agents/skills/` and `.claude/skills/` |
 | `rk pkg check --fix` | Fixes what can be worked out in every package, and lists what needs a decision |
 | `rk dts check` | Lists the errors in the `.d.ts` files your public Libraries ship, such as a public type that names an `@internal` one |
 | `rk md check` | Lists the links and images in the Repo's Markdown that lead nowhere. It needs no AI docs |
