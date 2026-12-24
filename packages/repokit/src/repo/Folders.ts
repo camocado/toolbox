@@ -16,8 +16,9 @@ export const AREA_AI_DOCS = "_ai-docs";
 export const ADRS = "_adrs";
 
 /**
- * The folders `ai-doc clean` empties, in `ai-docs/` and in each area, each by
- * the name of the flag that chooses it.
+ * The folders whose files only pass through: every area gets each of them, git
+ * keeps nothing in an area's, and `ai-doc clean` empties them there and in
+ * `ai-docs/`, each by the name of the flag that chooses it.
  */
 export const EMPTIED = { inbox: "_inbox", outbox: "_outbox", tmp: "_tmp" } as const;
 

@@ -34,6 +34,8 @@ const unlocated = /^error (TS\d+): (.*)$/;
 /**
  * The errors in `output`, the compiler's report under `--pretty false`, in
  * its order. One naming no file is put on `project`.
+ *
+ * @internal
  */
 export const errorsIn = (options: {
   readonly output: string;
@@ -74,6 +76,9 @@ export interface Report {
   readonly errors: ReadonlyArray<CompilerError>;
 }
 
+/** What a failed write in the system's own temporary folder is named by: its path says nothing. */
+const SYSTEM_TEMP = "the system's temp folder";
+
 /** The compiler failed and named no error, so it isn't one it found. */
 const failedSilently = ({ exitCode, errors }: Report) => exitCode !== 0 && errors.length === 0;
 
@@ -103,23 +108,27 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
-  /** Names a failed write by its path, but in the system's temp folder, where the path says nothing. */
-  const writing = (file: string) =>
-    fileSystemFailed({
-      operation: "write",
-      path: directory === undefined ? "the system's temp folder" : file,
-    });
-  // Resolved in the system's, as the compiler reports it: on macOS that is behind a symlink.
-  const folder = yield* (
+  const temp =
     directory === undefined
-      ? Effect.flatMap(fs.makeTempDirectoryScoped({ prefix }), fs.realPath)
-      : fs.makeTempDirectoryScoped({ directory, prefix })
-  ).pipe(writing(directory ?? ""));
+      ? {
+          // Resolved, as the compiler reports it: on macOS the temp folder is behind a symlink.
+          make: Effect.flatMap(fs.makeTempDirectoryScoped({ prefix }), fs.realPath),
+          where: SYSTEM_TEMP,
+          named: () => SYSTEM_TEMP,
+        }
+      : {
+          make: fs.makeTempDirectoryScoped({ directory, prefix }),
+          where: directory,
+          named: (file: string) => file,
+        };
+  const folder = yield* temp.make.pipe(fileSystemFailed({ operation: "write", path: temp.where }));
   const project = path.join(folder, "tsconfig.json");
   const texts = { ...options.files, "tsconfig.json": JSON.stringify(options.tsconfig, null, 2) };
   for (const [name, text] of Object.entries(texts)) {
     const file = path.join(folder, name);
-    yield* fs.writeFileString(file, text).pipe(writing(file));
+    yield* fs
+      .writeFileString(file, text)
+      .pipe(fileSystemFailed({ operation: "write", path: temp.named(file) }));
   }
   const { output, exitCode } = yield* toolchain.exec([
     ...compiler,

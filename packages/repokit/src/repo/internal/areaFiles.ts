@@ -17,7 +17,10 @@ const titleOf = (name: Model.AreaName) =>
   `${name.charAt(0).toUpperCase()}${name.slice(1).replaceAll("-", " ")}`;
 
 /** What every area has beside its AI docs, by name: `work/`'s glossary says what each is for. */
-const AREA_FOLDERS = "`_inbox/`, `_outbox/` and `_tmp/`";
+const AREA_FOLDERS = Object.values(Folders.EMPTIED)
+  .map((folder) => `\`${folder}/\``)
+  .join(", ")
+  .replace(/, (?=[^,]*$)/, " and ");
 
 /**
  * The router of `work/` itself, which the first area's entry is added to. It

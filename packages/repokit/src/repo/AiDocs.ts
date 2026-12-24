@@ -57,15 +57,15 @@ interface Doc {
   readonly pointers: Markdown.Pointers;
 }
 
-/** Each skill named is in the Repo. */
+/** Each skill named is in one of `folders`, absolute. */
 const checkSkills = Effect.fnUntraced(function* (options: {
-  readonly root: string;
+  readonly folders: ReadonlyArray<string>;
   readonly doc: Doc;
 }) {
-  const { root, doc } = options;
+  const { folders, doc } = options;
   const findings = yield* Findings.Findings;
   for (const name of doc.pointers.skills) {
-    if (!(yield* Skills.has({ root, name }))) {
+    if (!(yield* Skills.isIn({ folders, name }))) {
       yield* findings.report({
         location: doc.location,
         problem: `names the skill [[${name}]], which doesn't exist`,
@@ -155,8 +155,7 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
 
   const files = yield* git.files;
   const docs = files.filter(Markdown.isFile).filter(isAiDoc);
-  // In a Repo with no folder for skills, the names go unchecked.
-  const keepsSkills = yield* Skills.hasFolder(root);
+  const skillFolders = yield* Skills.folders(root);
   for (const file of docs) {
     const location = inRoot(file);
     const text = yield* draft.readFileString(location);
@@ -166,8 +165,9 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
       text,
       pointers: Markdown.pointersIn(text),
     };
-    if (keepsSkills) {
-      yield* checkSkills({ root, doc });
+    // In a Repo with no folder for skills, the names go unchecked.
+    if (skillFolders.length > 0) {
+      yield* checkSkills({ folders: skillFolders, doc });
     }
     if (path.basename(location) === AiDocsRouter.FILE) {
       yield* checkRouter({ doc, files: files.map(inRoot) });

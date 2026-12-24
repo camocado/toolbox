@@ -52,7 +52,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   return Templates.of({
     starter: (kind) =>
       Starters.read(path.join(dir, "starters", kind)).pipe(Effect.provideContext(context)),
-    build: Effect.fnUntraced(function* (file) {
+    build: Effect.fn("Templates.build")(function* (file) {
       const draft = yield* Draft.Draft;
       return yield* draft.readFileString(path.join(dir, "build", file));
     }),

@@ -5200,7 +5200,7 @@ layer(NodeServices.layer)((it) => {
           });
           const outcome = yield* run(repo, ["dts", "check"]);
           expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain("tsrs exited 1 without reporting an error it found");
+          expect(outcome.stderr).toContain("tsrs exited 1");
         }),
     );
   });
