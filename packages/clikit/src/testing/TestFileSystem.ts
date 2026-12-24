@@ -22,20 +22,33 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as Paths from "../internal/paths.ts";
 
+/** Why a use of a path fails, which decides the error it gives. */
+type Refusal =
+  | {
+      /** Why it fails, as `PlatformError` has it, such as `"PermissionDenied"`. */
+      readonly reason: PlatformError.SystemErrorTag;
+      /** Whether the error names the path, as it does unless given. */
+      readonly namesPath?: boolean;
+    }
+  | {
+      /** It fails as a rejected argument, whose error has no path to name. */
+      readonly reason: PlatformError.BadArgument["_tag"];
+      /** Never given, as there is no path to leave out. */
+      readonly namesPath?: never;
+    };
+
 /**
  * A failure to force on the files in memory.
  *
  * @category models
  * @since 1.0.0
  */
-export interface Failure {
+export type Failure = Refusal & {
   /** The absolute path whose next use fails. */
   readonly path: string;
-  /** Why it fails, as `PlatformError` has it, such as `"PermissionDenied"`. */
-  readonly reason: PlatformError.SystemErrorTag;
   /** The one use that fails, a read of the file or a write to it, or any use unless given. */
   readonly method?: "readFile" | "writeFile";
-}
+};
 
 /**
  * What a test does to the files in memory that a program can't.
@@ -127,7 +140,7 @@ const infoOf = (entry: Entry): FileSystem.File.Info => ({
   birthtime: Option.none(),
 });
 
-const because = (reason: Reason) => Effect.fail(reason);
+const because = (reason: Reason) => Effect.fail<Refusal>({ reason });
 
 const unsupported = (what: string) => new Error(`TestFileSystem doesn't support ${what}`);
 
@@ -140,12 +153,12 @@ const absolute = (path: string) =>
 const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const root = emptyDirectory();
   /** The failure each path is set to have, by the path as `pathOf` writes it. */
-  const failures = new Map<string, Omit<Failure, "path">>();
+  const failures = new Map<string, Failure>();
   let temporaries = 0;
 
   const lookUp = Effect.fnUntraced(function* (
     names: ReadonlyArray<string>,
-  ): Effect.fn.Return<Entry, Reason> {
+  ): Effect.fn.Return<Entry, Refusal> {
     let entry: Entry = root;
     for (const name of names) {
       if (entry._tag === "File") return yield* because("BadResource");
@@ -174,20 +187,20 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
 
   /**
    * One use of `path` by `method`: `use` gets the names down to it, and fails
-   * with the reason alone, which becomes the error Effect's `FileSystem` gives.
+   * with a `Refusal`, which becomes the error Effect's `FileSystem` gives.
    * It isn't called when the path was set to fail, or can't be followed.
    */
   const at = <A>(
     method: keyof FileSystem.FileSystem,
     path: string,
-    use: (names: ReadonlyArray<string>) => Effect.Effect<A, Reason>,
+    use: (names: ReadonlyArray<string>) => Effect.Effect<A, Refusal>,
   ) =>
     Effect.gen(function* () {
       const { names, stepsFrom } = yield* absolute(path);
       const forced = failures.get(pathOf(names));
       if (forced !== undefined && (forced.method ?? method) === method) {
         failures.delete(pathOf(names));
-        return yield* because(forced.reason);
+        return yield* Effect.fail(forced);
       }
       if (!BY_TEXT.has(method)) {
         yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
@@ -196,13 +209,15 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
       }
       return yield* use(names);
     }).pipe(
-      Effect.mapError((reason) =>
-        PlatformError.systemError({
-          _tag: reason,
-          module: "FileSystem",
-          method,
-          pathOrDescriptor: path,
-        }),
+      Effect.mapError(({ reason, namesPath = true }) =>
+        reason === "BadArgument"
+          ? PlatformError.badArgument({ module: "FileSystem", method })
+          : PlatformError.systemError({
+              _tag: reason,
+              module: "FileSystem",
+              method,
+              pathOrDescriptor: namesPath ? path : undefined,
+            }),
       ),
     );
 
@@ -217,7 +232,7 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
   /** Makes every directory down to the last of `names` that isn't there. */
   const makeAll = Effect.fnUntraced(function* (
     names: ReadonlyArray<string>,
-  ): Effect.fn.Return<void, Reason> {
+  ): Effect.fn.Return<void, Refusal> {
     let directory = root;
     for (const [index, name] of names.entries()) {
       const next = directory.entries.get(name) ?? emptyDirectory();
@@ -352,8 +367,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     { concurrency: 1, discard: true },
   ).pipe(Effect.orDie);
 
-  const failNext = Effect.fn("TestFileSystem.failNext")(function* ({ path, ...failure }: Failure) {
-    failures.set(pathOf((yield* absolute(path)).names), failure);
+  const failNext = Effect.fn("TestFileSystem.failNext")(function* (failure: Failure) {
+    failures.set(pathOf((yield* absolute(failure.path)).names), failure);
   });
 
   return Context.make(FileSystem.FileSystem, fs).pipe(Context.add(TestFileSystem, { failNext }));
@@ -410,6 +425,12 @@ export const layer = (options: {
  * Makes the next use of `path` fail with `reason`, whichever method uses it, or
  * the next by `method` alone. The one after works again.
  *
+ * **Details**
+ *
+ * The error names the method that was used, and the path unless `namesPath` is
+ * `false`. The reason `"BadArgument"` gives a rejected argument, as Node does for
+ * a path with a NUL in it, and that names no path either.
+ *
  * **Gotchas**
  *
  * A use is any read or write of that path itself, `exists` included, and not of
@@ -428,6 +449,28 @@ export const layer = (options: {
  *   const fs = yield* FileSystem.FileSystem
  *   yield* TestFileSystem.failNext({ path: "/repo/README.md", reason: "PermissionDenied" })
  *   return yield* fs.readFileString("/repo/README.md") // fails with PermissionDenied
+ * })
+ * ```
+ *
+ * **Example** (An error that names no path, and a rejected argument)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as FileSystem from "effect/FileSystem"
+ * import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem"
+ *
+ * const path = "/repo/README.md"
+ *
+ * const pathless = Effect.gen(function* () {
+ *   const fs = yield* FileSystem.FileSystem
+ *   yield* TestFileSystem.failNext({ path, reason: "Unknown", namesPath: false })
+ *   return yield* fs.readFileString(path) // fails with Unknown, naming no path
+ * })
+ *
+ * const rejected = Effect.gen(function* () {
+ *   const fs = yield* FileSystem.FileSystem
+ *   yield* TestFileSystem.failNext({ path, reason: "BadArgument" })
+ *   return yield* fs.readFileString(path) // fails with BadArgument
  * })
  * ```
  *

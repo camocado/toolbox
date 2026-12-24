@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import type * as PlatformError from "effect/PlatformError";
+import * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
@@ -514,6 +514,30 @@ layer(files, { buildPerTest: true })("what only TestFileSystem has", (it) => {
       expect(yield* fs.readFileString("/repo/src/index.ts")).toBe("export {}");
       expect(yield* reasonOf(fs.writeFileString(file, "# New"))).toBe("PermissionDenied");
       expect(yield* fs.readFileString(file)).toBe("# Toy");
+    }),
+  );
+
+  it.effect.each([
+    { names: "its path", failure: {}, pathOrDescriptor: file },
+    { names: "no path, when told to", failure: { namesPath: false }, pathOrDescriptor: undefined },
+  ] as const)(
+    "the error a path is set to fail with names $names",
+    ({ failure, pathOrDescriptor }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        yield* TestFileSystem.failNext({ path: file, reason: "Unknown", ...failure });
+        const { reason } = yield* Effect.flip(fs.readFileString(file));
+        expect(reason).toMatchObject({ _tag: "Unknown", method: "readFile", pathOrDescriptor });
+      }),
+  );
+
+  it.effect("a path is set to fail as a rejected argument, by the method that uses it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      yield* TestFileSystem.failNext({ path: file, reason: "BadArgument" });
+      const { reason } = yield* Effect.flip(fs.writeFileString(file, "# New"));
+      expect(reason).toBeInstanceOf(PlatformError.BadArgument);
+      expect(reason.method).toBe("writeFile");
     }),
   );
 

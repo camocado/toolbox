@@ -9,7 +9,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as PlatformError from "effect/PlatformError";
+import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Stdio from "effect/Stdio";
@@ -8005,38 +8005,31 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect.each([
-      {
-        failure: "names no path",
-        error: PlatformError.systemError({
-          _tag: "Unknown",
-          module: "FileSystem",
-          method: "readFile",
+      { error: "names no path", failure: { reason: "Unknown", namesPath: false } },
+      { error: "is a rejected argument", failure: { reason: "BadArgument" } },
+    ] as const)(
+      "something while the Repo loads is a defect, when the error $error",
+      ({ failure }) =>
+        Effect.gen(function* () {
+          const { failNextOnDisk, repo } = yield* inMemory();
+          yield* failNextOnDisk({ path: `${root}/package.json`, method: "readFile", ...failure });
+          const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+          const layer = Services.layer({ templatesDir }).pipe(
+            Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
+          );
+          const exit = yield* runIn({ ...repo, layer }, ["pkg", "check"]).pipe(
+            Effect.provideService(FileSystem.FileSystem, repo.disk),
+            Effect.exit,
+          );
+          expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+            _tag: "PlatformError",
+            reason: { _tag: failure.reason },
+          });
+          // Its trace says where, though what loads the Repo runs before any handler.
+          expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+            "at PackageManager.detect",
+          );
         }),
-      },
-      {
-        failure: "is a rejected argument",
-        error: PlatformError.badArgument({ module: "FileSystem", method: "readFile" }),
-      },
-    ])("something while the Repo loads is a defect, when the error $failure", ({ error }) =>
-      Effect.gen(function* () {
-        const { repo } = yield* inMemory();
-        // `failNextOnDisk` gives only errors that name a path.
-        const disk = FileSystem.make({ ...repo.disk, readFile: () => Effect.fail(error) });
-        const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
-        const layer = Services.layer({ templatesDir }).pipe(
-          Layer.provide(Layer.succeed(FileSystem.FileSystem, disk)),
-          Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
-        );
-        const exit = yield* runIn({ ...repo, layer }, ["pkg", "check"]).pipe(
-          Effect.provideService(FileSystem.FileSystem, repo.disk),
-          Effect.exit,
-        );
-        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
-        // Its trace says where, though what loads the Repo runs before any handler.
-        expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
-          "at PackageManager.detect",
-        );
-      }),
     );
 
     it.effect("to find the templates repokit ships fails naming their folder", () =>
