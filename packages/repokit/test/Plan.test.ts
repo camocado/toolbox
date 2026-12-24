@@ -239,14 +239,14 @@ describe("Plan.check", () => {
 
     it("are all reported when three do, each naming the other two", () => {
       const repo = repoOf({
-        "packages/one/package.json": web,
-        "packages/tooling/two/package.json": web,
-        "packages/three/package.json": web,
+        "packages/web/package.json": web,
+        "packages/tooling/web/package.json": web,
+        "packages/ui/web/package.json": web,
       });
       expect(findingsOf(repo)).toEqual([
-        shares("packages/one/package.json", "packages/tooling/two and packages/three"),
-        shares("packages/tooling/two/package.json", "packages/one and packages/three"),
-        shares("packages/three/package.json", "packages/one and packages/tooling/two"),
+        shares("packages/web/package.json", "packages/tooling/web and packages/ui/web"),
+        shares("packages/tooling/web/package.json", "packages/web and packages/ui/web"),
+        shares("packages/ui/web/package.json", "packages/web and packages/tooling/web"),
       ]);
     });
 
@@ -1018,21 +1018,108 @@ describe("Plan.check", () => {
     ]);
   });
 
-  it("names no rename that can't be made: to a name another package has, or an invalid one", () => {
-    const fixFor = (name: string) =>
-      findingsOf(
-        repoOf({
-          "packages/foo/package.json": { name, private: true },
-          "packages/taken/package.json": { name: "@repo/taken", private: true },
-        }),
-      ).map(({ fix }) => fix);
-    expect(fixFor("@other/taken")).toEqual([
-      Findings.manual("rename it to a name in @repo, other than @repo/taken, which is taken"),
-    ]);
+  /** The folder, from the root, of each package reported for not being named as its folder is. */
+  const misplacedIn = (files: Parameters<typeof repoOf>[0]) =>
+    findingsOf(repoOf(files))
+      .filter(({ problem }) => problem.includes("its folder is named"))
+      .map(({ location }) => posix.dirname(location));
+
+  it("flags a package whose folder isn't named for it, public or private, in a group folder too", () => {
+    expect(
+      misplacedIn({
+        "packages/a/package.json": { name: "@repo/b", private: true },
+        "packages/c/package.json": { name: "@acme/d" },
+        "packages/tooling/e/package.json": { name: "@repo/tooling-e", private: true },
+        "packages/tooling/f/package.json": { name: "@repo/tooling", private: true },
+      }),
+    ).toEqual(["packages/a", "packages/c", "packages/tooling/e", "packages/tooling/f"]);
+  });
+
+  it("flags none whose folder matches, whatever its scope, and none outside packages/", () => {
+    expect(
+      misplacedIn({
+        "ai-docs/package.json": { name: "@repo/docs", private: true },
+        "apps/web/package.json": { name: "@repo/site", private: true },
+        "packages/a/package.json": { name: "@repo/a", private: true },
+        "packages/b/package.json": { name: "@other/b", private: true },
+        "packages/c/package.json": { name: "c", private: true },
+        "packages/nameless/package.json": { private: true },
+        "packages/tooling/d/package.json": { name: "@repo/d", private: true },
+      }),
+    ).toEqual([]);
+  });
+
+  const MATCH_FOLDER = "rename the package to match its folder";
+
+  it.each([
+    {
+      what: "either, when both can be made",
+      dir: "packages/widget",
+      name: "@repo/gadget",
+      fixes: [`rename the folder to gadget, or ${MATCH_FOLDER}`],
+    },
+    {
+      what: "either, beside the rename into its scope, which leaves the rest of its name",
+      dir: "packages/widget",
+      name: "@other/gadget",
+      fixes: ["rename it to @repo/gadget", `rename the folder to gadget, or ${MATCH_FOLDER}`],
+    },
+    {
+      what: "not the folder, when the name in its scope is taken",
+      dir: "packages/widget",
+      name: "@other/taken",
+      fixes: ["rename it to a name in @repo, other than @repo/taken, which is taken", MATCH_FOLDER],
+    },
+    {
+      what: "not the folder, when another package has its name",
+      dir: "packages/widget",
+      name: "@repo/taken",
+      fixes: ["rename all but one of them", MATCH_FOLDER],
+    },
+    {
+      what: "not the folder, when another package is in the one it would have",
+      dir: "packages/widget",
+      name: "@repo/pub",
+      fixes: [MATCH_FOLDER],
+    },
+    {
+      what: "not the folder, when npm wouldn't take the name",
+      dir: "packages/widget",
+      name: "@repo/foo/bar",
+      fixes: [MATCH_FOLDER],
+    },
+    {
+      what: "not the package, when npm wouldn't take the folder's name",
+      dir: "packages/_lib",
+      name: "@repo/lib",
+      fixes: ["rename the folder to lib"],
+    },
+    {
+      what: "both, when npm would take neither name",
+      dir: "packages/_lib",
+      name: "@repo/",
+      fixes: ["rename both to one name that npm takes"],
+    },
+  ])("says to rename $what", ({ dir, name, fixes }) => {
+    const repo = withPackages(
+      privatePackage("packages/tooling/taken"),
+      publicPackage("packages/pub"),
+      privatePackage(dir, { name }),
+    );
+    const location = `${dir}/package.json`;
+    expect(
+      findingsOf(repo).flatMap((found) =>
+        found.location === location && found.fix._tag === "Manual" ? [found.fix] : [],
+      ),
+    ).toEqual(fixes.map((fix) => Findings.manual(fix)));
+  });
+
+  it("names no rename into the scope of a name npm wouldn't take", () => {
     for (const name of ["foo/bar", "@foo", "@other/"]) {
-      expect(fixFor(name)).toEqual([
+      const repo = repoOf({ "packages/foo/package.json": { name, private: true } });
+      expect(findingsOf(repo).map(({ fix }) => fix)).toContainEqual(
         Findings.manual("rename it to a name in @repo, such as @repo/my-package"),
-      ]);
+      );
     }
   });
 });

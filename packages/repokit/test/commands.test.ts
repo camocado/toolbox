@@ -2298,6 +2298,27 @@ layer(NodeServices.layer)((it) => {
     );
   });
 
+  describe("a package's folder", () => {
+    it.effect("fails pkg check when it isn't named for the package, which --fix leaves", () =>
+      Effect.gen(function* () {
+        for (const args of [["pkg", "check"], ["pkg", "check", "--fix"], ["doctor"]]) {
+          const { commits, repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.privatePackage("widget", { name: "@repo/gadget" }),
+            },
+          });
+          const outcome = yield* run(repo, args);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "[packages/widget/package.json]: is named @repo/gadget, but its folder is named widget\n",
+          );
+          expect(yield* commits).toEqual([]);
+        }
+      }),
+    );
+  });
+
   describe("the private scope", () => {
     const stray = {
       "/repo/packages/stray/package.json": JSON.stringify({ name: "@other/stray", private: true }),

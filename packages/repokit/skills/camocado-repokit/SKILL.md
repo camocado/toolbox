@@ -1,6 +1,6 @@
 ---
 name: camocado-repokit
-description: "Running rk, the CLI of @camocado/repokit that manages a Repo of TypeScript packages on pnpm and Vite+. Use before adding, publishing or removing a package, changing which packages depend on each other, or acting on what rk doctor reports."
+description: "Running rk, the CLI of @camocado/repokit that manages a Repo of TypeScript packages on pnpm and Vite+. Use before adding, renaming, publishing or removing a package, changing which packages depend on each other, or acting on what rk doctor reports."
 ---
 
 # rk
@@ -34,6 +34,7 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 - **Preview with `--dry-run`.** It gives the Result the real run would, with `"dryRun": true`: `changes`, each file it would create, update or remove, a folder that goes whole being one, and `runs`, the tools it would run after.
 - **Use `rk` rather than editing by hand** to add, publish or remove a package, or to have one depend on another. It refuses what would break the Repo, such as a cycle, in `devDependencies` too, and changes every file the change touches.
 - **`rk pkg make-public` renames the package in every text file git doesn't ignore**, docs and CI workflows included, so it needs a git repository. It leaves `pnpm-lock.yaml` to the install, and the skills in `.agents/skills/` and `.claude/skills/` to `skills sync`: run that after, when the package ships a skill, rather than edit them. Look for the old name in files git ignores. It refuses a package whose name has no scope: give it one by hand first.
+- **Renaming a package is by hand**, its folder with it: follow Renaming a package in [references/FINDINGS.md](references/FINDINGS.md).
 - **`rk pkg` and `rk dep` commands install and format after they write.** `--no-install` leaves both to you: they are in the Result's `userRuns`, and in the `[next]` line.
 - **A CLI lists every dependency in `devDependencies`**, since a public one's bundle holds them all, private packages included. `rk dep add` does that by itself for a public CLI: pass `--dev` for a private one.
 
