@@ -102,8 +102,8 @@ export interface Service {
   /** Installs the Repo, showing its output on stderr as it runs. */
   readonly install: Effect.Effect<void, CliKitError.ProcessFailed>;
   /**
-   * Whether a tool is installed at the Repo's root, by the name `exec` runs it
-   * by, such as `tsc`. One that is only on the `PATH` isn't.
+   * Whether a tool is installed at the Repo's root, and not only on the `PATH`,
+   * by the name `exec` runs it by, such as `tsc`.
    */
   readonly isInstalled: (tool: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /**

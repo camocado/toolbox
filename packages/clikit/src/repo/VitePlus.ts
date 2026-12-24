@@ -71,18 +71,16 @@ export const formatter: Formatter.Definition = {
       >();
       return Formatter.Formatter.of({
         name: Option.some("vp fmt"),
-        format: (files) =>
-          files.length === 0
-            ? Effect.void
-            : Subprocess.run({
-                // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
-                command: ChildProcess.make(
-                  "vp",
-                  ["fmt", "--no-error-on-unmatched-pattern", ...files],
-                  { cwd: root },
-                ),
-                label: "vp fmt",
-              }).pipe(Effect.provideContext(processes)),
+        format: Effect.fn("VitePlus.format")(function* (files) {
+          if (files.length === 0) return;
+          yield* Subprocess.run({
+            // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
+            command: ChildProcess.make("vp", ["fmt", "--no-error-on-unmatched-pattern", ...files], {
+              cwd: root,
+            }),
+            label: "vp fmt",
+          });
+        }, Effect.provideContext(processes)),
       });
     }),
   ),

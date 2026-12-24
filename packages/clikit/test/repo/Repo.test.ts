@@ -62,6 +62,8 @@ const toolsAt = (root: string) =>
 const managerAt = (root: string, { layer }: PackageManager.Definition) =>
   layer.pipe(
     Layer.provide(Layer.succeed(CliKit.Root, root)),
+    // One value for the Repo of every test.
+    Layer.fresh,
     Layer.build,
     Effect.map(Context.get(PackageManager.PackageManager)),
   );
@@ -325,6 +327,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const exit = yield* Formatter.Formatter.use(({ format }) => format(["A.md"])).pipe(
         Effect.provide(
           VitePlus.formatter.layer.pipe(Layer.provide(Layer.succeed(CliKit.Root, root))),
+          { local: true },
         ),
         Effect.exit,
       );

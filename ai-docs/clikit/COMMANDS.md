@@ -6,7 +6,7 @@ A CLI runs on Effect's own `Command.run`, with `CliKit.withRunMode` last on the 
 
 In the form [EFFECT-PATTERNS.md](../EFFECT-PATTERNS.md) gives, with `CliKitError.ts` as the example. A message getter can't read a service, so:
 
-- **Paths**: an error keeps them absolute in its fields, and CliKit's `Formatter` strips the root from the message Effect prints. A path outside the root stays absolute, and so does a command an error suggests.
+- **Paths**: an error keeps them absolute in its fields, and CliKit strips the root from the message Effect prints (`internal/formatter.ts`). A path outside the root stays absolute, and so does a command an error suggests.
 - **A command to suggest**: a command that suggests one of its own builds it when it raises the error, and stores it as a field.
 
 ## Output

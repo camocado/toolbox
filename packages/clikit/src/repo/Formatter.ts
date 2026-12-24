@@ -27,7 +27,7 @@ import type * as CliKitError from "../CliKitError.ts";
 export interface Service {
   /** Its command, as a person types it, such as `vp fmt`; none when the Repo uses none the CLI supports. */
   readonly name: Option.Option<string>;
-  /** Formats `files`, each absolute, in place. Without a formatter, it does nothing. */
+  /** Formats `files`, each absolute, in place, or does nothing without a formatter. */
   readonly format: (files: ReadonlyArray<string>) => Effect.Effect<void, CliKitError.ProcessFailed>;
 }
 

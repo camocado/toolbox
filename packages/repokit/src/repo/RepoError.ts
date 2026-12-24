@@ -502,13 +502,14 @@ export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
 const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFile: "write" };
 
 /**
- * Names a filesystem failure from the Draft as every other one is named, so
- * Effect prints it.
+ * Names a filesystem failure from the Draft, or from CliKit's `PackageManager`,
+ * as every other one is named, so Effect prints it.
  *
  * **When to use**
  *
  * Pipe a command's handler through it when it runs a planner or commits the
- * Draft, which fail with Effect's `PlatformError`.
+ * Draft, or a question to the `PackageManager`: they fail with Effect's
+ * `PlatformError`.
  *
  * **Details**
  *

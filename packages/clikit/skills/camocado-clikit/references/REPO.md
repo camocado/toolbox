@@ -33,9 +33,8 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 - **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `DependencyGraph.make` follows those alone; a dependency from npm is left out.
 - **A Workspace pattern** is one of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package carries those that match it, as `patterns`.
 - **`git.files` is every file git tracks or would add**, each from the Root, sorted, less any the run has removed. Filter it for the files a command is about. It leaves out a `node_modules` whether or not the Repo ignores it, and fails outside a git repository, so read it before the first change is held.
-- **Require only the tool a command uses**: `PackageManager.PackageManager` to install, `Formatter.Formatter` to format.
 - **Install and format once the files are written**: queue `packageManager.install` and `formatter.format(files)` as After-commit actions ([CHANGES.md](CHANGES.md)), so a dry run lists them and runs neither.
-- **Format without checking for a formatter.** In a Repo that uses none the CLI supports, `formatter.format` does nothing, and `formatter.name` is none.
+- **A Repo that uses no formatter the CLI supports still has a `Formatter`**: its `format` does nothing, so a command that formats directly needs no check, and its `name` is none. A dry run lists an After-commit action by its label, whatever it does, so queue a format only when there is a `name`, and it lists none that wouldn't happen.
 - **Check for a tool before running it**, to say how to install it: `packageManager.isInstalled("tsc")`, then `packageManager.exec(["tsc", "--noEmit"])`.
 - **Files the CLI copies in** ship with the CLI. `Template.read` gives each one's text by its path, for the command to change, such as a name, and write through the Draft.
 - **A failure reading the disk is Effect's `PlatformError`**, which has no `userMessage`: map it to an error of the CLI's own ([COMMANDS.md](COMMANDS.md)).
