@@ -1,8 +1,6 @@
 /**
  * The Repo the CLI is working in: the layer `rk`'s commands run with, and a
- * service some of them reach repokit's modules through: `init`, `config`,
- * `jsdoc check`, `dts check`, and `doctor` for those two. `pkg add` and
- * `pkg make-public` use it only to check that the compiler is installed.
+ * service some of them reach repokit's modules through.
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -83,7 +81,7 @@ const make = Effect.gen(function* () {
   const { root } = members;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
-  /** Checks read this Repo's members, and run its tools, with the same platform path service the disk work uses. */
+  /** Gives `effect` this Repo's members and tools, and the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(Members.Members, members),
@@ -125,9 +123,8 @@ export interface RootOptions extends Options {
 }
 
 /**
- * repokit's own part of `Services`, for the Repo rooted at `root`, which must
- * already be its root: all but the `Toolchain` it runs on, `Git` and
- * `SourceComments`.
+ * `Repo`, `Members` and `Templates` for the Repo rooted at `root`, which must
+ * already be its root, on the `Toolchain` given.
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
   Layer.effect(Repo, make).pipe(
@@ -146,8 +143,7 @@ export const toolchain = Toolchain.layer({
 });
 
 /**
- * The Repo at CliKit's `Root`, as each of `Services`, on the parser it has
- * installed.
+ * The Repo at CliKit's `Root`, as each of `Services`.
  *
  * **Details**
  *
