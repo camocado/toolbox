@@ -9,7 +9,8 @@ import * as Path from "effect/Path";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
-import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import * as Formatter from "@camocado/clikit/repo/Formatter";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
@@ -57,9 +58,17 @@ const toolsAt = (root: string) =>
     formatters: [VitePlus.formatter],
   }).pipe(Layer.provide(Layer.succeed(CliKit.Root, root)));
 
+/** One package manager of those a CLI can list, in the Repo at `root`. */
+const managerAt = (root: string, { layer }: PackageManager.Definition) =>
+  layer.pipe(
+    Layer.provide(Layer.succeed(CliKit.Root, root)),
+    Layer.build,
+    Effect.map(Context.get(PackageManager.PackageManager)),
+  );
+
 const inRepo = <A, E>(
   root: string,
-  effect: Effect.Effect<A, E, Repo.Repo | Toolchain.Toolchain | Draft.Draft>,
+  effect: Effect.Effect<A, E, Repo.Repo | PackageManager.PackageManager | Draft.Draft>,
 ) =>
   effect.pipe(
     Effect.provide(
@@ -156,17 +165,26 @@ layer(NodeServices.layer)("Toolchain", (it) => {
 
   it.effect("takes a package manager nobody here has heard of, as one value", () =>
     Effect.gen(function* () {
-      const deno: PackageManager.PackageManager = {
-        ...Pnpm.packageManager,
+      const deno: PackageManager.Definition = {
         name: "deno",
         files: ["deno.lock"],
+        layer: Layer.mock(PackageManager.PackageManager, { name: "deno" }),
       };
       const root = yield* fixture({ "deno.lock": "" });
       const context = yield* Toolchain.layer({
         packageManagers: [Pnpm.packageManager, deno],
       }).pipe(Layer.provide(Layer.succeed(CliKit.Root, root)), Layer.build);
-      const tools = Context.get(context, Toolchain.Toolchain);
-      expect(tools.packageManager).toBe("deno");
+      expect(Context.get(context, PackageManager.PackageManager).name).toBe("deno");
+    }),
+  );
+
+  it.effect("finds the tools of its own Repo in a program that has another's", () =>
+    Effect.gen(function* () {
+      const outer = yield* fixture(yield* pnpmRepo);
+      const inner = yield* fixture({ ...(yield* pnpmRepo), "node_modules/.bin/tsc": "" });
+      const installed = PackageManager.PackageManager.use(({ isInstalled }) => isInstalled("tsc"));
+      const both = Effect.all([installed, Effect.provide(installed, toolsAt(inner))]);
+      expect(yield* Effect.provide(both, toolsAt(outer))).toEqual([false, true]);
     }),
   );
 
@@ -178,7 +196,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const root = yield* fs.realPath(yield* fixture(yield* pnpmRepo));
-        const listed = (yield* manager.packages(root)).map((dir) => dir.slice(root.length)).sort();
+        const { packages } = yield* managerAt(root, manager);
+        const listed = (yield* packages).map((dir) => dir.slice(root.length)).sort();
         expect(listed).toEqual(["", "/apps/web", "/libs/core", "/libs/ui/button"]);
       }),
     );
@@ -187,19 +206,17 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       "has no patterns in a workspace file holding %j",
       (text) =>
         Effect.gen(function* () {
-          const patterns = Pnpm.packageManager
-            .patterns("/repo")
-            .pipe(InMemory.withFiles({ "/repo/pnpm-workspace.yaml": text }));
-          expect(yield* patterns).toEqual([]);
+          const { patterns } = yield* managerAt("/repo", Pnpm.packageManager);
+          const files = { "/repo/pnpm-workspace.yaml": text };
+          expect(yield* patterns.pipe(InMemory.withFiles(files))).toEqual([]);
         }),
     );
 
     it.effect("refuses a workspace file that lists no patterns, naming it", () =>
       Effect.gen(function* () {
         const files = { "/repo/pnpm-workspace.yaml": "packages: 1\n" };
-        const error = yield* Pnpm.packageManager
-          .patterns("/repo")
-          .pipe(Effect.flip, InMemory.withFiles(files));
+        const { patterns } = yield* managerAt("/repo", Pnpm.packageManager);
+        const error = yield* patterns.pipe(Effect.flip, InMemory.withFiles(files));
         expect(error).toMatchObject({
           _tag: "InvalidWorkspace",
           path: "/repo/pnpm-workspace.yaml",
@@ -211,7 +228,9 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   describe("pnpm's catalogs", () => {
     const file = "/repo/pnpm-workspace.yaml";
     const catalogsIn = (files: Readonly<Record<string, string>>) =>
-      Pnpm.packageManager.catalogs("/repo").pipe(InMemory.withFiles(files));
+      Effect.flatMap(managerAt("/repo", Pnpm.packageManager), ({ catalogs }) =>
+        catalogs.pipe(InMemory.withFiles(files)),
+      );
 
     it.effect("are those of the workspace file, the unnamed one as default", () =>
       Effect.gen(function* () {
@@ -242,7 +261,9 @@ layer(NodeServices.layer)("Toolchain", (it) => {
   describe("pnpm's overrides", () => {
     const file = "/repo/pnpm-workspace.yaml";
     const overridesIn = (files: Readonly<Record<string, string>>) =>
-      Pnpm.packageManager.overrides("/repo").pipe(InMemory.withFiles(files));
+      Effect.flatMap(managerAt("/repo", Pnpm.packageManager), ({ overrides }) =>
+        overrides.pipe(InMemory.withFiles(files)),
+      );
 
     it.effect("are those of the workspace file", () =>
       Effect.gen(function* () {
@@ -273,13 +294,24 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     Effect.gen(function* () {
       const formatterIn = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
         const context = yield* Layer.build(toolsAt(yield* fixture(files)));
-        const tools = Context.get(context, Toolchain.Toolchain);
-        return Option.map(tools.formatter, ({ name }) => name);
+        return Context.get(context, Formatter.Formatter).name;
       });
       expect(yield* formatterIn(yield* pnpmRepo)).toEqual(Option.none());
       expect(
         yield* formatterIn({ ...(yield* pnpmRepo), "node_modules/vite-plus/package.json": "{}" }),
       ).toEqual(Option.some("vp fmt"));
+    }),
+  );
+
+  it.effect("formats nothing in a Repo with no formatter the CLI supports", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fixture({ ...(yield* pnpmRepo), "a.ts": "const  a=1" });
+      const file = `${root}/a.ts`;
+      yield* Formatter.Formatter.use(({ format }) => format([file])).pipe(
+        Effect.provide(toolsAt(root)),
+      );
+      expect(yield* fs.readFileString(file)).toBe("const  a=1");
     }),
   );
 
@@ -290,8 +322,26 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         "vite.config.ts": 'export default { fmt: { ignorePatterns: ["**/*.md"] } };\n',
         "A.md": "# A\n",
       });
-      const exit = yield* Effect.exit(VitePlus.formatter.format(root, ["A.md"]));
+      const exit = yield* Formatter.Formatter.use(({ format }) => format(["A.md"])).pipe(
+        Effect.provide(
+          VitePlus.formatter.layer.pipe(Layer.provide(Layer.succeed(CliKit.Root, root))),
+        ),
+        Effect.exit,
+      );
       expect(exit._tag).toBe("Success");
+    }),
+  );
+
+  it.effect.each([
+    { tool: "tsc", installed: true },
+    { tool: "tsrs", installed: false },
+    // On the PATH the tests run with, which isn't enough.
+    { tool: "node", installed: false },
+  ])("says whether $tool is installed at the root: $installed", ({ tool, installed }) =>
+    Effect.gen(function* () {
+      const root = yield* fixture({ ...(yield* pnpmRepo), "node_modules/.bin/tsc": "" });
+      const { isInstalled } = yield* managerAt(root, Pnpm.packageManager);
+      expect(yield* isInstalled(tool)).toBe(installed);
     }),
   );
 
@@ -300,8 +350,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const root = yield* fixture(yield* pnpmRepo);
       const ran = yield* inRepo(
         root,
-        Effect.flatMap(Toolchain.Toolchain, (tools) =>
-          tools.exec(["node", "-e", "console.log('hi'); process.exit(3)"]),
+        PackageManager.PackageManager.use(({ exec }) =>
+          exec(["node", "-e", "console.log('hi'); process.exit(3)"]),
         ),
       );
       expect(ran).toMatchObject({ output: "hi\n", exitCode: 3 });

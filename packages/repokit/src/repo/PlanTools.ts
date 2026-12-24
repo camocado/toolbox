@@ -3,12 +3,12 @@
  * order, and whether they are left to the user.
  */
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Change from "@camocado/clikit/Change";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+import * as Formatter from "@camocado/clikit/repo/Formatter";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import type * as Plan from "./Plan.ts";
 
 /**
@@ -60,18 +60,19 @@ export const queueAfter = Effect.fn("PlanTools.queueAfter")(function* <A, E, R>(
   },
 ) {
   const draft = yield* Draft.Draft;
-  const toolchain = yield* Toolchain.Toolchain;
+  const packageManager = yield* PackageManager.PackageManager;
+  const formatter = yield* Formatter.Formatter;
   const plan = yield* planner;
   const relinks = options.relinks(plan);
   const leaveToUser = relinks && !options.install;
   const queue = (tool: Tool, run: Effect.Effect<void, CliKitError.ProcessFailed>) =>
     draft.afterCommitAction(tool, run, { leaveToUser });
   if (relinks) {
-    yield* queue("vp install", toolchain.install);
+    yield* queue("vp install", packageManager.install);
   }
   const written = (yield* draft.changes).flatMap((change) => writtenBy(change));
-  if (written.length > 0 && Option.isSome(toolchain.formatter)) {
-    yield* queue("vp fmt", toolchain.formatter.value.format(written));
+  if (written.length > 0) {
+    yield* queue("vp fmt", formatter.format(written));
   }
   return plan;
 });

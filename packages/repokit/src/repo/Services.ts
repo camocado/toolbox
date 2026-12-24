@@ -18,10 +18,10 @@ import * as Templates from "./Templates.ts";
  */
 const toolchain = Toolchain.layer({
   packageManagers: [VitePlus.pnpm],
-  formatters: [{ ...VitePlus.formatter, detect: () => Effect.succeed(true) }],
+  formatters: [{ ...VitePlus.formatter, detect: Effect.succeed(true) }],
 });
 
-/** `Members` and `Templates` for the Repo at CliKit's `Root`, on the `Toolchain` given. */
+/** `Members` and `Templates` for the Repo at CliKit's `Root`, on the Toolchain given. */
 export const layerOnToolchain = (options: Templates.Options) =>
   Layer.merge(Members.layer.pipe(Layer.provide(Repo.layer)), Templates.layer(options));
 

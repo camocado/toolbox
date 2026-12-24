@@ -25,6 +25,8 @@ import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Git from "@camocado/clikit/repo/Git";
+import * as Formatter from "@camocado/clikit/repo/Formatter";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/commands/Rk";
 import type * as RepoError from "#src/repo/RepoError";
@@ -229,7 +231,8 @@ const inMemory = Effect.fnUntraced(function* (
         Members.Members,
         Templates.Templates,
         Git.Git,
-        Toolchain.Toolchain,
+        PackageManager.PackageManager,
+        Formatter.Formatter,
         SourceComments.SourceComments,
       )(built),
       draft,

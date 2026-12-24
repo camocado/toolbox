@@ -6,7 +6,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as RepoError from "./RepoError.ts";
 import type * as TsCompiler from "./TsCompiler.ts";
@@ -107,7 +107,7 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
   const { root, compiler, check, directory, prefix, failed = failedSilently } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const toolchain = yield* Toolchain.Toolchain;
+  const packageManager = yield* PackageManager.PackageManager;
   const temp =
     directory === undefined
       ? {
@@ -130,7 +130,7 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
       .writeFileString(file, text)
       .pipe(fileSystemFailed({ operation: "write", path: temp.named(file) }));
   }
-  const { output, exitCode } = yield* toolchain.exec([
+  const { output, exitCode } = yield* packageManager.exec([
     ...compiler,
     "-p",
     project,

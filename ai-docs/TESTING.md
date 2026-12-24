@@ -35,7 +35,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | Which files git keeps | `TestGit.layer`, from the same, over `TestFileSystem`: put a `.gitignore` among the files |
 | A run of a CLI | `TestCli.run`, from the same |
 | A Repo in memory, for repokit | `TestRepo.layer({ files })`, in `packages/repokit/test/utils/testRepo.ts`: see [A Repo in memory](#a-repo-in-memory) |
-| What repokit asked the package manager, the formatter or a tool to do, or one of them failing | `TestToolchain`, in `testToolchain.ts` beside it, which `TestRepo` runs on: `ran` lists each tool, install and format in order, `timesListed` counts the package listings, `failNext` fails the next of any of the four, and `exec` says what a tool answers |
+| What repokit asked the package manager, the formatter or a tool to do, or one of them failing | `TestToolchain`, in `testToolchain.ts` beside it, the `PackageManager` and `Formatter` that `TestRepo` runs on: `ran` lists each tool, install and format in order, `timesListed` counts the package listings, `failNext` fails the next of any of the four, and `exec` says what a tool answers. A tool is installed when its bin is among the files, in the root's `node_modules/.bin` |
 | The compiler `jsdoc check` and `dts check` run, for repokit | `fakeCompiler`, in `commands.test.ts`, given as `exec`: `compiled(files)` is a Repo with it. It isn't a typechecker: it knows one rule, that a number isn't a `string`, and passes everything else. An error it doesn't know is tested on the real toolchain, or with an `exec` that prints it |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |

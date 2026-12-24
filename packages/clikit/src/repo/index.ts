@@ -15,7 +15,7 @@
 export * as DependencyGraph from "./DependencyGraph.ts";
 
 /**
- * What a formatter is to a Repo CLI: one shape for each.
+ * The formatter a Repo uses, of those the CLI supports.
  *
  * @since 1.0.0
  */
@@ -43,7 +43,8 @@ export * as PackageJson from "./PackageJson.ts";
 export * as Packlist from "./Packlist.ts";
 
 /**
- * What a package manager is to a Repo CLI: one shape for each.
+ * The package manager a Repo uses: what it lists, installing, and running a
+ * tool.
  *
  * @since 1.0.0
  */
@@ -71,7 +72,8 @@ export * as Repo from "./Repo.ts";
 export * as Template from "./Template.ts";
 
 /**
- * The tools a Repo uses, found from the Repo itself.
+ * Finding the tools a Repo uses from the Repo itself: its `PackageManager` and
+ * its `Formatter`.
  *
  * @since 1.0.0
  */

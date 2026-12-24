@@ -1278,12 +1278,12 @@ console.log(JSON.stringify(await Effect.runPromise(program)));
 const READ_REPO = `
 import { NodeServices } from "@effect/platform-node";
 import { CliKit, Draft } from "@camocado/clikit";
-import { Repo, Toolchain, VitePlus } from "@camocado/clikit/repo";
+import { PackageManager, Repo, Toolchain, VitePlus } from "@camocado/clikit/repo";
 import { Effect, Layer } from "effect";
 
 const [root] = process.argv.slice(2);
 const program = Effect.gen(function* () {
-  const { packageManager } = yield* Toolchain.Toolchain;
+  const { name: packageManager } = yield* PackageManager.PackageManager;
   const packages = yield* (yield* Repo.Repo).packages;
   const { name } = packages.find(({ patterns }) => patterns.length === 0).manifest;
   return { packageManager, root: { name } };

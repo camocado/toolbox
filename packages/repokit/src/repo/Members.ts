@@ -11,9 +11,8 @@ import type * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
@@ -71,11 +70,11 @@ export interface Service {
  */
 export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
 
-/** Builds the `Members` service over CliKit's `Repo` and `Toolchain`. */
+/** Builds the `Members` service over CliKit's `Repo` and `PackageManager`. */
 export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const repo = yield* Repo.Repo;
-  const toolchain = yield* Toolchain.Toolchain;
+  const packageManager = yield* PackageManager.PackageManager;
   const { root } = repo;
 
   const memberOf = Effect.fnUntraced(function* (one: {
@@ -100,12 +99,12 @@ export const make = Effect.gen(function* () {
 
   return Members.of({
     root,
-    patterns: toolchain.patterns.pipe(
+    patterns: packageManager.patterns.pipe(
       Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
       RepoError.draftFailed,
     ),
-    catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
-    overrides: toolchain.overrides.pipe(RepoError.draftFailed),
+    catalogs: packageManager.catalogs.pipe(RepoError.draftFailed),
+    overrides: packageManager.overrides.pipe(RepoError.draftFailed),
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       RepoError.draftFailed,
@@ -118,5 +117,5 @@ export const make = Effect.gen(function* () {
   });
 });
 
-/** `Members` over CliKit's `Repo` and `Toolchain`. */
+/** `Members` over CliKit's `Repo` and `PackageManager`. */
 export const layer = Layer.effect(Members, make);

@@ -16,12 +16,14 @@ import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import * as Tasks from "../internal/tasks.ts";
 
 /**
- * The Repo at CliKit's Root, on the package managers this CLI supports: here
- * pnpm run through Vite+, or `Pnpm.packageManager` for pnpm on its own. A Repo
- * on another fails before the command runs, naming the one it found.
+ * The Repo at CliKit's Root, on the `PackageManager` that `Toolchain.layer`
+ * finds there, of those this CLI supports: here pnpm run through Vite+, or
+ * `Pnpm.packageManager` for pnpm on its own. A Repo on another fails before the
+ * command runs, naming the one it found. A command that installs or formats
+ * takes `PackageManager` or `Formatter` itself, with `Layer.provideMerge` here.
  */
 const RepoLive = Repo.layer.pipe(
-  Layer.provideMerge(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
+  Layer.provide(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
 );
 
 /** What `todo all` gives back: each package with tasks, the root's first. */

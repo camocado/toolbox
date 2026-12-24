@@ -14,8 +14,7 @@ import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import * as Draft from "../Draft.ts";
 import * as PackageJson from "./PackageJson.ts";
-import type * as PackageManager from "./PackageManager.ts";
-import * as Toolchain from "./Toolchain.ts";
+import * as PackageManager from "./PackageManager.ts";
 
 /**
  * One package in the Repo.
@@ -84,14 +83,14 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/clikit/rep
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const toolchain = yield* Toolchain.Toolchain;
+  const packageManager = yield* PackageManager.PackageManager;
   // Package managers list real paths, so the root has to be one to match them.
   const root = yield* Effect.flatMap(CliKit.Root, (dir) => fs.realPath(dir));
-  const listed = yield* Effect.cached(toolchain.packages);
+  const listed = yield* Effect.cached(packageManager.packages);
 
   const packages = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
-    const patterns = (yield* toolchain.patterns).filter((pattern) => !pattern.startsWith("!"));
+    const patterns = (yield* packageManager.patterns).filter((pattern) => !pattern.startsWith("!"));
     const patternsOf = (dir: string) => {
       const relative = path.relative(root, dir).split(path.sep).join("/");
       return dir === root
@@ -128,7 +127,7 @@ const make = Effect.gen(function* () {
 });
 
 /**
- * The Repo at CliKit's `Root`, on the `Toolchain` that lists its packages.
+ * The Repo at CliKit's `Root`, on the `PackageManager` that lists its packages.
  *
  * @category layers
  * @since 1.0.0
