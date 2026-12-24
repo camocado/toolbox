@@ -10,8 +10,8 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
+import * as Areas from "../repo/Areas.ts";
 import * as Model from "../repo/Model.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
 import * as PlanOutput from "./internal/planOutput.ts";
@@ -64,7 +64,6 @@ export const add = Command.make(
   { name: nameArgument, purpose: purposeFlag, dryRun: DryRun.flag },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
       // Looked for now, so a name that is taken is refused before the purpose is asked.
       const name = yield* Ask.String({
         provided: options.name,
@@ -72,7 +71,7 @@ export const add = Command.make(
         message: "Area name?",
         validate: accepts(Model.decodeAreaName),
       });
-      const found = yield* repo.newArea(name);
+      const found = yield* Areas.decodeNew(name);
       const answer = yield* Ask.String({
         provided: options.purpose,
         param: purposeFlag,
@@ -80,7 +79,7 @@ export const add = Command.make(
         validate: accepts(Model.decodeAreaPurpose),
       });
       const purpose = yield* Model.decodeAreaPurpose(answer);
-      yield* repo.planAddArea({ area: found, purpose });
+      yield* Areas.plan({ area: found, purpose });
       const outcome = yield* (yield* Draft.Draft).commit;
       return AddAreaResult.make({ ...outcome, areaName: found.name, areaPath: found.dir });
     }).pipe(RepoError.draftFailed, Output.command({ result: AddAreaResult, text })),

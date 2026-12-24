@@ -15,6 +15,7 @@ import * as Packlist from "@camocado/clikit/repo/Packlist";
 import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
+import * as Members from "./Members.ts";
 import * as Packages from "./Packages.ts";
 import * as Skills from "./Skills.ts";
 
@@ -126,11 +127,8 @@ const checkPaths = Effect.fnUntraced(function* (options: {
  * Checks where every link and image leads in the Repo's Markdown files, less
  * those in its skill folders, and reports what is wrong to `Findings`.
  */
-export const check = Effect.fn("MarkdownLinks.check")(function* (options: {
-  /** The Repo's root, absolute. */
-  readonly root: string;
-}) {
-  const { root } = options;
+export const check = Effect.fn("MarkdownLinks.check")(function* () {
+  const { root } = yield* Members.Members;
   const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;

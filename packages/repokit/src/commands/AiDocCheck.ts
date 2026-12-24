@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../repo/Repo.ts";
+import * as AiDocs from "../repo/AiDocs.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
 import * as Passed from "./internal/passed.ts";
@@ -34,7 +34,7 @@ export const text = ({ checked }: AiDocCheckResult) =>
 
 /** The `ai-doc check` command. */
 export const check = Command.make("check", {}, () =>
-  Effect.flatMap(Repo.Repo, (repo) => repo.checkAiDocs).pipe(
+  AiDocs.check().pipe(
     RepoError.draftFailed,
     Check.failOnFindings,
     Effect.map((checked) => AiDocCheckResult.make(checked)),

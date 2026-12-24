@@ -16,7 +16,6 @@ import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Clean from "../repo/Clean.ts";
 import * as Folders from "../repo/Folders.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Errors from "./Errors.ts";
 import * as Options from "./internal/options.ts";
@@ -95,9 +94,8 @@ export const clean = Command.make(
       if (folders.length === 0) {
         return yield* Errors.NoFolderChosen.make({ flags: names.map((name) => `--${name}`) });
       }
-      const repo = yield* Repo.Repo;
       const draft = yield* Draft.Draft;
-      const contents = yield* repo.planClean({ folders });
+      const contents = yield* Clean.plan({ folders });
       const show = yield* PlanOutput.show;
       const confirmed =
         isNothing(contents) ||
@@ -111,7 +109,7 @@ export const clean = Command.make(
         return CleanResult.cases.Aborted.make({});
       }
       // A subfolder goes whole, so a file added to it since would go without being listed.
-      const now = yield* repo.planClean({ folders });
+      const now = yield* Clean.plan({ folders });
       if (!Equal.equals(now, contents)) {
         return yield* Errors.FoldersChanged.make();
       }
