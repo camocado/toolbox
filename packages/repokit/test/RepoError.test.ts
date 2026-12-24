@@ -1,6 +1,6 @@
 /**
- * What a run of `rk` in a test can't show: the trace Effect's runtime prints for
- * a defect. That `rk` meets one is tested in `commands.test.ts`.
+ * What no command of `rk` is known to do: fail twice in one cause. One failure
+ * is tested through `rk`, in `commands.test.ts`.
  */
 import { expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
@@ -23,14 +23,6 @@ const refused = PlatformError.systemError({
   method: "readFile",
   pathOrDescriptor: "/repo/package.json",
 });
-
-it.effect("a platform error made a defect keeps the trace to where it failed", () =>
-  Effect.gen(function* () {
-    const cause = yield* converted(yield* failingIn("readManifest", rejected));
-    expect(Cause.hasDies(cause)).toBe(true);
-    expect(Cause.pretty(cause)).toContain("at readManifest");
-  }),
-);
 
 it.effect("of two platform errors in a cause, converts both, each with its own trace", () =>
   Effect.gen(function* () {

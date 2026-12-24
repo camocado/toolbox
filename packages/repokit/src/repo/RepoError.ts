@@ -512,10 +512,11 @@ const OPERATIONS: Readonly<Record<string, string>> = {
   writeFile: "write",
 };
 
-const platformError = Filter.instanceOf(PlatformError.PlatformError);
+/** Not `isPlatformError`, whose type can't say that no `PlatformError` is among the rest. */
+const whenPlatformError = Filter.instanceOf(PlatformError.PlatformError);
 
-/** The failure `error` becomes, or the defect when there is no path to name. */
-const reasonFor = (error: PlatformError.PlatformError) => {
+/** `error` as a `FileSystemFailed`, or as a defect when there is no path to name. */
+const namedOrDefect = (error: PlatformError.PlatformError) => {
   const { reason } = error;
   return reason._tag === "BadArgument" || typeof reason.pathOrDescriptor !== "string"
     ? Cause.makeDieReason(error)
@@ -549,8 +550,8 @@ export const fromPlatformError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catchCause(effect, (cause) => {
     const reasons = cause.reasons.map((reason) => {
       if (!Cause.isFailReason(reason)) return reason;
-      const converted = Result.match(platformError(reason.error), {
-        onSuccess: reasonFor,
+      const converted = Result.match(whenPlatformError(reason.error), {
+        onSuccess: namedOrDefect,
         onFailure: Cause.makeFailReason,
       });
       // The annotations hold the trace to where it failed, which a new reason starts without.

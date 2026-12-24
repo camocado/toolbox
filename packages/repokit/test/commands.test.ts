@@ -71,7 +71,7 @@ type Unprinted = {
 }[keyof Errors];
 
 /**
- * Type-level: every error rk fails with gives a `userMessage`, so Effect
+ * Type-level: every error `RepoError` exports gives a `userMessage`, so Effect
  * prints it as one meant for people, which no run of rk can show for each. An
  * error without it fails `vpr check` here, by name. The second line fails if
  * `Errors` ever stops finding the classes.
@@ -322,7 +322,12 @@ const runIn = <
   return TestCli.run(program, { cwd: root, ...machine, args }).pipe(
     Effect.tap(({ exit }) =>
       Exit.isFailure(exit) && Cause.hasDies(exit.cause)
-        ? Effect.die(exit.cause.pipe(Cause.squash))
+        ? exit.cause.pipe(
+            Cause.squash,
+            Cause.die,
+            Cause.annotate(Cause.annotations(exit.cause)),
+            Effect.failCause,
+          )
         : Effect.void,
     ),
   );
@@ -7969,6 +7974,7 @@ layer(NodeServices.layer)((it) => {
     ])("something while the Repo loads is a defect, when the error $failure", ({ error }) =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();
+        // `failNextOnDisk` gives only errors that name a path.
         const disk = FileSystem.make({ ...repo.disk, readFile: () => Effect.fail(error) });
         const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
         const layer = Services.layer({ templatesDir }).pipe(
@@ -7980,6 +7986,10 @@ layer(NodeServices.layer)((it) => {
           Effect.exit,
         );
         expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
+        // Its trace says where, though what loads the Repo runs before any handler.
+        expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+          "at PackageManager.detect",
+        );
       }),
     );
 

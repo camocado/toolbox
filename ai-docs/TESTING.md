@@ -32,7 +32,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | --- | --- |
 | Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
 | Files read directly, with Effect's `FileSystem` | `TestFileSystem.layer({ files })`, from the same, with `Layer.fresh(Draft.layerFileSystem)` on it when the code uses the Draft too, so both see the same files. Not `FileSystem.layerNoop`, whose reads all fail |
-| A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path, or with a `method`, its next read or write alone. In `commands.test.ts`, `inMemory` gives it as `failNextOnDisk` |
+| A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path, or with a `method`, its next read or write alone. In `commands.test.ts`, `inMemory` gives it as `failNextOnDisk`. An error that names no path, or a rejected argument, it can't give: make a `FileSystem` of the disk with that one method failing |
 | Which files git keeps | `TestGit.layer`, from the same, over `TestFileSystem`: put a `.gitignore` among the files |
 | A run of a CLI | `TestCli.run`, from the same |
 | A Repo in memory, for repokit | `TestRepo.layer({ files })`, in `packages/repokit/test/utils/testRepo.ts`: see [A Repo in memory](#a-repo-in-memory) |
