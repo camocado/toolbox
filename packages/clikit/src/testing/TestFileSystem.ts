@@ -33,6 +33,8 @@ export interface Failure {
   readonly path: string;
   /** Why it fails, as `PlatformError` has it, such as `"PermissionDenied"`. */
   readonly reason: PlatformError.SystemErrorTag;
+  /** The one use that fails, a read of the file or a write to it, or any use unless given. */
+  readonly method?: "readFile" | "writeFile";
 }
 
 /**
@@ -137,8 +139,8 @@ const absolute = (path: string) =>
 
 const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const root = emptyDirectory();
-  /** Why the next use of a path fails, by the path as `pathOf` writes it. */
-  const failures = new Map<string, Reason>();
+  /** The failure each path is set to have, by the path as `pathOf` writes it. */
+  const failures = new Map<string, Omit<Failure, "path">>();
   let temporaries = 0;
 
   const lookUp = Effect.fnUntraced(function* (
@@ -183,8 +185,10 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     Effect.gen(function* () {
       const { names, stepsFrom } = yield* absolute(path);
       const forced = failures.get(pathOf(names));
-      failures.delete(pathOf(names));
-      if (forced !== undefined) return yield* because(forced);
+      if (forced !== undefined && (forced.method ?? method) === method) {
+        failures.delete(pathOf(names));
+        return yield* because(forced.reason);
+      }
       if (!BY_TEXT.has(method)) {
         yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
         if (Paths.endsInSeparator(path) && (yield* isFile(names)))
@@ -348,8 +352,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
     { concurrency: 1, discard: true },
   ).pipe(Effect.orDie);
 
-  const failNext = Effect.fn("TestFileSystem.failNext")(function* ({ path, reason }: Failure) {
-    failures.set(pathOf((yield* absolute(path)).names), reason);
+  const failNext = Effect.fn("TestFileSystem.failNext")(function* ({ path, ...failure }: Failure) {
+    failures.set(pathOf((yield* absolute(path)).names), failure);
   });
 
   return Context.make(FileSystem.FileSystem, fs).pipe(Context.add(TestFileSystem, { failNext }));
@@ -403,14 +407,15 @@ export const layer = (options: {
 }): Layer.Layer<FileSystem.FileSystem | TestFileSystem> => Layer.effectContext(make(options.files));
 
 /**
- * Makes the next use of `path` fail with `reason`, whichever method uses it.
- * The one after works again.
+ * Makes the next use of `path` fail with `reason`, whichever method uses it, or
+ * the next by `method` alone. The one after works again.
  *
  * **Gotchas**
  *
  * A use is any read or write of that path itself, `exists` included, and not of
- * what is in it. The Draft reads a file before it holds a change to it, so to
- * fail the write, call this between the change and the commit.
+ * what is in it. The Draft reads a file before it writes it, so to fail the
+ * write, give `"writeFile"` as the `method`. A path has one failure set at a
+ * time, so setting another before the first is used replaces it.
  *
  * **Example** (A file that can't be read)
  *
