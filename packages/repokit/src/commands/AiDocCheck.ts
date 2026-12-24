@@ -35,7 +35,7 @@ export const text = ({ checked }: AiDocCheckResult) =>
 /** The `ai-doc check` command. */
 export const check = Command.make("check", {}, () =>
   AiDocs.check().pipe(
-    RepoError.draftFailed,
+    RepoError.fromPlatformError,
     Check.failOnFindings,
     Effect.map((checked) => AiDocCheckResult.make(checked)),
     Output.command({ result: AiDocCheckResult, text }),

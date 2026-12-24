@@ -10,12 +10,11 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Folders from "./Folders.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as Members from "./Members.ts";
-import type * as RepoError from "./RepoError.ts";
 
 /**
  * Everything that goes: each file, and each subfolder with nothing in it.
@@ -50,9 +49,7 @@ const byName = Order.mapInput(Order.String, (entry: Entry) => entry.name);
 const entriesIn = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const entries = yield* fs
-    .readDirectoryEntries(dir)
-    .pipe(fileSystemFailed({ operation: "read", path: dir }));
+  const entries = yield* fs.readDirectoryEntries(dir);
   return Array.sort(
     entries.map(({ name, type }): Entry => ({
       name,
@@ -68,7 +65,7 @@ const directoriesIn = (dir: string) =>
 
 const contentsOf = (
   entry: Entry,
-): Effect.Effect<Contents, RepoError.FileSystemFailed, FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<Contents, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> =>
   entry.isDirectory
     ? Effect.flatMap(entriesIn(entry.path), (entries) =>
         entries.length === 0

@@ -76,8 +76,8 @@ export interface Report {
   readonly errors: ReadonlyArray<CompilerError>;
 }
 
-/** What a failed write in the system's own temporary folder is named by: its path says nothing. */
-const SYSTEM_TEMP = "the system's temp folder";
+/** Names a failed write in the system's own temporary folder, where the path the error has says nothing. */
+const inSystemTemp = fileSystemFailed({ operation: "write", path: "the system's temp folder" });
 
 /** The compiler failed and named no error, so it isn't one it found. */
 const failedSilently = ({ exitCode, errors }: Report) => exitCode !== 0 && errors.length === 0;
@@ -108,27 +108,18 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const packageManager = yield* PackageManager.PackageManager;
-  const temp =
-    directory === undefined
-      ? {
-          // Resolved, as the compiler reports it: on macOS the temp folder is behind a symlink.
-          make: Effect.flatMap(fs.makeTempDirectoryScoped({ prefix }), fs.realPath),
-          where: SYSTEM_TEMP,
-          named: () => SYSTEM_TEMP,
-        }
-      : {
-          make: fs.makeTempDirectoryScoped({ directory, prefix }),
-          where: directory,
-          named: (file: string) => file,
-        };
-  const folder = yield* temp.make.pipe(fileSystemFailed({ operation: "write", path: temp.where }));
+  const folder = yield* directory === undefined
+    ? // Resolved, as the compiler reports it: on macOS the temp folder is behind a symlink.
+      Effect.flatMap(fs.makeTempDirectoryScoped({ prefix }), fs.realPath).pipe(inSystemTemp)
+    : fs
+        .makeTempDirectoryScoped({ directory, prefix })
+        // The error's own path ends in the prefix alone, which is no folder's name.
+        .pipe(fileSystemFailed({ operation: "write", path: directory }));
   const project = path.join(folder, "tsconfig.json");
   const texts = { ...options.files, "tsconfig.json": JSON.stringify(options.tsconfig, null, 2) };
   for (const [name, text] of Object.entries(texts)) {
-    const file = path.join(folder, name);
-    yield* fs
-      .writeFileString(file, text)
-      .pipe(fileSystemFailed({ operation: "write", path: temp.named(file) }));
+    const write = fs.writeFileString(path.join(folder, name), text);
+    yield* directory === undefined ? inSystemTemp(write) : write;
   }
   const { output, exitCode } = yield* packageManager.exec([
     ...compiler,

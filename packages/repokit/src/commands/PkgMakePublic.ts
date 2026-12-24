@@ -81,7 +81,10 @@ export const makePublic = Command.make(
         return planned;
       }
       return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
-    }).pipe(RepoError.draftFailed, Output.command({ result: MakePublicResult, text, advice })),
+    }).pipe(
+      RepoError.fromPlatformError,
+      Output.command({ result: MakePublicResult, text, advice }),
+    ),
 ).pipe(
   DryRun.provide,
   Command.provideEffectDiscard(Compiler.requireInstalled),

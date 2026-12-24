@@ -196,7 +196,7 @@ export const init = Command.make(
         ...compiler,
       });
     }).pipe(
-      RepoError.draftFailed,
+      RepoError.fromPlatformError,
       Output.command({ result: SettingsOutput.Result, text: SettingsOutput.text, advice }),
     ),
 ).pipe(

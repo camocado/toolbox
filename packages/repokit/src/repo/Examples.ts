@@ -8,7 +8,6 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as CompilerRun from "./CompilerRun.ts";
 import * as DocExamples from "./internal/docExamples.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Members from "./Members.ts";
@@ -44,14 +43,9 @@ const fileOf = (index: number) => `example-${index + 1}.ts`;
 const removeLeftovers = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  for (const entry of yield* fs
-    .readDirectory(dir)
-    .pipe(fileSystemFailed({ operation: "read", path: dir }))) {
+  for (const entry of yield* fs.readDirectory(dir)) {
     if (entry.startsWith(FOLDER_PREFIX)) {
-      const left = path.join(dir, entry);
-      yield* fs
-        .remove(left, { recursive: true, force: true })
-        .pipe(fileSystemFailed({ operation: "remove", path: left }));
+      yield* fs.remove(path.join(dir, entry), { recursive: true, force: true });
     }
   }
 });
@@ -68,9 +62,7 @@ const checkPackage = Effect.fn("Examples.checkPackage")(function* (options: {
   const path = yield* Path.Path;
   const src = path.join(dir, "src");
   const config = path.join(dir, "tsconfig.json");
-  const checkable =
-    (yield* fs.exists(src).pipe(fileSystemFailed({ operation: "stat", path: src }))) &&
-    (yield* fs.exists(config).pipe(fileSystemFailed({ operation: "stat", path: config })));
+  const checkable = (yield* fs.exists(src)) && (yield* fs.exists(config));
   if (!checkable) {
     return { examples: 0, failures: [] };
   }

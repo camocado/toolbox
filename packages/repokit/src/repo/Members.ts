@@ -16,7 +16,6 @@ import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 
 /** One of the Repo's packages, or its root. */
 export interface Member {
@@ -44,7 +43,7 @@ export type LoadError =
   | PackageJson.InvalidPackageJson
   | PackageManager.InvalidWorkspace
   | PackageManager.UnexpectedOutput
-  // What `RepoError.draftFailed` can't name a path for.
+  // What `RepoError.fromPlatformError` can't name a path for.
   | PlatformError.PlatformError;
 
 /** The shape of the `Members` service. */
@@ -84,16 +83,13 @@ export const make = Effect.gen(function* () {
   }) {
     const { dir, json, patterns } = one;
     const draft = yield* Draft.Draft;
-    const buildConfig = path.join(dir, BUILD_CONFIG);
     return {
       dir,
       kind: dir === root ? "root" : "package",
       patterns,
       json,
       manifest: yield* Manifest.decode({ json, path: path.join(dir, "package.json") }),
-      hasBuildConfig: yield* draft
-        .exists(buildConfig)
-        .pipe(fileSystemFailed({ operation: "stat", path: buildConfig })),
+      hasBuildConfig: yield* draft.exists(path.join(dir, BUILD_CONFIG)),
     } satisfies Member;
   });
 
@@ -101,19 +97,19 @@ export const make = Effect.gen(function* () {
     root,
     patterns: packageManager.patterns.pipe(
       Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
-      RepoError.draftFailed,
+      RepoError.fromPlatformError,
     ),
-    catalogs: packageManager.catalogs.pipe(RepoError.draftFailed),
-    overrides: packageManager.overrides.pipe(RepoError.draftFailed),
+    catalogs: packageManager.catalogs.pipe(RepoError.fromPlatformError),
+    overrides: packageManager.overrides.pipe(RepoError.fromPlatformError),
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
-      RepoError.draftFailed,
+      RepoError.fromPlatformError,
       Effect.withSpan("Members.all"),
     ),
     at: Effect.fn("Members.at")(function* (dir) {
       const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
       return yield* memberOf({ dir, json, patterns: [] });
-    }, RepoError.draftFailed),
+    }, RepoError.fromPlatformError),
   });
 });
 

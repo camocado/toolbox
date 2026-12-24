@@ -36,7 +36,7 @@ export const text = ({ checked }: MdCheckResult) =>
 /** The `md check` command. */
 export const check = Command.make("check", {}, () =>
   MarkdownLinks.check().pipe(
-    RepoError.draftFailed,
+    RepoError.fromPlatformError,
     Check.failOnFindings,
     Effect.map((checked) => MdCheckResult.make(checked)),
     Output.command({ result: MdCheckResult, text }),

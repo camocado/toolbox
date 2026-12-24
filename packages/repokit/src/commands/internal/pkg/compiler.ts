@@ -21,7 +21,7 @@ export const requireInstalled = Effect.gen(function* () {
   const { tsCompiler } = yield* Settings.Current;
   const packageManager = yield* PackageManager.PackageManager;
   const tool = TsCompiler.compiler(tsCompiler);
-  if (!(yield* packageManager.isInstalled(tool.bin).pipe(RepoError.draftFailed))) {
+  if (!(yield* packageManager.isInstalled(tool.bin).pipe(RepoError.fromPlatformError))) {
     const cli = yield* Ask.CommandTree;
     return yield* RepoError.CompilerNotInstalled.make({
       tsCompiler,

@@ -122,7 +122,7 @@ export const rm = Command.make(
       }
       const outcome = yield* (yield* Draft.Draft).commit;
       return DepRmResult.cases.Removed.make({ ...outcome, ...named, fields });
-    }).pipe(RepoError.draftFailed, Output.command({ result: DepRmResult, text, advice })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: DepRmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

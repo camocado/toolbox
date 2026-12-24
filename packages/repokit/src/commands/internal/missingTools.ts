@@ -6,7 +6,6 @@ import * as Ask from "@camocado/clikit/Ask";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Members from "../../repo/Members.ts";
-import * as RepoError from "../../repo/RepoError.ts";
 import * as Settings from "../../repo/Settings.ts";
 import * as SettingsFile from "../../repo/SettingsFile.ts";
 import * as TsCompiler from "../../repo/TsCompiler.ts";
@@ -24,7 +23,7 @@ export const report = Effect.fnUntraced(function* (tools: ReadonlyArray<TsCompil
   const settings = yield* Settings.Current;
   const missing = yield* Effect.filter(tools, ({ bin }) =>
     Effect.map(packageManager.isInstalled(bin), (installed) => !installed),
-  ).pipe(RepoError.draftFailed);
+  );
   if (missing.length === 0) return false;
   const cli = yield* Ask.CommandTree;
   const location = yield* SettingsFile.pathIn(root);

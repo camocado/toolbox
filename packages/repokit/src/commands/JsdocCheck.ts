@@ -11,6 +11,7 @@ import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Examples from "../repo/Examples.ts";
+import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -97,6 +98,7 @@ export const check = Command.make(
   },
   ({ compiler }) =>
     checkExamples(compiler).pipe(
+      RepoError.fromPlatformError,
       Check.failOnFindings,
       Output.command({ result: JsdocCheckResult, text }),
     ),

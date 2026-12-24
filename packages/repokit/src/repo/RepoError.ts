@@ -499,24 +499,32 @@ export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
 }
 
 /** `FileSystem`'s methods whose names don't read as what was being done. */
-const OPERATIONS: Readonly<Record<string, string>> = { readFile: "read", writeFile: "write" };
+const OPERATIONS: Readonly<Record<string, string>> = {
+  // What `exists` calls.
+  access: "stat",
+  readDirectory: "read",
+  readDirectoryEntries: "read",
+  readFile: "read",
+  realPath: "resolve",
+  writeFile: "write",
+};
 
 /**
- * Names a filesystem failure from the Draft, or from CliKit's `PackageManager`,
- * as every other one is named, so Effect prints it.
+ * Turns Effect's `PlatformError` into `FileSystemFailed`, which Effect prints,
+ * naming what was being done, and to which path, as the error has them.
  *
  * **When to use**
  *
- * Pipe a command's handler through it when it runs a planner or commits the
- * Draft, or a question to the `PackageManager`: they fail with Effect's
- * `PlatformError`.
+ * Pipe a command's handler through it, since whatever reads or writes files,
+ * through the Draft or not, fails with a `PlatformError`. What runs outside a
+ * handler, such as a layer, is piped through it on its own.
  *
  * **Details**
  *
  * Any other failure passes through, as does one that names no path, such as a
  * rejected argument.
  */
-export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+export const fromPlatformError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.mapError(effect, (error) => {
     if (!PlatformError.isPlatformError(error) || error.reason._tag === "BadArgument") {
       return error;

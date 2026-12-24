@@ -77,7 +77,7 @@ export const rm = Command.make(
         ...(yield* (yield* Draft.Draft).commit),
         ...target,
       });
-    }).pipe(RepoError.draftFailed, Output.command({ result: RmAreaResult, text })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: RmAreaResult, text })),
 ).pipe(
   DryRun.provide,
   Command.withDescription(

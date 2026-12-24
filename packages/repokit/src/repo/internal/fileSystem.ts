@@ -3,12 +3,13 @@ import type * as PlatformError from "effect/PlatformError";
 import * as RepoError from "../RepoError.ts";
 
 /**
- * Names a filesystem failure by what was being done, and to which path.
+ * Names a filesystem failure in the caller's own words.
  *
  * **When to use**
  *
- * Pipe every `FileSystem` call through it, so a failure says what was
- * being done rather than only what the platform reported.
+ * Only where they say more than the error does, such as "the system's temp
+ * folder" for a random path in it. `RepoError.fromPlatformError` reads what was
+ * being done, and to which path, from the error itself.
  *
  * @internal
  */

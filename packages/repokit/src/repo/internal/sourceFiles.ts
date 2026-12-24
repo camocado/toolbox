@@ -5,7 +5,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as PathFilter from "effect/PathFilter";
-import { fileSystemFailed } from "./fileSystem.ts";
 
 /** `{a,b}`: one glob segment matching any of `names`; a single name as itself, which braces don't expand. */
 const anyOf = (names: Iterable<string>) => {
@@ -35,15 +34,13 @@ export interface Options {
 export const filesIn = Effect.fnUntraced(function* (options: Options) {
   const { dir, prune, extensions } = options;
   const fs = yield* FileSystem.FileSystem;
-  return yield* fs
-    .glob(
-      PathFilter.select(
-        [`**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`, `!**/${anyOf(prune)}`],
-        { dot: true },
-      ),
-      { root: dir },
-    )
-    .pipe(fileSystemFailed({ operation: "read", path: dir }));
+  return yield* fs.glob(
+    PathFilter.select(
+      [`**/*.${anyOf(extensions.map((extension) => extension.slice(1)))}`, `!**/${anyOf(prune)}`],
+      { dot: true },
+    ),
+    { root: dir },
+  );
 });
 
 /**
@@ -56,10 +53,7 @@ export const textsIn = Effect.fnUntraced(function* (options: Options) {
   const path = yield* Path.Path;
   const texts = new Map<string, string>();
   for (const file of yield* filesIn(options)) {
-    const full = path.join(options.dir, file);
-    const text = yield* fs
-      .readFileString(full)
-      .pipe(fileSystemFailed({ operation: "read", path: full }));
+    const text = yield* fs.readFileString(path.join(options.dir, file));
     texts.set(file, text);
   }
   return texts;

@@ -46,7 +46,7 @@ export const check = Command.make("check", { fix: Check.flag }, () =>
     const checked = yield* checkPackages;
     return { ...(yield* draft.commit), checked };
   }).pipe(
-    RepoError.draftFailed,
+    RepoError.fromPlatformError,
     Check.failOnFindings,
     // `checked` is for the text alone: the Result is what `--json` prints.
     Effect.flatMap(({ checked, ...result }) =>

@@ -72,7 +72,7 @@ export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
     const committed = yield* draft.commit;
     return { ...committed, declarations, examples, aiDocs, markdown, sources, checked };
   }).pipe(
-    RepoError.draftFailed,
+    RepoError.fromPlatformError,
     Check.failOnFindings,
     // `checked` is for the text alone: the Result is what `--json` prints.
     Effect.flatMap(({ checked, ...result }) =>

@@ -102,7 +102,7 @@ export const rm = Command.make(
         wasPublic: plan.wasPublic,
         unlinked: plan.unlinked,
       });
-    }).pipe(RepoError.draftFailed, Output.command({ result: RmResult, text, advice })),
+    }).pipe(RepoError.fromPlatformError, Output.command({ result: RmResult, text, advice })),
 ).pipe(
   DryRun.provide,
   Command.withDescription("Delete a package that nothing depends on"),
