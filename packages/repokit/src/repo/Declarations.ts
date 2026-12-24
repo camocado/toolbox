@@ -10,13 +10,13 @@
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as CompilerRun from "./internal/compilerRun.ts";
+import * as CompilerRun from "./CompilerRun.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Packages from "./Packages.ts";
-import * as RepoError from "./RepoError.ts";
 import type * as TsCompiler from "./TsCompiler.ts";
 
 /** A public Library that has been built, with how many declaration files it has. */
@@ -38,9 +38,9 @@ export interface Checked {
   /** The `package.json`, absolute, of each public Library with none: it isn't built. */
   readonly unbuilt: ReadonlyArray<string>;
   /** Every error in the declarations, as the compiler reports it; none when it was `stopped`. */
-  readonly failures: ReadonlyArray<RepoError.CompilerError>;
+  readonly failures: ReadonlyArray<CompilerRun.CompilerError>;
   /** The errors that stopped the compiler before it checked anything, wherever they are. */
-  readonly stopped: ReadonlyArray<RepoError.CompilerError>;
+  readonly stopped: ReadonlyArray<CompilerRun.CompilerError>;
 }
 
 /** The compiler options of a consumer that checks the packages it installs. */
@@ -77,12 +77,14 @@ const MISSING_NAME: Readonly<Record<string, RegExp>> = {
 /**
  * What a failure says is missing, as a message names it. The build
  * type-checked against the sources, so it is there, and the likely reason it
- * isn't in the declarations is that it is marked `@internal`. `undefined` for
- * any other error.
+ * isn't in the declarations is that it is marked `@internal`. None for any
+ * other error.
  */
-export const leftOut = ({ code, message }: RepoError.CompilerError): string | undefined =>
+export const leftOut = ({ code, message }: CompilerRun.CompilerError): Option.Option<string> =>
   // Module … has no default export.
-  code === "TS1192" ? "the default export" : MISSING_NAME[code]?.exec(message)?.[1];
+  code === "TS1192"
+    ? Option.some("the default export")
+    : Option.fromUndefinedOr(MISSING_NAME[code]?.exec(message)?.[1]);
 
 /**
  * Type-checks the `.d.ts` files in the `dist/` of every public Library with
@@ -140,37 +142,29 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
     (typeRoot) => exists(path.join(typeRoot, "node")),
   );
   const types = typeRoots.length > 0 ? ["node"] : [];
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const inTemp = fileSystemFailed({ operation: "write", path: "the system's temp folder" });
-      // Outside the Repo, so no other tool reads it while the check runs. Resolved, as the
-      // compiler reports it: on macOS the temp folder is behind a symlink.
-      const tmp = yield* fs
-        .makeTempDirectoryScoped({ prefix: "rk-dts-" })
-        .pipe(Effect.flatMap(fs.realPath), inTemp);
-      const project = path.join(tmp, "tsconfig.json");
-      const canary = path.join(tmp, CANARY.name);
-      const tsconfig = {
-        compilerOptions: { ...CONSUMER_OPTIONS, typeRoots, types },
-        files: [...files, canary],
-      };
-      yield* fs.writeFileString(canary, CANARY.text).pipe(inTemp);
-      yield* fs.writeFileString(project, JSON.stringify(tsconfig)).pipe(inTemp);
-      const { errors, exitCode } = yield* CompilerRun.run({ root: repo.root, compiler, project });
-      if (errors.some((error) => error.path === canary)) {
-        const ours = new Set(files);
-        const failures = errors.filter((error) => ours.has(error.path));
-        return { ...checked, failures, stopped: [] } satisfies Checked;
-      }
-      // Nothing we can read, or an error in the config we wrote, is a failure of the tool.
-      if (errors.length === 0 || errors.some((error) => error.path === project)) {
-        return yield* RepoError.CompilerFailed.make({
-          compiler: compiler.join(" "),
-          exitCode,
-          check: "dts check",
-        });
-      }
-      return { ...checked, failures: [], stopped: errors } satisfies Checked;
-    }),
-  );
+  /** Whether the compiler checked types at all. */
+  const sawCanary = ({ folder, errors }: CompilerRun.Report) =>
+    errors.some((error) => error.path === path.join(folder, CANARY.name));
+  const report = yield* CompilerRun.run({
+    root: repo.root,
+    compiler,
+    check: "dts check",
+    // In the system's temp folder, outside the Repo, so no other tool reads it while the check runs.
+    prefix: "rk-dts-",
+    files: { [CANARY.name]: CANARY.text },
+    tsconfig: {
+      compilerOptions: { ...CONSUMER_OPTIONS, typeRoots, types },
+      files: [...files, CANARY.name],
+    },
+    // Nothing we can read, or an error in the config we wrote, is a failure of the tool.
+    failed: (run) =>
+      !sawCanary(run) &&
+      (run.errors.length === 0 || run.errors.some((error) => error.path === run.project)),
+  });
+  if (!sawCanary(report)) {
+    return { ...checked, failures: [], stopped: report.errors } satisfies Checked;
+  }
+  const ours = new Set(files);
+  const failures = report.errors.filter((error) => ours.has(error.path));
+  return { ...checked, failures, stopped: [] } satisfies Checked;
 });

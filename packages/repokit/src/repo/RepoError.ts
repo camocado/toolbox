@@ -531,23 +531,6 @@ export const draftFailed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   });
 
 /**
- * An error the compiler found, at its line and column. One in an example in a
- * doc comment is at those of the source it came from.
- */
-export interface CompilerError {
-  /** Absolute path of the file. */
-  readonly path: string;
-  /** From 1. */
-  readonly line: number;
-  /** From 1. */
-  readonly column: number;
-  /** The compiler's code, such as `TS2322`. */
-  readonly code: string;
-  /** The compiler's message, continuation lines included. */
-  readonly message: string;
-}
-
-/**
  * The Repo's compiler isn't installed, so a command that writes a public
  * package's `build` script, which runs it, refuses.
  */

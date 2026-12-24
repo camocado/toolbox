@@ -1,0 +1,137 @@
+/**
+ * One run of the Repo's compiler for a check, on a `tsconfig.json` the check
+ * gives it, and the errors it reports. The config is written to a folder of its
+ * own, which goes when the run ends.
+ */
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+import { fileSystemFailed } from "./internal/fileSystem.ts";
+import * as RepoError from "./RepoError.ts";
+import type * as TsCompiler from "./TsCompiler.ts";
+
+/**
+ * An error the compiler found, at its line and column. One in an example in a
+ * doc comment is at those of the source it came from.
+ */
+export interface CompilerError {
+  /** Absolute path of the file. */
+  readonly path: string;
+  /** From 1. */
+  readonly line: number;
+  /** From 1. */
+  readonly column: number;
+  /** The compiler's code, such as `TS2322`. */
+  readonly code: string;
+  /** The compiler's message, continuation lines included. */
+  readonly message: string;
+}
+
+const located = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
+const unlocated = /^error (TS\d+): (.*)$/;
+
+/**
+ * The errors in `output`, the compiler's report under `--pretty false`, in
+ * its order. One naming no file is put on `project`.
+ */
+export const errorsIn = (options: {
+  readonly output: string;
+  /** A path as the compiler printed it, made absolute. */
+  readonly resolve: (file: string) => string;
+  readonly project: string;
+}): ReadonlyArray<CompilerError> => {
+  const errors: Array<CompilerError> = [];
+  for (const line of options.output.split("\n")) {
+    const at = located.exec(line);
+    const bare = at === null ? unlocated.exec(line) : null;
+    if (at !== null) {
+      const [, file = "", row = "1", column = "1", code = "", message = ""] = at;
+      const path = options.resolve(file);
+      errors.push({ path, line: Number(row), column: Number(column), code, message });
+    } else if (bare !== null) {
+      const [, code = "", message = ""] = bare;
+      errors.push({ path: options.project, line: 1, column: 1, code, message });
+    } else if (/^\s/.test(line) && line.trim() !== "") {
+      const last = errors.pop();
+      if (last !== undefined) errors.push({ ...last, message: `${last.message}\n${line}` });
+    }
+  }
+  return errors;
+};
+
+/**
+ * What the compiler reported.
+ */
+export interface Report {
+  /** The folder the run wrote its files to, absolute: gone by now, but the errors in them name it. */
+  readonly folder: string;
+  /** The `tsconfig.json` in it, absolute. */
+  readonly project: string;
+  /** The compiler's exit code. */
+  readonly exitCode: number;
+  /** The errors, in the compiler's order. */
+  readonly errors: ReadonlyArray<CompilerError>;
+}
+
+/** The compiler failed and named no error, so it isn't one it found. */
+const failedSilently = ({ exitCode, errors }: Report) => exitCode !== 0 && errors.length === 0;
+
+/**
+ * Writes `files` and `tsconfig` to a temporary folder, runs `compiler` on them,
+ * and gives what it reported. Fails with `RepoError.CompilerFailed` when the
+ * compiler failed rather than found errors.
+ */
+export const run = Effect.fn("CompilerRun.run")(function* (options: {
+  /** The Repo's root, absolute, which the compiler runs in. */
+  readonly root: string;
+  readonly compiler: TsCompiler.CompilerCommand;
+  /** The check it runs for, which a failure names. */
+  readonly check: RepoError.CompilerFailed["check"];
+  /** The folder to make the temporary one in, absolute: the system's own unless given. */
+  readonly directory?: string;
+  /** What the temporary folder's name starts with. */
+  readonly prefix: string;
+  /** The text of each file to write beside the config, by name. */
+  readonly files: Readonly<Record<string, string>>;
+  /** The config, whose relative paths start from the temporary folder. */
+  readonly tsconfig: object;
+  /** Whether the compiler failed, for a check that can tell more than that it named no error. */
+  readonly failed?: (report: Report) => boolean;
+}) {
+  const { root, compiler, check, directory, prefix, failed = failedSilently } = options;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const toolchain = yield* Toolchain.Toolchain;
+  /** Names a failed write by its path, but in the system's temp folder, where the path says nothing. */
+  const writing = (file: string) =>
+    fileSystemFailed({
+      operation: "write",
+      path: directory === undefined ? "the system's temp folder" : file,
+    });
+  // Resolved in the system's, as the compiler reports it: on macOS that is behind a symlink.
+  const folder = yield* (
+    directory === undefined
+      ? Effect.flatMap(fs.makeTempDirectoryScoped({ prefix }), fs.realPath)
+      : fs.makeTempDirectoryScoped({ directory, prefix })
+  ).pipe(writing(directory ?? ""));
+  const project = path.join(folder, "tsconfig.json");
+  const texts = { ...options.files, "tsconfig.json": JSON.stringify(options.tsconfig, null, 2) };
+  for (const [name, text] of Object.entries(texts)) {
+    const file = path.join(folder, name);
+    yield* fs.writeFileString(file, text).pipe(writing(file));
+  }
+  const { output, exitCode } = yield* toolchain.exec([
+    ...compiler,
+    "-p",
+    project,
+    "--pretty",
+    "false",
+  ]);
+  const errors = errorsIn({ output, resolve: (file) => path.resolve(root, file), project });
+  const report: Report = { folder, project, exitCode, errors };
+  if (failed(report)) {
+    return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode, check });
+  }
+  return report;
+}, Effect.scoped);
