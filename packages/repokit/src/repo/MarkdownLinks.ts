@@ -68,6 +68,21 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
     ).pipe(Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)));
 });
 
+/**
+ * Whether anything is at `target`, absolute. A link can name a path nothing can
+ * be at, such as one through a file or with a NUL in it, which the disk refuses
+ * rather than not finding.
+ */
+const isThere = Effect.fnUntraced(function* (target: string) {
+  const draft = yield* Draft.Draft;
+  return yield* draft.exists(target).pipe(
+    Effect.catchReasons("PlatformError", {
+      BadArgument: () => Effect.succeed(false),
+      BadResource: () => Effect.succeed(false),
+    }),
+  );
+});
+
 /** Reports each link and image in `text`, a Markdown file's, that leads nowhere it may. */
 const checkPaths = Effect.fnUntraced(function* (options: {
   readonly root: string;
@@ -78,7 +93,6 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   readonly package: Option.Option<Package>;
 }) {
   const { root, location, text, package: shipped } = options;
-  const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
   const pointers = Markdown.pointersIn(text);
@@ -106,7 +120,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
             "point it at a file in the package, which is all that ships, or remove it",
           ),
         });
-      } else if (!(yield* draft.exists(target))) {
+      } else if (!(yield* isThere(target))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which doesn't exist`,

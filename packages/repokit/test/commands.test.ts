@@ -5606,6 +5606,21 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    // On a real disk, since Node alone refuses some of these paths.
+    it.effect.each([
+      { path: "through a file", text: "[x](./README.md/a.md)", says: "links to ./README.md/a.md" },
+      { path: "with a NUL in it", text: "[x](./a%00b.md)", says: "links to ./a%00b.md" },
+      { path: "with one, to an image", text: "![x](./%00.png)", says: "shows the image ./%00.png" },
+    ])("finds a link to a path nothing can be at: $path", ({ text, says }) =>
+      Effect.gen(function* () {
+        const { dir, run: runOn } = yield* repoOnRealDisk({ "README.md": text });
+        yield* gitInit(dir);
+        const outcome = yield* runOn(["md", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`  [README.md]: ${says}, which doesn't exist\n`);
+      }),
+    );
+
     it.effect.each([
       { to: "a file beside it", text: "[x](./B.md) [x](B.md)" },
       { to: "a file elsewhere in the Repo", text: "[x](../package.json)" },
