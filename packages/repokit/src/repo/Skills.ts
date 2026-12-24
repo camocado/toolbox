@@ -11,6 +11,11 @@ import * as Draft from "@camocado/clikit/Draft";
 const FOLDERS = [".agents/skills", ".claude/skills"];
 
 /**
+ * Where a Repo keeps its skills, as a message says it.
+ */
+export const WHERE = FOLDERS.map((folder) => `${folder}/`).join(" and ");
+
+/**
  * Whether a file, from the root, is in a skill folder: skills are often copied in from elsewhere.
  */
 export const isInFolder = (file: string) => FOLDERS.some((folder) => file.startsWith(`${folder}/`));

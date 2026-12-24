@@ -9,6 +9,7 @@ import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
+import * as Skills from "../repo/Skills.ts";
 import * as Options from "./internal/options.ts";
 import * as Passed from "./internal/passed.ts";
 
@@ -42,7 +43,7 @@ export const check = Command.make("check", {}, () =>
   ),
 ).pipe(
   Command.withDescription(
-    "Check that each oxlint-disable or eslint-disable comment names the rules it turns off, and that none names camocado/disable-reasons: lint can't report either, since the comment silences it. Covers every JavaScript and TypeScript file git doesn't ignore but those in .agents/skills/ and .claude/skills/; runs no linter, and changes nothing",
+    `Check that each oxlint-disable or eslint-disable comment names the rules it turns off, and that none names camocado/disable-reasons: lint can't report either, since the comment silences it. Covers every JavaScript and TypeScript file git doesn't ignore but those in ${Skills.WHERE}; runs no linter, and changes nothing`,
   ),
   Options.examples([
     { args: "", description: "Exit 1 listing each comment that turns off too much" },
