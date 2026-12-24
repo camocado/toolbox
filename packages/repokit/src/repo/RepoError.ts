@@ -6,6 +6,7 @@
  * its fields, which it also gives as Effect's `userMessage`, so `Command.run`
  * prints it under its `ERROR` heading. All exit 1, Effect's default.
  */
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
@@ -522,23 +523,34 @@ const OPERATIONS: Readonly<Record<string, string>> = {
  *
  * **Details**
  *
- * Any other failure passes through, as does one that names no path, such as a
- * rejected argument.
+ * What it gives can't fail with a `PlatformError`: one that names no path, or
+ * is a rejected argument, is a defect, since it is a mistake in `rk` or
+ * something nobody foresaw. Any other failure passes through.
  */
 export const fromPlatformError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.mapError(effect, (error) => {
-    if (!PlatformError.isPlatformError(error) || error.reason._tag === "BadArgument") {
-      return error;
-    }
-    const { method, pathOrDescriptor } = error.reason;
-    return typeof pathOrDescriptor === "string"
-      ? FileSystemFailed.make({
-          operation: OPERATIONS[method] ?? method,
-          path: pathOrDescriptor,
-          cause: error,
-        })
-      : error;
-  });
+  Effect.catchCause(effect, (cause) =>
+    Effect.failCause(cause).pipe(
+      Effect.catchIf(
+        (error): error is Extract<E, PlatformError.PlatformError> =>
+          PlatformError.isPlatformError(error),
+        (error) => {
+          const { reason } = error;
+          const named =
+            reason._tag === "BadArgument" || typeof reason.pathOrDescriptor !== "string"
+              ? Cause.die(error)
+              : Cause.fail(
+                  FileSystemFailed.make({
+                    operation: OPERATIONS[reason.method] ?? reason.method,
+                    path: reason.pathOrDescriptor,
+                    cause: error,
+                  }),
+                );
+          // The cause holds the trace to where it failed, which a new one starts without.
+          return named.pipe(Cause.annotate(Cause.annotations(cause)), Effect.failCause);
+        },
+      ),
+    ),
+  );
 
 /**
  * The Repo's compiler isn't installed, so a command that writes a public

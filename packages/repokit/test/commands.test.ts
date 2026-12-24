@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Stdio from "effect/Stdio";
@@ -77,6 +78,20 @@ type Unprinted = {
  */
 export const unprinted: [Unprinted] extends [never] ? "none" : Unprinted = "none";
 export const found: "HasDependents" extends keyof Errors ? true : false = true;
+
+/** What `rk` can fail with over the services it is run with. */
+type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
+type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
+type Unnamed = Extract<Failure, PlatformError.PlatformError>;
+
+/**
+ * Type-level: no command, and no service that loads with the Repo, leaves rk a
+ * `PlatformError`, which the runtime would print as a stack trace. One that
+ * does fails `vpr check` here until `RepoError.fromPlatformError` names it. The
+ * second line fails if the services ever stop giving `Rk.make` one to name.
+ */
+export const unnamed: [Unnamed] extends [never] ? "none" : Unnamed = "none";
+export const loadFails: PlatformError.PlatformError extends LoadFailure ? true : false = true;
 
 const root = TestRepo.ROOT;
 
@@ -7845,6 +7860,33 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.stderr).toContain(
           "ERROR\n  Could not tell which package manager /nowhere uses; supported: pnpm",
         );
+      }),
+    );
+
+    it.effect.each([
+      {
+        failure: "names no path",
+        error: PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "readFile",
+        }),
+      },
+      {
+        failure: "rejects an argument",
+        error: PlatformError.badArgument({ module: "FileSystem", method: "readFile" }),
+      },
+    ])("by a platform error that $failure is a defect", ({ error }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        const failing: Layer.Layer<Services.Services, PlatformError.PlatformError> = Effect.fail(
+          error,
+        ).pipe(Layer.effectContext);
+        const exit = yield* runIn({ ...repo, layer: failing }, ["pkg", "check"]).pipe(
+          Effect.provideService(FileSystem.FileSystem, repo.disk),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
       }),
     );
   });
