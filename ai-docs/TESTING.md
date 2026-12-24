@@ -13,6 +13,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A module below the commands, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/Model.test.ts` |
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | A test helper, by exception | What the tests built on it rely on and wouldn't notice losing, such as that two Repos in memory share nothing | `packages/repokit/test/testRepo.test.ts` |
+| A script, run as a process | What it shows, and that it leaves nothing behind | `packages/repokit/test/rkThrowaway.test.ts` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo, and the Package skills as `skills sync` links them from the tarballs | `packages/release-check/test/release.test.ts` |
 
 **A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers.
@@ -63,6 +64,30 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 - **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`.
 
 See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
+
+## Looking at the built `rk`
+
+Some failures show only in the real executable: the command tests run `rk` in-process, so they never reach the runtime that prints a failure nobody named. To see what a person would, run the built `rk` in a throwaway Repo, with any arguments:
+
+```sh
+vpr rk:throwaway pkg check
+vpr rk:throwaway --before 'chmod 000 package.json' pkg check
+```
+
+It builds first, then shows the run's exit code, stdout and stderr apart, and deletes the Repo. It exits 0 whatever `rk` exits with.
+
+`--before`, given first, is shell that runs in the Repo before `rk`, which then starts from the folder it leaves the shell in. When it fails, `rk` isn't run. Use it to break something, or to add files:
+
+| To see `rk` | `--before` |
+| --- | --- |
+| Refused a file or folder of the Repo | `chmod 000 package.json` |
+| Refused one of its own install | `chmod 000 node_modules/@camocado/repokit/templates` |
+| Where no Repo is set up, as for `rk init` | `rm -r .rk` |
+| In a folder that has been deleted | `mkdir gone && cd gone && rmdir "$PWD"` |
+
+The Repo is a git repository with no packages, and only `rk` is installed in it, so `doctor` reports its compiler missing.
+
+It is for looking, not for asserting: a failure it shows gets a command test, and the release check tests the packages as npm ships them.
 
 ## File names
 
