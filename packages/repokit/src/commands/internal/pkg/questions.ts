@@ -53,7 +53,7 @@ export const choosePackageName = Effect.fnUntraced(function* (options: {
   readonly visibility: Model.Visibility;
 }) {
   const { provided, visibility } = options;
-  const scope = (yield* Settings.Current)[Settings.SCOPE_SETTING[visibility]];
+  const scope = Settings.scopeFor({ settings: yield* Settings.Current, visibility });
   const decode = yield* nameDecoder(visibility);
   const answer = yield* Ask.String({
     provided,

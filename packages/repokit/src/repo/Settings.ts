@@ -90,6 +90,14 @@ export const SCOPE_SETTING = {
 } as const satisfies Record<string, keyof Settings>;
 
 /**
+ * The scope a package is named in, by its visibility.
+ */
+export const scopeFor = (options: {
+  readonly settings: Settings;
+  readonly visibility: keyof typeof SCOPE_SETTING;
+}): Scope => options.settings[SCOPE_SETTING[options.visibility]];
+
+/**
  * The settings file's contents: the settings, and the JSON Schema it names.
  * `settings.schema.json` is this as a JSON Schema, and a test keeps them alike.
  */
