@@ -82,19 +82,16 @@ export const found: "HasDependents" extends keyof Errors ? true : false = true;
 /** What the Repo's services fail with as they load, and `rk` over them. */
 type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
 type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
-type Unnamed = Extract<Failure, PlatformError.PlatformError>;
+type Unnamed = Exclude<Failure, { readonly [Key in CliError.userMessage]: string }>;
 
 /**
- * Type-level: a `PlatformError` that a command, or a service that loads with
- * the Repo, leaves rk with is one the runtime would print as a stack trace. It
- * fails `vpr check` here until `RepoError.fromPlatformError` names it. The
- * second line fails if the services ever stop giving `Rk.make` one to name.
- *
- * It can't see one whose type TypeScript has merged into `YieldableError`,
- * which `PlatformError` extends and `Draft.commit` fails with, as in a ternary
- * between an effect that fails with each.
+ * Type-level: whatever a command, or a service that loads with the Repo, fails
+ * with gives a `userMessage`. One without it, such as a `PlatformError` that
+ * `RepoError.fromPlatformError` was left off, would be printed as a stack trace,
+ * and fails `vpr check` here. The second line fails if the services ever stop
+ * giving `Rk.make` a `PlatformError` to name.
  */
-export const unnamed: [Unnamed] extends [never] ? "none" : Unnamed = "none";
+export const unnamed: [Unnamed] extends [never] ? "none" : { readonly unnamed: Unnamed } = "none";
 export const loadFails: PlatformError.PlatformError extends LoadFailure ? true : false = true;
 
 const root = TestRepo.ROOT;

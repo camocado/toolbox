@@ -87,7 +87,7 @@ layer(NodeServices.layer)((it) => {
         const record = (label: string) =>
           Effect.flatMap(onDisk(at("widget/package.json")), (manifest) =>
             Ref.update(ran, (labels) => [...labels, `${label}: ${manifest}`]),
-          );
+          ).pipe(Effect.orDie);
         yield* draft.afterCommitAction("install", record("install"));
         yield* draft.afterCommitAction("format", record("format"));
         yield* commit(false);

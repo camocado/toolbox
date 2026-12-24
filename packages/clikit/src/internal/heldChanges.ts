@@ -8,7 +8,6 @@
  * `TestDraft.layer`, is this one over files in memory.
  */
 import * as Array from "effect/Array";
-import type * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -135,7 +134,7 @@ const changeOf = HeldChange.$match({
 
 type Action = Data.TaggedEnum<{
   /** One `commit` runs. */
-  Run: { readonly label: string; readonly run: Effect.Effect<void, Cause.YieldableError> };
+  Run: { readonly label: string; readonly run: Effect.Effect<void, Draft.AfterCommitError> };
   /** One left for the user to run. */
   LeftToUser: { readonly label: string };
 }>;
@@ -267,7 +266,7 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
     }),
     changes: Ref.get(state).pipe(Effect.map(({ held }) => held.map(changeOf))),
     afterCommitAction: Effect.fn("Draft.afterCommitAction")(function* <
-      E extends Cause.YieldableError,
+      E extends Draft.AfterCommitError,
       R,
     >(
       label: string,
