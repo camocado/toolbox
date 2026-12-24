@@ -15,7 +15,7 @@
       "version": "0.0.0"
     },
     "camocado-repokit": {
-      "computedHash": "31e41815d1409a280fcb8796b89e60552c0926b6ace199057cbca088ae61ec33",
+      "computedHash": "21126712e621d85c482f1d792737a1f57ce43ee6d447089ddb7f79cc0f500922",
       "skillPath": "skills/camocado-repokit/SKILL.md",
       "source": "@camocado/repokit",
       "sourceType": "node_modules",

@@ -112,7 +112,7 @@ const inRepo =
           Layer.provide(Layer.succeed(CliKit.Root, repo.root)),
           Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
           // With the build templates, where repokit's are.
-          Layer.provide(TestFileSystem.layer({ files: { ...TestRepo.BUILD, ...repo.files } })),
+          Layer.provideMerge(TestFileSystem.layer({ files: { ...TestRepo.BUILD, ...repo.files } })),
           Layer.merge(Layer.succeed(Settings.Current, settings)),
         ),
       ),

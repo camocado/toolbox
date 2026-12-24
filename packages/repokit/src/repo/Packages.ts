@@ -144,6 +144,12 @@ export const splitName = (
     : { scope: undefined, unscoped: name };
 };
 
+/** A package's full name, in a scope. */
+export type ScopedName = `@${string}/${string}`;
+
+/** Whether a package's name has a scope. */
+export const isScoped = (name: string): name is ScopedName => splitName(name).scope !== undefined;
+
 /**
  * A new package's full name, in the scope its visibility gives it. Fails with
  * `RepoError.OutsideScope` for one given in another, which `pkg check` would
