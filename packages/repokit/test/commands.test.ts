@@ -8,9 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Stdio from "effect/Stdio";
@@ -22,8 +20,8 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestTerminal from "effect/testing/TestTerminal";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Findings from "@camocado/clikit/Findings";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Git from "@camocado/clikit/repo/Git";
@@ -42,8 +40,7 @@ import * as TestToolchain from "./utils/testToolchain.ts";
  * exit code. Where only a disk shows it, such as git or a symlink, the Repo is
  * on the real disk, and where only the tools do, rk runs on pnpm and vp. The
  * Repo is the real one, so a command that asks it for the wrong thing changes
- * the wrong files. The tests that override a method of it give what `pkg check`
- * found, or the scopes in use. Its compiler is `fakeCompiler`, below.
+ * the wrong files. Its compiler is `fakeCompiler`, below.
  * stdin is not a terminal unless a test says so, as under an agent or the task
  * runner.
  */
@@ -185,11 +182,9 @@ const inMemory = Effect.fnUntraced(function* (
   options: Partial<Omit<TestRepo.Options, "root">> & {
     /** Whether it has a settings file when `files` holds none. */
     readonly setUp?: boolean;
-    /** Replaces the matching methods of the Repo, to force what its files can't. */
-    readonly overrides?: Partial<Repo.Service>;
   } = {},
 ) {
-  const { files = TestRepo.PACKAGES, setUp = true, overrides, ...answers } = options;
+  const { files = TestRepo.PACKAGES, setUp = true, ...answers } = options;
   const commits = yield* Ref.make<ReadonlyArray<Draft.Committed>>([]);
   // Built in the test's scope, since every run in the test is of the same Repo. Its
   // paths are POSIX ones on any platform, as those of its files are.
@@ -206,10 +201,6 @@ const inMemory = Effect.fnUntraced(function* (
         : Ref.update(commits, (all) => [...all, committed]),
     ),
   });
-  const service = Repo.Repo.of({
-    ...Context.get(built, Repo.Repo),
-    ...overrides,
-  });
   const toolchain = Context.get(built, TestToolchain.TestToolchain);
   return {
     commits: Ref.get(commits),
@@ -217,6 +208,8 @@ const inMemory = Effect.fnUntraced(function* (
     ran: toolchain.ran,
     /** Makes the next listing, install, format or tool of the runs fail. */
     failNext: toolchain.failNext,
+    /** Makes the runs' next use of a file fail, as a disk that refuses it does. */
+    failNextOnDisk: Context.get(built, TestFileSystem.TestFileSystem).failNext,
     /** How many times the runs listed the Repo's packages. */
     timesListed: toolchain.timesListed,
     exists: draft.exists,
@@ -229,7 +222,7 @@ const inMemory = Effect.fnUntraced(function* (
         (text) => JSON.parse(text),
       ),
     repo: {
-      service,
+      service: Context.get(built, Repo.Repo),
       draft,
       disk: Context.get(built, FileSystem.FileSystem),
     } satisfies InMemory,
@@ -242,25 +235,9 @@ const withSettings = (text: string, options: Parameters<typeof inMemory>[0] = {}
   return inMemory({ ...options, files: { ...files, [SETTINGS_FILE]: text } });
 };
 
-/** The `package.json` a `check` in `overrides` rewrites, as it is and as that leaves it. */
-const STALE = {
-  manifest: `${root}/packages/foo/package.json`,
-  before: '{ "name": "@repo/foo", "private": true, "stale": true }',
-  after: '{ "name": "@repo/foo", "private": true }',
-};
-
 /** A Repo of `files`, whose compiler is the fake one. */
 const compiled = (files: Readonly<Record<string, string>>) =>
   inMemory({ files, exec: fakeCompiler });
-
-/** A Repo of `files` and a `packages/foo/package.json` there to be rewritten, by what `overrides` hold. */
-const stale = (
-  overrides: Partial<Repo.Service>,
-  options: Partial<Pick<TestRepo.Options, "exec" | "files">> = {},
-) => {
-  const { files = TestRepo.EMPTY, exec = fakeCompiler } = options;
-  return inMemory({ exec, files: { ...files, [STALE.manifest]: STALE.before }, overrides });
-};
 
 /** What a run sees of the machine: the repo root as its directory, unless a test says otherwise. */
 interface Machine extends Omit<TestCli.Options, "args"> {
@@ -428,6 +405,20 @@ const manifestIn = (dir: string, json: object) => ({
 /** What a package that can be a dependency exports. */
 const EXPORTS = { ".": "./src/index.ts" };
 
+const FOO_MANIFEST = `${root}/packages/foo/package.json`;
+
+/** `@repo/foo` with one thing for `pkg check --fix` to fix: its tests can't import its modules as `#src/*`. */
+const FIXABLE = TestRepo.privatePackage("foo", { exports: EXPORTS });
+
+/** `FIXABLE`, with a `publishConfig` too, which a private package has no use for: a person decides what to do. */
+const PARTLY_FIXABLE = TestRepo.privatePackage("foo", {
+  exports: EXPORTS,
+  publishConfig: { access: "public" },
+});
+
+/** What `--fix` adds to either. */
+const FIXED = { imports: { "#src/*": "./src/*.ts" } };
+
 /** What a dry run says it would do: its lines below the heading, which is CliKit's. */
 const wouldDo = (stdout: string) => stdout.split("\n").slice(1);
 
@@ -471,11 +462,10 @@ layer(NodeServices.layer)((it) => {
   describe("init", () => {
     /** For `inMemory`: the Repo's packages use `@found` privately and `@published` publicly. */
     const suggesting = {
-      overrides: {
-        scopesInUse: Effect.succeed({
-          private: Option.some(Settings.Scope.make("@found")),
-          public: Option.some(Settings.Scope.make("@published")),
-        }),
+      files: {
+        ...TestRepo.EMPTY,
+        ...TestRepo.privatePackage("a", { name: "@found/a" }),
+        ...TestRepo.publicPackage("b", { json: { name: "@published/b" } }),
       },
     };
     const flags = ["--private-scope", "@repo", "--public-scope", "@acme"];
@@ -763,19 +753,16 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("when the packages can't be listed, only goes without a suggestion", () =>
       Effect.gen(function* () {
-        const { repo, settings } = yield* inMemory({
-          setUp: false,
-          overrides: {
-            scopesInUse: Effect.fail(
-              CliKitError.ProcessExited.make({ command: "vp pm ls", exitCode: 1 }),
-            ),
-          },
-        });
+        const { failNext, repo, settings } = yield* inMemory({ ...suggesting, setUp: false });
+        const error = CliKitError.ProcessExited.make({ command: "vp pm ls", exitCode: 1 });
+        // The Repo lists its packages once, so this is the answer to every question.
+        yield* failNext(TestToolchain.Failure.Packages({ error }));
         const outcome = yield* run(repo, ["init"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("so pass --private-scope");
-        const keys = Effect.all([answer("@repo"), answer("@acme")]);
+        const keys = Effect.all([ENTER, answer("@repo"), ENTER, answer("@acme")]);
         expect((yield* run(repo, ["init"], { terminal: keys })).code).toBe(0);
+        // Enter took neither scope in use, since neither was suggested.
         expect(yield* settings).toBe(created);
       }),
     );
@@ -1077,23 +1064,14 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("gives a command the settings in it", () =>
       Effect.gen(function* () {
-        const check = Effect.gen(function* () {
-          const { privateScope, publicScope } = yield* Settings.Current;
-          const { report } = yield* Findings.Findings;
-          yield* report({
-            location: "settings",
-            problem: `${privateScope} ${publicScope}`,
-            fix: Findings.unknown,
-          });
-          return { packages: 1, relinks: false };
-        });
         const { repo } = yield* withSettings(
           '{ "privateScope": "@one", "publicScope": "@two", "tsCompiler": "tsc", "effectTsGo": false }',
-          { overrides: { check } },
         );
         const outcome = yield* run(repo, ["pkg", "check"]);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("[settings]: @one @two");
+        // The names the packages would have in those scopes.
+        expect(outcome.stderr).toContain("@one/foo");
+        expect(outcome.stderr).toContain("@two/a");
       }),
     );
 
@@ -3093,26 +3071,20 @@ layer(NodeServices.layer)((it) => {
       expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);
     });
 
-    const { manifest } = STALE;
-    const buildConfig = "/repo/packages/foo/tsconfig.build.json";
-
-    /** A Repo whose check holds an update, a new file and the format after them. */
-    const fixes = Effect.gen(function* () {
-      const draft = yield* Draft.Draft;
-      const findings = yield* Findings.Findings;
-      yield* findings.fix("has stale fields", draft.writeFileString(manifest, STALE.after));
-      yield* findings.fix("has no build config", draft.writeFileString(buildConfig, "{}"));
-      yield* draft.afterCommitAction("vp fmt", Effect.void);
-      return { packages: 1, relinks: false };
-    });
-    /** A Repo whose check finds something only a person can settle. */
-    const needsDecision = Effect.flatMap(Findings.Findings, (findings) =>
-      findings.report({
-        location: manifest,
-        problem: "needs a decision",
-        fix: Findings.manual("do this, or do that"),
-      }),
-    );
+    /** The files of `@acme/c`, a public package as `pkg check` wants it, less its build config. */
+    const withoutBuildConfig = (json: object = {}) =>
+      Object.fromEntries(
+        Object.entries(TestRepo.publicPackage("c", { json })).filter(
+          ([file]) => !file.endsWith("tsconfig.build.json"),
+        ),
+      );
+    const BUILD_CONFIG = "/repo/packages/c/tsconfig.build.json";
+    /** With a file for `--fix` to create, in `@acme/c`, and one to update, in `@repo/foo`. */
+    const toFix = { ...TestRepo.EMPTY, ...withoutBuildConfig(), ...FIXABLE };
+    /** `toFix`, with something in `@repo/foo` for a person to decide. */
+    const toFixAndDecide = { ...toFix, ...PARTLY_FIXABLE };
+    /** With nothing to find. */
+    const inOrder = { ...TestRepo.EMPTY, ...TestRepo.privatePackage("foo") };
 
     it.effect("--fix renames neither of two packages that share a name, and fails", () =>
       Effect.gen(function* () {
@@ -3175,7 +3147,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("finding nothing exits 0, saying what holds", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: Effect.succeed({ packages: 1, relinks: false }) });
+        const { repo } = yield* inMemory({ files: inOrder });
         const pass = "[pass] 1 package is set up correctly in package.json and tsconfig.build.json";
         for (const flags of [[], ["--fix"]]) {
           const outcome = yield* run(repo, ["pkg", "check", ...flags]);
@@ -3187,7 +3159,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("finding nothing, --json gives the Result alone", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: Effect.succeed({ packages: 1, relinks: false }) });
+        const { repo } = yield* inMemory({ files: inOrder });
         const outcome = yield* run(repo, ["pkg", "check", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
@@ -3201,35 +3173,28 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("fails listing every Finding and the command that fixes them, writing nothing", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: Effect.andThen(needsDecision, fixes) });
+        const { exists, repo } = yield* inMemory({ files: toFixAndDecide });
         const outcome = yield* run(repo, ["pkg", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain(
-          [
-            "ERROR",
-            "  [packages/foo/package.json]: has stale fields",
-            "    --fix rewrites it",
-            "  [packages/foo/tsconfig.build.json]: has no build config",
-            "    --fix creates it",
-            "  [packages/foo/package.json]: needs a decision",
-            "    do this, or do that",
-            "  rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix",
-          ].join("\n"),
-        );
-        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.before);
+        const [, error = ""] = outcome.stderr.split("ERROR\n");
+        // Those `--fix` fixes come first, though the check finds the decision before the second.
+        expect(error.trimEnd().split("\n")).toEqual([
+          expect.stringMatching(/^ {2}\[packages\/c\/tsconfig\.build\.json\]: /),
+          "    --fix creates it",
+          expect.stringMatching(/^ {2}\[packages\/foo\/package\.json\]: .*#src/),
+          expect.stringMatching(/^ {4}imports /),
+          expect.stringMatching(/^ {2}\[packages\/foo\/package\.json\]: .*publishConfig/),
+          expect.stringMatching(/^ {4}\S/),
+          "  rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix",
+        ]);
+        expect(yield* exists(BUILD_CONFIG)).toBe(false);
+        expect(yield* repo.draft.readFileString(FOO_MANIFEST)).toBe(toFixAndDecide[FOO_MANIFEST]);
       }),
     );
 
     const EXPORTS = { "./package.json": "./package.json", ".": "./src/index.ts" };
     const IMPORTS = { "#src/*": "./src/*.ts" };
-    /** The files of `@acme/c`, a public package as `pkg check` wants it, less its build config. */
-    const withoutBuildConfig = (json: object = {}) =>
-      Object.fromEntries(
-        Object.entries(TestRepo.publicPackage("c", { json })).filter(
-          ([file]) => !file.endsWith("tsconfig.build.json"),
-        ),
-      );
 
     it.effect.each([
       {
@@ -4065,28 +4030,29 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--fix writes what it can, and lists each file before saying what holds", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes });
+        const { exists, manifest, repo } = yield* inMemory({ files: toFix });
         const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
         expect(outcome.code).toBe(0);
         expect(outcome.stdout.split("\n")).toEqual([
+          "[created] packages/c/tsconfig.build.json",
           "[updated] packages/foo/package.json",
-          "[created] packages/foo/tsconfig.build.json",
           expect.stringMatching(/^\[pass\] /),
         ]);
-        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.after);
+        expect(yield* exists(BUILD_CONFIG)).toBe(true);
+        expect(yield* manifest("packages/foo")).toMatchObject(FIXED);
       }),
     );
 
     it.effect("--fix --json reports the files and vp fmt as run", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes });
+        const { repo } = yield* inMemory({ files: toFix });
         const outcome = yield* run(repo, ["pkg", "check", "--fix", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
           dryRun: false,
           changes: [
-            { _tag: "Update", path: manifest },
-            { _tag: "Create", path: buildConfig },
+            { _tag: "Create", path: BUILD_CONFIG },
+            { _tag: "Update", path: FOO_MANIFEST },
           ],
           runs: ["vp fmt"],
           userRuns: [],
@@ -4096,29 +4062,29 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--fix fails on what is left, naming what it wrote", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: Effect.andThen(needsDecision, fixes) });
+        const { repo } = yield* inMemory({ files: toFixAndDecide });
         const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
         const [wrote = "", left = ""] = outcome.stderr.split("ERROR");
+        expect(wrote).toContain("packages/c/tsconfig.build.json");
         expect(wrote).toContain("packages/foo/package.json");
-        expect(wrote).toContain("packages/foo/tsconfig.build.json");
-        expect(problemsIn(left)).toEqual(["  [packages/foo/package.json]: needs a decision"]);
+        expect(problemsIn(left)).toEqual([
+          expect.stringMatching(/^ {2}\[packages\/foo\/package\.json\]: .*publishConfig/),
+        ]);
       }),
     );
 
-    it.effect("a file the Draft can't read or write fails naming it", () =>
+    it.effect.each([
+      { method: "readFile", fails: "Failed to read" },
+      { method: "writeFile", fails: "Failed to write" },
+    ] as const)("a file the disk refuses fails naming it: $fails", ({ method, fails }) =>
       Effect.gen(function* () {
-        const denied = PlatformError.systemError({
-          _tag: "PermissionDenied",
-          module: "FileSystem",
-          method: "writeFile",
-          pathOrDescriptor: manifest,
-        });
-        const { repo } = yield* stale({ check: Effect.fail(denied) });
+        const { failNextOnDisk, repo } = yield* inMemory({ files: toFix });
+        yield* failNextOnDisk({ path: FOO_MANIFEST, reason: "PermissionDenied", method });
         const outcome = yield* run(repo, ["pkg", "check", "--fix"]);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("ERROR\n  Failed to write packages/foo/package.json");
+        expect(outcome.stderr).toContain(`ERROR\n  ${fails} packages/foo/package.json`);
       }),
     );
   });
@@ -6841,30 +6807,12 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("doctor", () => {
-    const { manifest } = STALE;
-    /** A package check that holds a fix, with the format after it. */
-    const fixes = Effect.gen(function* () {
-      const draft = yield* Draft.Draft;
-      const findings = yield* Findings.Findings;
-      yield* findings.fix("has stale fields", draft.writeFileString(manifest, STALE.after));
-      yield* draft.afterCommitAction("vp fmt", Effect.void);
-      return { packages: 1, relinks: false };
-    });
-    /** A package check that also finds something only a person can settle. */
-    const fixesAndReports = Effect.gen(function* () {
-      const { report } = yield* Findings.Findings;
-      yield* report({
-        location: manifest,
-        problem: "needs a decision",
-        fix: Findings.manual("do this, or do that"),
-      });
-      return yield* fixes;
-    });
-    /** One error, in an example. */
-    const wrongExample = {
+    /** With one Finding of each kind: one `--fix` fixes and one to decide, in `@repo/foo`, and an error in an example. */
+    const oneOfEach = {
       ...TestRepo.EMPTY,
       ...TestRepo.privatePackage("a"),
       ...examplesIn("a", WRONG_EXAMPLE),
+      ...PARTLY_FIXABLE,
     };
 
     it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
@@ -6888,12 +6836,12 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--json gives one Result covering every check", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes }, { files: BUILT });
+        const { repo } = yield* compiled({ ...BUILT, ...FIXABLE });
         const outcome = yield* run(repo, ["doctor", "--fix", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
           dryRun: false,
-          changes: [{ _tag: "Update", path: manifest }],
+          changes: [{ _tag: "Update", path: FOO_MANIFEST }],
           runs: ["vp fmt"],
           userRuns: [],
           examples: {
@@ -6919,22 +6867,22 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("fails once, listing every check's Findings by check, and writes nothing", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixesAndReports }, { files: wrongExample });
+        const { repo } = yield* compiled(oneOfEach);
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain(
-          [
-            "ERROR",
-            "  (pkg)   [packages/foo/package.json]: has stale fields",
-            "    --fix rewrites it",
-            "  (pkg)   [packages/foo/package.json]: needs a decision",
-            "    do this, or do that",
-            "  (jsdoc) [packages/a/src/index.ts:3:10]: TS2322 Type 'number' is not assignable to type 'string'.",
-            "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
-          ].join("\n"),
-        );
-        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.before);
+        const [, error = ""] = outcome.stderr.split("ERROR\n");
+        expect(error.trimEnd().split("\n")).toEqual([
+          expect.stringMatching(/^ {2}\(pkg\) {3}\[packages\/foo\/package\.json\]: .*#src/),
+          expect.stringMatching(/^ {4}imports /),
+          expect.stringMatching(
+            /^ {2}\(pkg\) {3}\[packages\/foo\/package\.json\]: .*publishConfig/,
+          ),
+          expect.stringMatching(/^ {4}\S/),
+          "  (jsdoc) [packages/a/src/index.ts:3:10]: TS2322 Type 'number' is not assignable to type 'string'.",
+          "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
+        ]);
+        expect(yield* repo.draft.readFileString(FOO_MANIFEST)).toBe(oneOfEach[FOO_MANIFEST]);
       }),
     );
 
@@ -6946,8 +6894,7 @@ layer(NodeServices.layer)((it) => {
           ),
         );
         const { repo } = yield* inMemory({
-          files: { ...files, "/repo/ai-docs/+router.md": "[b](./B.md)\n" },
-          overrides: { check: fixesAndReports },
+          files: { ...files, ...FIXABLE, "/repo/ai-docs/+router.md": "[b](./B.md)\n" },
         });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
@@ -6981,7 +6928,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--fix fixes what it can, then fails on what needs a decision", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixesAndReports }, { files: wrongExample });
+        const { manifest, repo } = yield* compiled(oneOfEach);
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(1);
         const [wrote = "", left = ""] = outcome.stderr.split("ERROR");
@@ -6990,13 +6937,13 @@ layer(NodeServices.layer)((it) => {
           "  (pkg)   [packages/foo/package.json]",
           "  (jsdoc) [packages/a/src/index.ts:3:10]",
         ]);
-        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.after);
+        expect(yield* manifest("packages/foo")).toMatchObject(FIXED);
       }),
     );
 
     it.effect("--fix with nothing left to decide lists what it wrote, then what it checked", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes }, { files: BUILT });
+        const { repo } = yield* compiled({ ...BUILT, ...FIXABLE });
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(0);
         const [wrote, ...checked] = outcome.stdout.split("\n");
@@ -7084,14 +7031,14 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("a check that can't run fails with its error alone, and --fix writes nothing", () =>
       Effect.gen(function* () {
-        const { commits, repo } = yield* stale(
-          { check: fixesAndReports },
-          { files: wrongExample, exec: () => Effect.succeed({ output: "", exitCode: 254 }) },
-        );
+        const { commits, repo } = yield* inMemory({
+          files: oneOfEach,
+          exec: () => Effect.succeed({ output: "", exitCode: 254 }),
+        });
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("effect-tsgo tsrs exited 254");
-        expect(outcome.stderr).not.toContain("needs a decision");
+        expect(problemsIn(outcome.stderr)).toEqual([]);
         expect(yield* commits).toEqual([]);
       }),
     );
