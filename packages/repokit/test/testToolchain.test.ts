@@ -1,9 +1,9 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as TestToolchain from "./utils/testToolchain.ts";
@@ -24,7 +24,7 @@ const format = (files: ReadonlyArray<string>) =>
 
 const exited = (command: string) => CliKitError.ProcessExited.make({ command, exitCode: 1 });
 
-layer(Path.layer)("TestToolchain", (it) => {
+layer(NodeServices.layer)("TestToolchain", (it) => {
   it.effect("records tools, installs and formats in one list, in the order they ran", () =>
     Effect.gen(function* () {
       const toolchain = yield* Toolchain.Toolchain;
