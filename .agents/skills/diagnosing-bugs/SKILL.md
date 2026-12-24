@@ -114,6 +114,8 @@ Tool preference:
 
 ## Phase 5: Fix + regression test
 
+First settle where the fix goes. Read [[principle-fix-root-causes]], then name the **first function that gave a wrong answer**, which is often below the one the symptom showed in. List every caller of it, and say for each whether it can hit the same bug. When more than one can, the fix goes in that function, not in its callers. Done when every caller is accounted for.
+
 Write the regression test **before the fix**, but only if there is a **correct seam** for it.
 
 A correct seam is one where the test exercises the **real bug pattern** as it occurs at the call site. If the only available seam is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug), a regression test there gives false confidence.

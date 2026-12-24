@@ -6,6 +6,10 @@ disable-model-invocation: true
 
 Write the title and body, then open the PR with `gh pr create`, or update an open one with `gh pr edit`.
 
+## Base
+
+Every PR branches off the main branch and targets it: PRs are never stacked. Work that needs a PR still open goes in that PR, as a commit of its own. When it doesn't belong there, tell the operator it waits for that PR to merge.
+
 ## Title and commits
 
 A PR is squash-merged: its title becomes the commit on the main branch, and its commits' messages are listed in that commit's body. So the title, and every commit message on the branch, take one form: `<type>(<scope>): <what the change does>`, such as `feat(repokit): rk jsdoc check typechecks the examples in JSDoc comments`.

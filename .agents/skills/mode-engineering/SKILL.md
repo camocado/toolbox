@@ -15,6 +15,8 @@ A published package may ship a skill of its own, in `skills/<name>/` beside its 
 ## Rules
 
 - Starting any agent → the first line of its kickoff is `Read <path>/worker.md before anything else.`, with `<path>` the absolute path of this skill's folder. Name the skills the task needs in double brackets, like [[tdd]].
+- Trying an edit you won't keep, such as putting back the code from before a fix to compare → in a fresh clone of this checkout, in a folder outside it such as one under `/tmp`, with its own install and build. A clone holds only what is committed. The operator may switch branches in this checkout while you work, and restoring a file there could lose their edits.
+- Several steps in one shell command → join those that depend on each other with `&&`, or end each with `|| exit 1`, so a failed one stops the rest. `set -e` does nothing in Claude Code's shell tool.
 - TypeScript work: writing, reviewing, running, or changing packages, scripts or dependencies → [[typescript]]
 
 ## Principles
