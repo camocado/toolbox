@@ -66,10 +66,15 @@ JSON
 # Several commands ask git which files the Repo has.
 git init --quiet
 
-eval "$before" >&2 || {
-  echo "rk wasn't run: --before failed" >&2
+not_run() {
+  cleanup
+  echo "rk wasn't run: --before failed or ended early" >&2
   exit 1
 }
+# An exit or a syntax error in --before ends this shell, whatever follows the eval.
+trap not_run EXIT
+eval "$before" >&2 || exit 1
+trap cleanup EXIT
 
 code=0
 # With its temp folder in here, what rk leaves there goes too, such as Node's compile cache.

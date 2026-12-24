@@ -76,7 +76,7 @@ vpr rk:throwaway --before 'chmod 000 package.json' pkg check
 
 It builds first, then shows the run's exit code, stdout and stderr apart, and deletes the Repo. It exits 0 whatever `rk` exits with.
 
-`--before`, given first, is shell that runs in the Repo before `rk`, which then starts from the folder it leaves the shell in. When it fails, `rk` isn't run. Use it to break something, or to add files:
+`--before`, given first, is shell that runs in the Repo before `rk`, which then starts from the folder it leaves the shell in. When it fails or exits, `rk` isn't run, and the script says so and exits 1. Use it to break something, or to add files:
 
 | To see `rk` | `--before` |
 | --- | --- |

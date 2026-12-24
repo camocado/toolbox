@@ -79,14 +79,16 @@ layer(NodeServices.layer)((it) => {
     }),
   );
 
-  it.effect("runs no rk when --before fails, and says so", () =>
+  it.effect.each([
+    { what: "fails", before: "echo looking && false" },
+    { what: "exits, though with 0", before: "echo looking && exit 0" },
+    { what: "isn't shell that parses", before: "echo looking\nif" },
+  ])("runs no rk when --before $what, and says so", ({ before }) =>
     Effect.gen(function* () {
-      const ended = yield* throwaway(["--before", "echo looking && false", "pkg", "check"]);
-      expect(ended).toMatchObject({
-        status: 1,
-        stdout: "",
-        stderr: "looking\nrk wasn't run: --before failed\n",
-      });
+      const { left, status, stderr, stdout } = yield* throwaway(["--before", before, "--version"]);
+      expect({ left, status, stdout }).toEqual({ left: [], status: 1, stdout: "" });
+      expect(stderr).toContain("looking\n");
+      expect(stderr).toContain("rk wasn't run: --before ");
     }),
   );
 
