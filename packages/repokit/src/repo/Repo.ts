@@ -28,6 +28,7 @@ import * as Clean from "./Clean.ts";
 import * as Declarations from "./Declarations.ts";
 import * as DisableComments from "./DisableComments.ts";
 import * as Examples from "./Examples.ts";
+import type * as Folders from "./Folders.ts";
 import * as MarkdownLinks from "./MarkdownLinks.ts";
 import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
@@ -240,7 +241,7 @@ export interface Service {
   }) => Effect.Effect<void, Effect.Error<ReturnType<typeof Areas.planRemove>>, Draft.Draft>;
   /** `Clean.plan` over the Repo's `ai-docs/` and areas. */
   readonly planClean: (input: {
-    readonly folders: ReadonlyArray<Clean.Folder>;
+    readonly folders: ReadonlyArray<Folders.Emptied>;
   }) => Effect.Effect<
     Clean.Contents,
     RepoError.FileSystemFailed | PlatformError.PlatformError,

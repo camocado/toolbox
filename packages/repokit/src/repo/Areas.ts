@@ -14,12 +14,12 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as AreaFiles from "./internal/areaFiles.ts";
-import * as Clean from "./Clean.ts";
+import * as Folders from "./Folders.ts";
 import * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
 
-const WORK = Clean.AREAS_FOLDER;
+const { WORK } = Folders;
 
 /**
  * An area: one that isn't there yet, as `decodeNew` gives it, or one that is,
@@ -84,14 +84,14 @@ export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (optio
 
 /** An area's entry in `work/+router.md`. */
 const entryFor = (name: Model.AreaName, purpose: Model.AreaPurpose) =>
-  `- [${name}/](./${name}/_ai-docs/${AiDocsRouter.FILE}): ${purpose}`;
+  `- [${name}/](./${name}/${Folders.AREA_AI_DOCS}/${AiDocsRouter.FILE}): ${purpose}`;
 
 /** `gitignore` with what keeps all but the `.gitkeep` of each area's folders out of git. */
 const withIgnored = (gitignore: string) => {
   const present = new Set(gitignore.split("\n").map((line) => line.trimEnd()));
-  const missing = Object.values(Clean.FOLDERS).flatMap((folder) => {
+  const missing = Object.values(Folders.EMPTIED).flatMap((folder) => {
     const ignored = `${WORK}/*/${folder}/*`;
-    const kept = `!${WORK}/*/${folder}/.gitkeep`;
+    const kept = `!${WORK}/*/${folder}/${Folders.KEPT}`;
     if (!present.has(ignored)) {
       // Both: an exception only counts after the line it is to.
       return [ignored, kept];

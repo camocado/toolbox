@@ -15,6 +15,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
 import * as Clean from "../repo/Clean.ts";
+import * as Folders from "../repo/Folders.ts";
 import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Errors from "./Errors.ts";
@@ -69,7 +70,7 @@ const amount = ({ files, emptyFolders }: Clean.Contents) =>
     .join(" and ");
 
 /** Whether to clear each folder. Optional, so `--all --no-tmp` can leave one out. */
-const folderFlags = Record.map(Clean.FOLDERS, (folder, name) =>
+const folderFlags = Record.map(Folders.EMPTIED, (folder, name) =>
   Flag.Boolean(name).pipe(Flag.withDescription(`Clear every ${folder}/`), Flag.optional),
 );
 
@@ -87,10 +88,10 @@ export const clean = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const names = Record.keys(Clean.FOLDERS);
+      const names = Record.keys(Folders.EMPTIED);
       const folders = names
         .filter((name) => Option.getOrElse(options[name], () => options.all))
-        .map((name) => Clean.FOLDERS[name]);
+        .map((name) => Folders.EMPTIED[name]);
       if (folders.length === 0) {
         return yield* Errors.NoFolderChosen.make({ flags: names.map((name) => `--${name}`) });
       }

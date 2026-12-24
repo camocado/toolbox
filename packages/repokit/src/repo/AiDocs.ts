@@ -12,15 +12,13 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
-import * as Clean from "./Clean.ts";
+import * as Folders from "./Folders.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
 import * as Skills from "./Skills.ts";
 
-const { AI_DOCS_FOLDER, AREAS_FOLDER: WORK } = Clean;
-
 /** The folders AI docs are in, from the root: none to check when none is there. */
-const FOLDERS = [AI_DOCS_FOLDER, WORK];
+const FOLDERS = [Folders.AI_DOCS, Folders.WORK];
 
 /**
  * Where a Repo's AI docs are, from the root: `ai-docs/`, and in `work/` what
@@ -28,10 +26,10 @@ const FOLDERS = [AI_DOCS_FOLDER, WORK];
  * there. Each pattern covers what it matches and everything under it.
  */
 export const PATTERNS = [
-  `${AI_DOCS_FOLDER}/*`,
-  `${WORK}/*.md`,
-  `${WORK}/_adrs/*`,
-  `${WORK}/*/_ai-docs/*`,
+  `${Folders.AI_DOCS}/*`,
+  `${Folders.WORK}/*.md`,
+  `${Folders.WORK}/${Folders.ADRS}/*`,
+  `${Folders.WORK}/*/${Folders.AREA_AI_DOCS}/*`,
 ];
 
 /**

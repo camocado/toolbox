@@ -12,31 +12,9 @@ import * as Order from "effect/Order";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
+import * as Folders from "./Folders.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import type * as RepoError from "./RepoError.ts";
-
-/**
- * The folders `ai-doc clean` empties, each by the name of the flag that chooses it.
- */
-export const FOLDERS = { inbox: "_inbox", outbox: "_outbox", tmp: "_tmp" } as const;
-
-/**
- * A folder `ai-doc clean` empties.
- */
-export type Folder = (typeof FOLDERS)[keyof typeof FOLDERS];
-
-/**
- * Where a Repo keeps its areas, from the root.
- */
-export const AREAS_FOLDER = "work";
-
-/**
- * Where a Repo keeps its own AI docs, from the root.
- */
-export const AI_DOCS_FOLDER = "ai-docs";
-
-/** The one file that stays in a folder: it keeps the folder in git. */
-const KEPT = ".gitkeep";
 
 /**
  * Everything that goes: each file, and each subfolder with nothing in it.
@@ -104,16 +82,16 @@ const contentsOf = (
  */
 export const plan = Effect.fn("Clean.plan")(function* (options: {
   readonly root: string;
-  readonly folders: ReadonlyArray<Folder>;
+  readonly folders: ReadonlyArray<Folders.Emptied>;
 }) {
   const draft = yield* Draft.Draft;
   const chosen: ReadonlySet<string> = new Set(options.folders);
   const atRoot = yield* directoriesIn(options.root);
   const named = (name: string) => atRoot.filter((entry) => entry.name === name);
-  const areas = yield* Effect.forEach(named(AREAS_FOLDER), (work) => directoriesIn(work.path), {
+  const areas = yield* Effect.forEach(named(Folders.WORK), (work) => directoriesIn(work.path), {
     concurrency: 1,
   });
-  const holders = [...named(AI_DOCS_FOLDER), ...areas.flat()];
+  const holders = [...named(Folders.AI_DOCS), ...areas.flat()];
 
   const inHolders = yield* Effect.forEach(holders, (holder) => directoriesIn(holder.path), {
     concurrency: 1,
@@ -122,7 +100,7 @@ export const plan = Effect.fn("Clean.plan")(function* (options: {
   const inFolders = yield* Effect.forEach(folders, (folder) => entriesIn(folder.path), {
     concurrency: 1,
   });
-  const going = inFolders.flat().filter((entry) => entry.name !== KEPT);
+  const going = inFolders.flat().filter((entry) => entry.name !== Folders.KEPT);
 
   const contents = yield* Effect.forEach(going, contentsOf, { concurrency: 1 });
   // Whole subfolders, not each file: every read of the Draft goes through all it holds.
