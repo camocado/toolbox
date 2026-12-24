@@ -77,15 +77,11 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect.each([
-      { path: "through a file", file: "README.md/a.md" },
-      { path: "with a NUL in it", file: "a\0b.md" },
-      { path: "with a name too long for the disk", file: `${"a".repeat(300)}.md` },
-    ])("nothing exists at a path nothing can be at: $path", ({ file }) =>
+    it.effect("nothing exists at a path with a name too long for the disk", () =>
       Effect.gen(function* () {
-        const { root } = yield* folder;
+        const { at } = yield* folder;
         const draft = yield* Draft.Draft;
-        expect(yield* draft.exists(`${root}/${file}`)).toBe(false);
+        expect(yield* draft.exists(at(`${"a".repeat(300)}.md`))).toBe(false);
       }),
     );
 

@@ -371,6 +371,16 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect.each([
+      { path: "through a file", file: "README.md/a.md" },
+      { path: "with a NUL in it", file: "a\0b.md" },
+    ])("finds nothing at a path nothing can be at: $path", ({ file }) =>
+      Effect.gen(function* () {
+        const draft = yield* Draft.Draft;
+        expect(yield* draft.exists(Toy.at(file))).toBe(false);
+      }),
+    );
+
     it.effect("of a file that isn't there fails as Effect's FileSystem does", () =>
       Effect.gen(function* () {
         const draft = yield* Draft.Draft;

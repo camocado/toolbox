@@ -58,6 +58,24 @@ const reads: Readonly<
   stat: (fs, path) => reasonOf(fs.stat(path)),
 };
 
+/** Each way to change what is at a path, by what it does. */
+const changes: Readonly<
+  Record<
+    string,
+    (fs: FileSystem.FileSystem, path: string) => Effect.Effect<void, PlatformError.PlatformError>
+  >
+> = {
+  "a write": (fs, path) => fs.writeFileString(path, ""),
+  "making a directory": (fs, path) => fs.makeDirectory(path),
+  "making every directory": (fs, path) => fs.makeDirectory(path, { recursive: true }),
+  "a removal": (fs, path) => fs.remove(path),
+  "a forced removal": (fs, path) => fs.remove(path, { force: true }),
+  "a forced, recursive removal": (fs, path) => fs.remove(path, { force: true, recursive: true }),
+};
+
+/** Paths with a NUL in them, from a `folder`: Node refuses each before it looks for anything. */
+const withNul = ["a\0b", "gone/a\0b", "README.md/a\0b", "a\0b/deeper", "a\0b/../README.md"];
+
 for (const [name, disk] of disks) {
   layer(disk, { buildPerTest: true })(name, (it) => {
     it.effect("reads a file's text", () =>
@@ -407,6 +425,83 @@ for (const [name, disk] of disks) {
       }),
     );
 
+    it.effect.each(Object.entries(reads))("%s refuses a path with a NUL in it", ([method, read]) =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        // Effect's Node `FileSystem` gives the same refusal as a system error for these two.
+        const lists = method === "readDirectory" || method === "readDirectoryEntries";
+        for (const path of withNul) {
+          expect(yield* read(fs, at(path))).toBe(lists ? "Unknown" : "BadArgument");
+        }
+      }),
+    );
+
+    it.effect("the refusal to list a path with a NUL in it names the path", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        const pathOrDescriptor = at("a\0b");
+        const listed = yield* Effect.flip(fs.readDirectory(pathOrDescriptor));
+        expect(listed.reason).toMatchObject({ _tag: "Unknown", pathOrDescriptor });
+        const entries = yield* Effect.flip(fs.readDirectoryEntries(pathOrDescriptor));
+        expect(entries.reason).toMatchObject({ _tag: "Unknown", pathOrDescriptor });
+      }),
+    );
+
+    it.effect("won't say whether a path with a NUL in it exists", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        for (const path of withNul) {
+          expect(yield* reasonOf(fs.exists(at(path)))).toBe("BadArgument");
+        }
+      }),
+    );
+
+    it.effect.each(Object.entries(changes))(
+      "%s refuses a path with a NUL in it, and changes nothing",
+      ([, change]) =>
+        Effect.gen(function* () {
+          const { fs, root, at } = yield* folder;
+          const before = yield* fs.readDirectory(root, { recursive: true });
+          for (const path of [...withNul, "new/a\0b"]) {
+            expect(yield* reasonOf(change(fs, at(path)))).toBe("BadArgument");
+          }
+          const after = yield* fs.readDirectory(root, { recursive: true });
+          expect(after.toSorted()).toEqual(before.toSorted());
+          expect(yield* fs.readFileString(at("README.md"))).toBe("# Toy");
+        }),
+    );
+
+    it.effect.each(["makeTempDirectory", "makeTempDirectoryScoped"] as const)(
+      "%s refuses a directory or a prefix with a NUL in it, and makes nothing",
+      (method) =>
+        Effect.gen(function* () {
+          const { fs, at } = yield* folder;
+          const inOne = fs[method]({ directory: at("a\0b") });
+          expect(yield* reasonOf(inOne)).toBe("BadArgument");
+          const named = fs[method]({ directory: at("empty"), prefix: "a\0b" });
+          expect(yield* reasonOf(named)).toBe("BadArgument");
+          expect(yield* reasonOf(fs[method]({ prefix: "a\0b" }))).toBe("BadArgument");
+          expect(yield* fs.readDirectory(at("empty"))).toEqual([]);
+        }),
+    );
+
+    it.effect("makes a temporary directory where a `..` takes the NUL out of its path", () =>
+      Effect.gen(function* () {
+        const { fs, at } = yield* folder;
+        yield* fs.makeTempDirectory({ directory: at("a\0b/../empty") });
+        yield* fs.makeTempDirectory({ directory: at("empty"), prefix: "a\0b/../toy-" });
+        expect(yield* fs.readDirectory(at("empty"))).toHaveLength(2);
+      }),
+    );
+
+    it.effect("glob refuses a root or a name with a NUL in it", () =>
+      Effect.gen(function* () {
+        const { fs, root, at } = yield* folder;
+        expect(yield* reasonOf(fs.glob("**/*", { root: at("a\0b") }))).toBe("Unknown");
+        expect(yield* reasonOf(fs.glob("a\0b", { root }))).toBe("BadArgument");
+      }),
+    );
+
     it.effect("removes a scoped temporary directory, and all in it, when the scope closes", () =>
       Effect.gen(function* () {
         const { fs } = yield* folder;
@@ -507,6 +602,23 @@ layer(files, { buildPerTest: true })("what only TestFileSystem has", (it) => {
     }),
   );
 
+  it.effect("a file given a path with a NUL in it stops the test", () =>
+    Effect.gen(function* () {
+      const disk = Layer.build(TestFileSystem.layer({ files: { "/repo/a\0b.md": "" } }));
+      expect(yield* defectOf(disk)).toContain("PlatformError");
+    }),
+  );
+
+  it.effect("a temporary directory refused for its prefix leaves no folder for them", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      expect(yield* reasonOf(fs.makeTempDirectory({ prefix: "a\0b" }))).toBe("BadArgument");
+      expect(yield* fs.exists("/tmp")).toBe(false);
+      yield* fs.makeTempDirectory({ prefix: "toy-" });
+      expect(yield* fs.exists("/tmp")).toBe(true);
+    }),
+  );
+
   it.effect("the next use of a path fails with the reason given, once", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -538,6 +650,16 @@ layer(files, { buildPerTest: true })("what only TestFileSystem has", (it) => {
       const { reason } = yield* Effect.flip(fs.writeFileString(file, "# New"));
       expect(reason).toBeInstanceOf(PlatformError.BadArgument);
       expect(reason.method).toBe("writeFile");
+    }),
+  );
+
+  it.effect("a path with a NUL in it fails as it is set to, and then as Node refuses it", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = "/repo/a\0b.md";
+      yield* TestFileSystem.failNext({ path, reason: "PermissionDenied" });
+      expect(yield* reasonOf(fs.exists(path))).toBe("PermissionDenied");
+      expect(yield* reasonOf(fs.exists(path))).toBe("BadArgument");
     }),
   );
 

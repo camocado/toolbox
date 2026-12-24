@@ -72,7 +72,7 @@ export class TestFileSystem extends Context.Service<TestFileSystem, Service>()(
   "@camocado/clikit/testing/TestFileSystem",
 ) {}
 
-type Reason = PlatformError.SystemErrorTag;
+type Reason = Refusal["reason"];
 
 /** What is at a path. */
 type Entry = Data.TaggedEnum<{
@@ -87,12 +87,26 @@ const emptyDirectory = () => Entry.Directory({ entries: new Map() });
 /** Where temporary directories go, made with the first one that names no other place. */
 const TEMP = "/tmp";
 
-/** The methods Node works out a `.`, a `..` and a last separator for from the path's text alone. */
-const BY_TEXT: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
+/** The methods whose path is made from a directory and a prefix, each `.` and `..` worked out, before Node sees it. */
+const TEMPORARY: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
   "makeTempDirectory",
   "makeTempDirectoryScoped",
+] as const);
+
+/** The methods Node works out a `.`, a `..` and a last separator for from the path's text alone. */
+const BY_TEXT: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
+  ...TEMPORARY,
   "realPath",
 ] as const);
+
+/** The methods for which Effect's Node `FileSystem` gives a rejected argument as a system error. */
+const LISTING: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
+  "readDirectory",
+  "readDirectoryEntries",
+] as const);
+
+/** Whether `path` has a NUL in it, which Node refuses before it looks for anything. */
+const hasNul = (path: string) => path.includes("\0");
 
 const isDrive = (name: string) => /^[A-Za-z]:$/.test(name);
 
@@ -202,6 +216,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
         failures.delete(pathOf(names));
         return yield* Effect.fail(forced);
       }
+      if (hasNul(path) && !TEMPORARY.has(method))
+        return yield* because(LISTING.has(method) ? "Unknown" : "BadArgument");
       if (!BY_TEXT.has(method)) {
         yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
         if (Paths.endsInSeparator(path) && (yield* isFile(names)))
@@ -262,11 +278,12 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
         method,
         options?.directory ?? TEMP,
         Effect.fnUntraced(function* (names) {
-          if (options?.directory === undefined) yield* makeAll(names);
           temporaries += 1;
           const suffix = String(temporaries).padStart(6, "0");
           // Parsed again, since a prefix may lead into a folder.
           const made = parse(`${pathOf(names)}/${options?.prefix ?? ""}${suffix}`).names;
+          if (made.some(hasNul)) return yield* because("BadArgument");
+          if (options?.directory === undefined) yield* makeAll(names);
           const { entries, name } = yield* placeOf(made, "AlreadyExists");
           entries.set(name, emptyDirectory());
           return pathOf(made);
@@ -384,7 +401,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  * path that isn't absolute is a defect. `/` and `\` both go between names. A
  * `.` or `..` steps from a directory that has to be there, as on a disk, though
  * here a recursive `makeDirectory` doesn't make it.
- * `makeTempDirectory` makes its directories in `/tmp` unless told where.
+ * `makeTempDirectory` makes its directories in `/tmp` unless told where. A path
+ * with a NUL in it is refused, as Node refuses it, and is a defect in `files`.
  *
  * A write takes a mode and drops it, and any flag but `"w"` is a defect.
  * `stat` gives what is at a path and its size: the mode it gives is always 0,
@@ -428,8 +446,8 @@ export const layer = (options: {
  * **Details**
  *
  * The error names the method that was used, and the path unless `namesPath` is
- * `false`. The reason `"BadArgument"` gives a rejected argument, as Node does for
- * a path with a NUL in it, and that names no path either.
+ * `false`. The reason `"BadArgument"` gives a rejected argument, and that names no
+ * path either. A path with a NUL in it is refused without being set to fail.
  *
  * **Gotchas**
  *
