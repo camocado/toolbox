@@ -2452,18 +2452,20 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("leaves AI docs that don't name the package, the root's and its own, as they are", () =>
-      Effect.gen(function* () {
-        const { commits, repo } = yield* inMemory({
-          files: {
-            ...TestRepo.PACKAGES,
-            ...ROOT_AI_DOCS,
-            "/repo/packages/foo/ai-docs/GUIDE.md": "# Guide\n",
-          },
-        });
-        expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
-        expect(yield* commits).toMatchObject([{ changes }]);
-      }),
+    it.effect(
+      "leaves AI docs that don't name the package, the root's and its own, as they are",
+      () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...ROOT_AI_DOCS,
+              "/repo/packages/foo/ai-docs/GUIDE.md": "# Guide\n",
+            },
+          });
+          expect((yield* run(repo, ["pkg", "make-public", "@repo/foo"])).code).toBe(0);
+          expect(yield* commits).toMatchObject([{ changes }]);
+        }),
     );
 
     it.effect("leaves pkg check, ai-doc check and md check nothing to find", () =>
@@ -2662,10 +2664,21 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("but not in pnpm's lockfile, which the install writes", () =>
+      it.effect("that are UTF-8, though one holds the character a bad byte is read as", () =>
         Effect.gen(function* () {
-          const files = { "pnpm-lock.yaml": "'@repo/foo':\n  specifier: workspace:*\n" };
-          expect(yield* namesAfter({ files })).toEqual({ "pnpm-lock.yaml": "@repo/foo" });
+          const files = { "packages/app/README.md": "`@repo/foo` turns bad bytes into \uFFFD.\n" };
+          expect(yield* namesAfter({ files })).toEqual({ "packages/app/README.md": "@acme/foo" });
+        }),
+      );
+
+      it.effect("but not in the lockfile the install writes, only in one of a project inside", () =>
+        Effect.gen(function* () {
+          const lockfile = "'@repo/foo':\n  specifier: workspace:*\n";
+          const files = { "pnpm-lock.yaml": lockfile, "examples/app/pnpm-lock.yaml": lockfile };
+          expect(yield* namesAfter({ files })).toEqual({
+            "pnpm-lock.yaml": "@repo/foo",
+            "examples/app/pnpm-lock.yaml": "@acme/foo",
+          });
         }),
       );
 
@@ -2729,24 +2742,34 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("leaves what a symlink leads to, whether a folder or a file git doesn't keep", () =>
+      it.effect("leaves a file git ignores alone, though a symlink git keeps leads to it", () =>
         Effect.gen(function* () {
-          const skill = ".agents/skills/foo/SKILL.md";
           const { at, dir, fs, read, run } = yield* repoOnRealDisk({
             ...files,
             ".gitignore": "/local.md\n",
             "local.md": "`@repo/foo`\n",
-            [skill]: "`@repo/foo`\n",
           });
-          yield* fs.makeDirectory(at(".claude"));
-          yield* fs.symlink("../.agents/skills", at(".claude/skills"));
           yield* fs.symlink("local.md", at("linked.md"));
           yield* gitInit(dir);
           expect((yield* run(command)).code).toBe(0);
-          expect(yield* read(skill)).toContain("@repo/foo");
           expect(yield* read("local.md")).toContain("@repo/foo");
-          expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
         }),
+      );
+
+      it.effect(
+        "passes over a symlink to a folder, such as .claude/skills, and renames the rest",
+        () =>
+          Effect.gen(function* () {
+            const { at, dir, fs, read, run } = yield* repoOnRealDisk({
+              ...files,
+              ".agents/skills/foo/SKILL.md": "# Foo\n",
+            });
+            yield* fs.makeDirectory(at(".claude"));
+            yield* fs.symlink("../.agents/skills", at(".claude/skills"));
+            yield* gitInit(dir);
+            expect((yield* run(command)).code).toBe(0);
+            expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
+          }),
       );
 
       it.effect("leaves a git repository inside this one alone", () =>

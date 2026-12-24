@@ -333,7 +333,6 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     effect.pipe(
       Effect.provideService(Members.Members, members),
       Effect.provideService(Git.Git, git),
-      Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
     );
 
@@ -524,7 +523,10 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
         { install, relinks: always },
       ),
     planMakePublic: ({ install, ...input }) =>
-      withTools(Plan.makePublic(input), { install, relinks: always }),
+      withTools(Plan.makePublic(input).pipe(Effect.provideService(FileSystem.FileSystem, fs)), {
+        install,
+        relinks: always,
+      }),
     planRemove: ({ install, ...input }) =>
       withTools(Plan.remove(input), { install, relinks: always }),
     planAddDependency: ({ install, ...input }) =>
