@@ -4,10 +4,9 @@
  * imports resolve where it sits, so they are never part of one.
  */
 import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Template from "@camocado/clikit/repo/Template";
-import type * as Model from "./Model.ts";
 
 /**
  * A Starter, read and ready to copy.
@@ -16,7 +15,7 @@ export interface Starter {
   /** The placeholder its files name their package by, which the copy replaces. */
   readonly packageName: string;
   /** The placeholder its files name their command by, replaced too; none for a kind with no command. */
-  readonly command: string | undefined;
+  readonly command: Option.Option<string>;
   /** Each file's text, by its path from the package's folder, with `/` between segments. */
   readonly files: ReadonlyMap<string, string>;
 }
@@ -29,23 +28,17 @@ const Placeholders = Schema.fromJsonString(
 );
 
 /**
- * The Starter for a package of `kind`, in repokit's `templatesDir`. One with no
- * manifest to name its placeholders is a defect: repokit ships it.
+ * The Starter in `dir`, absolute. One with no manifest to name its placeholders
+ * is a defect: repokit ships it.
  */
-export const read = Effect.fn("Starters.read")(function* (options: {
-  readonly templatesDir: string;
-  readonly kind: Model.NewKind;
-}) {
-  const path = yield* Path.Path;
-  const dir = path.join(options.templatesDir, "starters", options.kind);
+export const read = Effect.fn("Starters.read")(function* (dir: string) {
   const files = yield* Template.read({ dir, skip: ["node_modules"] });
   const { name, bin = {} } = yield* Schema.decodeUnknownEffect(Placeholders)(
     files.get("package.json"),
   ).pipe(Effect.orDie);
-  const [command] = Object.keys(bin);
   return {
     packageName: name,
-    command,
+    command: Option.fromUndefinedOr(Object.keys(bin)[0]),
     files: new Map([...files].filter(([file]) => /^(src|test)\//.test(file))),
   } satisfies Starter;
 });
@@ -66,8 +59,8 @@ export const filesFor = ({
   Array.from(starter.files, ([file, text]) => [
     file,
     // The command first: a package's name may hold its placeholder, as `mycli-tools` does.
-    (starter.command === undefined ? text : text.replaceAll(starter.command, command)).replaceAll(
-      starter.packageName,
-      packageName,
-    ),
+    Option.match(starter.command, {
+      onNone: () => text,
+      onSome: (placeholder) => text.replaceAll(placeholder, command),
+    }).replaceAll(starter.packageName, packageName),
   ]);

@@ -4,7 +4,6 @@
  */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
@@ -59,23 +58,10 @@ export interface Service {
   readonly catalogs: Effect.Effect<PackageManager.Catalogs, LoadError, Draft.Draft>;
   /** The Repo's overrides, and the file they are in. */
   readonly overrides: Effect.Effect<PackageManager.Overrides, LoadError, Draft.Draft>;
-  /** The folder the files repokit copies are in, absolute. */
-  readonly templatesDir: string;
   /** Every member as this run has left it, the root included. */
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
   /** The package in `dir`, such as one this run created, which isn't listed yet. */
   readonly at: (dir: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
-}
-
-/**
- * What `Members` adds to the library's packages.
- */
-export interface Options {
-  /**
-   * Where the files repokit copies are: in `build`, those it keeps in a public
-   * CLI, and in `starters`, a Starter for each kind of package.
-   */
-  readonly templatesDir: string;
 }
 
 /**
@@ -86,8 +72,7 @@ export interface Options {
 export class Members extends Context.Service<Members, Service>()("@camocado/repokit/Members") {}
 
 /** Builds the `Members` service over CliKit's `Repo` and `Toolchain`. */
-export const make = Effect.fnUntraced(function* (options: Options) {
-  const fs = yield* FileSystem.FileSystem;
+export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const repo = yield* LibraryRepo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
@@ -121,9 +106,6 @@ export const make = Effect.fnUntraced(function* (options: Options) {
     ),
     catalogs: toolchain.catalogs.pipe(RepoError.draftFailed),
     overrides: toolchain.overrides.pipe(RepoError.draftFailed),
-    templatesDir: yield* fs
-      .realPath(options.templatesDir)
-      .pipe(fileSystemFailed({ operation: "resolve", path: options.templatesDir })),
     all: repo.packages.pipe(
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       RepoError.draftFailed,
@@ -137,4 +119,4 @@ export const make = Effect.fnUntraced(function* (options: Options) {
 });
 
 /** `Members` over CliKit's `Repo` and `Toolchain`. */
-export const layer = (options: Options) => Layer.effect(Members, make(options));
+export const layer = Layer.effect(Members, make);

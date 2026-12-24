@@ -155,7 +155,7 @@ export const check = Effect.fn("AiDocs.check")(function* (options: {
 
   const files = yield* git.files;
   const docs = files.filter(Markdown.isFile).filter(isAiDoc);
-  // A Repo that keeps no skills may name those its agents have installed elsewhere.
+  // In a Repo with no folder for skills, the names go unchecked.
   const keepsSkills = yield* Skills.hasFolder(root);
   for (const file of docs) {
     const location = inRoot(file);

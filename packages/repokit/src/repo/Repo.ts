@@ -41,7 +41,7 @@ import type * as Settings from "./Settings.ts";
 import * as TsCompiler from "./TsCompiler.ts";
 import * as SourceComments from "./SourceComments.ts";
 import * as Skills from "./Skills.ts";
-import * as Starters from "./Starters.ts";
+import * as Templates from "./Templates.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as Workspaces from "./Workspaces.ts";
@@ -257,7 +257,7 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Re
 /**
  * What a CLI brings to `Repo`.
  */
-export interface Options extends Members.Options {}
+export interface Options extends Templates.Options {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -266,13 +266,15 @@ const make = Effect.gen(function* () {
   const git = yield* Git.Git;
   const sourceComments = yield* SourceComments.SourceComments;
   const members = yield* Members.Members;
-  const { root, templatesDir } = members;
+  const templates = yield* Templates.Templates;
+  const { root } = members;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
-  /** Planners and checks read this Repo's members and git, with the same platform path service the disk work uses. */
+  /** Planners and checks read this Repo's members, git and repokit's templates, with the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(Members.Members, members),
+      Effect.provideService(Templates.Templates, templates),
       Effect.provideService(Git.Git, git),
       Effect.provideService(Path.Path, path),
     );
@@ -340,9 +342,8 @@ const make = Effect.gen(function* () {
     check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
     planCreate: ({ install, ...input }) =>
       withTools(
-        Starters.read({ templatesDir, kind: input.kind }).pipe(
-          Effect.provideContext(context),
-          Effect.flatMap((starter) => Plan.create({ ...input, starter })),
+        Effect.flatMap(templates.starter(input.kind), (starter) =>
+          Plan.create({ ...input, starter }),
         ),
         { install, relinks: always },
       ),
@@ -393,7 +394,7 @@ export interface RootOptions extends Options {
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
   Layer.effect(Repo, make).pipe(
-    Layer.provideMerge(Members.layer(options)),
+    Layer.provideMerge(Layer.mergeAll(Members.layer, Templates.layer(options))),
     Layer.provide(LibraryRepo.layer),
     Layer.provide(Layer.succeed(CliKit.Root, root)),
   );
