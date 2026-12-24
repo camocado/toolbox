@@ -6,9 +6,12 @@
  * its fields, which it also gives as Effect's `userMessage`, so `Command.run`
  * prints it under its `ERROR` heading. All exit 1, Effect's default.
  */
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Filter from "effect/Filter";
 import * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as Settings from "./Settings.ts";
@@ -509,6 +512,23 @@ const OPERATIONS: Readonly<Record<string, string>> = {
   writeFile: "write",
 };
 
+/** Not `isPlatformError`, whose type can't say that no `PlatformError` is among the rest. */
+const whenPlatformError = Filter.instanceOf(PlatformError.PlatformError);
+
+/** `error` as a `FileSystemFailed`, or as a defect when there is no path to name. */
+const namedOrDefect = (error: PlatformError.PlatformError) => {
+  const { reason } = error;
+  return reason._tag === "BadArgument" || typeof reason.pathOrDescriptor !== "string"
+    ? Cause.makeDieReason(error)
+    : Cause.makeFailReason(
+        FileSystemFailed.make({
+          operation: OPERATIONS[reason.method] ?? reason.method,
+          path: reason.pathOrDescriptor,
+          cause: error,
+        }),
+      );
+};
+
 /**
  * Turns Effect's `PlatformError` into `FileSystemFailed`, which Effect prints,
  * naming what was being done, and to which path, as the error has them.
@@ -522,22 +542,24 @@ const OPERATIONS: Readonly<Record<string, string>> = {
  *
  * **Details**
  *
- * Any other failure passes through, as does one that names no path, such as a
- * rejected argument.
+ * What it gives can't fail with a `PlatformError`: one that names no path, or
+ * is a rejected argument, is a defect, since it is a mistake in `rk` or
+ * something nobody foresaw. Any other failure passes through.
  */
 export const fromPlatformError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.mapError(effect, (error) => {
-    if (!PlatformError.isPlatformError(error) || error.reason._tag === "BadArgument") {
-      return error;
-    }
-    const { method, pathOrDescriptor } = error.reason;
-    return typeof pathOrDescriptor === "string"
-      ? FileSystemFailed.make({
-          operation: OPERATIONS[method] ?? method,
-          path: pathOrDescriptor,
-          cause: error,
-        })
-      : error;
+  Effect.catchCause(effect, (cause) => {
+    const reasons = cause.reasons.map((reason) => {
+      if (!Cause.isFailReason(reason)) return reason;
+      const converted = Result.match(whenPlatformError(reason.error), {
+        onSuccess: namedOrDefect,
+        onFailure: Cause.makeFailReason,
+      });
+      // The annotations hold the trace to where it failed, which a new reason starts without.
+      return converted.annotate(Cause.reasonAnnotations(reason));
+    });
+    return Effect.failCause(
+      Cause.fromReasons<Exclude<E, PlatformError.PlatformError> | FileSystemFailed>(reasons),
+    );
   });
 
 /**

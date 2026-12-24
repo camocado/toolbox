@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import type * as Stdio from "effect/Stdio";
@@ -70,13 +71,31 @@ type Unprinted = {
 }[keyof Errors];
 
 /**
- * Type-level: every error rk fails with gives a `userMessage`, so Effect
+ * Type-level: every error `RepoError` exports gives a `userMessage`, so Effect
  * prints it as one meant for people, which no run of rk can show for each. An
  * error without it fails `vpr check` here, by name. The second line fails if
  * `Errors` ever stops finding the classes.
  */
 export const unprinted: [Unprinted] extends [never] ? "none" : Unprinted = "none";
 export const found: "HasDependents" extends keyof Errors ? true : false = true;
+
+/** What the Repo's services fail with as they load, and `rk` over them. */
+type LoadFailure = Layer.Error<ReturnType<typeof Services.layer>>;
+type Failure = Command.Error<ReturnType<typeof Rk.make<LoadFailure, never>>>;
+type Unnamed = Extract<Failure, PlatformError.PlatformError>;
+
+/**
+ * Type-level: a `PlatformError` that a command, or a service that loads with
+ * the Repo, leaves rk with is one the runtime would print as a stack trace. It
+ * fails `vpr check` here until `RepoError.fromPlatformError` names it. The
+ * second line fails if the services ever stop giving `Rk.make` one to name.
+ *
+ * It can't see one whose type TypeScript has merged into `YieldableError`,
+ * which `PlatformError` extends and `Draft.commit` fails with, as in a ternary
+ * between an effect that fails with each.
+ */
+export const unnamed: [Unnamed] extends [never] ? "none" : Unnamed = "none";
+export const loadFails: PlatformError.PlatformError extends LoadFailure ? true : false = true;
 
 const root = TestRepo.ROOT;
 
@@ -303,7 +322,12 @@ const runIn = <
   return TestCli.run(program, { cwd: root, ...machine, args }).pipe(
     Effect.tap(({ exit }) =>
       Exit.isFailure(exit) && Cause.hasDies(exit.cause)
-        ? Effect.die(exit.cause.pipe(Cause.squash))
+        ? exit.cause.pipe(
+            Cause.squash,
+            Cause.die,
+            Cause.annotate(Cause.annotations(exit.cause)),
+            Effect.failCause,
+          )
         : Effect.void,
     ),
   );
@@ -7932,6 +7956,41 @@ layer(NodeServices.layer)((it) => {
           expect(outcome.stdout).toBe("");
           expect(outcome.stderr).toContain(`ERROR\n  ${fails}`);
         }),
+    );
+
+    it.effect.each([
+      {
+        failure: "names no path",
+        error: PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "readFile",
+        }),
+      },
+      {
+        failure: "is a rejected argument",
+        error: PlatformError.badArgument({ module: "FileSystem", method: "readFile" }),
+      },
+    ])("something while the Repo loads is a defect, when the error $failure", ({ error }) =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory();
+        // `failNextOnDisk` gives only errors that name a path.
+        const disk = FileSystem.make({ ...repo.disk, readFile: () => Effect.fail(error) });
+        const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+        const layer = Services.layer({ templatesDir }).pipe(
+          Layer.provide(Layer.succeed(FileSystem.FileSystem, disk)),
+          Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
+        );
+        const exit = yield* runIn({ ...repo, layer }, ["pkg", "check"]).pipe(
+          Effect.provideService(FileSystem.FileSystem, repo.disk),
+          Effect.exit,
+        );
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(error);
+        // Its trace says where, though what loads the Repo runs before any handler.
+        expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+          "at PackageManager.detect",
+        );
+      }),
     );
 
     it.effect("to find the templates repokit ships fails naming their folder", () =>

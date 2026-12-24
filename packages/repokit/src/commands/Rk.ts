@@ -39,8 +39,9 @@ import * as Settings from "./internal/settings.ts";
  * since they load before a handler runs, where its own pipe doesn't reach.
  */
 export const make = <E, R>(services: Layer.Layer<Services.Services, E, R>) => {
-  const repo = Layer.catch(services, (error) =>
-    Effect.fail(error).pipe(RepoError.fromPlatformError, Layer.effectContext),
+  // The whole cause, which holds the trace to where it failed.
+  const repo = Layer.catchCause(services, (cause) =>
+    Effect.failCause(cause).pipe(RepoError.fromPlatformError, Layer.effectContext),
   );
   return Command.make("rk").pipe(
     // Before its commands are added, so it holds only for `rk` with none given.
