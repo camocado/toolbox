@@ -149,6 +149,10 @@ export const make: {
     }),
 );
 
+/** The first package named `name`. */
+const indexOf = <P extends Node>(graph: DependencyGraph<P>, name: string) =>
+  Graph.findNode(graph, ({ manifest }) => manifest.name === name);
+
 /**
  * A package that depends on another, and how it lists it.
  *
@@ -189,7 +193,7 @@ export const dependents: {
 } = Function.dual(
   2,
   <P extends Node>(graph: DependencyGraph<P>, name: string): ReadonlyArray<Dependent<P>> =>
-    Graph.findNode(graph, ({ manifest }) => manifest.name === name)
+    indexOf(graph, name)
       .pipe(Option.toArray)
       .flatMap((index) => Graph.incomingEdges(graph, index))
       .flatMap((index) => Graph.getEdge(graph, index).pipe(Option.toArray))
@@ -219,6 +223,11 @@ const packagesBetween = <P extends Node>(
  *
  * It is none when `from` doesn't lead to `to`, or when either is a name no
  * package in the graph has. From a package to itself, it is that package alone.
+ *
+ * **Gotchas**
+ *
+ * When two packages share a name by mistake, it starts from the first of them
+ * alone, so it can be none though the other leads there.
  *
  * **Example** (Saying why one package has another)
  *
@@ -251,6 +260,11 @@ export const shortestPath: {
    *
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
+   *
+   * **Gotchas**
+   *
+   * When two packages share a name by mistake, it starts from the first of them
+   * alone, so it can be none though the other leads there.
    *
    * **Example** (Saying why one package has another)
    *
@@ -289,6 +303,11 @@ export const shortestPath: {
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
    *
+   * **Gotchas**
+   *
+   * When two packages share a name by mistake, it starts from the first of them
+   * alone, so it can be none though the other leads there.
+   *
    * **Example** (Saying why one package has another)
    *
    * ```ts
@@ -325,13 +344,10 @@ export const shortestPath: {
   <P extends Node>(
     graph: DependencyGraph<P>,
     ends: { readonly from: string; readonly to: string },
-  ): Option.Option<ReadonlyArray<P>> => {
-    const indexOf = (name: string) =>
-      Graph.findNode(graph, ({ manifest }) => manifest.name === name);
-    return Option.all({ from: indexOf(ends.from), to: indexOf(ends.to) }).pipe(
+  ): Option.Option<ReadonlyArray<P>> =>
+    Option.all({ from: indexOf(graph, ends.from), to: indexOf(graph, ends.to) }).pipe(
       Option.flatMap((indices) => packagesBetween(graph, indices)),
-    );
-  },
+    ),
 );
 
 /**
