@@ -4,7 +4,7 @@
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Findings from "@camocado/clikit/Findings";
-import * as Repo from "../../repo/Repo.ts";
+import * as Members from "../../repo/Members.ts";
 import * as Settings from "../../repo/Settings.ts";
 import * as SettingsFile from "../../repo/SettingsFile.ts";
 import * as TsCompiler from "../../repo/TsCompiler.ts";
@@ -16,13 +16,13 @@ import * as TsCompiler from "../../repo/TsCompiler.ts";
  * @internal
  */
 export const report = Effect.fnUntraced(function* (tools: ReadonlyArray<TsCompiler.Tool>) {
-  const repo = yield* Repo.Repo;
+  const { root } = yield* Members.Members;
   const findings = yield* Findings.Findings;
   const settings = yield* Settings.Current;
-  const missing = yield* repo.missingTools(tools);
+  const missing = yield* TsCompiler.missing(tools);
   if (missing.length === 0) return false;
   const cli = yield* Ask.CommandTree;
-  const location = yield* SettingsFile.pathIn(repo.root);
+  const location = yield* SettingsFile.pathIn(root);
   yield* Effect.forEach(
     missing,
     (tool) =>

@@ -31,7 +31,7 @@ import type * as RepoError from "#src/repo/RepoError";
 import * as Settings from "#src/repo/Settings";
 import * as SourceComments from "#src/repo/SourceComments";
 import * as Members from "#src/repo/Members";
-import * as Repo from "#src/repo/Repo";
+import * as Services from "#src/repo/Services";
 import * as Templates from "#src/repo/Templates";
 import * as TestRepo from "./utils/testRepo.ts";
 import * as TestToolchain from "./utils/testToolchain.ts";
@@ -125,7 +125,7 @@ const dependencyChanges = [
 
 /** A Repo in memory, with the Draft its commands commit, and the disk under both. */
 interface InMemory {
-  readonly services: Context.Context<Repo.Services>;
+  readonly services: Context.Context<Services.Services>;
   readonly draft: Draft.Service;
   readonly disk: FileSystem.FileSystem;
 }
@@ -226,7 +226,6 @@ const inMemory = Effect.fnUntraced(function* (
     repo: {
       // Only what `rk`'s layer gives: `built` has a Draft too, which would replace the one that records commits.
       services: Context.pick(
-        Repo.Repo,
         Members.Members,
         Templates.Templates,
         Git.Git,
@@ -286,7 +285,7 @@ const runIn = <
   E,
   RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio = never,
 >(
-  repo: { readonly layer: Layer.Layer<Repo.Services, E, RIn>; readonly draft: Draft.Service },
+  repo: { readonly layer: Layer.Layer<Services.Services, E, RIn>; readonly draft: Draft.Service },
   args: ReadonlyArray<string>,
   { whileAsked = Effect.void, ...machine }: Machine = {},
 ) => {
@@ -368,7 +367,7 @@ const writtenToDisk = Effect.fnUntraced(function* (files: Readonly<Record<string
     /** Run the CLI on `args` in it, over the Repo of `layer`. */
     runOn:
       <E, RIn extends FileSystem.FileSystem | Path.Path | CliKit.Root | Stdio.Stdio>(
-        layer: Layer.Layer<Repo.Services, E, RIn>,
+        layer: Layer.Layer<Services.Services, E, RIn>,
       ) =>
       (args: ReadonlyArray<string>, machine: Machine = {}) =>
         runIn({ layer, draft }, args, { cwd: dir, ...machine }),
@@ -395,13 +394,15 @@ const repoOnRealDisk = Effect.fnUntraced(function* (
       .filter((file) => file !== "package.json" && path.basename(file) === "package.json")
       .map((file) => path.dirname(file)),
   ];
-  const repoLayer = Repo.layerAt({ root: disk.dir, templatesDir: TEMPLATES_DIR }).pipe(
-    Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: disk.dir, members })),
+  const repoLayer = Services.layerOnToolchain({ templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provideMerge(
-      Layer.merge(Git.layer, SourceComments.layer).pipe(
-        Layer.provide(Layer.succeed(CliKit.Root, disk.dir)),
+      Layer.mergeAll(
+        TestToolchain.layer({ ...toolchain, root: disk.dir, members }),
+        Git.layer,
+        SourceComments.layer,
       ),
     ),
+    Layer.provide(Layer.succeed(CliKit.Root, disk.dir)),
     Layer.provide(realProcesses),
   );
   return { ...disk, run: runOn(repoLayer) };
@@ -7105,7 +7106,9 @@ layer(NodeServices.layer)((it) => {
         yield* fs.writeFileString(at(file), text);
       }
       const draft = yield* draftOnDisk;
-      const layer = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(Layer.provide(realProcesses));
+      const layer = Services.layer({ templatesDir: TEMPLATES_DIR }).pipe(
+        Layer.provide(realProcesses),
+      );
       return {
         dir,
         exists: (file: string) => fs.exists(at(file)),
@@ -7313,7 +7316,7 @@ layer(NodeServices.layer)((it) => {
       const devEngines = yield* TestPnpm.devEngines(path.resolve(import.meta.dirname, "../../.."));
       const rootManifest = JSON.stringify({ name: "monorepo", private: true, devEngines });
       const { runOn, ...disk } = yield* writtenToDisk({ "package.json": rootManifest, ...files });
-      const repoLayer = Repo.layer({ templatesDir: TEMPLATES_DIR }).pipe(
+      const repoLayer = Services.layer({ templatesDir: TEMPLATES_DIR }).pipe(
         Layer.provide(realProcesses),
       );
       return { ...disk, run: runOn(repoLayer) };
@@ -7826,7 +7829,7 @@ layer(NodeServices.layer)((it) => {
   describe("a repo that can't be loaded", () => {
     it.effect("under --json prints its message on stderr, with stdout empty", () =>
       Effect.gen(function* () {
-        const failing: Layer.Layer<Repo.Services, Toolchain.UnsupportedPackageManager> =
+        const failing: Layer.Layer<Services.Services, Toolchain.UnsupportedPackageManager> =
           Effect.fail(
             Toolchain.UnsupportedPackageManager.make({ root: "/nowhere", supported: ["pnpm"] }),
           ).pipe(Layer.effectContext);

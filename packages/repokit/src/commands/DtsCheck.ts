@@ -10,7 +10,6 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import type * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Declarations from "../repo/Declarations.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -57,13 +56,12 @@ export const text = Effect.fnUntraced(function* ({ packages }: DtsCheckResult) {
  * nothing.
  */
 export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(function* () {
-  const repo = yield* Repo.Repo;
   const findings = yield* Findings.Findings;
   const { tsCompiler } = yield* Settings.Current;
   if (yield* MissingTools.report([TsCompiler.compiler(tsCompiler)])) {
     return DtsCheckResult.make({ checked: 0, packages: [] });
   }
-  const { packages, unbuilt, failures, stopped } = yield* repo.checkDeclarations({
+  const { packages, unbuilt, failures, stopped } = yield* Declarations.check({
     compiler: [tsCompiler],
   });
   yield* Effect.forEach(

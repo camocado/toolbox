@@ -5,7 +5,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
-import * as Repo from "../../repo/Repo.ts";
+import * as Members from "../../repo/Members.ts";
 import * as Settings from "../../repo/Settings.ts";
 import * as SettingsFile from "../../repo/SettingsFile.ts";
 import * as PlanOutput from "./planOutput.ts";
@@ -28,7 +28,7 @@ export interface Result extends Schema.Schema.Type<typeof Result> {}
  * @internal
  */
 export const commit = Effect.fnUntraced(function* (settings: Settings.Settings) {
-  const { root } = yield* Repo.Repo;
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const path = yield* SettingsFile.hold(root, settings);
   return Result.make({ ...(yield* draft.commit), path, settings });

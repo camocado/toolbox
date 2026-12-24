@@ -12,7 +12,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Rk from "../commands/Rk.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as Services from "../repo/Services.ts";
 import * as Settings from "../repo/Settings.ts";
 
 /**
@@ -21,7 +21,7 @@ import * as Settings from "../repo/Settings.ts";
  */
 const RepoLive = Path.Path.pipe(
   Effect.map((path) =>
-    Repo.layer({
+    Services.layer({
       templatesDir: path.join(
         path.dirname(fileURLToPath(import.meta.resolve("@camocado/repokit/package.json"))),
         "templates",

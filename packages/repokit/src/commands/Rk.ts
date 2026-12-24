@@ -6,7 +6,7 @@
  */
 import type * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
-import type * as Repo from "../repo/Repo.ts";
+import type * as Services from "../repo/Services.ts";
 import { aiDoc } from "./AiDoc.ts";
 import { config } from "./Config.ts";
 import { dep } from "./Dep.ts";
@@ -33,7 +33,7 @@ import * as Settings from "./internal/settings.ts";
  * file, or for `init`, that it isn't inside another Repo. Loading first would
  * fail on the Repo's tools instead, which isn't what is wrong.
  */
-export const make = <E, R>(repo: Layer.Layer<Repo.Services, E, R>) =>
+export const make = <E, R>(repo: Layer.Layer<Services.Services, E, R>) =>
   Command.make("rk").pipe(
     // Before its commands are added, so it holds only for `rk` with none given.
     Settings.required,

@@ -5,7 +5,7 @@
 <!-- router -->
 - [SETTINGS.md](./SETTINGS.md): `.rk/settings.json`, `rk init` and `rk config`, and how rk finds the Repo. Open before changing a setting or a command that reads one.
 - [PACKAGES.md](./PACKAGES.md): the rules `pkg check` holds packages to, the kinds of package and how each builds, and what `pkg add` makes. Open before changing a `pkg` or `dep` command or a rule.
-- [PLANNERS.md](./PLANNERS.md): how a command that changes files plans, commits and runs tools, and how repokit's checks report. Open before adding or changing a planner, a check or `doctor`.
+- [PLANNERS.md](./PLANNERS.md): where a command gets its services, how one that changes files plans, commits and runs tools, and how repokit's checks report. Open before adding or changing a planner, a check or `doctor`, or giving a command a service it doesn't have.
 - [AI-DOCS.md](./AI-DOCS.md): `ai-doc check`, `area add`, `area rm` and `clean`. Open before changing an `ai-doc` command.
 - [MARKDOWN.md](./MARKDOWN.md): `md check`, which files it reads and where their links may lead. Open before changing it.
 - [LINT.md](./LINT.md): `lint check`, which comments it reports and why lint can't. Open before changing it.

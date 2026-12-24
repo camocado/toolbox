@@ -1,5 +1,7 @@
 # Planners and checks
 
+A command calls the module that does its work, and that module takes what it needs from the context. The Repo's services come from one layer, in `repo/Services.ts`: add a new one there.
+
 ## Planners
 
 Every command that changes files plans and commits through the Draft. A handler never reads the dry run and never runs a tool itself: it calls a planner, confirms or stops, then commits. `commands/PkgRm.ts` is a short example.

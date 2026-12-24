@@ -11,7 +11,6 @@ import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
 import * as Examples from "../repo/Examples.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as MissingTools from "./internal/missingTools.ts";
@@ -60,7 +59,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
 export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   compiler: ReadonlyArray<string> = [],
 ) {
-  const repo = yield* Repo.Repo;
   const findings = yield* Findings.Findings;
   const settings = yield* Settings.Current;
   const given = Array.isReadonlyArrayNonEmpty(compiler) ? Option.some(compiler) : Option.none();
@@ -69,7 +67,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
       return JsdocCheckResult.make({ checked: 0, packages: [] });
     }
   }
-  const { packages, failures } = yield* repo.checkExamples({
+  const { packages, failures } = yield* Examples.check({
     compiler: Option.getOrElse(given, () => TsCompiler.command(settings)),
   });
   yield* Effect.forEach(
