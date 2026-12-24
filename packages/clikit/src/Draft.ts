@@ -92,6 +92,13 @@ export interface Service {
    */
   readonly remove: (path: string) => Effect.Effect<void, PlatformError.PlatformError>;
   /**
+   * The changes held now, in the order they apply, as `commit` would report
+   * them: a file written twice is one change, one put back as it was is none,
+   * and one written and then removed is both. The same under a dry run, and
+   * none after a commit, which empties the Draft.
+   */
+  readonly changes: Effect.Effect<ReadonlyArray<Change.Change>>;
+  /**
    * Queues an after-commit action: `commit` runs it once the changes are
    * applied, after those queued before it, and a dry run lists it by `label`.
    * Its requirements are taken from where it is queued. With `leaveToUser`,
@@ -134,6 +141,33 @@ export interface Service {
  *   const version = yield* draft.readFileString("/repo/VERSION")
  *   yield* draft.writeFileString("/repo/VERSION", `${Number(version) + 1}`)
  *   return yield* draft.commit
+ * })
+ * ```
+ *
+ * **Example** (Formatting what a command wrote)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as Change from "@camocado/clikit/Change"
+ * import type * as CliKitError from "@camocado/clikit/CliKitError"
+ * import * as Draft from "@camocado/clikit/Draft"
+ *
+ * declare const format: (
+ *   files: ReadonlyArray<string>
+ * ) => Effect.Effect<void, CliKitError.ProcessFailed>
+ *
+ * const formatWritten = Effect.gen(function* () {
+ *   const draft = yield* Draft.Draft
+ *   const written = (yield* draft.changes).flatMap((change) =>
+ *     Change.Change.match(change, {
+ *       Create: ({ path }) => [path],
+ *       Update: ({ path }) => [path],
+ *       Remove: () => []
+ *     })
+ *   )
+ *   if (written.length > 0) {
+ *     yield* draft.afterCommitAction("vp fmt", format(written))
+ *   }
  * })
  * ```
  *

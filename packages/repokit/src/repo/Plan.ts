@@ -46,15 +46,6 @@ import * as ViteOverride from "./internal/viteOverride.ts";
 import repokitManifest from "../../package.json" with { type: "json" };
 
 /**
- * A tool that runs once a command's changes are written, as the operator would type it.
- */
-export const Tool = Schema.Literals(["vp install", "vp fmt"]);
-/**
- * A tool that runs once a command's changes are written, as the operator would type it.
- */
-export type Tool = typeof Tool.Type;
-
-/**
  * The package a command creates or removes, as Results report it too.
  */
 export const PackageTarget = Schema.Struct({

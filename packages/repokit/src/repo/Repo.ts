@@ -13,11 +13,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import * as Ref from "effect/Ref";
-import * as Option from "effect/Option";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
-import * as Draft from "@camocado/clikit/Draft";
+import type * as Draft from "@camocado/clikit/Draft";
 import type * as Json from "@camocado/clikit/Json";
 import * as Git from "@camocado/clikit/repo/Git";
 import type * as TsConfig from "@camocado/clikit/repo/TsConfig";
@@ -34,6 +32,7 @@ import * as Members from "./Members.ts";
 import type * as Model from "./Model.ts";
 import type * as RepoError from "./RepoError.ts";
 import * as Plan from "./Plan.ts";
+import * as PlanTools from "./PlanTools.ts";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import * as LibraryRepo from "@camocado/clikit/repo/Repo";
@@ -50,14 +49,6 @@ import * as Workspaces from "./Workspaces.ts";
  * Failures reading the Repo from disk.
  */
 export type LoadError = Members.LoadError;
-
-/**
- * Whether a command may install once its changes are written.
- */
-export interface InstallOption {
-  /** `false` under `--no-install`: the install, and the format that needs it, are left to the user. */
-  readonly install: boolean;
-}
 
 /**
  * The shape of the `Repo` service.
@@ -125,7 +116,7 @@ export interface Service {
    * Draft is committed, or neither when it changes nothing.
    */
   readonly planAddDependency: (
-    input: Plan.AddDependencyInput & InstallOption,
+    input: Plan.AddDependencyInput & PlanTools.InstallOption,
   ) => Effect.Effect<
     Plan.AddDependency,
     Effect.Error<ReturnType<typeof Plan.addDependency>>,
@@ -136,7 +127,7 @@ export interface Service {
    * the Draft is committed, or neither when it changes nothing.
    */
   readonly planRemoveDependency: (
-    input: Plan.RemoveDependencyInput & InstallOption,
+    input: Plan.RemoveDependencyInput & PlanTools.InstallOption,
   ) => Effect.Effect<
     Plan.RemoveDependency,
     Effect.Error<ReturnType<typeof Plan.removeDependency>>,
@@ -156,7 +147,7 @@ export interface Service {
    * queued to run once the Draft is committed.
    */
   readonly planCreate: (
-    input: Omit<Plan.CreateInput, "starter"> & InstallOption,
+    input: Omit<Plan.CreateInput, "starter"> & PlanTools.InstallOption,
   ) => Effect.Effect<
     Plan.Create,
     Effect.Error<ReturnType<typeof Plan.create>>,
@@ -167,7 +158,7 @@ export interface Service {
    * Draft is committed.
    */
   readonly planMakePublic: (
-    input: Plan.MakePublicInput & InstallOption,
+    input: Plan.MakePublicInput & PlanTools.InstallOption,
   ) => Effect.Effect<
     Plan.MakePublic,
     Effect.Error<ReturnType<typeof Plan.makePublic>>,
@@ -178,7 +169,7 @@ export interface Service {
    * and `vp fmt` when removing it changed another package's files.
    */
   readonly planRemove: (
-    input: Plan.RemoveInput & InstallOption,
+    input: Plan.RemoveInput & PlanTools.InstallOption,
   ) => Effect.Effect<
     Plan.Remove,
     Effect.Error<ReturnType<typeof Plan.remove>>,
@@ -270,57 +261,15 @@ const make = Effect.gen(function* () {
   const { root } = members;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
-  /** Planners and checks read this Repo's members, git and repokit's templates, with the same platform path service the disk work uses. */
+  /** Planners and checks read this Repo's members, git and repokit's templates, and run its tools, with the same platform path service the disk work uses. */
   const inRepo = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.provideService(Members.Members, members),
       Effect.provideService(Templates.Templates, templates),
       Effect.provideService(Git.Git, git),
+      Effect.provideService(Toolchain.Toolchain, toolchain),
       Effect.provideService(Path.Path, path),
     );
-
-  /**
-   * Runs a planner, then queues the tools that follow what it held: the one
-   * place that decides them. One that relinks installs, then formats what it
-   * wrote: the formatter loads the Repo's config, which can import a package by
-   * a name only the install links. So without the install, the format is the
-   * user's to run too.
-   */
-  const withTools = Effect.fnUntraced(function* <A, E, R>(
-    planner: Effect.Effect<A, E, R>,
-    options: InstallOption & {
-      /** Whether the plan adds, renames, removes or links a package. */
-      readonly relinks: (plan: A) => boolean;
-    },
-  ) {
-    const draft = yield* Draft.Draft;
-    const written = yield* Ref.make<ReadonlySet<string>>(new Set());
-    const recording = Draft.Draft.of({
-      ...draft,
-      writeFileString: (file, contents) =>
-        draft
-          .writeFileString(file, contents)
-          .pipe(Effect.andThen(Ref.update(written, (files) => new Set([...files, file])))),
-    });
-    const plan = yield* planner.pipe(Effect.provideService(Draft.Draft, recording), inRepo);
-    const relinks = options.relinks(plan);
-    const leaveToUser = relinks && !options.install;
-    const queue = (tool: Plan.Tool, run: Effect.Effect<void, CliKitError.ProcessFailed>) =>
-      draft.afterCommitAction(tool, run, { leaveToUser });
-    if (relinks) {
-      yield* queue("vp install", toolchain.install);
-    }
-    const files = [...(yield* Ref.get(written))];
-    if (files.length > 0 && Option.isSome(toolchain.formatter)) {
-      yield* queue("vp fmt", toolchain.formatter.value.format(files));
-    }
-    return plan;
-  });
-
-  const always = () => true;
-  /** A dependency plan that changed nothing has nothing to link. */
-  const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
-    change._tag !== "Unchanged";
 
   return Repo.of({
     root,
@@ -339,35 +288,42 @@ const make = Effect.gen(function* () {
     dependencyTargets: inRepo(Packages.targetPackages),
     addableDependencies: (input) => inRepo(RepoDependencies.addChoices(input)),
     removableDependencies: (input) => inRepo(RepoDependencies.removeChoices(input)),
-    check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
+    check: inRepo(
+      PlanTools.queueAfter(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
+    ),
     planCreate: ({ install, ...input }) =>
-      withTools(
-        Effect.flatMap(templates.starter(input.kind), (starter) =>
-          Plan.create({ ...input, starter }),
+      inRepo(
+        PlanTools.queueAfter(
+          Effect.flatMap(templates.starter(input.kind), (starter) =>
+            Plan.create({ ...input, starter }),
+          ),
+          { install, relinks: PlanTools.always },
         ),
-        { install, relinks: always },
       ),
     planMakePublic: ({ install, ...input }) =>
-      withTools(Plan.makePublic(input).pipe(Effect.provideService(FileSystem.FileSystem, fs)), {
-        install,
-        relinks: always,
-      }),
+      inRepo(
+        PlanTools.queueAfter(Plan.makePublic(input), { install, relinks: PlanTools.always }),
+      ).pipe(Effect.provideService(FileSystem.FileSystem, fs)),
     planRemove: ({ install, ...input }) =>
-      withTools(Plan.remove(input), { install, relinks: always }),
+      inRepo(PlanTools.queueAfter(Plan.remove(input), { install, relinks: PlanTools.always })),
     planAddDependency: ({ install, ...input }) =>
-      withTools(Plan.addDependency(input), { install, relinks: changed }),
+      inRepo(
+        PlanTools.queueAfter(Plan.addDependency(input), {
+          install,
+          relinks: PlanTools.whenChanged,
+        }),
+      ),
     planRemoveDependency: ({ install, ...input }) =>
-      withTools(Plan.removeDependency(input), { install, relinks: changed }),
+      inRepo(
+        PlanTools.queueAfter(Plan.removeDependency(input), {
+          install,
+          relinks: PlanTools.whenChanged,
+        }),
+      ),
     checkExamples: (options) =>
-      inRepo(Examples.check(options)).pipe(
-        Effect.provideService(Toolchain.Toolchain, toolchain),
-        Effect.provideContext(context),
-      ),
+      inRepo(Examples.check(options)).pipe(Effect.provideContext(context)),
     checkDeclarations: (options) =>
-      inRepo(Declarations.check(options)).pipe(
-        Effect.provideService(Toolchain.Toolchain, toolchain),
-        Effect.provideContext(context),
-      ),
+      inRepo(Declarations.check(options)).pipe(Effect.provideContext(context)),
     checkAiDocs: inRepo(AiDocs.check({ root })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root })),
     checkDisableComments: inRepo(DisableComments.check({ root })).pipe(

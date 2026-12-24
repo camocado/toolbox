@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Style from "@camocado/clikit/Style";
-import * as Plan from "../../repo/Plan.ts";
+import * as PlanTools from "../../repo/PlanTools.ts";
 import * as Repo from "../../repo/Repo.ts";
 
 /**
@@ -66,12 +66,12 @@ export const planText = Effect.fnUntraced(function* (
 });
 
 /** Why the operator runs each tool. */
-const purpose: Record<Plan.Tool, string> = {
+const purpose: Record<PlanTools.Tool, string> = {
   "vp install": "to relink the repo's packages",
   "vp fmt": "to format what it wrote",
 };
 
-const isTool = Schema.is(Plan.Tool);
+const isTool = Schema.is(PlanTools.Tool);
 
 /**
  * The advice after a planning command's Result: the instruction to run what is the

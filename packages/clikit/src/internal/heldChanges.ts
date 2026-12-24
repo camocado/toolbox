@@ -265,6 +265,7 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
         yield* hold(HeldChange.Remove({ path: target }));
       }
     }),
+    changes: Ref.get(state).pipe(Effect.map(({ held }) => held.map(changeOf))),
     afterCommitAction: Effect.fn("Draft.afterCommitAction")(function* <
       E extends Cause.YieldableError,
       R,

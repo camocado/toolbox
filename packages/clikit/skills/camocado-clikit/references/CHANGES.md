@@ -11,7 +11,7 @@ The **Draft** holds the changes a command makes to files until it commits them: 
 - **Commit once, last**, after everything that can fail, so a run that fails leaves nothing written.
 - **Commit even when there was nothing to change**: the Result then has no changes in it. `Draft.outputText` then prints nothing, so say in the command's own text why there was nothing to do.
 - **Paths are absolute.** Join them to `CliKit.Root`, the folder the CLI was run in, or the one its `rootMarker` marks.
-- **Something to run once the files are written**, such as an install, is an After-commit action: `draft.afterCommitAction`, before the commit. A dry run lists it and runs nothing. Run directly, it would run in a dry run, and before the files are there. Queue it only when the run changed something that needs it. Its `leaveToUser` option leaves it to the person, and `Draft.outputAdvice` tells them.
+- **Something to run once the files are written**, such as an install, is an After-commit action: `draft.afterCommitAction`, before the commit. A dry run lists it and runs nothing. Run directly, it would run in a dry run, and before the files are there. Queue it only when the run changed something that needs it: `draft.changes` gives the changes held so far, such as the files to format. Its `leaveToUser` option leaves it to the person, and `Draft.outputAdvice` tells them.
 
 ## Dry runs
 
