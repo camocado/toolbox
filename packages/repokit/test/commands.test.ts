@@ -5185,6 +5185,26 @@ layer(NodeServices.layer)((it) => {
     );
   });
 
+  describe("dts check", () => {
+    it.effect(
+      "a compiler that rejects the config rk gave it fails as one that can't run does",
+      () =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: BUILT,
+            exec: () =>
+              Effect.succeed({
+                output: "error TS5023: Unknown compiler option 'skipLibCheck'.\n",
+                exitCode: 1,
+              }),
+          });
+          const outcome = yield* run(repo, ["dts", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain("tsrs exited 1 without reporting an error it found");
+        }),
+    );
+  });
+
   describe("ai-doc check", () => {
     const findingsIn = (repo: InMemory) => findingsOf(repo, ["ai-doc", "check"]);
 
