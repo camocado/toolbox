@@ -4,15 +4,17 @@
  * @since 1.0.0
  */
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Yaml from "effect/encoding/Yaml";
-import * as ChildProcess from "effect/process/ChildProcess";
+import * as CliKit from "../CliKit.ts";
 import * as Draft from "../Draft.ts";
+import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
-import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty field in one, are null in YAML; pnpm takes both.
@@ -32,13 +34,9 @@ const WithOverrides = Schema.NullOr(
   }),
 );
 
-const workspaceFile = (root: string) =>
-  Effect.map(Path.Path, (path) => path.join(root, "pnpm-workspace.yaml"));
-
-/** What `schema` reads of the workspace file at `root`; null without one, as for an empty one. */
-const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Schema.Decoder<A>) {
+/** What `schema` reads of the workspace file; null without one, as for an empty one. */
+const readWorkspace = Effect.fnUntraced(function* <A>(file: string, schema: Schema.Decoder<A>) {
   const draft = yield* Draft.Draft;
-  const file = yield* workspaceFile(root);
   if (!(yield* draft.exists(file))) {
     return null;
   }
@@ -51,6 +49,41 @@ const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Sche
   );
 });
 
+const NAME = "pnpm";
+
+const make = Effect.gen(function* () {
+  const root = yield* CliKit.Root;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const commands = yield* commandsAtRoot;
+  const file = path.join(root, "pnpm-workspace.yaml");
+
+  return PackageManager.PackageManager.of({
+    name: NAME,
+    patterns: readWorkspace(file, Workspace).pipe(
+      Effect.map((workspace) => workspace?.packages ?? []),
+      Effect.withSpan("Pnpm.patterns"),
+    ),
+    catalogs: readWorkspace(file, WithCatalogs).pipe(
+      Effect.map((workspace) => {
+        const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
+        return { file, entries: Record.filter(all, Predicate.isNotNull) };
+      }),
+      Effect.withSpan("Pnpm.catalogs"),
+    ),
+    overrides: readWorkspace(file, WithOverrides).pipe(
+      Effect.map((workspace) => ({ file, entries: workspace?.overrides ?? {} })),
+      Effect.withSpan("Pnpm.overrides"),
+    ),
+    packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
+    install: commands.run(["pnpm", "install"]),
+    isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
+      fs.exists(path.join(root, "node_modules", ".bin", tool)),
+    ),
+    exec: Effect.fn("Pnpm.exec")((tool) => commands.outputAndExitCode(["pnpm", "exec", ...tool])),
+  });
+});
+
 /**
  * pnpm: its Workspace patterns, catalogs and overrides are those in
  * `pnpm-workspace.yaml`.
@@ -58,29 +91,8 @@ const readWorkspace = Effect.fnUntraced(function* <A>(root: string, schema: Sche
  * @category models
  * @since 1.0.0
  */
-export const packageManager: PackageManager.PackageManager = {
-  name: "pnpm",
+export const packageManager: PackageManager.Definition = {
+  name: NAME,
   files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
-  patterns: Effect.fn("Pnpm.patterns")(function* (root) {
-    return (yield* readWorkspace(root, Workspace))?.packages ?? [];
-  }),
-  catalogs: Effect.fn("Pnpm.catalogs")(function* (root) {
-    const workspace = yield* readWorkspace(root, WithCatalogs);
-    const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
-    return {
-      file: yield* workspaceFile(root),
-      entries: Record.filter(all, Predicate.isNotNull),
-    };
-  }),
-  overrides: Effect.fn("Pnpm.overrides")(function* (root) {
-    const workspace = yield* readWorkspace(root, WithOverrides);
-    return { file: yield* workspaceFile(root), entries: workspace?.overrides ?? {} };
-  }),
-  packages: (root) => listedPackages(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
-  install: (root) =>
-    Subprocess.run({
-      command: ChildProcess.make("pnpm", ["install"], { cwd: root }),
-      label: "pnpm install",
-    }),
-  exec: (root, tool) => ChildProcess.make("pnpm", ["exec", ...tool], { cwd: root }),
+  layer: Layer.effect(PackageManager.PackageManager, make),
 };

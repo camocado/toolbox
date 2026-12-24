@@ -1,8 +1,9 @@
 /**
  * A Toolchain that spawns no process, for testing code that works in a Repo:
- * it lists the members it is given, reads catalogs and overrides from the Draft
- * as pnpm does, answers a tool with what the test says, and records each tool,
- * install and format. Any of them can be made to fail once.
+ * it lists the members it is given, reads catalogs, overrides and which tools
+ * are installed as pnpm does, answers a tool with what the test says, and
+ * records each tool, install and format. Any of the four can be made to fail
+ * once.
  *
  * @since 1.0.0
  */
@@ -15,8 +16,12 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
+import * as Stdio from "effect/Stdio";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as CliKit from "@camocado/clikit/CliKit";
+import * as Formatter from "@camocado/clikit/repo/Formatter";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 
 /**
  * What the Toolchain was asked to run, as a test sees it.
@@ -48,13 +53,13 @@ export const ToolCall = Data.taggedEnum<ToolCall>();
  */
 export type Failure = Data.TaggedEnum<{
   /** Of the listing of the Repo's packages. */
-  Packages: { readonly error: Effect.Error<Toolchain.Service["packages"]> };
+  Packages: { readonly error: Effect.Error<PackageManager.Service["packages"]> };
   /** Of an install. */
-  Install: { readonly error: Effect.Error<Toolchain.Service["install"]> };
+  Install: { readonly error: Effect.Error<PackageManager.Service["install"]> };
   /** Of a format. */
   Format: { readonly error: CliKitError.ProcessFailed };
   /** Of a tool that couldn't start. One that ran and found errors is an answer of `exec`. */
-  Exec: { readonly error: Effect.Error<ReturnType<Toolchain.Service["exec"]>> };
+  Exec: { readonly error: Effect.Error<ReturnType<PackageManager.Service["exec"]>> };
 }>;
 /**
  * Builds and matches a `Failure`.
@@ -65,12 +70,13 @@ export type Failure = Data.TaggedEnum<{
 export const Failure = Data.taggedEnum<Failure>();
 
 /**
- * The shape of the `TestToolchain` service: the Toolchain, and what it was asked.
+ * The shape of the `TestToolchain` service: what the Toolchain was asked, and
+ * making it fail.
  *
  * @category models
  * @since 1.0.0
  */
-export interface TestService extends Toolchain.Service {
+export interface TestService {
   /** Every tool, install and format so far, in order, one that failed included. */
   readonly ran: Effect.Effect<ReadonlyArray<ToolCall>>;
   /** How many times the members were listed. */
@@ -97,9 +103,9 @@ export class TestToolchain extends Context.Service<TestToolchain, TestService>()
  * @since 1.0.0
  */
 export type Exec = (
-  tool: Parameters<Toolchain.Service["exec"]>[0],
+  tool: Parameters<PackageManager.Service["exec"]>[0],
 ) => Effect.Effect<
-  Pick<Toolchain.Ran, "output" | "exitCode">,
+  Pick<PackageManager.Ran, "output" | "exitCode">,
   never,
   FileSystem.FileSystem | Path.Path
 >;
@@ -125,6 +131,17 @@ export interface Options {
 const noAnswer: Exec = (tool) =>
   Effect.die(new Error(`TestToolchain was given no \`exec\` to answer "${tool.join(" ")}"`));
 
+/**
+ * The real pnpm, for what it reads from the Repo's files: spawning a process is
+ * a defect. `fresh`, as it is one value for the Repo of every test.
+ */
+const pnpm = Pnpm.packageManager.layer.pipe(
+  Layer.provide(
+    Layer.merge(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {}), Stdio.layerTest({})),
+  ),
+  Layer.fresh,
+);
+
 /** A failure a test sets, which `check` fails with once. */
 const oneFailure = <E>() =>
   Ref.make(Option.none<E>()).pipe(
@@ -137,8 +154,9 @@ const oneFailure = <E>() =>
   );
 
 /**
- * A `Toolchain` that spawns nothing, and the `TestToolchain` that reads what
- * it was asked to run. `TestRepo.layer` builds a whole Repo in memory on it.
+ * A `PackageManager` and a `Formatter` that spawn nothing, and the
+ * `TestToolchain` that reads what they were asked to run. `TestRepo.layer`
+ * builds a whole Repo in memory on them.
  *
  * **Example** (One package, and tools that find nothing wrong with it)
  *
@@ -172,11 +190,13 @@ export const layer = (options: Options) =>
         exec: yield* oneFailure<Data.TaggedEnum.Value<Failure, "Exec">["error"]>(),
       };
       const record = (call: ToolCall) => Ref.update(ran, (calls) => [...calls, call]);
-      const service = TestToolchain.of({
-        packageManager: "pnpm",
+      const { name, catalogs, overrides, isInstalled } = yield* PackageManager.PackageManager;
+      const packageManager = PackageManager.PackageManager.of({
+        name,
         patterns: Effect.succeed(patterns),
-        catalogs: Effect.provideService(Pnpm.packageManager.catalogs(root), Path.Path, path),
-        overrides: Effect.provideService(Pnpm.packageManager.overrides(root), Path.Path, path),
+        catalogs,
+        overrides,
+        isInstalled,
         packages: Ref.update(timesListed, (count) => count + 1).pipe(
           Effect.andThen(failures.packages.check),
           Effect.as(members.map((dir) => path.join(root, dir))),
@@ -190,11 +210,13 @@ export const layer = (options: Options) =>
             ...(yield* Effect.provideContext(exec(tool), context)),
           };
         }),
-        formatter: Option.some({
-          name: "vp fmt",
-          format: (files) =>
-            Effect.andThen(record(ToolCall.Format({ files })), failures.format.check),
-        }),
+      });
+      const formatter = Formatter.Formatter.of({
+        name: Option.some("vp fmt"),
+        format: (files) =>
+          Effect.andThen(record(ToolCall.Format({ files })), failures.format.check),
+      });
+      const service = TestToolchain.of({
         ran: Ref.get(ran),
         timesListed: Ref.get(timesListed),
         failNext: Failure.$match({
@@ -204,9 +226,12 @@ export const layer = (options: Options) =>
           Exec: ({ error }) => failures.exec.set(error),
         }),
       });
-      return Context.make(Toolchain.Toolchain, service).pipe(Context.add(TestToolchain, service));
+      return Context.make(PackageManager.PackageManager, packageManager).pipe(
+        Context.add(Formatter.Formatter, formatter),
+        Context.add(TestToolchain, service),
+      );
     }),
-  );
+  ).pipe(Layer.provide(pnpm), Layer.provide(Layer.succeed(CliKit.Root, options.root)));
 
 /**
  * Makes the Toolchain's next listing, install, format or run of a tool fail.

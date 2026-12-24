@@ -5,6 +5,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as RepoError from "../../../repo/RepoError.ts";
 import * as Settings from "../../../repo/Settings.ts";
 import * as TsCompiler from "../../../repo/TsCompiler.ts";
@@ -18,12 +19,13 @@ import * as TsCompiler from "../../../repo/TsCompiler.ts";
  */
 export const requireInstalled = Effect.gen(function* () {
   const { tsCompiler } = yield* Settings.Current;
-  const [missing] = yield* TsCompiler.missing([TsCompiler.compiler(tsCompiler)]);
-  if (missing !== undefined) {
+  const packageManager = yield* PackageManager.PackageManager;
+  const tool = TsCompiler.compiler(tsCompiler);
+  if (!(yield* packageManager.isInstalled(tool.bin).pipe(RepoError.draftFailed))) {
     const cli = yield* Ask.CommandTree;
     return yield* RepoError.CompilerNotInstalled.make({
       tsCompiler,
-      fix: TsCompiler.fix({ cli: cli.name, tool: missing }),
+      fix: TsCompiler.fix({ cli: cli.name, tool }),
     });
   }
 }).pipe(Effect.withSpan("PkgCompiler.requireInstalled"));

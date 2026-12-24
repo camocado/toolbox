@@ -1,16 +1,11 @@
 /**
  * The Repo's TypeScript compiler: found in the root `package.json`, run as
- * the settings say, and installed or not.
+ * the settings say, and what installs it.
  */
 import type * as Array from "effect/Array";
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Members from "./Members.ts";
 import type * as Settings from "./Settings.ts";
-import { fileSystemFailed } from "./internal/fileSystem.ts";
 
 /**
  * The settings about the compiler.
@@ -118,19 +113,3 @@ export const tools = (settings: CompilerSettings): Array.NonEmptyReadonlyArray<T
  */
 export const fix = (options: { readonly cli: string; readonly tool: Tool }) =>
   `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
-
-/**
- * Those of `tools` the Repo hasn't installed at its root.
- */
-export const missing = Effect.fn("TsCompiler.missing")(function* (tools: ReadonlyArray<Tool>) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const { root } = yield* Members.Members;
-  return yield* Effect.filter(tools, (tool) => {
-    const bin = path.join(root, "node_modules", ".bin", tool.bin);
-    return Effect.map(
-      fs.exists(bin).pipe(fileSystemFailed({ operation: "stat", path: bin })),
-      (found) => !found,
-    );
-  });
-});

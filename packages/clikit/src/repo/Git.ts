@@ -7,15 +7,12 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Path from "effect/Path";
+import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import type * as Stdio from "effect/Stdio";
-import * as ChildProcess from "effect/process/ChildProcess";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";
-import * as Subprocess from "../Subprocess.ts";
+import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import * as GitFiles from "./internal/gitFiles.ts";
 
 /**
@@ -67,25 +64,19 @@ export interface Service {
  */
 export class Git extends Context.Service<Git, Service>()("@camocado/clikit/repo/Git") {}
 
+// `-z`, or git quotes a name that isn't plain ASCII.
+const LS_FILES = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"] as const;
+
 const make = Effect.gen(function* () {
   const root = yield* CliKit.Root;
-  const context = yield* Effect.context<
-    ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | Path.Path
-  >();
+  const path = yield* Path.Path;
+  const commands = yield* commandsAtRoot;
   return Git.of({
-    files: Subprocess.output({
-      command: ChildProcess.make(
-        "git",
-        // `-z`, or git quotes a name that isn't plain ASCII.
-        ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        { cwd: root },
-      ),
-      label: "git ls-files",
-    }).pipe(
+    files: commands.output(LS_FILES, { label: "git ls-files" }).pipe(
       Effect.flatMap((output) =>
         GitFiles.present({ root, listed: output.split("\0").filter((file) => file !== "") }),
       ),
-      Effect.provideContext(context),
+      Effect.provideService(Path.Path, path),
       Effect.withSpan("Git.files"),
     ),
   });

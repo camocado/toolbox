@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import type * as PackageManager from "../PackageManager.ts";
 
 /** Those a CLI may not support, so a Repo on one is told which it uses. */
-const WELL_KNOWN: ReadonlyArray<Pick<PackageManager.PackageManager, "name" | "files">> = [
+const WELL_KNOWN: ReadonlyArray<Pick<PackageManager.Definition, "name" | "files">> = [
   { name: "pnpm", files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"] },
   { name: "bun", files: ["bun.lock", "bun.lockb"] },
   { name: "yarn", files: ["yarn.lock"] },
@@ -53,7 +53,7 @@ const declaredIn = Effect.fnUntraced(
  */
 export const detectPackageManager = Effect.fn("PackageManager.detect")(function* (
   root: string,
-  supported: ReadonlyArray<Pick<PackageManager.PackageManager, "name" | "files">>,
+  supported: ReadonlyArray<Pick<PackageManager.Definition, "name" | "files">>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;

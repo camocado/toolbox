@@ -5,12 +5,14 @@
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as ChildProcess from "effect/process/ChildProcess";
+import * as CliKit from "../CliKit.ts";
+import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
-import * as Subprocess from "../Subprocess.ts";
-import type * as Formatter from "./Formatter.ts";
-import type * as PackageManager from "./PackageManager.ts";
+import * as Formatter from "./Formatter.ts";
+import * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";
 
 /**
@@ -20,15 +22,20 @@ import * as Pnpm from "./Pnpm.ts";
  * @category models
  * @since 1.0.0
  */
-export const pnpm: PackageManager.PackageManager = {
+export const pnpm: PackageManager.Definition = {
   ...Pnpm.packageManager,
-  // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
-  packages: (root) => listedPackages(root, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
-  install: (root) =>
-    Subprocess.run({
-      command: ChildProcess.make("vp", ["install"], { cwd: root }),
-      label: "vp install",
+  layer: Layer.effect(
+    PackageManager.PackageManager,
+    Effect.gen(function* () {
+      const commands = yield* commandsAtRoot;
+      return PackageManager.PackageManager.of({
+        ...(yield* PackageManager.PackageManager),
+        // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
+        packages: listedPackages(commands, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
+        install: commands.run(["vp", "install"]),
+      });
     }),
+  ).pipe(Layer.provide(Pnpm.packageManager.layer)),
 };
 
 /**
@@ -37,20 +44,26 @@ export const pnpm: PackageManager.PackageManager = {
  * @category models
  * @since 1.0.0
  */
-export const formatter: Formatter.Formatter = {
-  name: "vp fmt",
-  detect: Effect.fn("VitePlus.detect")(function* (root) {
+export const formatter: Formatter.Definition = {
+  detect: Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    return yield* fs.exists((yield* Path.Path).join(root, "node_modules", "vite-plus"));
-  }),
-  format: (root, files) =>
-    files.length === 0
-      ? Effect.void
-      : Subprocess.run({
+    const path = yield* Path.Path;
+    const root = yield* CliKit.Root;
+    return yield* fs.exists(path.join(root, "node_modules", "vite-plus"));
+  }).pipe(Effect.withSpan("VitePlus.detect")),
+  layer: Layer.effect(
+    Formatter.Formatter,
+    Effect.gen(function* () {
+      const commands = yield* commandsAtRoot;
+      return Formatter.Formatter.of({
+        name: Option.some("vp fmt"),
+        format: Effect.fn("VitePlus.format")(function* (files) {
+          if (files.length === 0) return;
           // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
-          command: ChildProcess.make("vp", ["fmt", "--no-error-on-unmatched-pattern", ...files], {
-            cwd: root,
-          }),
-          label: "vp fmt",
+          const command = ["vp", "fmt", "--no-error-on-unmatched-pattern", ...files] as const;
+          yield* commands.run(command, { label: "vp fmt" });
         }),
+      });
+    }),
+  ),
 };
