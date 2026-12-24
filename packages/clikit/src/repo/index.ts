@@ -8,7 +8,8 @@
  */
 
 /**
- * How the packages of a Repo depend on each other, as Effect's `Graph`.
+ * How the packages of a Repo depend on each other, as Effect's `Graph`, with the
+ * paths and cycles among them.
  *
  * @since 1.0.0
  */
@@ -87,7 +88,7 @@ export * as Toolchain from "./Toolchain.ts";
 export * as TsConfig from "./TsConfig.ts";
 
 /**
- * Vite+'s formatter.
+ * Vite+: its formatter, pnpm run through it, and what it orders a build by.
  *
  * @since 1.0.0
  */

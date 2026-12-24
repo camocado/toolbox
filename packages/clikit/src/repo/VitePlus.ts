@@ -1,5 +1,5 @@
 /**
- * Vite+: its formatter, and pnpm run through it.
+ * Vite+: its formatter, pnpm run through it, and what it orders a build by.
  *
  * @since 1.0.0
  */
@@ -12,6 +12,7 @@ import * as CliKit from "../CliKit.ts";
 import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
 import * as Formatter from "./Formatter.ts";
+import type * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";
 
@@ -74,3 +75,41 @@ export const formatter: Formatter.Definition = {
     }),
   ),
 };
+
+/**
+ * The fields `vp run -r` orders packages by, such as for a build. It follows
+ * the Repo dependencies in them alone, and doesn't follow `optionalDependencies`.
+ *
+ * **Details**
+ *
+ * It refuses to run a script when these lead round in a cycle through a package
+ * that has the script. A package that lists itself is no cycle to it.
+ *
+ * **Example** (The cycles that stop a build)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph"
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ * import * as Repo from "@camocado/clikit/repo/Repo"
+ * import * as VitePlus from "@camocado/clikit/repo/VitePlus"
+ *
+ * const cycles = Effect.gen(function* () {
+ *   const packages = yield* (yield* Repo.Repo).packages
+ *   const buildOrder = DependencyGraph.make(packages, {
+ *     where: (dependency) =>
+ *       VitePlus.buildOrderFields.includes(dependency.field) &&
+ *       PackageJson.isRepoDependency(dependency)
+ *   })
+ *   return DependencyGraph.shortestCycles(buildOrder)
+ * })
+ * ```
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const buildOrderFields: ReadonlyArray<PackageJson.DependencyField> = [
+  "dependencies",
+  "peerDependencies",
+  "devDependencies",
+];

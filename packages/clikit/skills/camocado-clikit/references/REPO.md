@@ -9,9 +9,10 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 | To | Read |
 | --- | --- |
 | List the packages, with their folders and manifests | `Repo` |
-| Read or edit a `package.json`, or the dependencies it lists | `PackageJson` |
+| Read or edit a `package.json`, or the dependencies it lists, and tell which are Repo dependencies | `PackageJson` |
 | Read or edit a `tsconfig.json` | `TsConfig` |
-| Find which packages depend on which, an order to build them in, or a cycle | `DependencyGraph`, with Effect's `Graph` |
+| Find which packages depend on which, why one has another, or a cycle | `DependencyGraph` |
+| Find an order to build packages in | `DependencyGraph`, with Effect's `Graph.topo`, and `VitePlus.buildOrderFields` for the fields `vp run -r` follows |
 | Install, run a tool the Repo has installed, or tell whether it has one | `PackageManager` |
 | Format files | `Formatter` |
 | Find which package manager and formatter the Repo uses | `Toolchain`, given `VitePlus` or `Pnpm` |
@@ -30,7 +31,9 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 
 - **`repo.packages` reads each manifest through the Draft**, as the run has left it: the root's first. `manifest` holds the fields CliKit decodes, `json` the whole file.
 - **Edit a manifest with `PackageJson.edit`**, or `setDependency` and `removeDependency` for one dependency. They go through `Json.edit`, so keys CliKit doesn't know, and the order of every key, stay as they were.
-- **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `DependencyGraph.make` follows those alone; a dependency from npm is left out.
+- **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `PackageJson.isRepoDependency` tells one from a dependency from npm, whatever form the specifier takes, and `PackageJson.repoDependencies` lists a manifest's.
+- **`DependencyGraph.make` follows every dependency on a name in the Repo**, one with a version from npm included. Give it `where: PackageJson.isRepoDependency` to follow Repo dependencies alone.
+- **`DependencyGraph.shortestPath` is why one package has another**, an `Option` of the packages from the first to the second. **`DependencyGraph.shortestCycles`** gives one cycle for each group of packages that all depend on each other, so each problem is reported once: the packages around it, with the first repeated last.
 - **A Workspace pattern** is one of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package carries those that match it, as `patterns`.
 - **`git.files` is every file git tracks or would add**, each from the Root, sorted, less any the run has removed. Filter it for the files a command is about. It leaves out a `node_modules` whether or not the Repo ignores it, and fails outside a git repository, so read it before the first change is held.
 - **Install and format once the files are written**: queue `packageManager.install` and `formatter.format(files)` as After-commit actions ([CHANGES.md](CHANGES.md)), so a dry run lists them and runs neither.

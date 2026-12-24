@@ -224,6 +224,41 @@ export const dependencies: {
     ),
 );
 
+/**
+ * Whether a dependency is on a package of the same Repo, asked for with pnpm's
+ * `workspace:` protocol, rather than one installed from npm.
+ *
+ * **Details**
+ *
+ * It goes by the specifier alone, so it is `true` of one no package in the Repo
+ * answers to, which pnpm refuses to install.
+ *
+ * **Example** (Telling the two apart)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const field = "dependencies"
+ * PackageJson.isRepoDependency({ field, name: "@acme/core", specifier: "workspace:^" }) // => true
+ * PackageJson.isRepoDependency({ field, name: "effect", specifier: "^4.2.1" }) // => false
+ * ```
+ *
+ * @category guards
+ * @since 1.0.0
+ */
+export const isRepoDependency = ({ specifier }: Dependency): boolean =>
+  specifier.startsWith("workspace:");
+
+/**
+ * Every Repo dependency a package lists, in any field.
+ *
+ * @see {@link isRepoDependency} for what counts as one
+ * @category getters
+ * @since 1.0.0
+ */
+export const repoDependencies = (manifest: PackageJson): ReadonlyArray<Dependency> =>
+  dependencies(manifest).filter(isRepoDependency);
+
 const isDependencyField = Schema.is(DependencyField);
 
 /** `json` without `name` in any dependency field; a field left empty goes. */
