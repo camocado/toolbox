@@ -107,4 +107,45 @@ describe("PackageJson", () => {
       ]);
     });
   });
+
+  describe("a Repo dependency", () => {
+    const listed = (specifier: string): PackageJson.Dependency => ({
+      field: "dependencies",
+      name: "b",
+      specifier,
+    });
+
+    it.each([
+      "workspace:*",
+      "workspace:^",
+      "workspace:~",
+      "workspace:1.2.3",
+      "workspace:^1.2.3",
+      "workspace:../b",
+      "workspace:other@*",
+    ])("is one asked for as %s", (specifier) => {
+      expect(PackageJson.isRepoDependency(listed(specifier))).toBe(true);
+    });
+
+    it.each(["^1.2.3", "*", "catalog:", "npm:other@^1.2.3", "link:../b"])(
+      "is not one asked for as %s",
+      (specifier) => {
+        expect(PackageJson.isRepoDependency(listed(specifier))).toBe(false);
+      },
+    );
+
+    it("is listed from any field, without what comes from npm", () => {
+      const manifest = {
+        dependencies: { a: "workspace:*", effect: "^4.2.1" },
+        peerDependencies: { b: "workspace:^" },
+        devDependencies: { c: "catalog:" },
+        optionalDependencies: { d: "workspace:../d" },
+      };
+      expect(PackageJson.repoDependencies(manifest)).toEqual([
+        { field: "dependencies", name: "a", specifier: "workspace:*" },
+        { field: "peerDependencies", name: "b", specifier: "workspace:^" },
+        { field: "optionalDependencies", name: "d", specifier: "workspace:../d" },
+      ]);
+    });
+  });
 });

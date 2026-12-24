@@ -5,14 +5,13 @@
  * can't follow.
  */
 import * as Effect from "effect/Effect";
-import * as Graph from "effect/Graph";
 import * as Option from "effect/Option";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import type * as Members from "../Members.ts";
 import type * as Model from "../Model.ts";
-import * as Dependencies from "./dependencies.ts";
 import * as Packages from "../Packages.ts";
 
 /**
@@ -112,23 +111,10 @@ export const entriesFor = (options: {
 const buildOrder = (members: ReadonlyArray<Members.Member>) =>
   DependencyGraph.make(members, {
     // Only what resolves in the Repo: a version from npm leads out of it.
-    where: ({ field, specifier }) =>
-      Dependencies.BUILD_ORDER_FIELDS.includes(field) && Dependencies.isRepoSpecifier(specifier),
+    where: (dependency) =>
+      VitePlus.buildOrderFields.includes(dependency.field) &&
+      PackageJson.isRepoDependency(dependency),
   });
-
-type BuildOrder = ReturnType<typeof buildOrder>;
-
-/** The shortest way from one package to another, both included, if there is one. */
-const shortestPath = (
-  graph: BuildOrder,
-  ends: { readonly from: Graph.NodeIndex; readonly to: Graph.NodeIndex },
-) =>
-  Graph.dijkstra(graph, { source: ends.from, target: ends.to, cost: () => 1 }).pipe(
-    Option.map(({ path }) => path),
-  );
-
-const membersAt = (graph: BuildOrder, path: ReadonlyArray<Graph.NodeIndex>) =>
-  path.flatMap((index) => Graph.getNode(graph, index).pipe(Option.toArray));
 
 const namesOf = (members: ReadonlyArray<Members.Member>) =>
   members.flatMap(({ manifest }) => manifest.name ?? []);
@@ -136,7 +122,7 @@ const namesOf = (members: ReadonlyArray<Members.Member>) =>
 /**
  * The cycle that a new Repo dependency from `target` on `dependency` would
  * close through the fields `vp run -r build` orders packages by, as names from
- * `target` back to it, or `undefined` when there is none.
+ * `target` back to it, if there is one.
  *
  * @internal
  */
@@ -144,37 +130,13 @@ export const cycleThrough = (options: {
   readonly members: ReadonlyArray<Members.Member>;
   readonly target: string;
   readonly dependency: string;
-}): ReadonlyArray<string> | undefined => {
+}): Option.Option<ReadonlyArray<string>> => {
   const { members, target, dependency } = options;
-  const graph = buildOrder(members);
-  const indexOf = (name: string) => Graph.findNode(graph, ({ manifest }) => manifest.name === name);
   // The shortest way back from the dependency, so the cycle reported is a shortest one.
-  return Option.all([indexOf(dependency), indexOf(target)]).pipe(
-    Option.flatMap(([from, to]) => shortestPath(graph, { from, to })),
-    Option.map((path) => [target, ...namesOf(membersAt(graph, path))]),
-    Option.getOrUndefined,
+  return DependencyGraph.shortestPath(buildOrder(members), { from: dependency, to: target }).pipe(
+    Option.map((path) => [target, ...namesOf(path)]),
   );
 };
-
-/**
- * A shortest cycle through the first package of each group that all depend on
- * each other, as that package and the names from it back to it.
- */
-const cyclesIn = (graph: BuildOrder) =>
-  Graph.stronglyConnectedComponents(graph)
-    .filter((group) => group.length > 1)
-    .flatMap((group) => {
-      const start = Math.min(...group);
-      const [shortest = []] = Graph.successors(graph, start)
-        // `vp` ignores a package that lists itself.
-        .filter((next) => next !== start)
-        .flatMap((from) => shortestPath(graph, { from, to: start }).pipe(Option.toArray))
-        .sort((a, b) => a.length - b.length);
-      return membersAt(graph, [start]).map((member) => ({
-        member,
-        names: namesOf(membersAt(graph, [start, ...shortest])),
-      }));
-    });
 
 /**
  * Reports the cycles that stop `vp run -r build`: one for each group of
@@ -192,10 +154,10 @@ const cyclesIn = (graph: BuildOrder) =>
 export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) {
   const findings = yield* Findings.Findings;
   const graph = buildOrder(repo.members.filter((member) => !Packages.isApp({ ...repo, member })));
-  for (const { member, names } of cyclesIn(graph)) {
+  for (const cycle of DependencyGraph.shortestCycles(graph)) {
     yield* findings.report({
-      location: Packages.manifestPath({ path: repo.path, member }),
-      problem: `${names.join(" -> ")} is a cycle, which stops vp run -r build once one of them has a build script`,
+      location: Packages.manifestPath({ path: repo.path, member: cycle[0] }),
+      problem: `${namesOf(cycle).join(" -> ")} is a cycle, which stops vp run -r build once one of them has a build script`,
       fix: Findings.manual(
         "drop one of these dependencies, or move what they share into a package both depend on",
       ),
@@ -250,7 +212,7 @@ export const addChoices = Effect.fnUntraced(function* (options: {
 export const removeChoices = Effect.fnUntraced(function* (options: { readonly target: string }) {
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
-  const names = Dependencies.workspaceEntries(target.member.manifest).map(({ name }) => name);
+  const names = PackageJson.repoDependencies(target.member.manifest).map(({ name }) => name);
   const packages = candidates(repo);
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,

@@ -6,10 +6,13 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as Formatter from "@camocado/clikit/repo/Formatter";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Repo from "@camocado/clikit/repo/Repo";
@@ -333,6 +336,37 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       );
       expect(exit._tag).toBe("Success");
     }),
+  );
+
+  it.effect.each(PackageJson.DependencyField.literals)(
+    "says whether vp run orders a build by %s, which it can't through a cycle",
+    (field) =>
+      Effect.gen(function* () {
+        const listing = (name: string, other: string) =>
+          JSON.stringify({
+            name,
+            scripts: { build: "node --version" },
+            [field]: { [other]: "workspace:*" },
+          });
+        const root = yield* fixture({
+          ...(yield* pnpmRepo),
+          "libs/a/package.json": listing("a", "b"),
+          "libs/b/package.json": listing("b", "a"),
+        });
+        const ran = yield* ChildProcess.make("vp", ["run", "-r", "build"], { cwd: root });
+        const { exitCode, output } = yield* Effect.all(
+          {
+            exitCode: ran.exitCode,
+            output: ran.all.pipe(Stream.decodeText(), Stream.mkString),
+          },
+          { concurrency: "unbounded" },
+        );
+        const isOrder = VitePlus.buildOrderFields.includes(field);
+        expect({ exitCode, cycle: output.includes("Cycle dependency detected") }).toEqual({
+          exitCode: isOrder ? 1 : 0,
+          cycle: isOrder,
+        });
+      }),
   );
 
   it.effect.each([
