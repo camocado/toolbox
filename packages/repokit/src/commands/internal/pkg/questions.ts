@@ -42,8 +42,9 @@ export const checkGivenName = Effect.fnUntraced(function* (given: {
 });
 
 /**
- * A new package's name, `<name>`: the one given, or else the answer. Neither
- * may be in a scope other than the one `visibility` gives it.
+ * A new package's name, `<name>`: the one given, or else the answer. The
+ * question holds the scope `visibility` gives it, so a person types only the
+ * rest. Either may give the full name, but not in another scope.
  *
  * @internal
  */
@@ -52,10 +53,11 @@ export const choosePackageName = Effect.fnUntraced(function* (options: {
   readonly visibility: Model.Visibility;
 }) {
   const { provided, visibility } = options;
+  const scope = Settings.scopeFor({ settings: yield* Settings.Current, visibility });
   const decode = yield* nameDecoder(visibility);
   const answer = yield* Ask.String({
     provided,
-    message: "Package name?",
+    message: `Package name: ${scope}/`,
     param: Options.nameArgument,
     validate: (value) =>
       decode(value).pipe(

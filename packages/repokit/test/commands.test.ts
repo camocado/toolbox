@@ -1643,6 +1643,30 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
+    it.effect.each([
+      { visibility: "private", question: "? Package name: @repo/ › widget" },
+      { visibility: "public", question: "? Package name: @acme/ › widget" },
+    ])(
+      "at a terminal, asks for the name after its scope, which can't be deleted: $visibility",
+      ({ question, visibility }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory();
+          const unnamed = ["pkg", "add", "--kind", "library", "--visibility", visibility];
+          // `answer` clears the line first, so a scope that could be deleted would be gone.
+          const { frames } = yield* run(repo, unnamed, { terminal: answer("widget") });
+          expect(frames.join("")).toContain(question);
+        }),
+    );
+
+    it.effect("at a terminal, takes the full name too, as one pasted", () =>
+      Effect.gen(function* () {
+        const { manifest, repo } = yield* inMemory();
+        const unnamed = ["pkg", "add", "--kind", "library", "--visibility", "private"];
+        expect((yield* run(repo, unnamed, { terminal: answer("@repo/widget") })).code).toBe(0);
+        expect((yield* manifest("packages/widget")).name).toBe("@repo/widget");
+      }),
+    );
+
     it.effect("a private package changes nothing in another, even one pkg check would fix", () =>
       Effect.gen(function* () {
         const drifted = TestRepo.privatePackage("foo", { exports: { "./*": "./src/*.ts" } });

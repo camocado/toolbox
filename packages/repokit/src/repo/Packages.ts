@@ -161,7 +161,7 @@ export const fullName = (options: {
   readonly settings: Settings.Settings;
 }): Effect.Effect<string, RepoError.OutsideScope> => {
   const { name, visibility, settings } = options;
-  const scope = settings[Settings.SCOPE_SETTING[visibility]];
+  const scope = Settings.scopeFor({ settings, visibility });
   return name.scope === undefined || name.scope === scope
     ? Effect.succeed(`${scope}/${name.name}`)
     : Effect.fail(
