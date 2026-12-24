@@ -14,7 +14,7 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 
 ## Files
 
-- **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it around the run, and leave it off the program, so the test reads what the run wrote from the same Draft.
+- **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it around the run, and leave it off the program, so the test reads what the run wrote from the same Draft. Its paths are those of the `Path` it is given, which the platform around the tests has. A test with no platform gives it Effect's `Path.layer`, whose paths are POSIX.
 - **Code that also reads the disk directly**, with Effect's `FileSystem`, gets `TestFileSystem.layer({ files })` in place of `TestDraft`, with `Layer.fresh(Draft.layerFileSystem)` on it. Both then see the same files, and the doc comment on `TestFileSystem.layer` has the layer to copy.
 - **`TestFileSystem.failNext({ path, reason })` makes the next use of a path fail**, such as with `"PermissionDenied"`, to test what the CLI says when the disk refuses it.
 - **`TestFileSystem` has no symlinks, file modes, open files or streams.** A method it doesn't support stops the test and names itself: test that code in a temporary folder on the disk.

@@ -2,6 +2,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Command from "effect/cli/Command";
@@ -365,6 +366,13 @@ layer(NodeServices.layer)((it) => {
   });
 
   it.layer(draftLayer, { buildPerTest: true })("the in-memory Draft", (it) => {
+    /** Over a Draft of one file, at a Windows path. */
+    const onWindows = Effect.provide(
+      TestDraft.layer({ files: { "C:\\repo\\README.md": "# Repo" } }).pipe(
+        Layer.provide(NodePath.layerWin32),
+      ),
+    );
+
     it.effect("keeps a directory when what it held is removed, as a disk does", () =>
       Effect.gen(function* () {
         const draft = yield* Draft.Draft;
@@ -389,10 +397,7 @@ layer(NodeServices.layer)((it) => {
         yield* draft.writeFileString("C:\\repo\\docs\\notes.md", "- notes");
         expect(yield* draft.exists("C:\\repo\\docs")).toBe(true);
         expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
-      }).pipe(
-        InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" }),
-        Effect.provide(NodePath.layerWin32),
-      ),
+      }).pipe(onWindows),
     );
 
     it.effect("commits to Windows paths, given Windows' `Path`", () =>
@@ -402,11 +407,7 @@ layer(NodeServices.layer)((it) => {
         yield* draft.commit;
         expect(yield* draft.readFileString("C:\\repo\\docs\\notes.md")).toBe("- notes");
         expect(yield* draft.readDirectory("C:\\repo")).toEqual(["README.md", "docs"]);
-      }).pipe(
-        InMemory.withFiles({ "C:\\repo\\README.md": "# Repo" }),
-        Effect.provide(NodePath.layerWin32),
-        Effect.provideService(DryRun.DryRun, false),
-      ),
+      }).pipe(onWindows, Effect.provideService(DryRun.DryRun, false)),
     );
   });
 });
@@ -423,3 +424,11 @@ const needsDraft = Effect.flatMap(Draft.Draft, (draft) => draft.exists(Toy.at("R
 // @ts-expect-error: the Draft is missing from the program's context
 // @effect-diagnostics-next-line missingEffectContext:off
 export const withoutDraft: Effect.Effect<boolean, PlatformError.PlatformError> = needsDraft;
+
+/**
+ * Type-level: a Draft in memory asks for the `Path` its paths are read with, so
+ * a test says whose they are.
+ */
+// @ts-expect-error: the `Path` is missing from what the layer is given
+// @effect-diagnostics-next-line missingLayerContext:off
+export const withoutPath: Layer.Layer<Draft.Draft> = TestDraft.layer({ files: disk });
