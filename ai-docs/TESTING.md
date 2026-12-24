@@ -32,7 +32,7 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | --- | --- |
 | Files, through the Draft | `TestDraft.layer({ files })`, from `@camocado/clikit/testing` |
 | Files read directly, with Effect's `FileSystem` | `TestFileSystem.layer({ files })`, from the same, with `Layer.fresh(Draft.layerFileSystem)` on it when the code uses the Draft too, so both see the same files. Not `FileSystem.layerNoop`, whose reads all fail |
-| A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path, or with a `method`, its next read or write alone. In `commands.test.ts`, `inMemory` gives it as `failNextOnDisk`. An error that names no path, or a rejected argument, it can't give: make a `FileSystem` of the disk with that one method failing |
+| A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path, or with a `method`, its next read or write alone. In `commands.test.ts`, `inMemory` gives it as `failNextOnDisk`. With `namesPath: false`, the error names no path, and with the reason `"BadArgument"`, it is a rejected argument |
 | Which files git keeps | `TestGit.layer`, from the same, over `TestFileSystem`: put a `.gitignore` among the files |
 | A run of a CLI | `TestCli.run`, from the same |
 | A Repo in memory, for repokit | `TestRepo.layer({ files })`, in `packages/repokit/test/utils/testRepo.ts`: see [A Repo in memory](#a-repo-in-memory) |
@@ -68,7 +68,7 @@ See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.te
 ## Running the checks
 
 - **Run `vpr check` and `vpr test` one after the other.** Each builds first, so at the same time they write the same `dist/`, and one can fail with "Stale file handle". Side by side saves about two seconds.
-- **After changing CliKit, run `vpr build`** before you typecheck repokit or run one of its test files alone: repokit imports CliKit's `dist/`, types included, so until then it is held to the old one. `vpr check` and `vpr test` do it for you.
+- **After changing CliKit, run `vpr build`** before you typecheck repokit or run a test file of either alone: repokit and CliKit's own tests import CliKit's `dist/`, types included, so until then they are held to the old one. `vpr check` and `vpr test` do it for you.
 
 ## Looking at the built `rk`
 
