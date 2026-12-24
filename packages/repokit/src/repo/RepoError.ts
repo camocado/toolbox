@@ -383,6 +383,28 @@ export class RefusedAlreadyPublic extends Schema.TaggedError<RefusedAlreadyPubli
 }
 
 /**
+ * A package can't be made public while its name has no scope, since the name
+ * can be a word the Repo's files use for something else.
+ */
+export class NameWithoutScope extends Schema.TaggedError<NameWithoutScope>(
+  `${TypeId}/NameWithoutScope`,
+)("NameWithoutScope", {
+  /** The package's name. */
+  packageName: Schema.String,
+  /** The Repo's private scope, which the package belongs in until it is public. */
+  privateScope: Schema.String,
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.packageName} has no scope, and rk can't tell a name without one from an ordinary word in the files it renames; first rename the package by hand, to a name in the private scope, such as ${this.privateScope}/${this.packageName}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
  * A package can't be made public while it depends on private packages.
  */
 export class DependsOnPrivate extends Schema.TaggedError<DependsOnPrivate>(

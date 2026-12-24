@@ -20,7 +20,6 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
-import * as Git from "@camocado/clikit/repo/Git";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as TsConfig from "@camocado/clikit/repo/TsConfig";
 import * as Members from "./Members.ts";
@@ -804,36 +803,30 @@ export interface MakePublicInput {
  *
  * **Details**
  *
- * It renames the package into the Repo's public scope in every TypeScript and
- * JSON file git keeps, its manifest included, drops `private`, and syncs. It
- * refuses a name no managed package has, a package that is already public, and
- * one that depends on an app or on private packages.
+ * It renames the package into the Repo's public scope in every text file git
+ * keeps, its manifest included, but for pnpm's lockfile and the skill folders,
+ * then drops `private`, and syncs. It refuses a name no managed package has, a
+ * package that is already public, one whose name has no scope, and one that
+ * depends on an app or on private packages.
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
-  const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
   const repo = yield* Packages.current;
-  const { member: target, folder } = yield* findManaged(repo, input.name);
+  const { member: target } = yield* findManaged(repo, input.name);
   const dir = target.dir;
   if (!Packages.isPrivate(target)) {
     return yield* RepoError.RefusedAlreadyPublic.make({ dir: dir });
   }
-  const { publicScope } = yield* Settings.Current;
-  yield* ensurePublishable(repo, target);
+  const { privateScope, publicScope } = yield* Settings.Current;
   // Found by its name, so this is it.
   const from: string = input.name;
-  const to = `${publicScope}/${from.split("/").pop() ?? folder}`;
-
-  const { root } = yield* Members.Members;
-  const git = yield* Git.Git;
-  for (const relative of (yield* git.files).filter(Rename.reads)) {
-    const file = path.join(root, relative);
-    const contents = yield* draft.readFileString(file);
-    const renamed = Rename.inText({ text: contents, from, to });
-    if (renamed !== contents) {
-      yield* draft.writeFileString(file, renamed);
-    }
+  const { scope, unscoped } = Packages.splitName(from);
+  if (scope === undefined) {
+    return yield* RepoError.NameWithoutScope.make({ packageName: from, privateScope });
   }
+  yield* ensurePublishable(repo, target);
+  const to = `${publicScope}/${unscoped}`;
+
+  yield* Rename.everywhere({ from, to });
   yield* publish(dir);
   return { from, to } satisfies MakePublic;
 });

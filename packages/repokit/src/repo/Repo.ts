@@ -333,6 +333,7 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     effect.pipe(
       Effect.provideService(Members.Members, members),
       Effect.provideService(Git.Git, git),
+      Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
     );
 

@@ -1925,7 +1925,7 @@ layer(NodeServices.layer)((it) => {
           }),
       );
 
-      it.effect("made public is the same as one created public, but for its README", () =>
+      it.effect("made public is the same as one created public", () =>
         Effect.gen(function* () {
           const added = yield* inMemory();
           expect((yield* run(added.repo, addCli("private"))).code).toBe(0);
@@ -1939,10 +1939,8 @@ layer(NodeServices.layer)((it) => {
             ...files,
             [`${dir}/package.json`]: JSON.parse(files[`${dir}/package.json`] ?? ""),
           });
-          // Its heading keeps the old name: the rename reads no Markdown.
-          const files = publicCli.files.filter((file) => file !== "README.md");
-          expect(parsed(yield* read(made.repo, files))).toEqual(
-            parsed(yield* read(created.repo, files)),
+          expect(parsed(yield* read(made.repo, publicCli.files))).toEqual(
+            parsed(yield* read(created.repo, publicCli.files)),
           );
         }),
       );
@@ -2454,7 +2452,7 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("leaves the root AI docs, and the package's own, as they are", () =>
+    it.effect("leaves AI docs that don't name the package, the root's and its own, as they are", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory({
           files: {
@@ -2549,6 +2547,50 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "of a package with no scope, refuses saying to give it one, and changes nothing",
+      () =>
+        Effect.gen(function* () {
+          const { commits, repo } = yield* inMemory({
+            files: {
+              ...TestRepo.PACKAGES,
+              ...TestRepo.privatePackage("utils", { name: "utils" }),
+              "/repo/packages/a/README.md": "Its code is in src/utils.\n",
+            },
+          });
+          const outcome = yield* run(repo, ["pkg", "make-public", "utils"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "ERROR\n  utils has no scope, and rk can't tell a name without one from an ordinary word in the files it renames; first rename the package by hand, to a name in the private scope, such as @repo/utils",
+          );
+          expect(yield* commits).toEqual([]);
+        }),
+    );
+
+    it.effect("with --dry-run, lists every file it would rename the package in", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            "/repo/.github/workflows/ci.yml": "run: pnpm --filter @repo/foo build\n",
+            "/repo/packages/a/README.md": "Uses `@repo/foo`.\n",
+            "/repo/packages/b/README.md": "Uses nothing.\n",
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo", "--dry-run"]);
+        expect(outcome.code).toBe(0);
+        expect(wouldDo(outcome.stdout)).toEqual([
+          "  update .github/workflows/ci.yml",
+          "  update packages/a/README.md",
+          "  update packages/foo/package.json",
+          "  create packages/foo/tsconfig.build.json",
+          "  run    vp install",
+          "  run    vp fmt",
+        ]);
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
     describe("renames the package in the files git keeps", () => {
       const imports = 'import "@repo/foo";\n';
       const uses = '{ "uses": "@repo/foo" }\n';
@@ -2580,22 +2622,27 @@ layer(NodeServices.layer)((it) => {
         return Object.fromEntries(names);
       });
 
-      it.effect("that are .ts, .tsx or .json, in dotfiles and dot-folders too", () =>
+      it.effect("whatever their extension, in dotfiles and dot-folders too", () =>
         Effect.gen(function* () {
           const files = {
             ".config/settings.json": uses,
+            ".github/workflows/ci.yml": "run: pnpm --filter @repo/foo build\n",
+            "ai-docs/_adrs/0001-foo.md": "# `@repo/foo` is private\n",
+            Dockerfile: "RUN pnpm --filter @repo/foo build\n",
             "packages/app/.oxlintrc.json": uses,
-            "packages/app/README.md": uses,
+            "packages/app/README.md": "Uses `@repo/foo`.\n",
+            "packages/app/config.yaml": "uses: '@repo/foo'\n",
             "packages/app/src/App.tsx": imports,
+            "packages/app/src/a.cjs": 'require("@repo/foo");\n',
+            "packages/app/src/a.js": imports,
+            "packages/app/src/a.jsx": imports,
+            "packages/app/src/a.mjs": imports,
+            "packages/app/src/a.mts": imports,
             "packages/app/src/index.ts": imports,
           };
-          expect(yield* namesAfter({ files })).toEqual({
-            ".config/settings.json": "@acme/foo",
-            "packages/app/.oxlintrc.json": "@acme/foo",
-            "packages/app/README.md": "@repo/foo",
-            "packages/app/src/App.tsx": "@acme/foo",
-            "packages/app/src/index.ts": "@acme/foo",
-          });
+          expect(yield* namesAfter({ files })).toEqual(
+            Object.fromEntries(Object.keys(files).map((file) => [file, "@acme/foo"])),
+          );
         }),
       );
 
@@ -2611,6 +2658,29 @@ layer(NodeServices.layer)((it) => {
             "dist/committed.ts": "@acme/foo",
             "local/notes.json": "@repo/foo",
             "packages/app/node_modules/x/index.ts": "@repo/foo",
+          });
+        }),
+      );
+
+      it.effect("but not in pnpm's lockfile, which the install writes", () =>
+        Effect.gen(function* () {
+          const files = { "pnpm-lock.yaml": "'@repo/foo':\n  specifier: workspace:*\n" };
+          expect(yield* namesAfter({ files })).toEqual({ "pnpm-lock.yaml": "@repo/foo" });
+        }),
+      );
+
+      it.effect("but not in a skill folder, though a skill the package ships is renamed", () =>
+        Effect.gen(function* () {
+          const skill = "Use `@repo/foo`.\n";
+          const files = {
+            ".agents/skills/foo/SKILL.md": skill,
+            ".claude/skills/foo/SKILL.md": skill,
+            "packages/foo/skills/foo/SKILL.md": skill,
+          };
+          expect(yield* namesAfter({ files })).toEqual({
+            ".agents/skills/foo/SKILL.md": "@repo/foo",
+            ".claude/skills/foo/SKILL.md": "@repo/foo",
+            "packages/foo/skills/foo/SKILL.md": "@acme/foo",
           });
         }),
       );
@@ -2642,6 +2712,55 @@ layer(NodeServices.layer)((it) => {
             expect(yield* read("packages/app/new.ts")).toContain("@acme/foo");
             expect(yield* read("packages/app/dist/index.ts")).toContain("@repo/foo");
           }),
+      );
+
+      it.effect.each([
+        { what: "with a NUL in it", bytes: [0x89, 0x50, 0x4e, 0x47, 0x00] },
+        { what: "that isn't UTF-8", bytes: [0x63, 0x61, 0x66, 0xe9] },
+      ])("leaves a file $what as it was, though it holds the name", ({ bytes }) =>
+        Effect.gen(function* () {
+          const { at, dir, fs, read, run } = yield* repoOnRealDisk(files);
+          const before = [...bytes, ...new TextEncoder().encode(" @repo/foo\n")];
+          yield* fs.writeFile(at("packages/app/data"), new Uint8Array(before));
+          yield* gitInit(dir);
+          expect((yield* run(command)).code).toBe(0);
+          expect([...(yield* fs.readFile(at("packages/app/data")))]).toEqual(before);
+          expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
+        }),
+      );
+
+      it.effect("leaves what a symlink leads to, whether a folder or a file git doesn't keep", () =>
+        Effect.gen(function* () {
+          const skill = ".agents/skills/foo/SKILL.md";
+          const { at, dir, fs, read, run } = yield* repoOnRealDisk({
+            ...files,
+            ".gitignore": "/local.md\n",
+            "local.md": "`@repo/foo`\n",
+            [skill]: "`@repo/foo`\n",
+          });
+          yield* fs.makeDirectory(at(".claude"));
+          yield* fs.symlink("../.agents/skills", at(".claude/skills"));
+          yield* fs.symlink("local.md", at("linked.md"));
+          yield* gitInit(dir);
+          expect((yield* run(command)).code).toBe(0);
+          expect(yield* read(skill)).toContain("@repo/foo");
+          expect(yield* read("local.md")).toContain("@repo/foo");
+          expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
+        }),
+      );
+
+      it.effect("leaves a git repository inside this one alone", () =>
+        Effect.gen(function* () {
+          const { at, dir, read, run } = yield* repoOnRealDisk({
+            ...files,
+            "vendor/README.md": "`@repo/foo`\n",
+          });
+          yield* gitInit(dir);
+          yield* gitInit(at("vendor"));
+          expect((yield* run(command)).code).toBe(0);
+          expect(yield* read("vendor/README.md")).toContain("@repo/foo");
+          expect(yield* read("packages/app/src/index.ts")).toContain("@acme/foo");
+        }),
       );
 
       it.effect("outside a git repository, changes nothing and says that git failed", () =>
