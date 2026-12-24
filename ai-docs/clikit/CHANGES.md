@@ -5,7 +5,8 @@
 A command changes files through the Draft, never by writing them itself ([ADR-0005](../_adrs/0005-clis-build-on-clikit.md)). `Draft.ts` is the contract and its one layer, over Effect's `FileSystem`, and `internal/heldChanges.ts` how it works: held changes, reads that see them, after-commit actions and `commit`. `TestDraft` is that layer over `TestFileSystem`, the files in memory.
 
 - **A Draft layer of a CLI's own isn't supported.** Only `HeldChanges` tells a check what each fix changed, so it is made public again only when a CLI needs to change files somewhere other than the disk.
-- **A command that needs no after-commit action when nothing changed queues none.** `changes` gives what the Draft holds, so a command that formats what it wrote asks it, as repokit's `PlanTools.ts` does.
+- **A command that needs no after-commit action when nothing changed queues none.**
+- **A command that formats what it wrote asks the Draft**, with `changes`, as repokit's `PlanTools.ts` does.
 - `test/Draft.test.ts` covers the Draft over files in memory, and `test/DraftFileSystem.test.ts` over a real temporary folder. `test/TestFileSystem.test.ts` runs one suite over both kinds of file, so what the fake does is what Node does: a method added to it gets its tests there. A file-changing CLI needs CliKit alone: the release check runs one from `node_modules` to prove it.
 
 ## Editing JSON

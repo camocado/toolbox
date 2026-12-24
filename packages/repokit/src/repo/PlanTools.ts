@@ -1,11 +1,12 @@
 /**
- * The tools that run once a plan's changes are written: the one place that
- * decides which, and whether they are left to the user.
+ * The tools that run once a plan's changes are written: which ones, in what
+ * order, and whether they are left to the user.
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Change from "@camocado/clikit/Change";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import type * as Plan from "./Plan.ts";
@@ -31,18 +32,25 @@ export interface InstallOption {
 export const always = () => true;
 
 /** For a dependency plan: one that changed nothing has nothing to link. */
-export const changed = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
+export const whenChanged = ({ change }: { readonly change: Plan.AddChange | Plan.RemoveChange }) =>
   change._tag !== "Unchanged";
 
+/** The file a change writes, or none for a removal. */
+const writtenBy = Change.Change.match({
+  Create: ({ path }): ReadonlyArray<string> => [path],
+  Update: ({ path }) => [path],
+  Remove: () => [],
+});
+
 /**
- * Runs a planner, then queues the tools that follow it.
+ * Runs a planner, then queues the tools that follow it: an install when the
+ * plan relinks, then a format of every file the Draft holds a write to, if any.
  *
  * **Details**
  *
- * One that relinks installs, then formats every file the Draft holds a write
- * to: the formatter loads the Repo's config, which can import a package by a
- * name only the install links. So without the install, the format is the user's
- * to run too.
+ * The formatter loads the Repo's config, which can import a package by a name
+ * only the install links. So when an install is left to the user, the format is
+ * too.
  */
 export const queueAfter = Effect.fn("PlanTools.queueAfter")(function* <A, E, R>(
   planner: Effect.Effect<A, E, R>,
@@ -61,9 +69,7 @@ export const queueAfter = Effect.fn("PlanTools.queueAfter")(function* <A, E, R>(
   if (relinks) {
     yield* queue("vp install", toolchain.install);
   }
-  const written = (yield* draft.changes).flatMap((change) =>
-    change._tag === "Remove" ? [] : [change.path],
-  );
+  const written = (yield* draft.changes).flatMap((change) => writtenBy(change));
   if (written.length > 0 && Option.isSome(toolchain.formatter)) {
     yield* queue("vp fmt", toolchain.formatter.value.format(written));
   }

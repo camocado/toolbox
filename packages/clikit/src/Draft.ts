@@ -148,6 +148,7 @@ export interface Service {
  *
  * ```ts
  * import * as Effect from "effect/Effect"
+ * import * as Change from "@camocado/clikit/Change"
  * import type * as CliKitError from "@camocado/clikit/CliKitError"
  * import * as Draft from "@camocado/clikit/Draft"
  *
@@ -158,7 +159,11 @@ export interface Service {
  * const formatWritten = Effect.gen(function* () {
  *   const draft = yield* Draft.Draft
  *   const written = (yield* draft.changes).flatMap((change) =>
- *     change._tag === "Remove" ? [] : [change.path]
+ *     Change.Change.match(change, {
+ *       Create: ({ path }) => [path],
+ *       Update: ({ path }) => [path],
+ *       Remove: () => []
+ *     })
  *   )
  *   if (written.length > 0) {
  *     yield* draft.afterCommitAction("vp fmt", format(written))

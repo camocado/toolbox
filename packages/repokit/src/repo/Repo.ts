@@ -308,11 +308,17 @@ const make = Effect.gen(function* () {
       inRepo(PlanTools.queueAfter(Plan.remove(input), { install, relinks: PlanTools.always })),
     planAddDependency: ({ install, ...input }) =>
       inRepo(
-        PlanTools.queueAfter(Plan.addDependency(input), { install, relinks: PlanTools.changed }),
+        PlanTools.queueAfter(Plan.addDependency(input), {
+          install,
+          relinks: PlanTools.whenChanged,
+        }),
       ),
     planRemoveDependency: ({ install, ...input }) =>
       inRepo(
-        PlanTools.queueAfter(Plan.removeDependency(input), { install, relinks: PlanTools.changed }),
+        PlanTools.queueAfter(Plan.removeDependency(input), {
+          install,
+          relinks: PlanTools.whenChanged,
+        }),
       ),
     checkExamples: (options) =>
       inRepo(Examples.check(options)).pipe(Effect.provideContext(context)),

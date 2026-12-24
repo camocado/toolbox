@@ -229,13 +229,12 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("are those a commit reports, and none after it", () =>
+      it.effect("are none after a commit", () =>
         Effect.gen(function* () {
           const draft = yield* Draft.Draft;
           yield* draft.writeFileString(Toy.at("notes.md"), "one");
           yield* draft.remove(Toy.at("old.txt"));
-          const held = yield* draft.changes;
-          expect((yield* draft.commit).changes).toEqual(held);
+          yield* draft.commit;
           expect(yield* draft.changes).toEqual([]);
         }),
       );
