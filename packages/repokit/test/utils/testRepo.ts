@@ -1,56 +1,43 @@
 /**
- * A Repo held in memory, for testing the commands that work in one: the real
- * `Repo`, planners and refusals included, so what a command asks for is what
- * changes. Only the disk, git and the Toolchain are fakes. The Starters, and the
- * parser of a source file's comments, are read from the real disk.
+ * A Repo held in memory, for testing the commands that work in one, and the
+ * planners below them. It is built with the layer `rk` runs with, so the real
+ * `Repo`, planners and refusals are what a test drives. Only the disk, git and
+ * the Toolchain are fakes. The files repokit ships are there with their real
+ * text, and the parser of a source file's comments is the real one.
  */
 /// <reference types="vite-plus/client" />
 import { fileURLToPath } from "node:url";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestGit from "@camocado/clikit/testing/TestGit";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as Members from "#src/repo/Members";
 import * as Model from "#src/repo/Model";
 import * as Repo from "#src/repo/Repo";
-import * as Starters from "#src/repo/Starters";
-// oxlint-disable-next-line camocado/no-internal-imports -- Loads the native parser `Repo.layerAt` would, for a Repo in memory that has no `node_modules` to load it from.
-import * as SourceComments from "#src/repo/internal/sourceComments";
+import * as SourceComments from "#src/repo/SourceComments";
 import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";
-/** The root of the repo these tests are in, on the real disk. */
-const REAL_ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
-const TEMPLATES = `${ROOT}/packages/repokit/templates`;
-const BUILD_TEMPLATES = `${TEMPLATES}/build`;
 
-/** The build templates repokit ships, as they are on the real disk: Vite reads them in. */
-const BUILD_TEMPLATES_TEXT = import.meta.glob<string>("../../templates/build/*", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+/** The files repokit copies, by path from its `templates/`, as they are on the real disk: Vite reads them in. */
+const TEMPLATES = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>("../../templates/**/*", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  ).map(([file, text]) => [file.slice("../../templates/".length), text]),
+);
 
 /** A file of the build templates repokit ships, as it is on the real disk. */
 export const buildTemplate = (file: "bin.mjs" | "vite.config.ts") => {
-  const text = BUILD_TEMPLATES_TEXT[`../../templates/build/${file}`];
+  const text = TEMPLATES[`build/${file}`];
   if (text === undefined) throw new Error(`repokit ships no build template ${file}`);
   return text;
 };
-
-/** The build templates, where the Repo in memory has repokit's templates. */
-export const BUILD: Readonly<Record<string, string>> = Object.fromEntries(
-  (["bin.mjs", "vite.config.ts"] as const).map((file) => [
-    `${BUILD_TEMPLATES}/${file}`,
-    buildTemplate(file),
-  ]),
-);
 
 /**
  * A public CLI's files in `packages/<folder>`, already as `pkg check` wants
@@ -143,8 +130,8 @@ export const privatePackage = (folder: string, json: object = {}) => ({
   }),
 });
 
-/** The compiler and effect-tsgo, as a root lists them and an install puts their bins. */
-const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
+/** The root alone, listing the compiler and effect-tsgo, with their bins where an install puts them. */
+export const EMPTY: Readonly<Record<string, string>> = {
   [`${ROOT}/package.json`]: JSON.stringify({
     name: "monorepo",
     private: true,
@@ -152,12 +139,6 @@ const INSTALLED_COMPILER: Readonly<Record<string, string>> = {
   }),
   [`${ROOT}/node_modules/.bin/effect-tsgo`]: "#!/bin/sh\n",
   [`${ROOT}/node_modules/.bin/tsrs`]: "#!/bin/sh\n",
-};
-
-/** The root, its compiler installed, beside the build templates. */
-export const EMPTY: Readonly<Record<string, string>> = {
-  ...INSTALLED_COMPILER,
-  ...BUILD,
 };
 
 /**
@@ -183,50 +164,65 @@ export const STARTER_FILES = {
   cli: ["src/Cli.ts", "src/bin.ts", "src/commands/Greet.ts", "test/commands.test.ts"],
 } satisfies Record<Model.NewKind, ReadonlyArray<string>>;
 
-/** The Starter for `kind`, read from the real disk as repokit reads it. */
-const starter = (kind: Model.NewKind) =>
-  Starters.read({
-    templatesDir: fileURLToPath(new URL("../../templates", import.meta.url)),
-    kind,
-  });
-
-export interface Options extends Pick<TestToolchain.Options, "format" | "patterns"> {
-  /** Each file, absolute. Those a `.gitignore` among them names are ignored. */
+/**
+ * A Repo in memory: its files, and how its Toolchain answers.
+ */
+export interface Options extends Pick<TestToolchain.Options, "exec" | "patterns"> {
+  /**
+   * Each file, absolute. Each `package.json` is a package's, and what a
+   * `.gitignore` among them names is ignored.
+   */
   readonly files: Readonly<Record<string, string>>;
+  /** Its root, absolute, as the `Path` it is given writes one; `/repo` unless given. */
+  readonly root?: string;
 }
 
+/** Vite's own parser, from the repo these tests are in: a native module, which no Repo in memory can hold. */
+const parser = SourceComments.layer.pipe(
+  Layer.provide(Layer.succeed(CliKit.Root, fileURLToPath(new URL("../../../..", import.meta.url)))),
+);
+
 /**
- * The `Repo` of `files`, at `/repo`, the Draft over the same files, and the
- * Toolchain it runs, which records what it was asked.
+ * The Repo of `files`, on the layer `rk` runs with, and all it stands on: the
+ * Draft and Effect's `FileSystem` over the same files, git, and the Toolchain
+ * that records what it was asked.
+ *
+ * repokit's templates are where an install puts them, so git ignores them, as in
+ * any Repo that has repokit as a dependency.
  */
-export const make = Effect.fnUntraced(function* (options: Options) {
-  const { files, ...toolchain } = options;
-  // Starters are on the real disk, not the one below that holds only `files`.
-  const disk = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-  const members = Object.keys(files)
-    .filter((file) => file.endsWith("/package.json"))
-    .map((file) => file.slice(ROOT.length + 1, -"/package.json".length) || ".");
-  // Built in the test's scope: the Repo given back goes on using these services.
-  const services = yield* Members.layer({ templatesDir: TEMPLATES }).pipe(
-    Layer.merge(TestGit.layer),
-    Layer.provide(LibraryRepo.layer),
-    Layer.provideMerge(TestToolchain.layer({ ...toolchain, root: ROOT, members })),
-    Layer.provide(Layer.succeed(CliKit.Root, ROOT)),
-    Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
-    Layer.provideMerge(Layer.merge(TestFileSystem.layer({ files }), Path.layer)),
-    Layer.build,
+export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
+  Path.Path.pipe(
+    Effect.map((path) => {
+      const templatesDir = path.join(root, "node_modules/@camocado/repokit/templates");
+      const templates = Object.entries(TEMPLATES).map(([file, text]) => [
+        path.join(templatesDir, file),
+        text,
+      ]);
+      const members = Object.keys(files)
+        .filter((file) => path.basename(file) === "package.json")
+        .map((file) => path.relative(root, path.dirname(file)) || ".");
+      return Repo.layerAt({ root, templatesDir }).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            TestToolchain.layer({ ...toolchain, root, members }),
+            TestGit.layer,
+            parser,
+          ),
+        ),
+        Layer.provideMerge(Draft.layerFileSystem),
+        Layer.provideMerge(
+          TestFileSystem.layer({ files: { ...Object.fromEntries(templates), ...files } }),
+        ),
+        Layer.provide(Layer.succeed(CliKit.Root, root)),
+      );
+    }),
+    Layer.unwrap,
+    // Only the templates, which are there, could fail it.
+    Layer.orDie,
+    // Effect builds a constant layer, such as the Draft's, once for all it is given to: without
+    // `fresh`, a Repo built inside a block that has another would share that one's.
+    Layer.fresh,
   );
-  const service = yield* Repo.make({
-    // Vite's own parser, from the repo these tests are in.
-    commentsIn: Effect.provideContext(SourceComments.load(REAL_ROOT), disk),
-    starter: (kind) => Effect.provideContext(starter(kind), disk),
-  }).pipe(Effect.provideContext(services));
-  return {
-    service,
-    draft: Context.get(services, Draft.Draft),
-    toolchain: Context.get(services, TestToolchain.TestToolchain),
-  };
-});
 
 /** An existing package as a person names it: its package.json name. */
 export const ref = (value: string) => Model.PackageRef.make(value);

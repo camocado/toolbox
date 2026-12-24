@@ -10,7 +10,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as FileKinds from "./internal/fileKinds.ts";
-import type { CommentsIn } from "./internal/sourceComments.ts";
+import * as SourceComments from "./SourceComments.ts";
 
 /**
  * What `check` covered.
@@ -70,14 +70,13 @@ const problemOf = (text: string): ReadonlyArray<Pick<Findings.Reported, "problem
 export const check = Effect.fn("DisableComments.check")(function* (options: {
   /** The Repo's root, absolute. */
   readonly root: string;
-  /** Reads a source file's comments; none when the Repo hasn't installed the parser. */
-  readonly commentsIn: Effect.Effect<Option.Option<CommentsIn>>;
 }) {
   const { root } = options;
   const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
+  const sourceComments = yield* SourceComments.SourceComments;
   const files = (yield* git.files).filter(
     (file) => SOURCE.test(file) && !FileKinds.isInSkills(file),
   );
@@ -85,8 +84,8 @@ export const check = Effect.fn("DisableComments.check")(function* (options: {
   if (files.length === 0) {
     return { checked: 0 } satisfies Checked;
   }
-  const commentsIn = yield* options.commentsIn;
-  if (Option.isNone(commentsIn)) {
+  const parser = yield* sourceComments.parser;
+  if (Option.isNone(parser)) {
     yield* findings.report({
       location: path.join(root, "package.json"),
       problem: "vite-plus, whose parser reads the source files, isn't installed, or is too old",
@@ -101,7 +100,7 @@ export const check = Effect.fn("DisableComments.check")(function* (options: {
     Effect.fnUntraced(function* (file) {
       const location = path.join(root, file);
       const code = yield* draft.readFileString(location);
-      return (yield* commentsIn.value({ file, code })).flatMap(({ text, line, column }) =>
+      return (yield* parser.value({ file, code })).flatMap(({ text, line, column }) =>
         problemOf(text).map((one) => ({ ...one, location: `${location}:${line}:${column}` })),
       );
     }),

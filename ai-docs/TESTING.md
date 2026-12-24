@@ -12,6 +12,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
 | A module below the commands, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/Model.test.ts` |
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
+| A test helper, by exception | What the tests built on it rely on and wouldn't notice losing, such as that two Repos in memory share nothing | `packages/repokit/test/testRepo.test.ts` |
 | The release check | The Public packages as npm ships them, installed in a throwaway Repo, and the Package skills as `skills sync` links them from the tarballs | `packages/release-check/test/release.test.ts` |
 
 **A behaviour `rk` shows is tested through `rk`.** A test of a module below the commands adds what the CLI can't show cheaply, and never repeats a case a command test already covers.
@@ -33,11 +34,22 @@ Fake only what the code reaches outside itself for: the disk, the terminal, a pr
 | A disk that refuses a read or write | `TestFileSystem.failNext({ path, reason })`, which fails the next use of that path |
 | Which files git keeps | `TestGit.layer`, from the same, over `TestFileSystem`: put a `.gitignore` among the files |
 | A run of a CLI | `TestCli.run`, from the same |
+| A Repo in memory, for repokit | `TestRepo.layer({ files })`, in `packages/repokit/test/utils/testRepo.ts`: see [A Repo in memory](#a-repo-in-memory) |
+| What repokit asked the package manager, the formatter or a tool to do, or one of them failing | `TestToolchain`, in `testToolchain.ts` beside it, which `TestRepo` runs on: `ran` lists each tool, install and format in order, `timesListed` counts the package listings, `failNext` fails the next of any of the four, and `exec` says what a tool answers |
 | A fake one test file uses | Written in that file, at the bottom |
 | A fake or fixture several files use | A helper in `test/utils/` |
 | What only a disk or the real tools show: what git tracks, a folder that is no git repository, symlinks, file modes, pnpm and vp | For a CLI, a command test on the real disk, never a test below it: `repoOnRealDisk` in `packages/repokit/test/commands.test.ts`. For a library, a test of its public module in a temporary folder: `packages/clikit/test/repo/Git.test.ts` |
 
 A helper's file is named in camelCase for what it gives, as an internal module is, such as `testRepo.ts` for a Repo in memory, imported as `TestRepo`. CliKit's own `testing` modules are public, so a CLI built on it tests the same way.
+
+## A Repo in memory
+
+`TestRepo.layer({ files })` is the one way to build a Repo in memory in repokit's tests. A test describes the Repo by its files, each `package.json` among them a package, and gets the services `rk` has, from the layer `rk` runs with (`Repo.layerAt`). Only the disk, git and the Toolchain are fakes.
+
+- **Everything reads the same files**: the Draft, Effect's `FileSystem` and `TestGit`. Never give a run a Draft over other files: to change what it finds, such as the settings, change `files`. In `commands.test.ts`, `inMemory({ setUp: false })` is a Repo with no settings file, and `withSettings(text)` one with that text in it.
+- **Each one is its own**, even in a block that has another: the layer is wrapped in `Layer.fresh`, so a test doesn't have to be.
+- **A test that runs a tool says what it answers**, with `exec`. Without it, running one is a defect naming the command. In `commands.test.ts`, `jsdoc check` and `dts check` get prepared results unless `exec` is given.
+- **repokit's templates are there with their real text**, in the Repo's `node_modules`, where an install puts them, and `lint check` reads comments with the real parser.
 
 ## Tests for a CLI
 
@@ -45,7 +57,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 - **Provide the platform to the test, never to the program**, usually with `layer(NodeServices.layer)` around the block: provided to the program, it would replace the scripted terminal and arguments.
 - **A failed run doesn't fail the test**: assert on `code`.
-- **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over the real `Repo` in memory (`packages/repokit/test/utils/testRepo.ts`). Replace a method only to force what the files can't, such as what a compiler found.
+- **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over [a Repo in memory](#a-repo-in-memory). Replace a method of its `Repo` only to force what the files can't, such as what a compiler found.
 - **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`.
 
 See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
