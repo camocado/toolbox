@@ -50,6 +50,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 - **Everything reads the same files**: the Draft, Effect's `FileSystem` and `TestGit`. Never give a run a Draft over other files: to change what it finds, such as the settings, change `files`. In `commands.test.ts`, `inMemory({ setUp: false })` is a Repo with no settings file, and `withSettings(text)` one with that text in it.
 - **Each one is its own**, even in a block that has another: the layer is wrapped in `Layer.fresh`, so a test doesn't have to be.
 - **A test that runs a tool says what it answers**, with `exec`. Without it, running one is a defect naming the command. `jsdoc check` runs the compiler once a package has an example, and `dts check` once a public Library has declarations in `dist/`: `examplesIn` and `buildOf` in `commands.test.ts` give a package either, and `BUILT` is a Repo with both. A public Library with no `dist/` is a Finding of `dts check`, and so of `doctor`.
+- **A failure while the Repo loads needs the real Toolchain**, which the fake one stands in for: that test runs `Services.layer` over the files of `inMemory`, with a process spawner that has nothing in it, so starting a tool is a defect.
 - **repokit's templates are there with their real text**, in the Repo's `node_modules`, where an install puts them, and `lint check` reads comments with the real parser.
 
 ## Tests for a CLI

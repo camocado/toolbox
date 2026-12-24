@@ -517,7 +517,8 @@ const OPERATIONS: Readonly<Record<string, string>> = {
  *
  * Pipe a command's handler through it, since reading or changing files, through
  * the Draft or not, can fail with a `PlatformError`. A handler's pipe doesn't
- * reach what fails before it runs, such as `Templates.make`: that needs its own.
+ * reach what fails before it runs. `Rk.make` covers the Repo's services, and
+ * anything else there needs its own.
  *
  * **Details**
  *
