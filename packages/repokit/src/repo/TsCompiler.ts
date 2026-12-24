@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Members from "./Members.ts";
 import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 
@@ -119,15 +120,12 @@ export const fix = (options: { readonly cli: string; readonly tool: Tool }) =>
   `add ${options.tool.installedBy} to the root's devDependencies and run vp install, or change ${options.tool.setting} with ${options.cli} config ${options.tool.instead}`;
 
 /**
- * Those of `tools` the Repo at `root` hasn't installed at its root.
+ * Those of `tools` the Repo hasn't installed at its root.
  */
-export const missing = Effect.fn("TsCompiler.missing")(function* (options: {
-  readonly root: string;
-  readonly tools: ReadonlyArray<Tool>;
-}) {
-  const { root, tools } = options;
+export const missing = Effect.fn("TsCompiler.missing")(function* (tools: ReadonlyArray<Tool>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const { root } = yield* Members.Members;
   return yield* Effect.filter(tools, (tool) => {
     const bin = path.join(root, "node_modules", ".bin", tool.bin);
     return Effect.map(

@@ -45,7 +45,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 ## A Repo in memory
 
-`TestRepo.layer({ files })` is the one way to build a Repo in memory in repokit's tests. A test describes the Repo by its files, each `package.json` among them a package, and gets the services `rk` has, from the layer `rk` runs with (`Repo.layerAt`). Only the disk, git and the Toolchain are fakes.
+`TestRepo.layer({ files })` is the one way to build a Repo in memory in repokit's tests. A test describes the Repo by its files, each `package.json` among them a package, and gets the services `rk` has, `Members` and `Templates` from the part of `rk`'s own layer that stands on the Toolchain (`Services.layerOnToolchain`). Only the disk, git and the Toolchain are fakes.
 
 - **Everything reads the same files**: the Draft, Effect's `FileSystem` and `TestGit`. Never give a run a Draft over other files: to change what it finds, such as the settings, change `files`. In `commands.test.ts`, `inMemory({ setUp: false })` is a Repo with no settings file, and `withSettings(text)` one with that text in it.
 - **Each one is its own**, even in a block that has another: the layer is wrapped in `Layer.fresh`, so a test doesn't have to be.
@@ -58,7 +58,7 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 - **Provide the platform to the test, never to the program**, usually with `layer(NodeServices.layer)` around the block: provided to the program, it would replace the scripted terminal and arguments.
 - **A failed run doesn't fail the test**: assert on `code`. A run that dies on a defect exits 1 with nothing on stderr, so an assertion on stderr alone can pass over one. `run` in `commands.test.ts` fails the test instead.
-- **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over [a Repo in memory](#a-repo-in-memory), and no test replaces a method of its `Repo`. What a check finds comes from files that break its rule, and a failure from the fake disk or Toolchain. `jsdoc check` and `dts check` also need a compiler that answers as `exec`: `fakeCompiler`, unless the test is about what a compiler prints, or one that can't run.
+- **A command runs over the real services behind it**, so a test fails when it asks them for the wrong thing: repokit's run over [a Repo in memory](#a-repo-in-memory), and no test replaces a method of a service. What a check finds comes from files that break its rule, and a failure from the fake disk or Toolchain. `jsdoc check` and `dts check` also need a compiler that answers as `exec`: `fakeCompiler`, unless the test is about what a compiler prints, or one that can't run.
 - **A temporary Repo that runs the real `vp` or pnpm** gets `TestPnpm.devEngines(root)` in its root `package.json`, as in `packages/clikit/test/repo/Repo.test.ts`.
 
 See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.

@@ -10,9 +10,9 @@ import type * as PlatformError from "effect/PlatformError";
 import type * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
-import * as LibraryRepo from "@camocado/clikit/repo/Repo";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
+import * as Repo from "@camocado/clikit/repo/Repo";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Manifest from "./Manifest.ts";
 import * as RepoError from "./RepoError.ts";
@@ -74,7 +74,7 @@ export class Members extends Context.Service<Members, Service>()("@camocado/repo
 /** Builds the `Members` service over CliKit's `Repo` and `Toolchain`. */
 export const make = Effect.gen(function* () {
   const path = yield* Path.Path;
-  const repo = yield* LibraryRepo.Repo;
+  const repo = yield* Repo.Repo;
   const toolchain = yield* Toolchain.Toolchain;
   const { root } = repo;
 

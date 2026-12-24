@@ -14,11 +14,14 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
+import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
-import * as Repo from "../repo/Repo.ts";
+import * as Packages from "../repo/Packages.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
 import * as SettingsFile from "../repo/SettingsFile.ts";
+import * as Skills from "../repo/Skills.ts";
+import * as TsCompiler from "../repo/TsCompiler.ts";
 import * as Options from "./internal/options.ts";
 import * as PlanOutput from "./internal/planOutput.ts";
 import * as SettingFlags from "./internal/settingFlags.ts";
@@ -100,7 +103,8 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
   if (tsCompiler !== undefined && effectTsGo !== undefined) {
     return { tsCompiler, effectTsGo };
   }
-  const listed = yield* (yield* Repo.Repo).listedCompiler;
+  const { root, at } = yield* Members.Members;
+  const listed = TsCompiler.listed((yield* at(root)).json);
   const found = tsCompiler ?? Option.getOrUndefined(listed.tsCompiler);
   if (found === undefined) {
     return yield* RepoError.NoCompilerListed.make();
@@ -141,8 +145,7 @@ export const refuseInsideRepo = <const Name extends string, Input, ContextInput,
  * leaving the suggestion in.
  */
 const advice = Effect.fnUntraced(function* () {
-  const lookup = (yield* Repo.Repo).hasSkill(REPOKIT_SKILL);
-  if (yield* Effect.orElseSucceed(lookup, () => false)) {
+  if (yield* Effect.orElseSucceed(Skills.has(REPOKIT_SKILL), () => false)) {
     return [];
   }
   const { style, tag } = yield* PlanOutput.show;
@@ -160,14 +163,14 @@ export const init = Command.make(
   },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
-      if ((yield* repo.workspacePatterns).length === 0) {
+      const { root, patterns } = yield* Members.Members;
+      if ((yield* patterns).length === 0) {
         return yield* RepoError.NoWorkspacePatterns.make({
-          root: repo.root,
+          root,
           initCommand: yield* initCommand,
         });
       }
-      const current = yield* SettingsFile.readPartial(repo.root);
+      const current = yield* SettingsFile.readPartial(root);
       // First, so a Repo that lists no compiler fails before any question.
       const compiler = yield* compilerSettings(current);
       const scope = { decode: Model.decodeScope, show: (value: Settings.Scope) => value };
@@ -177,7 +180,7 @@ export const init = Command.make(
         param: flags.privateScope,
         message: "Private scope, for packages used only in this repo?",
         current: current.privateScope,
-        found: Effect.map(repo.scopesInUse, (scopes) => scopes.private),
+        found: Effect.map(Packages.scopesInUse, (scopes) => scopes.private),
       });
       const publicScope = yield* ask({
         ...scope,
@@ -185,7 +188,7 @@ export const init = Command.make(
         param: flags.publicScope,
         message: "Public scope, for packages published to npm?",
         current: current.publicScope,
-        found: Effect.map(repo.scopesInUse, (scopes) => scopes.public),
+        found: Effect.map(Packages.scopesInUse, (scopes) => scopes.public),
       });
       return yield* SettingsOutput.commit({
         privateScope,

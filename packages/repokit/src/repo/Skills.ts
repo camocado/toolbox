@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
+import * as Members from "./Members.ts";
 
 /** Where a Repo keeps its skills, from the root, each in a folder of its name. */
 const FOLDERS = [".agents/skills", ".claude/skills"];
@@ -50,7 +51,9 @@ export const isIn = Effect.fn("Skills.isIn")(function* (options: {
 });
 
 /**
- * Whether the Repo at `root` has the skill `name`.
+ * Whether the Repo has the skill `name`.
  */
-export const has = (options: { readonly root: string; readonly name: string }) =>
-  Effect.flatMap(foldersAt(options.root), (all) => isIn({ folders: all, name: options.name }));
+export const has = Effect.fn("Skills.has")(function* (name: string) {
+  const { root } = yield* Members.Members;
+  return yield* isIn({ folders: yield* foldersAt(root), name });
+});

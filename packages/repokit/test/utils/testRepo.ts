@@ -1,7 +1,7 @@
 /**
  * A Repo held in memory, for testing the commands that work in one, and the
- * planners below them. It is built with the layer `rk` runs with, so the real
- * `Repo`, planners and refusals are what a test drives. Only the disk, git and
+ * planners below them. It is built with `rk`'s own layer over the Toolchain, so the
+ * real services, planners and refusals are what a test drives. Only the disk, git and
  * the Toolchain are fakes. The files repokit ships are there with their real
  * text, and the parser of a source file's comments is the real one.
  */
@@ -15,7 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Model from "#src/repo/Model";
-import * as Repo from "#src/repo/Repo";
+import * as Services from "#src/repo/Services";
 import * as SourceComments from "#src/repo/SourceComments";
 import * as TestToolchain from "./testToolchain.ts";
 
@@ -183,7 +183,7 @@ const parser = SourceComments.layer.pipe(
 );
 
 /**
- * The Repo of `files`, on the layer `rk` runs with, and all it stands on: the
+ * The Repo of `files`, on `rk`'s own layer over the Toolchain, and all it stands on: the
  * Draft and Effect's `FileSystem` over the same files, git, and the Toolchain
  * that records what it was asked.
  *
@@ -201,7 +201,7 @@ export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
       const members = Object.keys(files)
         .filter((file) => path.basename(file) === "package.json")
         .map((file) => path.relative(root, path.dirname(file)) || ".");
-      return Repo.layerAt({ root, templatesDir }).pipe(
+      return Services.layerOnToolchain({ templatesDir }).pipe(
         Layer.provideMerge(
           Layer.mergeAll(
             TestToolchain.layer({ ...toolchain, root, members }),

@@ -5,7 +5,6 @@
  */
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Repo from "../../../repo/Repo.ts";
 import * as RepoError from "../../../repo/RepoError.ts";
 import * as Settings from "../../../repo/Settings.ts";
 import * as TsCompiler from "../../../repo/TsCompiler.ts";
@@ -18,9 +17,8 @@ import * as TsCompiler from "../../../repo/TsCompiler.ts";
  * @internal
  */
 export const requireInstalled = Effect.gen(function* () {
-  const repo = yield* Repo.Repo;
   const { tsCompiler } = yield* Settings.Current;
-  const [missing] = yield* repo.missingTools([TsCompiler.compiler(tsCompiler)]);
+  const [missing] = yield* TsCompiler.missing([TsCompiler.compiler(tsCompiler)]);
   if (missing !== undefined) {
     const cli = yield* Ask.CommandTree;
     return yield* RepoError.CompilerNotInstalled.make({
