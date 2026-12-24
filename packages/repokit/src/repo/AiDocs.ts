@@ -15,6 +15,7 @@ import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Folders from "./Folders.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
+import * as Members from "./Members.ts";
 import * as Skills from "./Skills.ts";
 
 /** The folders AI docs are in, from the root: none to check when none is there. */
@@ -139,11 +140,8 @@ const checkRouter = Effect.fnUntraced(function* (options: {
  * `Findings`. It asks git for the files only in a Repo with one of the folders
  * AI docs are in, so another needs no git.
  */
-export const check = Effect.fn("AiDocs.check")(function* (options: {
-  /** The Repo's root, absolute. */
-  readonly root: string;
-}) {
-  const { root } = options;
+export const check = Effect.fn("AiDocs.check")(function* () {
+  const { root } = yield* Members.Members;
   const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;

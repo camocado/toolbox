@@ -7,8 +7,10 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
+import * as AiDocs from "../repo/AiDocs.ts";
+import * as DisableComments from "../repo/DisableComments.ts";
+import * as MarkdownLinks from "../repo/MarkdownLinks.ts";
 import type * as Plan from "../repo/Plan.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import { aiDoc } from "./AiDoc.ts";
 import * as AiDocCheck from "./AiDocCheck.ts";
@@ -59,14 +61,13 @@ const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Ch
 /** The `doctor` command. */
 export const doctor = Command.make("doctor", { fix: Check.flag }, () =>
   Effect.gen(function* () {
-    const repo = yield* Repo.Repo;
     const draft = yield* Draft.Draft;
     const checked = yield* PkgCheck.checkPackages.pipe(Check.named(pkg.name));
     const declarations = yield* DtsCheck.checkDeclarations().pipe(Check.named(dts.name));
     const examples = yield* JsdocCheck.checkExamples().pipe(Check.named(jsdoc.name));
-    const aiDocs = yield* repo.checkAiDocs.pipe(Check.named(aiDoc.name));
-    const markdown = yield* repo.checkMarkdown.pipe(Check.named(md.name));
-    const sources = yield* repo.checkDisableComments.pipe(Check.named(lint.name));
+    const aiDocs = yield* AiDocs.check().pipe(Check.named(aiDoc.name));
+    const markdown = yield* MarkdownLinks.check().pipe(Check.named(md.name));
+    const sources = yield* DisableComments.check().pipe(Check.named(lint.name));
     // Last, so a check that can't run leaves nothing written.
     const committed = yield* draft.commit;
     return { ...committed, declarations, examples, aiDocs, markdown, sources, checked };

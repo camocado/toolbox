@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
+import * as Members from "./Members.ts";
 import * as Skills from "./Skills.ts";
 import * as SourceComments from "./SourceComments.ts";
 
@@ -67,11 +68,8 @@ const problemOf = (text: string): ReadonlyArray<Pick<Findings.Reported, "problem
  * less those in its skill folders, and reports what is wrong to `Findings`. With
  * no parser to read them, reports that instead, and checks nothing.
  */
-export const check = Effect.fn("DisableComments.check")(function* (options: {
-  /** The Repo's root, absolute. */
-  readonly root: string;
-}) {
-  const { root } = options;
+export const check = Effect.fn("DisableComments.check")(function* () {
+  const { root } = yield* Members.Members;
   const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;

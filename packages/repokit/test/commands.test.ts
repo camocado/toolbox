@@ -231,6 +231,7 @@ const inMemory = Effect.fnUntraced(function* (
         Templates.Templates,
         Git.Git,
         Toolchain.Toolchain,
+        SourceComments.SourceComments,
       )(built),
       draft,
       disk: Context.get(built, FileSystem.FileSystem),

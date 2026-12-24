@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as AreaFiles from "./internal/areaFiles.ts";
 import * as Folders from "./Folders.ts";
+import * as Members from "./Members.ts";
 import * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
@@ -36,14 +37,12 @@ export interface Area {
  * The new area a person named `input`. Fails with `RepoError.InvalidAreaName`
  * for a name an area can't have, and `RepoError.AlreadyExists` for one taken.
  */
-export const decodeNew = Effect.fn("Areas.decodeNew")(function* (options: {
-  readonly root: string;
-  readonly input: string;
-}) {
+export const decodeNew = Effect.fn("Areas.decodeNew")(function* (input: string) {
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
-  const name = yield* Model.decodeAreaName(options.input);
-  const dir = path.join(options.root, WORK, name);
+  const name = yield* Model.decodeAreaName(input);
+  const dir = path.join(root, WORK, name);
   if (yield* draft.exists(dir)) {
     return yield* RepoError.AlreadyExists.make({ dir });
   }
@@ -54,7 +53,8 @@ export const decodeNew = Effect.fn("Areas.decodeNew")(function* (options: {
  * The areas there are, by name: each folder in `work/` with a name an area can
  * have, so `_adrs/` and the files beside them are none.
  */
-export const list = Effect.fn("Areas.list")(function* (root: string) {
+export const list = Effect.fn("Areas.list")(function* () {
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const work = path.join(root, WORK);
@@ -69,17 +69,15 @@ export const list = Effect.fn("Areas.list")(function* (root: string) {
  * The area there is that a person named `input`. Fails with
  * `RepoError.UnknownArea`, listing those there are, for any other.
  */
-export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (options: {
-  readonly root: string;
-  readonly input: string;
-}) {
+export const decodeExisting = Effect.fn("Areas.decodeExisting")(function* (input: string) {
+  const { root } = yield* Members.Members;
   const path = yield* Path.Path;
-  const available = yield* list(options.root);
-  const name = Option.getOrUndefined(Schema.decodeOption(Model.AreaName)(options.input.trim()));
+  const available = yield* list();
+  const name = Option.getOrUndefined(Schema.decodeOption(Model.AreaName)(input.trim()));
   if (name === undefined || !available.includes(name)) {
-    return yield* RepoError.UnknownArea.make({ areaName: options.input, available });
+    return yield* RepoError.UnknownArea.make({ areaName: input, available });
   }
-  return { name, dir: path.join(options.root, WORK, name) } satisfies Area;
+  return { name, dir: path.join(root, WORK, name) } satisfies Area;
 });
 
 /** An area's entry in `work/+router.md`. */
@@ -110,11 +108,11 @@ const withIgnored = (gitignore: string) => {
  * that includes `work/`'s own router and glossary.
  */
 export const plan = Effect.fn("Areas.plan")(function* (options: {
-  readonly root: string;
   readonly area: Area;
   readonly purpose: Model.AreaPurpose;
 }) {
-  const { root, area, purpose } = options;
+  const { area, purpose } = options;
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   /** Holds each of `files` in `to` on its own, so a dry run lists them all, unless `to` has it. */
@@ -154,10 +152,10 @@ export const plan = Effect.fn("Areas.plan")(function* (options: {
  * entry in `work/+router.md`. What every area shares, in `.gitignore`, stays.
  */
 export const planRemove = Effect.fn("Areas.planRemove")(function* (options: {
-  readonly root: string;
   readonly area: Area;
 }) {
-  const { root, area } = options;
+  const { area } = options;
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
   const router = path.join(root, WORK, AiDocsRouter.FILE);

@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Output from "@camocado/clikit/Output";
-import * as Repo from "../repo/Repo.ts";
+import * as DisableComments from "../repo/DisableComments.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Skills from "../repo/Skills.ts";
 import * as Options from "./internal/options.ts";
@@ -35,7 +35,7 @@ export const text = ({ checked }: LintCheckResult) =>
 
 /** The `lint check` command. */
 export const check = Command.make("check", {}, () =>
-  Effect.flatMap(Repo.Repo, (repo) => repo.checkDisableComments).pipe(
+  DisableComments.check().pipe(
     RepoError.draftFailed,
     Check.failOnFindings,
     Effect.map((checked) => LintCheckResult.make(checked)),

@@ -10,8 +10,8 @@ import * as Confirmation from "@camocado/clikit/Confirmation";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
+import * as Areas from "../repo/Areas.ts";
 import * as Folders from "../repo/Folders.ts";
-import * as Repo from "../repo/Repo.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
 import * as PlanOutput from "./internal/planOutput.ts";
@@ -53,18 +53,17 @@ export const rm = Command.make(
   { name: nameArgument, autoConfirm: Confirmation.flag, dryRun: DryRun.flag },
   (options) =>
     Effect.gen(function* () {
-      const repo = yield* Repo.Repo;
       const name = yield* Ask.Select({
         provided: options.name,
         param: nameArgument,
         message: "Which area?",
-        choices: repo.areas,
+        choices: Areas.list(),
         what: "areas in work/",
       });
-      const area = yield* repo.existingArea(name);
+      const area = yield* Areas.decodeExisting(name);
       const target = { areaName: area.name, areaPath: area.dir };
       // Planned before asking, so a "yes" is never followed by a refusal.
-      yield* repo.planRemoveArea({ area });
+      yield* Areas.planRemove({ area });
       // Its inbox and temp folder are kept out of git, so what is in them can't be brought back.
       const confirmed = yield* Confirmation.confirm({
         question: Ask.ConfirmTyped,

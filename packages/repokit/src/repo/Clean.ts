@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Folders from "./Folders.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
+import * as Members from "./Members.ts";
 import type * as RepoError from "./RepoError.ts";
 
 /**
@@ -81,12 +82,12 @@ const contentsOf = (
  * `.gitkeep`, and gives what that is.
  */
 export const plan = Effect.fn("Clean.plan")(function* (options: {
-  readonly root: string;
   readonly folders: ReadonlyArray<Folders.Emptied>;
 }) {
+  const { root } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const chosen: ReadonlySet<string> = new Set(options.folders);
-  const atRoot = yield* directoriesIn(options.root);
+  const atRoot = yield* directoriesIn(root);
   const named = (name: string) => atRoot.filter((entry) => entry.name === name);
   const areas = yield* Effect.forEach(named(Folders.WORK), (work) => directoriesIn(work.path), {
     concurrency: 1,
