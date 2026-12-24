@@ -9,7 +9,7 @@ What holds outside this repo goes in a skill, not here ([ADR-0009](./_adrs/0009-
 <!-- router -->
 - [GLOSSARY.md](./GLOSSARY.md): terms specific to this repo. Read before naming a concept.
 - [EFFECT-PATTERNS.md](./EFFECT-PATTERNS.md): which Effect file, and which file here, shows each Effect pattern: errors, type IDs, context keys, imports. Read before writing Effect code.
-- [TESTING.md](./TESTING.md): where a test sits, what it checks, how a CLI is tested, how to see what the built `rk` prints, and how test files and helpers are named. Read before writing, moving or removing a test, or running the built `rk` by hand.
+- [TESTING.md](./TESTING.md): where a test sits, what it checks, how a CLI is tested, how to run the checks, how to see what the built `rk` prints, and how test files and helpers are named. Read before writing, moving or removing a test, running the checks, or running the built `rk` by hand.
 - [MODULES.md](./MODULES.md): how lint and `rk` hold modules to the `typescript` skill's rules on file names, imports and public types. Read before adding, moving or renaming a module.
 - [clikit/](./clikit/+router.md): CliKit, the base for this repo's CLIs. Open before working on CliKit or on a CLI's commands.
 - [repokit/](./repokit/+router.md): `rk` and this Repo's conventions it holds packages to. Open before working on repokit.

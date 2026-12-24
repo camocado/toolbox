@@ -22,8 +22,8 @@
       "version": "0.0.0"
     },
     "code-review": {
-      "commit": "08b2099e4311fd9df342f99943e5dfaa1e5b4ca8",
-      "computedHash": "4adcc25d4d4f82de3adf1c2aee1f8e4f541fadf605b6455181c4ff52ea545010",
+      "commit": "0b6ad38f17bccc599a6b1e6e9c6c8a76c0751112",
+      "computedHash": "109168608762ae3ba1e5ba091f11387e9b6e0a006ddc8de714b6f25f5cdd8272",
       "skillPath": "skills/engineering/code-review/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -36,8 +36,8 @@
       "sourceType": "github"
     },
     "diagnosing-bugs": {
-      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
-      "computedHash": "ae8827ba21b32543a9f0c383d6be3cd7f212c476341ab5d838dec923635ac038",
+      "commit": "0b6ad38f17bccc599a6b1e6e9c6c8a76c0751112",
+      "computedHash": "60c4378b477dc607cd9f426d6d87d4b8c15a8a44f5999834b334f413c5f8ee16",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -113,8 +113,8 @@
       "sourceType": "github"
     },
     "mode-engineering": {
-      "commit": "f7d51e6f13e5710f1a41aee820a5c08598fa3020",
-      "computedHash": "aeb3af32a8aaab0fbb011d4ca07a4463f5af7853784d7f8c7d917391c746681c",
+      "commit": "0b6ad38f17bccc599a6b1e6e9c6c8a76c0751112",
+      "computedHash": "b2ab8708935a28dff53b0c91ab8253b6173bfbb97c7809d75135ada15631ed85",
       "skillPath": "skills/engineering/mode-engineering/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
@@ -127,8 +127,8 @@
       "sourceType": "github"
     },
     "pr": {
-      "commit": "29e54e25daea3c39b13a1897dc7173a925ee65cc",
-      "computedHash": "d4a14cab935f33b49b75a4751e001298ab6f2ba4017aab1f7670874a7677b202",
+      "commit": "0b6ad38f17bccc599a6b1e6e9c6c8a76c0751112",
+      "computedHash": "698173fda51ba93974bb5d282f4b1b21886b02054109b9fabd2b86e37c4a2ee3",
       "skillPath": "skills/engineering/pr/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"

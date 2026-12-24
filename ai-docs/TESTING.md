@@ -65,6 +65,11 @@ A helper's file is named in camelCase for what it gives, as an internal module i
 
 See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.test.ts`, each with a short wrapper that builds its program.
 
+## Running the checks
+
+- **Run `vpr check` and `vpr test` one after the other.** Each builds first, so at the same time they write the same `dist/`, and one can fail with "Stale file handle". Side by side saves about two seconds.
+- **After changing CliKit, run `vpr build`** before you typecheck repokit or run one of its test files alone: repokit imports CliKit's `dist/`, types included, so until then it is held to the old one. `vpr check` and `vpr test` do it for you.
+
 ## Looking at the built `rk`
 
 Some failures show only in the built `rk`: the command tests run `rk` in-process, so they never reach the runtime that prints a failure nobody named. To see what a person would, run it in a throwaway Repo, with any arguments:
