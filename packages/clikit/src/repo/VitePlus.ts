@@ -8,12 +8,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import type * as Stdio from "effect/Stdio";
-import * as ChildProcess from "effect/process/ChildProcess";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "../CliKit.ts";
+import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
-import * as Subprocess from "../Subprocess.ts";
 import * as Formatter from "./Formatter.ts";
 import * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";
@@ -30,20 +27,12 @@ export const pnpm: PackageManager.Definition = {
   layer: Layer.effect(
     PackageManager.PackageManager,
     Effect.gen(function* () {
-      const root = yield* CliKit.Root;
-      const processes = yield* Effect.context<
-        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio
-      >();
+      const commands = yield* commandsAtRoot;
       return PackageManager.PackageManager.of({
         ...(yield* PackageManager.PackageManager),
         // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
-        packages: listedPackages(root, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]).pipe(
-          Effect.provideContext(processes),
-        ),
-        install: Subprocess.run({
-          command: ChildProcess.make("vp", ["install"], { cwd: root }),
-          label: "vp install",
-        }).pipe(Effect.provideContext(processes)),
+        packages: listedPackages(commands, ["vp", "pm", "ls", "-r", "--only-projects", "--json"]),
+        install: commands.run(["vp", "install"]),
       });
     }),
   ).pipe(Layer.provide(Pnpm.packageManager.layer)),
@@ -65,22 +54,15 @@ export const formatter: Formatter.Definition = {
   layer: Layer.effect(
     Formatter.Formatter,
     Effect.gen(function* () {
-      const root = yield* CliKit.Root;
-      const processes = yield* Effect.context<
-        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio
-      >();
+      const commands = yield* commandsAtRoot;
       return Formatter.Formatter.of({
         name: Option.some("vp fmt"),
         format: Effect.fn("VitePlus.format")(function* (files) {
           if (files.length === 0) return;
-          yield* Subprocess.run({
-            // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
-            command: ChildProcess.make("vp", ["fmt", "--no-error-on-unmatched-pattern", ...files], {
-              cwd: root,
-            }),
-            label: "vp fmt",
-          });
-        }, Effect.provideContext(processes)),
+          // A file the Repo's config ignores, such as Markdown, is no error, even when it is every one.
+          const command = ["vp", "fmt", "--no-error-on-unmatched-pattern", ...files] as const;
+          yield* commands.run(command, { label: "vp fmt" });
+        }),
       });
     }),
   ),

@@ -10,14 +10,11 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import type * as Stdio from "effect/Stdio";
 import * as Yaml from "effect/encoding/Yaml";
-import * as ChildProcess from "effect/process/ChildProcess";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "../CliKit.ts";
 import * as Draft from "../Draft.ts";
+import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
-import * as Subprocess from "../Subprocess.ts";
 import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty field in one, are null in YAML; pnpm takes both.
@@ -58,7 +55,7 @@ const make = Effect.gen(function* () {
   const root = yield* CliKit.Root;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const processes = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio>();
+  const commands = yield* commandsAtRoot;
   const file = path.join(root, "pnpm-workspace.yaml");
 
   return PackageManager.PackageManager.of({
@@ -78,23 +75,16 @@ const make = Effect.gen(function* () {
       Effect.map((workspace) => ({ file, entries: workspace?.overrides ?? {} })),
       Effect.withSpan("Pnpm.overrides"),
     ),
-    packages: listedPackages(root, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]).pipe(
-      Effect.provideContext(processes),
-    ),
-    install: Subprocess.run({
-      command: ChildProcess.make("pnpm", ["install"], { cwd: root }),
-      label: "pnpm install",
-    }).pipe(Effect.provideContext(processes)),
+    packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]),
+    install: commands.run(["pnpm", "install"]),
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),
     exec: Effect.fn("Pnpm.exec")(function* (tool) {
-      const args = ["exec", ...tool];
-      const label = ["pnpm", ...args].join(" ");
-      const command = ChildProcess.make("pnpm", args, { cwd: root });
-      const { output, exitCode } = yield* Subprocess.outputAndExitCode({ command, label });
-      return { command: label, output, exitCode } satisfies PackageManager.Ran;
-    }, Effect.provideContext(processes)),
+      const command = ["pnpm", "exec", ...tool] as const;
+      const { output, exitCode } = yield* commands.outputAndExitCode(command);
+      return { command: command.join(" "), output, exitCode } satisfies PackageManager.Ran;
+    }),
   });
 });
 
