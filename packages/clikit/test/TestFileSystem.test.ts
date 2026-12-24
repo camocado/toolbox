@@ -517,6 +517,26 @@ layer(files, { buildPerTest: true })("what only TestFileSystem has", (it) => {
     }),
   );
 
+  it.effect.each([
+    { method: "readFile", other: "writeFile" },
+    { method: "writeFile", other: "readFile" },
+  ] as const)(
+    "only the next $method of a path fails, not a $other before it",
+    ({ method, other }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const uses = {
+          readFile: Effect.asVoid(fs.readFileString(file)),
+          writeFile: fs.writeFileString(file, "# New"),
+        };
+        yield* TestFileSystem.failNext({ path: file, reason: "PermissionDenied", method });
+        yield* uses[other];
+        expect(yield* fs.exists(file)).toBe(true);
+        expect(yield* reasonOf(uses[method])).toBe("PermissionDenied");
+        yield* uses[method];
+      }),
+  );
+
   const draft = Draft.layerFileSystem.pipe(Layer.provideMerge(Layer.merge(files, Path.layer)));
   it.layer(draft, { buildPerTest: true })("under the Draft's disk layer", (it) => {
     it.effect("holds what the Draft commits, and gives the Draft what is written to it", () =>
