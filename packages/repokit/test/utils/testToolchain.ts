@@ -10,6 +10,7 @@ import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -89,6 +90,21 @@ export class TestToolchain extends Context.Service<TestToolchain, TestService>()
 ) {}
 
 /**
+ * What a tool answers: what it prints, and its exit code. It reads and writes
+ * the disk the test runs on, as a real tool does.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type Exec = (
+  tool: Parameters<Toolchain.Service["exec"]>[0],
+) => Effect.Effect<
+  Pick<Toolchain.Ran, "output" | "exitCode">,
+  never,
+  FileSystem.FileSystem | Path.Path
+>;
+
+/**
  * How a test's Toolchain answers.
  *
  * @category models
@@ -102,13 +118,11 @@ export interface Options {
   /** The Workspace patterns the Repo has; `apps/*` and `packages/*` unless given. */
   readonly patterns?: ReadonlyArray<string>;
   /** What a tool answers. Unless given, running one is a defect that names it. */
-  readonly exec?: (
-    tool: Parameters<Toolchain.Service["exec"]>[0],
-  ) => Effect.Effect<Pick<Toolchain.Ran, "output" | "exitCode">>;
+  readonly exec?: Exec;
 }
 
 /** What a tool answers when the test doesn't say. */
-const noAnswer: NonNullable<Options["exec"]> = (tool) =>
+const noAnswer: Exec = (tool) =>
   Effect.die(new Error(`TestToolchain was given no \`exec\` to answer "${tool.join(" ")}"`));
 
 /** A failure a test sets, which `check` fails with once. */
@@ -148,6 +162,7 @@ export const layer = (options: Options) =>
       const { root, members = ["."], exec = noAnswer } = options;
       const { patterns = ["apps/*", "packages/*"] } = options;
       const path = yield* Path.Path;
+      const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const ran = yield* Ref.make<ReadonlyArray<ToolCall>>([]);
       const timesListed = yield* Ref.make(0);
       const failures = {
@@ -170,7 +185,10 @@ export const layer = (options: Options) =>
         exec: Effect.fnUntraced(function* (tool) {
           yield* record(ToolCall.Exec({ tool }));
           yield* failures.exec.check;
-          return { command: tool.join(" "), ...(yield* exec(tool)) };
+          return {
+            command: tool.join(" "),
+            ...(yield* Effect.provideContext(exec(tool), context)),
+          };
         }),
         formatter: Option.some({
           name: "vp fmt",

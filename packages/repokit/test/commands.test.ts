@@ -2,14 +2,17 @@ import { fileURLToPath } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import type * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
 import * as Command from "effect/cli/Command";
@@ -26,7 +29,7 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Toolchain from "@camocado/clikit/repo/Toolchain";
 import * as Rk from "#src/commands/Rk";
-import * as RepoError from "#src/repo/RepoError";
+import type * as RepoError from "#src/repo/RepoError";
 import * as Settings from "#src/repo/Settings";
 import * as SourceComments from "#src/repo/SourceComments";
 import * as Repo from "#src/repo/Repo";
@@ -39,8 +42,8 @@ import * as TestToolchain from "./utils/testToolchain.ts";
  * exit code. Where only a disk shows it, such as git or a symlink, the Repo is
  * on the real disk, and where only the tools do, rk runs on pnpm and vp. The
  * Repo is the real one, so a command that asks it for the wrong thing changes
- * the wrong files. A test overrides a method only to force what
- * the files can't: a tool's failure, or what the compiler or a check found.
+ * the wrong files. The tests that override a method of it give what `pkg check`
+ * found, or the scopes in use. Its compiler is `fakeCompiler`, below.
  * stdin is not a terminal unless a test says so, as under an agent or the task
  * runner.
  */
@@ -128,27 +131,50 @@ interface InMemory {
   readonly disk: FileSystem.FileSystem;
 }
 
-/** What `jsdoc check` and `dts check` find in a Repo whose test gives its tools no answer. */
-const PREPARED = {
-  checkExamples: () =>
-    Effect.succeed({
-      packages: [
-        { packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 },
-        { packageName: "@acme/b", packagePath: "/repo/packages/b", examples: 1 },
-      ],
-      failures: [],
-    }),
-  checkDeclarations: () =>
-    Effect.succeed({
-      packages: [
-        { packageName: "@acme/a", packagePath: "/repo/packages/a", declarations: 2 },
-        { packageName: "@acme/b", packagePath: "/repo/packages/b", declarations: 1 },
-      ],
-      unbuilt: [],
-      failures: [],
-      stopped: [],
-    }),
-} satisfies Partial<Repo.Service>;
+/**
+ * `packages/<folder>` with each of `examples` in a doc comment of its
+ * `src/index.ts`, and the `tsconfig.json` they are checked with. The first line
+ * of the first example is line 3.
+ */
+const examplesIn = (folder: string, ...examples: ReadonlyArray<string>) => ({
+  [`${root}/packages/${folder}/tsconfig.json`]: "{}",
+  [`${root}/packages/${folder}/src/index.ts`]: [
+    "/**",
+    ...examples
+      .flatMap((code) => ["```ts", ...code.split("\n"), "```"])
+      .map((line) => ` * ${line}`),
+    " */",
+    "export {};",
+    "",
+  ].join("\n"),
+});
+
+/** An example with the one error `fakeCompiler` knows, at its column 7. */
+const WRONG_EXAMPLE = "const greeting: string = 1";
+
+/** `TestRepo.PACKAGES`, with one example, in `@acme/a`. */
+const ONE_EXAMPLE = { ...TestRepo.PACKAGES, ...examplesIn("a", "1;") };
+
+/** The build of `packages/<folder>`, as declaration files of each of `names`. */
+const buildOf = (folder: string, ...names: ReadonlyArray<string>) =>
+  Object.fromEntries(
+    names.map((name) => [`${root}/packages/${folder}/dist/${name}.d.ts`, "export {};\n"]),
+  );
+
+/**
+ * `@acme/a` and `@acme/b`, built, with nothing for any check to find: 2
+ * declaration files and 3 examples in one, and 1 of each in the other.
+ */
+const BUILT = {
+  ...TestRepo.EMPTY,
+  [`${root}/.gitignore`]: "dist/\n",
+  ...TestRepo.publicPackage("a"),
+  ...buildOf("a", "index", "Greeter"),
+  ...examplesIn("a", "1;", "2;", "3;"),
+  ...TestRepo.publicPackage("b"),
+  ...buildOf("b", "index"),
+  ...examplesIn("b", "1;"),
+};
 
 /**
  * A Repo of `files` that records what its commands committed: each commit that
@@ -182,7 +208,6 @@ const inMemory = Effect.fnUntraced(function* (
   });
   const service = Repo.Repo.of({
     ...Context.get(built, Repo.Repo),
-    ...(answers.exec === undefined ? PREPARED : {}),
     ...overrides,
   });
   const toolchain = Context.get(built, TestToolchain.TestToolchain);
@@ -217,12 +242,25 @@ const withSettings = (text: string, options: Parameters<typeof inMemory>[0] = {}
   return inMemory({ ...options, files: { ...files, [SETTINGS_FILE]: text } });
 };
 
-/** The `package.json` of `stale`'s one package. */
-const STALE_MANIFEST = `${root}/packages/foo/package.json`;
+/** The `package.json` a `check` in `overrides` rewrites, as it is and as that leaves it. */
+const STALE = {
+  manifest: `${root}/packages/foo/package.json`,
+  before: '{ "name": "@repo/foo", "private": true, "stale": true }',
+  after: '{ "name": "@repo/foo", "private": true }',
+};
 
-/** A Repo whose one `package.json` under `packages/` is there to be rewritten, by what `overrides` hold. */
-const stale = (overrides: Partial<Repo.Service>) =>
-  inMemory({ files: { ...TestRepo.EMPTY, [STALE_MANIFEST]: "stale" }, overrides });
+/** A Repo of `files`, whose compiler is the fake one. */
+const compiled = (files: Readonly<Record<string, string>>) =>
+  inMemory({ files, exec: fakeCompiler });
+
+/** A Repo of `files` and a `packages/foo/package.json` there to be rewritten, by what `overrides` hold. */
+const stale = (
+  overrides: Partial<Repo.Service>,
+  options: Partial<Pick<TestRepo.Options, "exec" | "files">> = {},
+) => {
+  const { files = TestRepo.EMPTY, exec = fakeCompiler } = options;
+  return inMemory({ exec, files: { ...files, [STALE.manifest]: STALE.before }, overrides });
+};
 
 /** What a run sees of the machine: the repo root as its directory, unless a test says otherwise. */
 interface Machine extends Omit<TestCli.Options, "args"> {
@@ -252,6 +290,10 @@ const interrupting =
 /**
  * Run the CLI on `args` over the Repo of `layer`, started as `bin.ts` starts it,
  * with its Draft and on the disk of the Effect it is in.
+ *
+ * A defect fails the test: it is a mistake in `rk`, or a tool or a file the test
+ * didn't describe, and a run that meets one exits 1 with nothing on stderr, as
+ * if there were nothing to say.
  */
 const runIn = <
   E,
@@ -269,7 +311,13 @@ const runIn = <
     Effect.provide(CliKit.layer({ rootMarker: Settings.FILE })),
     interrupting(whileAsked),
   );
-  return TestCli.run(program, { cwd: root, ...machine, args });
+  return TestCli.run(program, { cwd: root, ...machine, args }).pipe(
+    Effect.tap(({ exit }) =>
+      Exit.isFailure(exit) && Cause.hasDies(exit.cause)
+        ? Effect.die(exit.cause.pipe(Cause.squash))
+        : Effect.void,
+    ),
+  );
 };
 
 /** Runs git in `dir`, as a person would have before `rk`. */
@@ -2284,9 +2332,12 @@ layer(NodeServices.layer)((it) => {
           Effect.map(repo.draft.readFileString(path), (text) => [path, text] as const),
         );
         const after = yield* inMemory({
-          files: { ...TestRepo.PACKAGES, ...Object.fromEntries(written) },
+          files: { ...BUILT, ...Object.fromEntries(written), ...buildOf("widget", "index") },
+          exec: fakeCompiler,
         });
-        expect((yield* run(after.repo, ["doctor"])).stderr).toBe("");
+        const outcome = yield* run(after.repo, ["doctor"]);
+        expect(outcome.stderr).toBe("");
+        expect(outcome.code).toBe(0);
       }),
     );
 
@@ -3042,14 +3093,14 @@ layer(NodeServices.layer)((it) => {
       expect((yield* run(repo, ["pkg", "check"])).code).toBe(0);
     });
 
-    const manifest = STALE_MANIFEST;
+    const { manifest } = STALE;
     const buildConfig = "/repo/packages/foo/tsconfig.build.json";
 
     /** A Repo whose check holds an update, a new file and the format after them. */
     const fixes = Effect.gen(function* () {
       const draft = yield* Draft.Draft;
       const findings = yield* Findings.Findings;
-      yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
+      yield* findings.fix("has stale fields", draft.writeFileString(manifest, STALE.after));
       yield* findings.fix("has no build config", draft.writeFileString(buildConfig, "{}"));
       yield* draft.afterCommitAction("vp fmt", Effect.void);
       return { packages: 1, relinks: false };
@@ -3166,7 +3217,7 @@ layer(NodeServices.layer)((it) => {
             "  rk pkg check: 3 problems found, 2 fixable with rk pkg check --fix",
           ].join("\n"),
         );
-        expect(yield* repo.draft.readFileString(manifest)).toBe("stale");
+        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.before);
       }),
     );
 
@@ -4022,7 +4073,7 @@ layer(NodeServices.layer)((it) => {
           "[created] packages/foo/tsconfig.build.json",
           expect.stringMatching(/^\[pass\] /),
         ]);
-        expect(yield* repo.draft.readFileString(manifest)).toBe("{}");
+        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.after);
       }),
     );
 
@@ -4878,38 +4929,12 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("jsdoc check", () => {
-    /** A Repo whose examples have `failures`. */
-    const failing = (failures: Repo.ExamplesChecked["failures"]) =>
-      inMemory({
-        overrides: {
-          checkExamples: () =>
-            Effect.succeed({
-              packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
-              failures,
-            }),
-        },
-      });
-    const renamed = {
-      path: "/repo/packages/a/src/Greeter.ts",
-      line: 11,
-      column: 12,
-      code: "TS2305",
-      message: "Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
-    };
-
-    /**
-     * A Repo with one example, whose compilers find nothing wrong with it, and
-     * the command of each that ran, before the project it was given.
-     */
-    const withAnExample = Effect.fnUntraced(function* (settings = SET_UP[SETTINGS_FILE]) {
-      const { ran, repo } = yield* withSettings(settings, {
-        files: {
-          ...TestRepo.PACKAGES,
-          [`${root}/packages/a/tsconfig.json`]: "{}",
-          [`${root}/packages/a/src/index.ts`]: "/**\n * ```ts\n * 1;\n * ```\n */\nexport {};\n",
-        },
-        exec: () => Effect.succeed({ output: "", exitCode: 0 }),
-      });
+    /** A Repo with one example, and the command of each compiler that ran, before the project it was given. */
+    const withAnExample = Effect.fnUntraced(function* (
+      settings = SET_UP[SETTINGS_FILE],
+      files: Readonly<Record<string, string>> = ONE_EXAMPLE,
+    ) {
+      const { ran, repo } = yield* withSettings(settings, { files, exec: fakeCompiler });
       const compilers = Effect.map(ran, (calls) =>
         calls.map((call) =>
           call._tag === "Exec" ? Array.takeWhile(call.tool, (word) => word !== "-p") : call,
@@ -4917,6 +4942,16 @@ layer(NodeServices.layer)((it) => {
       );
       return { compilers, repo };
     });
+
+    it.effect("given no answer for the compiler, fails the test naming the command", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({ files: ONE_EXAMPLE });
+        const exit = yield* Effect.exit(run(repo, ["jsdoc", "check"]));
+        expect(String(Exit.isFailure(exit) && Cause.squash(exit.cause))).toContain(
+          'to answer "effect-tsgo tsrs ',
+        );
+      }),
+    );
 
     it.effect("typechecks with the compiler after --, flags included", () =>
       Effect.gen(function* () {
@@ -4948,26 +4983,17 @@ layer(NodeServices.layer)((it) => {
     );
 
     describe("with a tool the settings name missing from node_modules/.bin", () => {
-      /** The test Repo's files, less the bin of each of `bins`. */
+      /** A Repo's files, with an example to check, less the bin of each of `bins`. */
       const without = (...bins: ReadonlyArray<string>) =>
         Object.fromEntries(
-          Object.entries(TestRepo.PACKAGES).filter(
+          Object.entries(ONE_EXAMPLE).filter(
             ([file]) => !bins.some((bin) => file === `${root}/node_modules/.bin/${bin}`),
           ),
         );
-      /** A Repo of `files` whose compiler, were it run, says so. */
-      const neverRun = (
-        files: Readonly<Record<string, string>>,
-        settings = SET_UP[SETTINGS_FILE],
-      ) =>
-        withSettings(settings, {
-          files,
-          overrides: { checkExamples: () => Effect.die("the compiler ran") },
-        });
 
       it.effect("fails naming tsCompiler and how to fix it, and runs nothing", () =>
         Effect.gen(function* () {
-          const { repo } = yield* neverRun(without("tsrs"));
+          const { ran, repo } = yield* inMemory({ files: without("tsrs") });
           const outcome = yield* run(repo, ["jsdoc", "check"]);
           expect(outcome.code).toBe(1);
           expect(outcome.stderr).toContain(
@@ -4976,12 +5002,13 @@ layer(NodeServices.layer)((it) => {
               "    add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>",
             ].join("\n"),
           );
+          expect(yield* ran).toEqual([]);
         }),
       );
 
       it.effect("fails naming effectTsGo when effect-tsgo is the one missing", () =>
         Effect.gen(function* () {
-          const { repo } = yield* neverRun(without("effect-tsgo"));
+          const { ran, repo } = yield* inMemory({ files: without("effect-tsgo") });
           const outcome = yield* run(repo, ["jsdoc", "check"]);
           expect(outcome.code).toBe(1);
           expect(outcome.stderr).toContain(
@@ -4991,6 +5018,7 @@ layer(NodeServices.layer)((it) => {
             ].join("\n"),
           );
           expect(outcome.stderr).not.toContain('"tsCompiler"');
+          expect(yield* ran).toEqual([]);
         }),
       );
 
@@ -4998,9 +5026,9 @@ layer(NodeServices.layer)((it) => {
         "fails naming each tool missing, tsCompiler first, whichever compiler it names",
         () =>
           Effect.gen(function* () {
-            const { repo } = yield* neverRun(
-              without("tsrs", "effect-tsgo"),
+            const { ran, repo } = yield* withSettings(
               SET_UP[SETTINGS_FILE].replace('"tsrs"', '"tsc"'),
+              { files: without("tsrs", "effect-tsgo") },
             );
             const outcome = yield* run(repo, ["jsdoc", "check"]);
             expect(outcome.code).toBe(1);
@@ -5008,23 +5036,29 @@ layer(NodeServices.layer)((it) => {
               `  [.rk/settings.json]: "tsCompiler": "tsc" runs tsc, which isn't in node_modules/.bin`,
               `  [.rk/settings.json]: "effectTsGo": true runs effect-tsgo, which isn't in node_modules/.bin`,
             ]);
+            expect(yield* ran).toEqual([]);
           }),
       );
 
       it.effect("looks for no effect-tsgo when effectTsGo is false", () =>
         Effect.gen(function* () {
-          const { repo } = yield* withSettings(
+          const { compilers, repo } = yield* withAnExample(
             SET_UP[SETTINGS_FILE].replace('"effectTsGo": true', '"effectTsGo": false'),
-            { files: without("effect-tsgo") },
+            without("effect-tsgo"),
           );
           expect((yield* run(repo, ["jsdoc", "check"])).code).toBe(0);
+          expect(yield* compilers).toEqual([["tsrs"]]);
         }),
       );
 
       it.effect("checks with a compiler given after --, which it doesn't look for", () =>
         Effect.gen(function* () {
-          const { repo } = yield* inMemory({ files: without("tsrs", "effect-tsgo") });
+          const { compilers, repo } = yield* withAnExample(
+            SET_UP[SETTINGS_FILE],
+            without("tsrs", "effect-tsgo"),
+          );
           expect((yield* run(repo, ["jsdoc", "check", "--", "tsgo"])).code).toBe(0);
+          expect(yield* compilers).toEqual([["tsgo"]]);
         }),
       );
     });
@@ -5032,16 +5066,8 @@ layer(NodeServices.layer)((it) => {
     it.effect("a compiler that can't run fails saying how to name the Repo's", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
-          overrides: {
-            checkExamples: ({ compiler }) =>
-              Effect.fail(
-                RepoError.CompilerFailed.make({
-                  compiler: compiler.join(" "),
-                  exitCode: 254,
-                  check: "jsdoc check",
-                }),
-              ),
-          },
+          files: ONE_EXAMPLE,
+          exec: () => Effect.succeed({ output: "", exitCode: 254 }),
         });
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
@@ -5053,7 +5079,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("says how many examples it checked in each package", () =>
       Effect.gen(function* () {
-        const { repo } = yield* inMemory();
+        const { repo } = yield* compiled(BUILT);
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(0);
         expect(outcome.stdout.split("\n")).toEqual([
@@ -5066,7 +5092,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--json gives the Result, paths absolute", () =>
       Effect.gen(function* () {
-        const { repo } = yield* inMemory();
+        const { repo } = yield* compiled(BUILT);
         const outcome = yield* run(repo, ["jsdoc", "check", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
@@ -5079,44 +5105,93 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("leaves out a package without examples, whether or not it has source", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* compiled({
+          ...TestRepo.PACKAGES,
+          ...examplesIn("a", "1;"),
+          ...examplesIn("foo"),
+        });
+        const outcome = yield* run(repo, ["jsdoc", "check", "--json"]);
+        expect(JSON.parse(outcome.stdout)).toEqual({
+          checked: 1,
+          packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 1 }],
+        });
+      }),
+    );
+
     it.effect("fails listing each error at its source line, paths from the root, exit 1", () =>
       Effect.gen(function* () {
-        const { repo } = yield* failing([renamed]);
+        const { repo } = yield* compiled({
+          ...TestRepo.PACKAGES,
+          ...examplesIn("a", "1;", `const fine = 2\n${WRONG_EXAMPLE}`),
+          ...examplesIn("foo", WRONG_EXAMPLE),
+        });
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain(
-          "[packages/a/src/Greeter.ts:11:12]: TS2305 Module '\"@acme/a/Greeter\"' has no exported member 'hello'.",
-        );
+        expect(problemsIn(outcome.stderr)).toEqual([
+          "  [packages/a/src/index.ts:7:10]: TS2322 Type 'number' is not assignable to type 'string'.",
+          "  [packages/foo/src/index.ts:3:10]: TS2322 Type 'number' is not assignable to type 'string'.",
+        ]);
+      }),
+    );
+
+    it.effect.each([
+      { found: "nothing", example: "1;", code: 0 },
+      { found: "an error", example: WRONG_EXAMPLE, code: 1 },
+    ])("having found $found, leaves no folder of its own", ({ example, code }) =>
+      Effect.gen(function* () {
+        const { ran, repo } = yield* compiled({
+          ...TestRepo.PACKAGES,
+          ...examplesIn("a", example),
+        });
+        const files = repo.disk.readDirectory(`${root}/packages/a`, { recursive: true });
+        const before = yield* files;
+        expect((yield* run(repo, ["jsdoc", "check"])).code).toBe(code);
+        expect(yield* ran).toHaveLength(1);
+        expect(yield* files).toEqual(before);
       }),
     );
 
     it.effect("indents a message's continuation lines under their error", () =>
       Effect.gen(function* () {
-        const { repo } = yield* failing([
-          { ...renamed, message: "Type 'a' is not assignable.\n  Type 'b' is missing 'c'." },
-        ]);
+        const { repo } = yield* inMemory({
+          files: ONE_EXAMPLE,
+          exec: () =>
+            Effect.succeed({
+              output:
+                "packages/a/src/index.ts(5,1): error TS2322: Type 'a' is not assignable.\n  Type 'b' is missing 'c'.\n",
+              exitCode: 2,
+            }),
+        });
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
-          "TS2305 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
+          "TS2322 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
         );
       }),
     );
 
     it.effect("under --json, failures leave stdout empty and go to stderr", () =>
       Effect.gen(function* () {
-        const { repo } = yield* failing([renamed]);
+        const { repo } = yield* compiled({
+          ...TestRepo.PACKAGES,
+          ...examplesIn("a", WRONG_EXAMPLE),
+        });
         const outcome = yield* run(repo, ["jsdoc", "check", "--json"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
-        expect(outcome.stderr).toContain("TS2305");
+        expect(outcome.stderr).toContain("TS2322");
       }),
     );
 
     it.effect("names the command alone in the closing line, whatever compiler it was given", () =>
       Effect.gen(function* () {
-        const { repo } = yield* failing([renamed, renamed]);
+        const { repo } = yield* compiled({
+          ...TestRepo.PACKAGES,
+          ...examplesIn("a", WRONG_EXAMPLE, WRONG_EXAMPLE),
+        });
         const outcome = yield* run(repo, ["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("\n  rk jsdoc check: 2 problems found");
@@ -5798,6 +5873,15 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("[pass] All 2 source files name each lint rule they turn off");
         expect(outcome.stderr).toBe("");
+      }),
+    );
+
+    it.effect("in a Repo with no source files, exits 0 and says so", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({}, { others: { "README.md": blanket } });
+        const outcome = yield* run(repo, ["lint", "check"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("[pass] No source files to check");
       }),
     );
 
@@ -6757,12 +6841,12 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("doctor", () => {
-    const manifest = STALE_MANIFEST;
+    const { manifest } = STALE;
     /** A package check that holds a fix, with the format after it. */
     const fixes = Effect.gen(function* () {
       const draft = yield* Draft.Draft;
       const findings = yield* Findings.Findings;
-      yield* findings.fix("has stale fields", draft.writeFileString(manifest, "{}"));
+      yield* findings.fix("has stale fields", draft.writeFileString(manifest, STALE.after));
       yield* draft.afterCommitAction("vp fmt", Effect.void);
       return { packages: 1, relinks: false };
     });
@@ -6776,24 +6860,16 @@ layer(NodeServices.layer)((it) => {
       });
       return yield* fixes;
     });
-    /** An examples check that finds one error. */
-    const failingExamples = () =>
-      Effect.succeed({
-        packages: [{ packageName: "@acme/a", packagePath: "/repo/packages/a", examples: 3 }],
-        failures: [
-          {
-            path: "/repo/packages/a/src/Greeter.ts",
-            line: 11,
-            column: 12,
-            code: "TS2305",
-            message: "has no exported member 'hello'.",
-          },
-        ],
-      });
+    /** One error, in an example. */
+    const wrongExample = {
+      ...TestRepo.EMPTY,
+      ...TestRepo.privatePackage("a"),
+      ...examplesIn("a", WRONG_EXAMPLE),
+    };
 
     it.effect("finding nothing exits 0 and says what each check covered, by check", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: Effect.succeed({ packages: 2, relinks: false }) });
+        const { repo } = yield* compiled(BUILT);
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(0);
         expect(outcome.stdout.split("\n")).toEqual([
@@ -6804,7 +6880,7 @@ layer(NodeServices.layer)((it) => {
           "(jsdoc)  [pass] 1 example in @acme/b typechecks",
           "(ai-doc) [pass] No AI docs to check",
           "(md)     [pass] No Markdown files to check",
-          "(lint)   [pass] No source files to check",
+          "(lint)   [pass] All 2 source files name each lint rule they turn off",
         ]);
         expect(outcome.stderr).toBe("");
       }),
@@ -6812,7 +6888,7 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--json gives one Result covering every check", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes });
+        const { repo } = yield* stale({ check: fixes }, { files: BUILT });
         const outcome = yield* run(repo, ["doctor", "--fix", "--json"]);
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({
@@ -6836,14 +6912,14 @@ layer(NodeServices.layer)((it) => {
           },
           aiDocs: { checked: 0 },
           markdown: { checked: 0 },
-          sources: { checked: 0 },
+          sources: { checked: 2 },
         });
       }),
     );
 
     it.effect("fails once, listing every check's Findings by check, and writes nothing", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixesAndReports, checkExamples: failingExamples });
+        const { repo } = yield* stale({ check: fixesAndReports }, { files: wrongExample });
         const outcome = yield* run(repo, ["doctor"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stdout).toBe("");
@@ -6854,11 +6930,11 @@ layer(NodeServices.layer)((it) => {
             "    --fix rewrites it",
             "  (pkg)   [packages/foo/package.json]: needs a decision",
             "    do this, or do that",
-            "  (jsdoc) [packages/a/src/Greeter.ts:11:12]: TS2305 has no exported member 'hello'.",
+            "  (jsdoc) [packages/a/src/index.ts:3:10]: TS2322 Type 'number' is not assignable to type 'string'.",
             "  rk doctor: 3 problems found, 1 fixable with rk doctor --fix",
           ].join("\n"),
         );
-        expect(yield* repo.draft.readFileString(manifest)).toBe("stale");
+        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.before);
       }),
     );
 
@@ -6905,22 +6981,22 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("--fix fixes what it can, then fails on what needs a decision", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixesAndReports, checkExamples: failingExamples });
+        const { repo } = yield* stale({ check: fixesAndReports }, { files: wrongExample });
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(1);
         const [wrote = "", left = ""] = outcome.stderr.split("ERROR");
         expect(wrote).toContain("(pkg) [updated] packages/foo/package.json");
         expect(problemsIn(left).map((line) => line.replace(/: .*/, ""))).toEqual([
           "  (pkg)   [packages/foo/package.json]",
-          "  (jsdoc) [packages/a/src/Greeter.ts:11:12]",
+          "  (jsdoc) [packages/a/src/index.ts:3:10]",
         ]);
-        expect(yield* repo.draft.readFileString(manifest)).toBe("{}");
+        expect(yield* repo.draft.readFileString(manifest)).toBe(STALE.after);
       }),
     );
 
     it.effect("--fix with nothing left to decide lists what it wrote, then what it checked", () =>
       Effect.gen(function* () {
-        const { repo } = yield* stale({ check: fixes });
+        const { repo } = yield* stale({ check: fixes }, { files: BUILT });
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(0);
         const [wrote, ...checked] = outcome.stdout.split("\n");
@@ -7008,19 +7084,10 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("a check that can't run fails with its error alone, and --fix writes nothing", () =>
       Effect.gen(function* () {
-        const { commits, repo } = yield* inMemory({
-          overrides: {
-            check: fixesAndReports,
-            checkExamples: ({ compiler }) =>
-              Effect.fail(
-                RepoError.CompilerFailed.make({
-                  compiler: compiler.join(" "),
-                  exitCode: 254,
-                  check: "jsdoc check",
-                }),
-              ),
-          },
-        });
+        const { commits, repo } = yield* stale(
+          { check: fixesAndReports },
+          { files: wrongExample, exec: () => Effect.succeed({ output: "", exitCode: 254 }) },
+        );
         const outcome = yield* run(repo, ["doctor", "--fix"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("effect-tsgo tsrs exited 254");
@@ -7341,7 +7408,7 @@ layer(NodeServices.layer)((it) => {
         "export const util = 1;",
         "",
       ].join("\n");
-      const files = {
+      const greeting = {
         "packages/a/package.json": JSON.stringify({
           name: "@acme/a",
           type: "module",
@@ -7364,7 +7431,9 @@ layer(NodeServices.layer)((it) => {
         "packages/a/.rk-docs-old/example-1.ts": "left by a killed run",
       };
       /** A Repo of `files` with this Repo's effect-tsgo linked in, as an install would link it. */
-      const withExamples = Effect.gen(function* () {
+      const withExamples = Effect.fnUntraced(function* (
+        files: Readonly<Record<string, string>> = greeting,
+      ) {
         const repo = yield* onRealToolchain(files);
         const path = yield* Path.Path;
         const bin = repo.at("node_modules/.bin/effect-tsgo");
@@ -7383,7 +7452,7 @@ layer(NodeServices.layer)((it) => {
 
       it.effect("fails listing each error in an example at its line in the source", () =>
         Effect.gen(function* () {
-          const { run } = yield* withExamples;
+          const { run } = yield* withExamples();
           const outcome = yield* run(["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
           expect(outcome.code).toBe(1);
           expect(errorsIn(outcome.stderr)).toEqual([
@@ -7393,9 +7462,28 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
+      it.effect("prints of a number given to a string what the tests' fake compiler does", () =>
+        Effect.gen(function* () {
+          const files = {
+            ...TestRepo.privatePackage("a"),
+            ...examplesIn("a", "1;", `const fine = 2\n${WRONG_EXAMPLE}`),
+          };
+          const onDisk = yield* withExamples(
+            Object.fromEntries(
+              Object.entries(files).map(([file, text]) => [file.slice(`${root}/`.length), text]),
+            ),
+          );
+          const { repo } = yield* compiled({ ...TestRepo.EMPTY, ...files });
+          const args = ["jsdoc", "check", "--", "effect-tsgo", "tsrs"];
+          const real = yield* onDisk.run(args);
+          expect(problemsIn(real.stderr)).toHaveLength(1);
+          expect((yield* run(repo, args)).stderr).toBe(real.stderr);
+        }),
+      );
+
       it.effect("fails naming a compiler that can't run", () =>
         Effect.gen(function* () {
-          const { run } = yield* withExamples;
+          const { run } = yield* withExamples();
           const outcome = yield* run(["jsdoc", "check", "--", "no-such-compiler"]);
           expect(outcome.code).toBe(1);
           expect(outcome.stderr).toMatch(/no-such-compiler exited [1-9]\d* .*is it installed\?/);
@@ -7406,7 +7494,7 @@ layer(NodeServices.layer)((it) => {
         "with $compiler, leaves no file of its own, nor one a killed run left",
         ({ compiler }) =>
           Effect.gen(function* () {
-            const { left, run } = yield* withExamples;
+            const { left, run } = yield* withExamples();
             yield* run(["jsdoc", "check", "--", ...compiler]);
             expect(
               (yield* left("packages/a")).filter((file) => file.startsWith(".rk-docs-")),
@@ -7863,3 +7951,62 @@ layer(NodeServices.layer)((it) => {
     );
   });
 });
+
+const FileNames = Schema.Array(Schema.String);
+
+/** What `fakeCompiler` reads of a `tsconfig.json`. */
+const CompilerConfig = Schema.fromJsonString(
+  Schema.Struct({
+    files: Schema.optionalKey(FileNames),
+    include: Schema.optionalKey(FileNames),
+  }),
+);
+
+/**
+ * A compiler for a Repo in memory, whose files no real one can read. It takes a
+ * run as tsc does, reads the config given with `-p` and the files that config
+ * names from the disk the test runs on, and prints what it finds as tsc does
+ * under `--pretty false`.
+ *
+ * **It isn't a typechecker.** It knows one rule, that a number isn't a
+ * `string`, and looks for it as text: a line that declares a variable as a
+ * `string` and ends in the number it is given, such as `WRONG_EXAMPLE`.
+ * Everything else passes, a syntax error or an import of nothing included, and
+ * it reads neither the config's other options nor the config that one extends. The rule is chosen
+ * for these tests: it is what is wrong with the file `dts check` plants to prove
+ * the compiler ran, and it is enough to put an error in an example.
+ *
+ * What only a real compiler finds is tested on the real toolchain, above, and a
+ * test there holds this one to what the real one prints.
+ */
+const fakeCompiler = Effect.fnUntraced(function* (tool) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const [, project] = Array.dropWhile(tool, (word) => word !== "-p");
+  if (project === undefined) {
+    return yield* Effect.die(new Error(`fakeCompiler needs a config, after -p: ${tool.join(" ")}`));
+  }
+  const dir = path.dirname(project);
+  const { files = [], include = [] } = yield* Schema.decodeEffect(CompilerConfig)(
+    yield* fs.readFileString(project),
+  );
+  const included = yield* Effect.forEach(include, (pattern) => fs.glob(pattern, { root: dir }));
+  const errors = yield* Effect.forEach([...files, ...included.flat()], (name) => {
+    const file = path.resolve(dir, name);
+    // As tsc names a file: from the folder it runs in, the Repo's root.
+    const named = path.relative(root, file);
+    return Effect.map(fs.readFileString(file), (text) =>
+      text.split("\n").flatMap((line, index) => {
+        const declared = /^(.*\b(?:const|let|var)\s+)\w+\s*:\s*string\s*=\s*-?\d+;?$/.exec(line);
+        if (declared === null) return [];
+        const [, before = ""] = declared;
+        return [
+          `${named}(${index + 1},${before.length + 1}): error TS2322: Type 'number' is not assignable to type 'string'.\n`,
+        ];
+      }),
+    );
+  });
+  const output = errors.flat().join("");
+  return { output, exitCode: output === "" ? 0 : 2 };
+  // A config or a file that isn't there is a mistake in the test, or in what `rk` wrote.
+}, Effect.orDie) satisfies TestToolchain.Exec;
