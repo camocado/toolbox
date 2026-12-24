@@ -5,4 +5,4 @@
 ## Consequences
 
 - A doc here adds to a skill or says how this repo enforces it; it never restates it. Where this repo departs from a skill, the doc says so and names the skill.
-- A skill is edited in `.agents/skills/` and left uncommitted; the operator moves the change upstream and pulls it back in.
+- A skill is edited in `camocado/skills`, by a PR there, and never in the copy here, `.agents/skills/`. The operator pulls the change back in once it has merged.
