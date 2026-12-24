@@ -14,7 +14,9 @@
  * messages shown to people (relative to the root). Planners take the platform's
  * `Path` service from context, the same one the disk work uses.
  */
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
@@ -126,7 +128,7 @@ const unresolvedWorkspaceDependencies = (options: {
   readonly path: Path.Path;
 }): ReadonlyArray<Findings.Reported> => {
   const { member, byName, dependable, path } = options;
-  return Dependencies.workspaceEntries(member.manifest)
+  return PackageJson.repoDependencies(member.manifest)
     .filter(({ name }) => !byName.has(name))
     .map(({ field, name, specifier }) => {
       const candidates = [...dependable.keys()].filter(
@@ -309,7 +311,7 @@ const dependenciesOnApps = (options: {
   readonly dependable: ReadonlyMap<string, Members.Member>;
 }): ReadonlyArray<Findings.Reported> => {
   const { member, manifest, byName, dependable } = options;
-  return Dependencies.workspaceEntries(member.manifest)
+  return PackageJson.repoDependencies(member.manifest)
     .filter(({ name }) => byName.has(name) && !dependable.has(name))
     .map(({ field, name }) => ({
       location: manifest,
@@ -929,17 +931,14 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 
   if (link) {
     const rootMember = members.find(({ kind: member }) => member === "root");
-    const fromNpm =
-      rootMember === undefined
-        ? undefined
-        : npmEntryIn(
-            RepoDependencies.entriesFor({ manifest: rootMember.manifest, name: packageName }),
-          );
-    if (fromNpm !== undefined) {
+    const fromNpm = npmEntryIn(
+      RepoDependencies.entriesFor({ manifest: rootMember?.manifest ?? {}, name: packageName }),
+    );
+    if (Option.isSome(fromNpm)) {
       return yield* RepoError.InstalledFromNpm.make({
         target: rootMember?.manifest.name ?? "the root",
         dependency: packageName,
-        specifier: fromNpm.specifier,
+        specifier: fromNpm.value.specifier,
         operation: "add",
       });
     }
@@ -1001,8 +1000,7 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
     Packages.kindOf(target) === "cli" &&
     root !== undefined &&
     RepoDependencies.entriesFor({ manifest: root.manifest, name }).some(
-      ({ field, specifier }) =>
-        field === "devDependencies" && Dependencies.isRepoSpecifier(specifier),
+      (entry) => entry.field === "devDependencies" && PackageJson.isRepoDependency(entry),
     )
   );
 };
@@ -1139,7 +1137,7 @@ const visibilityOf = (options: Parameters<typeof Packages.isPublic>[0]): Model.V
 
 /** The entry from npm among `entries`, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
-  entries.find(({ specifier }) => !Dependencies.isRepoSpecifier(specifier));
+  Array.findFirst(entries, (entry) => !PackageJson.isRepoDependency(entry));
 
 /** What both dependency planners say about the two parties. */
 const partiesOf = (options: {
@@ -1207,11 +1205,11 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     name: dependency.name,
   });
   const npmEntry = npmEntryIn(entries);
-  if (npmEntry !== undefined) {
+  if (Option.isSome(npmEntry)) {
     return yield* RepoError.InstalledFromNpm.make({
       target: target.name,
       dependency: dependency.name,
-      specifier: npmEntry.specifier,
+      specifier: npmEntry.value.specifier,
       operation: "add",
     });
   }
@@ -1241,8 +1239,8 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     target: target.name,
     dependency: dependency.name,
   });
-  if (cycle !== undefined) {
-    return yield* RepoError.DependencyCycle.make({ cycle });
+  if (Option.isSome(cycle)) {
+    return yield* RepoError.DependencyCycle.make({ cycle: cycle.value });
   }
 
   yield* PackageJson.setDependency(
@@ -1297,11 +1295,11 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     name: dependencyName,
   });
   const npmEntry = npmEntryIn(entries);
-  if (npmEntry !== undefined) {
+  if (Option.isSome(npmEntry)) {
     return yield* RepoError.InstalledFromNpm.make({
       target: target.name,
       dependency: dependencyName,
-      specifier: npmEntry.specifier,
+      specifier: npmEntry.value.specifier,
       operation: "rm",
     });
   }
