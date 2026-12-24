@@ -5,16 +5,17 @@
  */
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as CliKit from "@camocado/clikit/CliKit";
 
 /**
  * A comment in a source file.
- *
- * @internal
  */
 export interface Comment {
   /** What is in it, less the marks that open and close it, trimmed. */
@@ -28,14 +29,30 @@ export interface Comment {
 /**
  * Every comment in `code`, in order; none when it doesn't parse, which lint and
  * the compiler report.
- *
- * @internal
  */
 export type CommentsIn = (options: {
   /** Its name, whose extension says what syntax it holds. */
   readonly file: string;
   readonly code: string;
 }) => Effect.Effect<ReadonlyArray<Comment>>;
+
+/**
+ * The shape of the `SourceComments` service.
+ */
+export interface Service {
+  /**
+   * Loads the parser, which only a Repo with source files needs; none when the
+   * Repo hasn't installed it, or has one too old.
+   */
+  readonly parser: Effect.Effect<Option.Option<CommentsIn>>;
+}
+
+/**
+ * The parser that reads the comments in a Repo's source files.
+ */
+export class SourceComments extends Context.Service<SourceComments, Service>()(
+  "@camocado/repokit/SourceComments",
+) {}
 
 /** What is read of a parsed file. */
 const Parsed = Schema.Struct({
@@ -52,12 +69,9 @@ const optionsFor = (file: string) =>
 
 /**
  * Loads `CommentsIn` from the Vite that the `vite-plus` installed at `root`,
- * absolute, runs on; none when it isn't installed, or that Vite has no parser.
- * It is a native module, so rk's bundle can't hold it.
- *
- * @internal
+ * absolute, runs on. It is a native module, so rk's bundle can't hold it.
  */
-export const load = Effect.fn("SourceComments.load")(function* (root: string) {
+const load = Effect.fn("SourceComments.load")(function* (root: string) {
   const path = yield* Path.Path;
   const vite = yield* Effect.tryPromise({
     try: (): Promise<unknown> => {
@@ -91,3 +105,16 @@ export const load = Effect.fn("SourceComments.load")(function* (root: string) {
     );
   });
 });
+
+const make = Effect.gen(function* () {
+  const root = yield* CliKit.Root;
+  const path = yield* Path.Path;
+  return SourceComments.of({
+    parser: Effect.provideService(load(root), Path.Path, path),
+  });
+});
+
+/**
+ * The parser in the Vite that the Repo at CliKit's `Root` has installed.
+ */
+export const layer = Layer.effect(SourceComments, make);

@@ -15,14 +15,8 @@ import type * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Findings from "@camocado/clikit/Findings";
-import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
-import * as TestGit from "@camocado/clikit/testing/TestGit";
-import * as CliKit from "@camocado/clikit/CliKit";
-import * as Repo from "@camocado/clikit/repo/Repo";
 import * as TestRepo from "./utils/testRepo.ts";
-import * as TestToolchain from "./utils/testToolchain.ts";
 import { SETTINGS } from "./utils/testSettings.ts";
-import * as Members from "#src/repo/Members";
 import type * as Model from "#src/repo/Model";
 import * as Plan from "#src/repo/Plan";
 import * as Settings from "#src/repo/Settings";
@@ -52,12 +46,8 @@ interface Package {
   readonly buildConfig: string | undefined;
 }
 
-/** A whole Repo in memory: its files by absolute path, and the directories pnpm would list. */
-interface RepoFiles {
-  readonly root: string;
-  readonly listed: ReadonlyArray<string>;
-  readonly files: Readonly<Record<string, string>>;
-}
+/** A whole Repo in memory: its root, and its files by absolute path. */
+interface RepoFiles extends Required<Pick<TestRepo.Options, "root" | "files">> {}
 
 /** A package's own build config, with a comment its edits keep. */
 const ownBuildConfig = `{
@@ -76,7 +66,6 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
   const all = [{ dir: "", json: ROOT_MANIFEST, buildConfig: undefined }, ...packages];
   return {
     root: ROOT,
-    listed: all.map(({ dir }) => at(dir)),
     files: {
       ...Object.fromEntries(
         all.flatMap(({ dir, json, buildConfig }) => [
@@ -90,32 +79,12 @@ const withPackages = (...packages: ReadonlyArray<Package>): RepoFiles => {
   };
 };
 
-/** The library's Repo over `repo`. */
-const libraryRepo = ({ root, listed }: RepoFiles) => {
-  const { relative } = root.startsWith("/") ? posix : win32;
-  return Repo.layer.pipe(
-    Layer.provideMerge(
-      TestToolchain.layer({ root, members: listed.map((dir) => relative(root, dir)) }),
-    ),
-  );
-};
-
-/** Runs `effect` in `repo`: its members, settings and git, and a Draft, over a disk holding its files. */
+/** Runs `effect` in `repo`, with its settings. */
 const inRepo =
   (repo: RepoFiles, settings = SETTINGS) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.provide(
-        Members.layer({ templatesDir: at("packages/repokit/templates") }).pipe(
-          Layer.provide(libraryRepo(repo)),
-          Layer.merge(TestGit.layer),
-          Layer.provide(Layer.succeed(CliKit.Root, repo.root)),
-          Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
-          // With the build templates, where repokit's are.
-          Layer.provideMerge(TestFileSystem.layer({ files: { ...TestRepo.BUILD, ...repo.files } })),
-          Layer.merge(Layer.succeed(Settings.Current, settings)),
-        ),
-      ),
+      Effect.provide(Layer.merge(TestRepo.layer(repo), Layer.succeed(Settings.Current, settings))),
     );
 
 /** What the Draft holds, applied: its changes, and the text of each file it wrote. */
@@ -642,19 +611,12 @@ describe("Plan.check", () => {
     };
     const repo: RepoFiles = {
       root,
-      listed: Object.keys(manifests),
-      files: {
-        ...Object.fromEntries(
-          Object.entries(manifests).map(([dir, json]) => [
-            win.join(dir, "package.json"),
-            JSON.stringify(json),
-          ]),
-        ),
-        // The build templates, where repokit's are, as Windows paths name them.
-        ...Object.fromEntries(
-          Object.entries(TestRepo.BUILD).map(([file, text]) => [win.normalize(file), text]),
-        ),
-      },
+      files: Object.fromEntries(
+        Object.entries(manifests).map(([dir, json]) => [
+          win.join(dir, "package.json"),
+          JSON.stringify(json),
+        ]),
+      ),
     };
     const { writes } = Effect.runSync(check(repo).pipe(Effect.provide(NodePath.layerWin32)));
     const buildConfig = writes.find(
@@ -1132,9 +1094,6 @@ const repoOf = (files: Record<string, Schema.JsonObject | string>): RepoFiles =>
   };
   return {
     root: ROOT,
-    listed: Object.keys(all)
-      .filter((file) => posix.basename(file) === "package.json")
-      .map((file) => posix.dirname(at(file))),
     files: Object.fromEntries(
       Object.entries(all).map(([file, contents]) => [
         at(file),

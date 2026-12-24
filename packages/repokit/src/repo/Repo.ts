@@ -16,8 +16,6 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Option from "effect/Option";
-import type * as Stdio from "effect/Stdio";
-import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "@camocado/clikit/CliKit";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
@@ -43,7 +41,7 @@ import type * as Settings from "./Settings.ts";
 import { fileSystemFailed } from "./internal/fileSystem.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as TsCompiler from "./TsCompiler.ts";
-import * as SourceComments from "./internal/sourceComments.ts";
+import * as SourceComments from "./SourceComments.ts";
 import * as SourceFiles from "./internal/sourceFiles.ts";
 import * as Starters from "./Starters.ts";
 import * as CompilerRun from "./internal/compilerRun.ts";
@@ -303,29 +301,14 @@ export class Repo extends Context.Service<Repo, Service>()("@camocado/repokit/Re
  */
 export interface Options extends Members.Options {}
 
-/**
- * What `make` works from.
- */
-export interface MakeOptions {
-  /** Reads a source file's comments; none when the Repo hasn't installed the parser. */
-  readonly commentsIn: Effect.Effect<Option.Option<SourceComments.CommentsIn>>;
-  /** The Starter `pkg add` copies for a kind. */
-  readonly starter: (
-    kind: Model.NewKind,
-  ) => Effect.Effect<Starters.Starter, PlatformError.PlatformError>;
-}
-
-/**
- * Builds the `Repo` service over the Repo's `Members`.
- */
-export const make = Effect.fnUntraced(function* (options: MakeOptions) {
+const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const toolchain = yield* Toolchain.Toolchain;
   const git = yield* Git.Git;
+  const sourceComments = yield* SourceComments.SourceComments;
   const members = yield* Members.Members;
-  const { root } = members;
-  const { commentsIn, starter } = options;
+  const { root, templatesDir } = members;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   /** Planners and checks read this Repo's members and git, with the same platform path service the disk work uses. */
@@ -519,7 +502,10 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
     check: withTools(Plan.check(), { install: true, relinks: ({ relinks }) => relinks }),
     planCreate: ({ install, ...input }) =>
       withTools(
-        Effect.flatMap(starter(input.kind), (starter) => Plan.create({ ...input, starter })),
+        Starters.read({ templatesDir, kind: input.kind }).pipe(
+          Effect.provideContext(context),
+          Effect.flatMap((starter) => Plan.create({ ...input, starter })),
+        ),
         { install, relinks: always },
       ),
     planMakePublic: ({ install, ...input }) =>
@@ -541,7 +527,9 @@ export const make = Effect.fnUntraced(function* (options: MakeOptions) {
       ),
     checkAiDocs: inRepo(AiDocs.check({ root })),
     checkMarkdown: inRepo(MarkdownLinks.check({ root })),
-    checkDisableComments: inRepo(DisableComments.check({ root, commentsIn })),
+    checkDisableComments: inRepo(DisableComments.check({ root })).pipe(
+      Effect.provideService(SourceComments.SourceComments, sourceComments),
+    ),
     newArea: (input) => inRepo(Areas.decodeNew({ root, input })),
     planAddArea: (input) => inRepo(Areas.plan({ root, ...input })),
     areas: inRepo(Areas.list(root)),
@@ -559,21 +547,10 @@ export interface RootOptions extends Options {
 
 /**
  * The Repo rooted at `root`, which must already be its root, on the
- * `Toolchain` and `Git` given.
+ * `Toolchain`, `Git` and `SourceComments` given.
  */
 export const layerAt = ({ root, ...options }: RootOptions) =>
-  Layer.effect(
-    Repo,
-    Effect.gen(function* () {
-      const context = yield* Effect.context<
-        ChildProcessSpawner.ChildProcessSpawner | Stdio.Stdio | FileSystem.FileSystem | Path.Path
-      >();
-      return yield* make({
-        commentsIn: Effect.provideContext(SourceComments.load(root), context),
-        starter: (kind) => Effect.provideContext(Starters.read({ ...options, kind }), context),
-      });
-    }),
-  ).pipe(
+  Layer.effect(Repo, make).pipe(
     Layer.provideMerge(Members.layer(options)),
     Layer.provide(LibraryRepo.layer),
     Layer.provide(Layer.succeed(CliKit.Root, root)),
@@ -589,7 +566,8 @@ export const toolchain = Toolchain.layer({
 });
 
 /**
- * The Repo at CliKit's `Root`, and its `Members`, on git and the tools it uses.
+ * The Repo at CliKit's `Root`, and its `Members`, on git, the tools it uses and
+ * the parser it has installed.
  *
  * **Details**
  *
@@ -601,5 +579,5 @@ export const layer = (options: Options) =>
   CliKit.Root.pipe(
     Effect.map((root) => layerAt({ ...options, root })),
     Layer.unwrap,
-    Layer.provide([toolchain, Git.layer]),
+    Layer.provide([toolchain, Git.layer, SourceComments.layer]),
   );
