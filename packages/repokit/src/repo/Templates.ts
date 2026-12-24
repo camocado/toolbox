@@ -10,7 +10,6 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Draft from "@camocado/clikit/Draft";
 import type * as Model from "./Model.ts";
-import * as RepoError from "./RepoError.ts";
 import * as Starters from "./Starters.ts";
 
 /** The shape of the `Templates` service. */
@@ -46,7 +45,7 @@ export const make = Effect.fnUntraced(function* (options: Options) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-  const dir = yield* fs.realPath(options.templatesDir).pipe(RepoError.fromPlatformError);
+  const dir = yield* fs.realPath(options.templatesDir);
   return Templates.of({
     starter: (kind) =>
       Starters.read(path.join(dir, "starters", kind)).pipe(Effect.provideContext(context)),

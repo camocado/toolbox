@@ -7889,6 +7889,51 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect.each([
+      {
+        args: ["pkg", "check"],
+        refused: { path: `${root}/package.json`, method: "readFile" },
+        fails: "Failed to read package.json: ",
+      },
+      {
+        args: ["doctor", "--json"],
+        refused: { path: `${root}/package.json`, method: "readFile" },
+        fails: "Failed to read package.json: ",
+      },
+      {
+        args: ["init"],
+        setUp: false,
+        refused: { path: `${root}/package.json`, method: "readFile" },
+        fails: "Failed to read package.json: ",
+      },
+      { args: ["pkg", "check"], refused: { path: root }, fails: `Failed to resolve ${root}: ` },
+    ] as const)(
+      "something while the Repo loads fails naming it, with stdout empty: $args, $fails",
+      ({ args, refused, fails, ...options }) =>
+        Effect.gen(function* () {
+          const { failNextOnDisk, repo } = yield* inMemory({
+            ...options,
+            // The real Toolchain is found, so it needs a file that says which.
+            files: { ...TestRepo.PACKAGES, [`${root}/pnpm-workspace.yaml`]: "packages: []\n" },
+          });
+          const layer = Services.layer({
+            templatesDir: `${root}/node_modules/@camocado/repokit/templates`,
+          }).pipe(
+            // As it starts to load, and no sooner: finding the root resolves it too.
+            Effect.succeed,
+            Effect.tap(failNextOnDisk({ reason: "PermissionDenied", ...refused })),
+            Layer.unwrap,
+            Layer.provide(realProcesses),
+          );
+          const outcome = yield* runIn({ ...repo, layer }, args).pipe(
+            Effect.provideService(FileSystem.FileSystem, repo.disk),
+          );
+          expect(outcome.code).toBe(1);
+          expect(outcome.stdout).toBe("");
+          expect(outcome.stderr).toContain(`ERROR\n  ${fails}`);
+        }),
+    );
+
     it.effect("to find the templates repokit ships fails naming their folder", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory();

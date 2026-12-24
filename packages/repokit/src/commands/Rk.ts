@@ -4,8 +4,10 @@
  * public Libraries ship, the examples in its doc comments, its AI docs, the
  * links in its Markdown, and the comments that turn its lint rules off.
  */
-import type * as Layer from "effect/Layer";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
+import * as RepoError from "../repo/RepoError.ts";
 import type * as Services from "../repo/Services.ts";
 import { aiDoc } from "./AiDoc.ts";
 import { config } from "./Config.ts";
@@ -28,13 +30,19 @@ import * as Settings from "./internal/settings.ts";
  * **Details**
  *
  * The `rk` executable runs it with CliKit's run mode and layer, and provides
- * the Draft on the disk. Each command is given `repo` itself, not the root
+ * the Draft on the disk. Each command is given the Repo itself, not the root
  * command, so that its own check comes before the Repo loads: for the settings
  * file, or for `init`, that it isn't inside another Repo. Loading first would
  * fail on the Repo's tools instead, which isn't what is wrong.
+ *
+ * What the disk refuses while `services` load is named here, for all of them,
+ * since they load before a handler runs, where its own pipe doesn't reach.
  */
-export const make = <E, R>(repo: Layer.Layer<Services.Services, E, R>) =>
-  Command.make("rk").pipe(
+export const make = <E, R>(services: Layer.Layer<Services.Services, E, R>) => {
+  const repo = Layer.catch(services, (error) =>
+    Effect.fail(error).pipe(RepoError.fromPlatformError, Layer.effectContext),
+  );
+  return Command.make("rk").pipe(
     // Before its commands are added, so it holds only for `rk` with none given.
     Settings.required,
     Command.withDescription("Manage this repo"),
@@ -51,3 +59,4 @@ export const make = <E, R>(repo: Layer.Layer<Services.Services, E, R>) =>
       lint.pipe(Command.provide(repo), Settings.provide),
     ]),
   );
+};
