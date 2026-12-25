@@ -98,10 +98,11 @@ describe("DependencyGraph", () => {
       expect(Option.map(path, namesOf)).toEqual(Option.some(["ui"]));
     });
 
-    it("starts from whichever of two packages with one name leads there", () => {
+    it("starts from the nearer of two packages with one name", () => {
       const graph = DependencyGraph.make([
-        pkg("app"),
+        pkg("app", { dependencies: { ui: "workspace:*" } }),
         pkg("app", { dependencies: { core: "workspace:*" } }),
+        pkg("ui", { dependencies: { core: "workspace:*" } }),
         pkg("core"),
       ]);
       const path = DependencyGraph.shortestPath(graph, { from: "app", to: "core" });

@@ -4844,7 +4844,7 @@ layer(NodeServices.layer)((it) => {
         });
         const outcome = yield* run(repo, ["dep", "rm", "@repo/foo", "@acme/b", "--auto-confirm"]);
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("installs @acme/b from a folder (link:../b), not as");
+        expect(outcome.stderr).toContain("installs @acme/b from the disk (link:../b), not as");
       }),
     );
 
@@ -5956,7 +5956,7 @@ layer(NodeServices.layer)((it) => {
           expect(yield* findingsIn(repo)).toEqual([
             `[packages/a/${file}]: links to ${up}test/a.test.ts, which the package doesn't ship`,
             `[packages/a/${file}]: links to ${up}../../ai-docs/A.md, which is outside the package`,
-            `[packages/a/${file}]: links to /packages/a/src/a.ts, which is outside the package`,
+            `[packages/a/${file}]: links to /packages/a/src/a.ts, which starts from the repo's root, and the package ships without it`,
           ]);
         }),
       );
@@ -7003,8 +7003,7 @@ layer(NodeServices.layer)((it) => {
         const { at, fs, run } = yield* repoOnRealDisk({ ...FILES, "work/makefile": "all:\n" });
         const outcome = yield* run(rm("makefile", "--auto-confirm"));
         expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain("client-work, finance");
-        expect(outcome.stderr).not.toContain("makefile,");
+        expect(outcome.stderr).toMatch(/named makefile.*client-work, finance$/m);
         expect(yield* fs.exists(at("work/makefile"))).toBe(true);
       }),
     );

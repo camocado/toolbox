@@ -74,15 +74,6 @@ export const makePublic = Command.make(
         choices: Packages.privatePackages,
         what: Choices.managed("private packages"),
       });
-      const { members } = yield* Packages.current;
-      const target = members.find(({ manifest }) => manifest.name === name);
-      if (
-        target !== undefined &&
-        Packages.isPrivate(target) &&
-        Packages.kindOf(target) === "library"
-      ) {
-        yield* Compiler.requireInstalled;
-      }
       const planned = yield* PlanTools.queueAfter(Plan.makePublic({ name }), {
         install: options.install,
         relinks: PlanTools.always,
@@ -95,7 +86,11 @@ export const makePublic = Command.make(
       if ("_tag" in planned) {
         return planned;
       }
-      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
+      const { kind, ...names } = planned;
+      if (kind === "library") {
+        yield* Compiler.requireInstalled;
+      }
+      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...names });
     }).pipe(
       RepoError.fromPlatformError,
       Output.command({ result: MakePublicResult, text, advice }),

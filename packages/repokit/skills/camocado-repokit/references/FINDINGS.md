@@ -101,6 +101,7 @@ A folder of AI docs, the Markdown files that tell agents about the Repo, has a R
 
 - **`doesn't exist`**: find where the file went, and link to it there. Remove the link only when the file is gone for good. A path that goes through a file, such as `./README.md/part`, was never there: correct it, with `#` before a heading.
 - **`outside the package`**, or **`which the package doesn't ship`**: the file ships in a Public package, and the link would break once it is installed. Link to a file that ships, add the file to `files` when consumers need it, or use a full URL.
+- **`starts from the repo's root`**: the link starts with `/`, which leads nowhere once the package is installed. Write it from the file's own folder, such as `../src/a.ts`, or use a full URL.
 - **`outside the repo`**: use a full URL, or remove it.
 
 ## From `lint`

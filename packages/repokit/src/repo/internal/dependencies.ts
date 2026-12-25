@@ -33,9 +33,9 @@ export const builtAgainst = (options: {
     });
 
 /**
- * Whether `specifier` leads to a folder on the disk, as `link:../core` does: not a
- * Repo dependency, but not from npm either.
+ * Whether `specifier` leads to a folder or a tarball on the disk, as `link:../core`
+ * does: not a Repo dependency, but not from npm either.
  *
  * @internal
  */
-export const isFolder = (specifier: string) => /^(link|file):/.test(specifier);
+export const isOnDisk = (specifier: string) => /^(link|file):/.test(specifier);

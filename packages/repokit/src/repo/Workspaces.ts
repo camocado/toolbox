@@ -52,8 +52,11 @@ export const newPackageDirs = Effect.gen(function* () {
   return WorkspacePattern.newPackageDirs(patterns).filter(holdsManaged);
 });
 
-/** Stands for any name: no package can have it, so only a pattern that takes every name matches it. */
-const ANY_NAME = "*";
+/**
+ * Stands for any name: no package can have it, so only a pattern that takes every name matches it.
+ * As long as npm lets a name be, so none of `?` alone does.
+ */
+const ANY_NAME = "*".repeat(214);
 
 /**
  * Whether a new package can go in `dir`, one a person gives: it is under

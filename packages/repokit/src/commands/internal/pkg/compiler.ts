@@ -1,7 +1,7 @@
 /**
  * The check `pkg add` and `pkg make-public` make of a Library that is to be
- * public, as soon as they know it is one: the compiler its `build` script runs
- * is installed. A CLI's runs Vite+ Pack.
+ * public, before they write: the compiler its `build` script runs is installed.
+ * A CLI's runs Vite+ Pack.
  */
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";

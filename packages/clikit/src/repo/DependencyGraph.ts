@@ -153,6 +153,10 @@ export const make: {
 const indicesOf = <P extends Node>(graph: DependencyGraph<P>, name: string) =>
   Graph.findNodes(graph, ({ manifest }) => manifest.name === name);
 
+/** The first package named `name`, which stands for each: whatever depends on one depends on all. */
+const indexOf = <P extends Node>(graph: DependencyGraph<P>, name: string) =>
+  Array.head(indicesOf(graph, name));
+
 /**
  * A package that depends on another, and how it lists it.
  *
@@ -193,8 +197,7 @@ export const dependents: {
 } = Function.dual(
   2,
   <P extends Node>(graph: DependencyGraph<P>, name: string): ReadonlyArray<Dependent<P>> =>
-    // The first alone: whatever depends on one of that name depends on each.
-    Array.head(indicesOf(graph, name))
+    indexOf(graph, name)
       .pipe(Option.toArray)
       .flatMap((index) => Graph.incomingEdges(graph, index))
       .flatMap((index) => Graph.getEdge(graph, index).pipe(Option.toArray))
@@ -224,8 +227,7 @@ const packagesBetween = <P extends Node>(
  *
  * It is none when `from` doesn't lead to `to`, or when either is a name no
  * package in the graph has. From a package to itself, it is that package alone.
- * When two packages share a name by mistake, it is the shortest from or to
- * either.
+ * When two packages share a name by mistake, it starts from the nearer.
  *
  * **Example** (Saying why one package has another)
  *
@@ -258,8 +260,7 @@ export const shortestPath: {
    *
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
-   * When two packages share a name by mistake, it is the shortest from or to
-   * either.
+   * When two packages share a name by mistake, it starts from the nearer.
    *
    * **Example** (Saying why one package has another)
    *
@@ -297,8 +298,7 @@ export const shortestPath: {
    *
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
-   * When two packages share a name by mistake, it is the shortest from or to
-   * either.
+   * When two packages share a name by mistake, it starts from the nearer.
    *
    * **Example** (Saying why one package has another)
    *
@@ -337,15 +337,13 @@ export const shortestPath: {
     graph: DependencyGraph<P>,
     ends: { readonly from: string; readonly to: string },
   ): Option.Option<ReadonlyArray<P>> =>
-    Array.head(
-      indicesOf(graph, ends.from)
-        .flatMap((from) =>
-          indicesOf(graph, ends.to).flatMap((to) =>
-            Option.toArray(packagesBetween(graph, { from, to })),
-          ),
-        )
-        .toSorted((a, b) => a.length - b.length),
-    ),
+    Option.gen(function* () {
+      const to = yield* indexOf(graph, ends.to);
+      const paths = indicesOf(graph, ends.from).flatMap((from) =>
+        Option.toArray(packagesBetween(graph, { from, to })),
+      );
+      return yield* Array.head(paths.toSorted((one, other) => one.length - other.length));
+    }),
 );
 
 /**

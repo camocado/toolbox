@@ -120,10 +120,8 @@ export const clikitSpecifier = (members: ReadonlyArray<Members.Member>) =>
 /**
  * Whether a manifest's devDependencies list CliKit, where a CLI lists what its
  * bundle holds.
- *
- * @internal
  */
-export const listsClikit = (json: Schema.JsonObject): boolean => {
+const listsClikit = (json: Schema.JsonObject): boolean => {
   const dev = json["devDependencies"];
   return isObject(dev) && CLIKIT in dev;
 };

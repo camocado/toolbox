@@ -14,7 +14,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
-import { isFolder } from "./internal/dependencies.ts";
+import { isOnDisk } from "./internal/dependencies.ts";
 import * as Settings from "./Settings.ts";
 
 const TypeId = "~@camocado/repokit/RepoError";
@@ -169,7 +169,7 @@ export class UnmanagedDir extends Schema.TaggedError<UnmanagedDir>(`${TypeId}/Un
 export class ExcludedDir extends Schema.TaggedError<ExcludedDir>(`${TypeId}/ExcludedDir`)(
   "ExcludedDir",
   {
-    /** The package's folder, from the root. */
+    /** The folder the package would have. */
     dir: Schema.String,
     /** The pattern, as the Repo writes it. */
     pattern: Schema.String,
@@ -754,7 +754,7 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
 }
 
 /**
- * A dependency a package installs from npm, or from a folder, rather than as a
+ * A dependency a package installs from npm, or from the disk, rather than as a
  * Repo dependency, which `dep add` and `dep rm` leave to the package manager.
  */
 export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
@@ -772,7 +772,7 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    const from = isFolder(this.specifier) ? "a folder" : "npm";
+    const from = isOnDisk(this.specifier) ? "the disk" : "npm";
     const installs = `${this.target} installs ${this.dependency} from ${from} (${this.specifier})`;
     return this.operation === "add"
       ? `${installs}; remove it with your package manager first`

@@ -400,6 +400,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
     ],
   ] as const;
   yield* fixFields({ manifest, rules: fields });
+  // Once its runtime dependencies are devDependencies, or a CliKit among them would count as missing.
   yield* findings.fix(
     `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
     PackageJson.edit(manifest, CliBuild.withClikit(CliBuild.clikitSpecifier(members))),
@@ -456,9 +457,6 @@ const buildsWithCompiler = (member: Members.Member) =>
  * with no `publishConfig` swap, repokit's defaults, no private package in a
  * field its consumers install, and a compiler build that references each
  * public Library it builds against.
- *
- * Source imports come after the defaults, which may add the `exports` that call
- * for them.
  */
 const libraryRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;

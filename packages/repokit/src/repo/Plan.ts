@@ -66,6 +66,8 @@ export interface MakePublic {
   readonly from: string;
   /** The package's name after, in the public scope. */
   readonly to: string;
+  /** What it is, which decides how it builds. */
+  readonly kind: Packages.Kind;
 }
 
 /**
@@ -81,7 +83,7 @@ export interface Remove extends PackageTarget {
 const dependentsOf = Effect.fnUntraced(function* ({ members }: Packages.Current, name: string) {
   const graph = DependencyGraph.make(members, {
     where: (dependency) =>
-      PackageJson.isRepoDependency(dependency) || Dependencies.isFolder(dependency.specifier),
+      PackageJson.isRepoDependency(dependency) || Dependencies.isOnDisk(dependency.specifier),
   });
   const dependents = DependencyGraph.dependents(graph, name);
   return yield* Effect.forEach(
@@ -183,7 +185,7 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
 
   yield* Rename.inTextFiles({ from, to });
   yield* publish(dir);
-  return { from, to } satisfies MakePublic;
+  return { from, to, kind: Packages.kindOf(target) } satisfies MakePublic;
 });
 
 /**
@@ -232,7 +234,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const dir = dirOf(packagePath);
   const excluding = WorkspacePattern.excluding({ patterns: yield* patterns, dir });
   if (Option.isSome(excluding)) {
-    return yield* RepoError.ExcludedDir.make({ dir: dir.relative, pattern: excluding.value });
+    return yield* RepoError.ExcludedDir.make({ dir: packagePath, pattern: excluding.value });
   }
   const settings = yield* Settings.Current;
   const packageName = yield* Packages.fullName({ name: input.name, visibility, settings });
@@ -449,7 +451,7 @@ export interface AddDependencyInput {
 const visibilityOf = (member: Members.Member): Model.Visibility =>
   Packages.isPublic(member) ? "public" : "private";
 
-/** The entry from npm among `entries`, which neither planner touches. */
+/** The entry among `entries` that is from npm or the disk, no Repo dependency, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
   Array.findFirst(entries, (entry) => !PackageJson.isRepoDependency(entry));
 

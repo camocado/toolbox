@@ -102,12 +102,17 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
+      } else if (fromRoot && Option.isSome(shipped)) {
+        // Installed, a package has no Repo's root to start from.
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which starts from the repo's root, and the package ships without it`,
+          fix: Findings.manual("link from this file's own folder, or use a full URL"),
+        });
       } else if (
         Option.exists(
           shipped,
-          ({ dir }) =>
-            // Installed, a package has no Repo's root to start from.
-            fromRoot || !Paths.isWithin({ target: target.relative, folder: dir.relative }),
+          ({ dir }) => !Paths.isWithin({ target: target.relative, folder: dir.relative }),
         )
       ) {
         yield* findings.report({
