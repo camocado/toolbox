@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
+import * as Option from "effect/Option";
 import type * as Draft from "@camocado/clikit/Draft";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as InMemory from "../utils/inMemory.ts";
@@ -33,6 +34,36 @@ describe("PackageJson", () => {
         json: { name: "@a/b", custom: { x: 1 } },
         manifest: { name: "@a/b" },
       });
+    }),
+  );
+
+  it.effect.each<PackageJson.PackageJson>([
+    { exports: "./index.js" },
+    { exports: ["./index.js", "./fallback.js"] },
+    { exports: { ".": { types: "./index.d.ts", default: "./index.js" }, "./internal/*": null } },
+    { exports: null },
+    { imports: { "#src/*": "./src/*.ts" } },
+    { license: "MIT" },
+    { license: { type: "MIT", url: "https://example.com/license" } },
+    { publishConfig: { access: "public", exports: { ".": "./dist/index.js" } } },
+  ])("reads %j", (fields) =>
+    Effect.gen(function* () {
+      const { manifest } = yield* inFile(fields, PackageJson.read(FILE));
+      expect(manifest).toEqual(fields);
+    }),
+  );
+
+  it.effect.each([
+    { field: "exports", value: 1 },
+    { field: "imports", value: "./src/index.ts" },
+    { field: "license", value: ["MIT"] },
+    { field: "publishConfig", value: "public" },
+  ])("refuses $field of the wrong shape, naming the file and the field", ({ field, value }) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(inFile({ [field]: value }, PackageJson.read(FILE)));
+      expect(error).toMatchObject({ _tag: "InvalidPackageJson", path: FILE });
+      expect(error.message).toContain(FILE);
+      expect(error.message).toContain(`["${field}"]`);
     }),
   );
 
@@ -87,6 +118,84 @@ describe("PackageJson", () => {
       expect(json).toEqual({ devDependencies: { n: "1" } });
     }),
   );
+
+  describe("a name", () => {
+    it.each([
+      { name: "@acme/widget", scope: Option.some("@acme"), unscoped: "widget" },
+      { name: "widget", scope: Option.none(), unscoped: "widget" },
+      { name: "@acme", scope: Option.none(), unscoped: "@acme" },
+      { name: "acme/widget", scope: Option.none(), unscoped: "acme/widget" },
+    ])("$name is split into its scope and the rest", ({ name, ...parts }) => {
+      expect(PackageJson.splitName(name)).toEqual(parts);
+    });
+
+    it.each([
+      { name: "@acme/widget", scoped: true },
+      { name: "widget", scoped: false },
+    ])("$name is scoped: $scoped", ({ name, scoped }) => {
+      expect(PackageJson.isScoped(name)).toBe(scoped);
+    });
+  });
+
+  describe("the commands in bin", () => {
+    it.each<{
+      readonly of: string;
+      readonly manifest: PackageJson.PackageJson;
+      readonly names: ReadonlyArray<string>;
+    }>([
+      {
+        of: "a map are its keys",
+        manifest: { name: "@acme/a", bin: { b: "./b.js", c: "./c.js" } },
+        names: ["b", "c"],
+      },
+      {
+        of: "a lone file is the package's name",
+        manifest: { name: "a", bin: "./b.js" },
+        names: ["a"],
+      },
+      {
+        of: "a lone file leaves out the scope",
+        manifest: { name: "@acme/a", bin: "./b.js" },
+        names: ["a"],
+      },
+      { of: "a lone file with no name are none", manifest: { bin: "./b.js" }, names: [] },
+      { of: "a package without one are none", manifest: { name: "a" }, names: [] },
+    ])("of $of", ({ manifest, names }) => {
+      expect(PackageJson.binNames(manifest)).toEqual(names);
+    });
+  });
+
+  describe("the entry points in exports", () => {
+    it.each<{
+      readonly of: string;
+      readonly manifest: PackageJson.PackageJson;
+      readonly entryPoints: ReadonlyArray<string>;
+    }>([
+      {
+        of: "subpaths are each of them, one blocked included",
+        manifest: {
+          exports: { ".": "./a.js", "./b": { default: "./b.js" }, "./internal/*": null },
+        },
+        entryPoints: [".", "./b", "./internal/*"],
+      },
+      { of: "one target are the root", manifest: { exports: "./a.js" }, entryPoints: ["."] },
+      {
+        of: "a list of targets are the root",
+        manifest: { exports: ["./a.js"] },
+        entryPoints: ["."],
+      },
+      {
+        of: "conditions are the root",
+        manifest: { exports: { import: "./a.js", default: "./b.js" } },
+        entryPoints: ["."],
+      },
+      { of: "an empty object are none", manifest: { exports: {} }, entryPoints: [] },
+      { of: "null are none", manifest: { exports: null }, entryPoints: [] },
+      { of: "a package without any are none", manifest: { main: "./a.js" }, entryPoints: [] },
+    ])("of $of", ({ manifest, entryPoints }) => {
+      expect(PackageJson.entryPoints(manifest)).toEqual(entryPoints);
+    });
+  });
 
   describe("dependencies", () => {
     const manifest = { dependencies: { a: "1" }, devDependencies: { b: "2" } };

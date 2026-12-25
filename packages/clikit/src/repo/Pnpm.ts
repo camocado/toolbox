@@ -1,11 +1,13 @@
 /**
- * pnpm. A Repo on Vite+ can use `VitePlus.pnpm`, which runs it through `vp`.
+ * pnpm, and what an override of its comes to. A Repo on Vite+ can use
+ * `VitePlus.pnpm`, which runs it through `vp`.
  *
  * @since 1.0.0
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -15,6 +17,7 @@ import * as CliKit from "../CliKit.ts";
 import * as Draft from "../Draft.ts";
 import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
+import type * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty field in one, are null in YAML; pnpm takes both.
@@ -97,4 +100,58 @@ export const packageManager: PackageManager.Definition = {
   name: NAME,
   files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
   layer: Layer.effect(PackageManager.PackageManager, make),
+};
+
+const CATALOG = "catalog:";
+
+/**
+ * The specifier an override comes to, such as `8.1.0`: its own, or what the
+ * catalog or the root's dependency it names has. None when that has no such
+ * entry, which pnpm refuses to install.
+ *
+ * **Details**
+ *
+ * `catalog:tooling` is what the `tooling` catalog lists for the package
+ * overridden, and `catalog:` what the default one does. `$effect` is what the
+ * root asks for `effect` at, in `optionalDependencies`, `dependencies` or
+ * `devDependencies`, the first that lists it. When that is a catalog's, it is
+ * the catalog's entry for the package overridden, not for `effect`.
+ *
+ * **Example** (An override that names a catalog)
+ *
+ * ```ts
+ * import * as Pnpm from "@camocado/clikit/repo/Pnpm"
+ *
+ * const vite = Pnpm.resolveOverride({
+ *   name: "vite",
+ *   specifier: "catalog:tooling",
+ *   catalogs: { entries: { tooling: { vite: "8.1.0" } } },
+ *   root: {}
+ * })
+ * // => Option.some("8.1.0")
+ * ```
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const resolveOverride = (options: {
+  /** The package overridden: `vite`, for an override of `vite@*` or `other>vite`. */
+  readonly name: string;
+  /** What the override forces, as `PackageManager`'s `overrides` gives it. */
+  readonly specifier: string;
+  /** The Repo's catalogs, as `PackageManager` gives them. */
+  readonly catalogs: Pick<PackageManager.Catalogs, "entries">;
+  /** The root's `package.json`. */
+  readonly root: PackageJson.PackageJson;
+}): Option.Option<string> => {
+  const { name, specifier, catalogs, root } = options;
+  const ofRoot = (dependency: string) =>
+    root.optionalDependencies?.[dependency] ??
+    root.dependencies?.[dependency] ??
+    root.devDependencies?.[dependency];
+  const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
+  if (own === undefined || !own.startsWith(CATALOG)) {
+    return Option.fromUndefinedOr(own);
+  }
+  return Option.fromUndefinedOr(catalogs.entries[own.slice(CATALOG.length) || "default"]?.[name]);
 };

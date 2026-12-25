@@ -1,5 +1,7 @@
 /**
- * Reading and editing `package.json` through the Draft.
+ * Reading and editing `package.json` through the Draft, and what npm and Node
+ * take from its fields: a name's scope, the commands in `bin`, the entry points
+ * in `exports`, and which dependencies stay in the Repo.
  *
  * Edits go through CliKit's `Json.edit`, so keys this module doesn't know, and
  * the place of every key, stay as they were.
@@ -8,6 +10,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
@@ -68,6 +71,19 @@ export const PackageJson = Schema.Struct({
   bin: Schema.optionalKey(
     Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
   ),
+  /**
+   * What other packages can import: one target, a list of them to try in order,
+   * or an object by subpath or by condition. `null` is the same as none.
+   */
+  exports: Schema.optionalKey(
+    Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json), Schema.Null]),
+  ),
+  /** What the package's own files can import by a name that starts with `#`. */
+  imports: Schema.optionalKey(Schema.JsonObject),
+  /** The license, as an SPDX expression; old packages give an object with its `type` and `url`. */
+  license: Schema.optionalKey(Schema.Union([Schema.String, Schema.JsonObject])),
+  /** What publishing uses in place of the package manager's settings, and of some fields here. */
+  publishConfig: Schema.optionalKey(Schema.JsonObject),
   /** Each script's command, by its name. */
   scripts: StringRecord,
   /** Dependencies the package needs at run time. */
@@ -172,6 +188,121 @@ export const edit = Effect.fn("PackageJson.edit")(function* (
   const next = f(json);
   yield* Json.edit(file, () => next);
 });
+
+/**
+ * A package's name in a scope, such as `@acme/widget`.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export type ScopedName = `@${string}/${string}`;
+
+/**
+ * A package's name as its scope, if it has one, and the rest.
+ *
+ * **Example** (A name with a scope, and one without)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const scoped = PackageJson.splitName("@acme/widget")
+ * // => { scope: Option.some("@acme"), unscoped: "widget" }
+ * const bare = PackageJson.splitName("widget")
+ * // => { scope: Option.none(), unscoped: "widget" }
+ * ```
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const splitName = (
+  name: string,
+): {
+  /** Its scope, with the `@`. */
+  readonly scope: Option.Option<string>;
+  /** The name without its scope. */
+  readonly unscoped: string;
+} => {
+  const [scope = "", ...rest] = name.split("/");
+  return scope.startsWith("@") && rest.length > 0
+    ? { scope: Option.some(scope), unscoped: rest.join("/") }
+    : { scope: Option.none(), unscoped: name };
+};
+
+/**
+ * Whether a package's name has a scope.
+ *
+ * @see {@link splitName} for the scope itself
+ * @category guards
+ * @since 1.0.0
+ */
+export const isScoped = (name: string): name is ScopedName => Option.isSome(splitName(name).scope);
+
+/**
+ * The commands a package's `bin` installs, by name: each key of a map, or for a
+ * lone file the package's name without its scope.
+ *
+ * **Details**
+ *
+ * It is empty with no `bin`, and for a lone file in a package with no name,
+ * which npm installs no command for.
+ *
+ * **Example** (A lone file, named for its package)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const names = PackageJson.binNames({ name: "@acme/tool", bin: "./bin/tool.mjs" })
+ * // => ["tool"]
+ * ```
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string> => {
+  if (typeof bin !== "string") {
+    return Object.keys(bin);
+  }
+  return name === undefined ? [] : [splitName(name).unscoped];
+};
+
+/**
+ * The entry points a package's `exports` names, in order: each subpath, or `.`
+ * alone when it is one target, a list of them or conditions, as Node reads it.
+ *
+ * **Details**
+ *
+ * A subpath blocked with `null` is one of them. An empty object names none, so
+ * nothing in the package can be imported.
+ *
+ * **Gotchas**
+ *
+ * It is empty for a package with no `exports` too, or with `null`, whose every
+ * file can be imported.
+ *
+ * **Example** (Subpaths, and conditions alone)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const subpaths = PackageJson.entryPoints({ exports: { ".": "./a.js", "./b": "./b.js" } })
+ * // => [".", "./b"]
+ * const conditions = PackageJson.entryPoints({ exports: { types: "./a.d.ts", default: "./a.js" } })
+ * // => ["."]
+ * ```
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const entryPoints = ({ exports = null }: PackageJson): ReadonlyArray<string> => {
+  if (exports === null) {
+    return [];
+  }
+  if (typeof exports === "string" || Array.isArray(exports)) {
+    return ["."];
+  }
+  const keys = Object.keys(exports);
+  return keys.length === 0 || keys.some((key) => key.startsWith(".")) ? keys : ["."];
+};
 
 /**
  * One dependency a package lists.
