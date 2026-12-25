@@ -2577,6 +2577,7 @@ layer(NodeServices.layer)((it) => {
         expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
         expect(yield* manifest("packages/foo")).not.toHaveProperty("private");
         expect(outcome.stdout).toBe("[made public] @repo/foo is now @acme/foo");
+        expect(outcome.stderr).toContain("[next] run vpr build: ");
         expect(yield* commits).toMatchObject([{ runs: ["vp install", "vp fmt"], userRuns: [] }]);
       }),
     );
@@ -5895,6 +5896,7 @@ layer(NodeServices.layer)((it) => {
             "B.md": "",
             "my file.md": "",
             "100%.md": "",
+            "Q.md": "[x](./B.md?raw=true) [x](./B.md?plain=1#L3)",
             "_adrs/0001-a.md": "",
             "_tmp/draft.md": "[x](./gone.md)",
           },
@@ -5906,12 +5908,20 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("finds a link that leads out of the Repo, whether or not it leads to a file", () =>
       Effect.gen(function* () {
-        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/etc/hosts) [x](../)" });
+        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/../out.md) [x](../)" });
         yield* repo.draft.writeFileString("/out.md", "");
-        yield* repo.draft.writeFileString("/etc/hosts", "");
         expect(yield* findingsIn(repo)).toEqual([
           "[ai-docs/A.md]: links to ../../out.md, which is outside the repo",
-          "[ai-docs/A.md]: links to /etc/hosts, which is outside the repo",
+          "[ai-docs/A.md]: links to /../out.md, which is outside the repo",
+        ]);
+      }),
+    );
+
+    it.effect("follows a link that starts with / from the Repo's root, as GitHub does", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({ "A.md": "[x](/ai-docs/B.md) [x](/B.md)", "B.md": "" });
+        expect(yield* findingsIn(repo)).toEqual([
+          "[ai-docs/A.md]: links to /B.md, which doesn't exist",
         ]);
       }),
     );
@@ -5941,11 +5951,12 @@ layer(NodeServices.layer)((it) => {
         { name: "one files lists", file: "docs/GUIDE.md", up: "../" },
       ])("is held to what ships: $name", ({ file, up = "./" }) =>
         Effect.gen(function* () {
-          const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md)`;
+          const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md) [x](/packages/a/src/a.ts)`;
           const repo = yield* withFile({ file, text, json: { files } });
           expect(yield* findingsIn(repo)).toEqual([
             `[packages/a/${file}]: links to ${up}test/a.test.ts, which the package doesn't ship`,
             `[packages/a/${file}]: links to ${up}../../ai-docs/A.md, which is outside the package`,
+            `[packages/a/${file}]: links to /packages/a/src/a.ts, which is outside the package`,
           ]);
         }),
       );
@@ -6986,6 +6997,17 @@ layer(NodeServices.layer)((it) => {
       "work/_adrs/0001-one.md": "# One\n",
     };
     const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
+
+    it.effect("takes no file in work/ for an area, and deletes nothing", () =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk({ ...FILES, "work/makefile": "all:\n" });
+        const outcome = yield* run(rm("makefile", "--auto-confirm"));
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("client-work, finance");
+        expect(outcome.stderr).not.toContain("makefile,");
+        expect(yield* fs.exists(at("work/makefile"))).toBe(true);
+      }),
+    );
 
     it.effect("refuses a work/+router.md with no block, and deletes nothing", () =>
       Effect.gen(function* () {

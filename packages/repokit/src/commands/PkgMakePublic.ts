@@ -47,7 +47,13 @@ const text = MakePublicResult.match({
 
 const advice = MakePublicResult.match({
   AlreadyPublic: () => Effect.succeed([]),
-  MadePublic: PlanOutput.advice,
+  MadePublic: Effect.fnUntraced(function* (result) {
+    const { style, tag } = yield* PlanOutput.show;
+    return [
+      ...(yield* PlanOutput.advice(result)),
+      `${tag("next", "info")} run ${style.code("vpr build")}: from now on it runs from the dist/ a build writes, here as on npm`,
+    ];
+  }),
 });
 
 /** The `pkg make-public` command. */

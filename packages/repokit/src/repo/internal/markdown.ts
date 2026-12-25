@@ -79,13 +79,14 @@ export const pointersIn = (text: string): Pointers => {
 };
 
 /**
- * The path a URL leads to, from the file it is in; none for one on the web, with
- * any other scheme, or that is only a `#heading`.
+ * The path a URL leads to, from the file it is in, or from the root when it
+ * starts with `/`, less its `?query` and `#heading`; none for one on the web,
+ * with any other scheme, or that has no path.
  *
  * @internal
  */
 export const pathOf = (url: string): ReadonlyArray<string> => {
-  const [written = ""] = url.split("#");
+  const [written = ""] = url.split(/[?#]/);
   if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
     return [];
   }

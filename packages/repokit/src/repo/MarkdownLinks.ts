@@ -88,7 +88,11 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   ];
   for (const { url, says } of pointing) {
     for (const to of Markdown.pathOf(url)) {
-      const target = dirOf(path.resolve(path.dirname(location), to));
+      // A leading `/` is the Repo's root, as on GitHub and in an editor.
+      const fromRoot = to.startsWith("/");
+      const target = dirOf(
+        fromRoot ? path.join(root, to) : path.resolve(path.dirname(location), to),
+      );
       // By the absolute path: on another drive, there is none from the root.
       const isInRepo = yield* Paths.isWithinAbsolute({ target: target.absolute, folder: root });
       // Outside the Repo, what is there differs by machine.
@@ -101,7 +105,9 @@ const checkPaths = Effect.fnUntraced(function* (options: {
       } else if (
         Option.exists(
           shipped,
-          ({ dir }) => !Paths.isWithin({ target: target.relative, folder: dir.relative }),
+          ({ dir }) =>
+            // Installed, a package has no Repo's root to start from.
+            fromRoot || !Paths.isWithin({ target: target.relative, folder: dir.relative }),
         )
       ) {
         yield* findings.report({

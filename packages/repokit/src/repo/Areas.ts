@@ -61,8 +61,13 @@ export const list = Effect.fn("Areas.list")(function* () {
   if (!(yield* draft.exists(work))) {
     return [];
   }
+  const names = (yield* draft.readDirectory(work)).filter(Schema.is(Model.AreaName));
+  const folders = yield* Effect.filter(names, (name) =>
+    // Only a folder can be read as one.
+    Effect.isSuccess(draft.readDirectory(path.join(work, name))),
+  );
   // By code point, not locale, so the order is the same on every machine.
-  return (yield* draft.readDirectory(work)).filter(Schema.is(Model.AreaName)).toSorted();
+  return folders.toSorted();
 });
 
 /**

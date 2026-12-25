@@ -15,7 +15,7 @@ export const nameArgument = Argument.String("name").pipe(
 /** @internal */
 export const installFlag = Flag.Boolean("install").pipe(
   Flag.withDescription(
-    "Run `vp install` afterwards to relink the repo's packages (on by default; `--no-install` skips it)",
+    "Run `vp install` afterwards to relink the repo's packages, then `vp fmt` on what changed (on by default; `--no-install` leaves both to you)",
   ),
   Flag.withDefault(true),
 );
