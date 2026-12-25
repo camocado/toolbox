@@ -108,8 +108,9 @@ const buildConfig = {
 export const buildConfigText = `${JSON.stringify(buildConfig, null, 2)}\n`;
 
 /**
- * What `rk jsdoc check` adds to a package's own `compilerOptions` to typecheck
- * the examples in its JSDoc comments. Every other option is the package's own.
+ * What `rk jsdoc check` sets over a package's own `compilerOptions` to typecheck
+ * the examples in its JSDoc comments, but for `rootDir`, which differs by
+ * machine. Every other option is the package's own.
  *
  * @internal
  */
@@ -117,4 +118,10 @@ export const examplesCompilerOptions = {
   // An example ends in a value it shows, not one it uses: `const layer = …`.
   noUnusedLocals: false,
   noUnusedParameters: false,
+  // Whatever the package's own config writes, the check leaves nothing.
+  noEmit: true,
+  composite: false,
+  incremental: false,
+  // Each example is on its own, so two can declare the same name.
+  moduleDetection: "force",
 } satisfies TsConfigJson["compilerOptions"];

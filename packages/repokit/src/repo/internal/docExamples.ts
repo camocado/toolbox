@@ -84,8 +84,8 @@ export interface Written {
 
 /**
  * `errors` with each one in a written example moved to the line and column it
- * came from. One naming no file, which is on `project`, is put on `config`; any
- * other stays where it is.
+ * came from. One on `project`, or naming no file, is put on `config`, at its
+ * start, since its line is one of `project`'s; any other stays where it is.
  *
  * @internal
  */
@@ -99,7 +99,9 @@ export const atSource = (options: {
   readonly config: string;
 }): ReadonlyArray<CompilerRun.CompilerError> =>
   options.errors.map((error) => {
-    if (error.path === options.project) return { ...error, path: options.config };
+    if (error.path === options.project) {
+      return { ...error, path: options.config, line: 1, column: 1 };
+    }
     const from = options.written.get(error.path);
     if (from === undefined) return error;
     return {

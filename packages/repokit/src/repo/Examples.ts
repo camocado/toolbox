@@ -92,7 +92,11 @@ const checkPackage = Effect.fn("Examples.checkPackage")(function* (options: {
     // Its own compilerOptions override those of the config it extends.
     tsconfig: {
       extends: config,
-      compilerOptions: Fragments.examplesCompilerOptions,
+      compilerOptions: {
+        ...Fragments.examplesCompilerOptions,
+        // The examples are outside the package's own, such as `src`.
+        rootDir: path.parse(dir).root,
+      },
       include: ["example-*.ts"],
     },
   });

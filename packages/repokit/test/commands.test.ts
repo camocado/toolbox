@@ -5417,22 +5417,29 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("dts check", () => {
-    it.effect(
-      "a compiler that rejects the config rk gave it fails as one that can't run does",
-      () =>
-        Effect.gen(function* () {
-          const { repo } = yield* inMemory({
-            files: BUILT,
-            exec: () =>
-              Effect.succeed({
-                output: "error TS5023: Unknown compiler option 'skipLibCheck'.\n",
-                exitCode: 1,
-              }),
-          });
-          const outcome = yield* run(repo, ["dts", "check"]);
-          expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain("tsrs exited 1");
-        }),
+    it.effect("a compiler that rejects the config rk gave it fails, saying what it said", () =>
+      Effect.gen(function* () {
+        // As TypeScript 5.4 answers `es2025`: it checks the types all the same.
+        const { repo } = yield* inMemory({
+          files: BUILT,
+          exec: (tool) => {
+            const project = tool.find((word) => word.endsWith("tsconfig.json")) ?? "";
+            return Effect.succeed({
+              output: [
+                `${project}(3,15): error TS6046: Argument for '--target' option must be: 'es5', 'es6'.`,
+                `${project.replace("tsconfig.json", "canary.ts")}(1,14): error TS2322: Type 'number' is not assignable to type 'string'.`,
+                "",
+              ].join("\n"),
+              exitCode: 2,
+            });
+          },
+        });
+        const outcome = yield* run(repo, ["dts", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "tsrs exited 2 on the config rk gave it: TS6046 Argument for '--target' option must be: 'es5', 'es6'. Update it, or change",
+        );
+      }),
     );
   });
 
@@ -7497,7 +7504,7 @@ layer(NodeServices.layer)((it) => {
     );
 
     /** What links the Package skills of the Repo's dependencies into it. */
-    const SYNC_SKILLS = "vpx skills sync -y";
+    const SYNC_SKILLS = "vpx skills sync -y -r";
 
     it.effect.each([{ flags: [] }, { flags: ["--dry-run"] }])(
       "init $flags suggests syncing skills when camocado-repokit isn't in the Repo",
@@ -7777,6 +7784,70 @@ layer(NodeServices.layer)((it) => {
           const real = yield* onDisk.run(args);
           expect(problemsIn(real.stderr)).toHaveLength(1);
           expect((yield* run(repo, args)).stderr).toBe(real.stderr);
+        }),
+      );
+
+      it.effect("leaves nothing in a package whose own config emits, and lets it", () =>
+        Effect.gen(function* () {
+          const example = " * ```ts\n * const name = 1\n * ```";
+          const { at, fs, run } = yield* withExamples({
+            "packages/a/package.json": greeting["packages/a/package.json"],
+            "packages/a/tsconfig.json": JSON.stringify({
+              compilerOptions: {
+                strict: true,
+                composite: true,
+                rootDir: "src",
+                outDir: "dist",
+                // Under these, a file with no import or export is a script, whose names are global.
+                module: "esnext",
+                moduleResolution: "bundler",
+                types: [],
+              },
+              include: ["src"],
+            }),
+            "packages/a/src/A.ts": `/**\n${example}\n *\n${example}\n */\nexport const a = 1;\n`,
+          });
+          const outcome = yield* run(["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
+          expect((yield* fs.readDirectory(at("packages/a"))).toSorted()).toEqual([
+            "package.json",
+            "src",
+            "tsconfig.json",
+          ]);
+        }),
+      );
+
+      it.effect("lists a warning effect-tsgo fails on, as it does an error", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const code = [
+            "/**",
+            " * ```ts",
+            ' * import * as Effect from "effect/Effect"',
+            ' * const failing = Effect.fail(new Error("x"))',
+            " * ```",
+            " */",
+            "export const a = 1;",
+            "",
+          ].join("\n");
+          const { at, fs, run } = yield* withExamples({
+            ...greeting,
+            "packages/a/tsconfig.json": greeting["packages/a/tsconfig.json"].replace(
+              '"strict"',
+              '"plugins":[{"name":"@effect/language-service"}],"strict"',
+            ),
+            "packages/a/src/Greeter.ts": code,
+            "packages/a/src/deep/internal/Util.ts": "",
+          });
+          yield* fs.makeDirectory(at("packages/a/node_modules"));
+          yield* fs.symlink(
+            path.resolve(import.meta.dirname, "../node_modules/effect"),
+            at("packages/a/node_modules/effect"),
+          );
+          const outcome = yield* run(["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
+          expect(outcome.code).toBe(1);
+          expect(errorsIn(outcome.stderr)).toEqual(["packages/a/src/Greeter.ts:4 TS377023"]);
         }),
       );
 

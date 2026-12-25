@@ -604,6 +604,8 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     exitCode: Schema.Int,
     /** The check that ran it. */
     check: Schema.Literals(["jsdoc check", "dts check"]),
+    /** What it says is wrong with the config rk gave it, each error's code and message. */
+    errors: Schema.Array(Schema.String),
   },
 ) {
   readonly [TypeId] = TypeId;
@@ -614,7 +616,9 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
       this.check === "jsdoc check"
         ? `pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
         : `change the Repo's with "tsCompiler" in ${Settings.FILE}`;
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found. See whether it runs, with vp exec ${this.compiler} --version, or ${fix}`;
+    return this.errors.length === 0
+      ? `${this.compiler} exited ${this.exitCode} without reporting an error it found. See whether it runs, with vp exec ${this.compiler} --version, or ${fix}`
+      : `${this.compiler} exited ${this.exitCode} on the config rk gave it: ${this.errors.join(" ")} Update it, or ${fix}`;
   }
 
   override get [CliError.userMessage]() {

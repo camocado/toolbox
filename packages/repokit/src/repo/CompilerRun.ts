@@ -45,12 +45,13 @@ export const asFinding = (options: {
   };
 };
 
-const located = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
-const unlocated = /^error (TS\d+): (.*)$/;
+const located = /^(.+)\((\d+),(\d+)\): (?:error|warning) (TS\d+): (.*)$/;
+const unlocated = /^(?:error|warning) (TS\d+): (.*)$/;
 
 /**
  * The errors in `output`, the compiler's report under `--pretty false`, in
- * its order. One naming no file is put on `project`.
+ * its order, and the warnings, on which effect-tsgo fails too. One naming no
+ * file is put on `project`.
  *
  * @internal
  */
@@ -158,10 +159,18 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
     "--pretty",
     "false",
   ]);
-  const errors = yield* errorsIn({ output, root, project });
+  // What a compiler that passes says besides is no error.
+  const errors = exitCode === 0 ? [] : yield* errorsIn({ output, root, project });
   const report: Report = { folder, project, exitCode, errors };
   if (failed(report)) {
-    return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode, check });
+    return yield* RepoError.CompilerFailed.make({
+      compiler: compiler.join(" "),
+      exitCode,
+      check,
+      errors: errors
+        .filter((error) => error.path === project)
+        .map(({ code, message }) => `${code} ${message}`),
+    });
   }
   return report;
 }, Effect.scoped);

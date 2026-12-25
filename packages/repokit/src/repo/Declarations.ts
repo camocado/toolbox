@@ -157,8 +157,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
     },
     // Nothing we can read, or an error in the config we wrote, is a failure of the tool.
     failed: (run) =>
-      !sawCanary(run) &&
-      (run.errors.length === 0 || run.errors.some((error) => error.path === run.project)),
+      run.errors.length === 0 || run.errors.some((error) => error.path === run.project),
   });
   if (!sawCanary(report)) {
     return { ...checked, failures: [], stopped: report.errors } satisfies Checked;

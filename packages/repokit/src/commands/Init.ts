@@ -34,7 +34,7 @@ const INIT = "init";
 const REPOKIT_SKILL = "camocado-repokit";
 
 /** Links the Package skills of the Repo's dependencies into it: a person's to run (ADR-0010). */
-const SYNC_SKILLS = "vpx skills sync -y";
+const SYNC_SKILLS = "vpx skills sync -y -r";
 
 const settingFlags = SettingFlags.make("prompts when omitted");
 /** In the order they are asked, which a refusal names them in. */
@@ -52,46 +52,35 @@ const keeping =
     );
 
 /**
- * One setting: the one given, or else the answer to a question starting at the
+ * One scope: the one given, or else the answer to a question starting at the
  * current one, or at the one found before there is any. When nobody can
  * answer, the current one stays; one only found isn't taken, since nobody
  * confirmed it. A lookup that fails only costs the suggestion.
  */
-const ask = Effect.fnUntraced(function* <A, DE extends Error, E, R>(
+const askScope = Effect.fnUntraced(function* <E, R>(
   options: Pick<Ask.StringOptions, "param" | "provided" | "message"> & {
-    readonly current: A | undefined;
-    readonly found: Effect.Effect<Option.Option<A>, E, R>;
-    readonly decode: (input: string) => Effect.Effect<A, DE>;
-    readonly show: (value: A) => string;
+    readonly current: Settings.Scope | undefined;
+    readonly found: Effect.Effect<Option.Option<Settings.Scope>, E, R>;
   },
 ) {
-  const { current, found, decode, show, ...question } = options;
+  const { current, found, ...question } = options;
   const start =
     current ??
     (Option.isSome(question.provided)
       ? undefined
       : yield* found.pipe(
-          Effect.orElseSucceed(() => Option.none<A>()),
+          Effect.orElseSucceed(() => Option.none<Settings.Scope>()),
           Effect.map(Option.getOrUndefined),
         ));
-  const shown = start === undefined ? undefined : show(start);
   return yield* Ask.String({
     ...question,
-    ...(shown === undefined ? {} : { default: shown }),
+    ...(start === undefined ? {} : { default: start }),
     validate: (value) =>
-      decode(value).pipe(
+      Model.decodeScope(value).pipe(
         Effect.as(value),
         Effect.mapError((error) => error.message),
       ),
-  }).pipe(
-    Effect.flatMap((answer) =>
-      // Kept as it was: a compiler argument with a space in it wouldn't decode back.
-      start !== undefined && answer === shown && Option.isNone(question.provided)
-        ? Effect.succeed(start)
-        : decode(answer),
-    ),
-    keeping(current),
-  );
+  }).pipe(Effect.flatMap(Model.decodeScope), keeping(current));
 });
 
 /**
@@ -151,7 +140,7 @@ const advice = Effect.fnUntraced(function* () {
   }
   const { style, tag } = yield* PlanOutput.show;
   return [
-    `${tag("next", "info")} to give agents the skills of @camocado/* packages, for the versions installed, link them in: ${style.code(SYNC_SKILLS)}, with -r in a monorepo`,
+    `${tag("next", "info")} to give agents the skills of @camocado/* packages, for the versions installed, link them in: ${style.code(SYNC_SKILLS)}`,
   ];
 });
 
@@ -175,17 +164,14 @@ export const init = Command.make(
       const current = yield* SettingsFile.readPartial(root);
       // First, so a Repo that lists no compiler fails before any question.
       const compiler = yield* compilerSettings(current);
-      const scope = { decode: Model.decodeScope, show: (value: Settings.Scope) => value };
-      const privateScope = yield* ask({
-        ...scope,
+      const privateScope = yield* askScope({
         provided: options.privateScope,
         param: flags.privateScope,
         message: "Private scope, for packages used only in this repo?",
         current: current.privateScope,
         found: Effect.map(Packages.scopesInUse, (scopes) => scopes.private),
       });
-      const publicScope = yield* ask({
-        ...scope,
+      const publicScope = yield* askScope({
         provided: options.publicScope,
         param: flags.publicScope,
         message: "Public scope, for packages published to npm?",

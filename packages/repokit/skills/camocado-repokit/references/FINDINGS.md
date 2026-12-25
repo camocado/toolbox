@@ -83,7 +83,7 @@ It reads the `.d.ts` files each public Library's build left in `dist/`, so fix t
 
 ## From `jsdoc`
 
-- **A compiler error, with its code**: the location is the line of the example in the doc comment. Fix the example, or the code when the example was right.
+- **A compiler error, with its code**, or a warning effect-tsgo fails on: the location is the line of the example in the doc comment. Fix the example, or the code when the example was right.
 - **An example that can't find its own package's module**: build, then check again.
 - **An example that isn't meant to compile**: open its fence with `ts skip-check` in place of `ts`. Keep that for a fragment, never for an example that broke.
 - **A tool `isn't in node_modules/.bin`**: install first. When it is still missing, add the package named to the root, or change the setting if the Repo no longer uses that compiler.

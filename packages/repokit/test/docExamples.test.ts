@@ -140,6 +140,16 @@ layer(Path.layer)("atSource, over what the compiler printed", (it) => {
     }),
   );
 
+  it.effect("puts an error in the config rk wrote at the start of the package's own", () =>
+    Effect.gen(function* () {
+      const output =
+        ".rk-docs-x/tsconfig.json(3,5): error TS5095: Option 'bundler' can only be used";
+      expect(yield* failures(output)).toMatchObject([
+        { path: "/repo/pkg/tsconfig.json", line: 1, column: 1, code: "TS5095" },
+      ]);
+    }),
+  );
+
   it.effect("puts an error with no file on the package's config", () =>
     Effect.gen(function* () {
       expect(yield* failures("error TS5083: Cannot read file '/repo/pkg/tsconfig.json'.")).toEqual([
