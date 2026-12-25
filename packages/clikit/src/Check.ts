@@ -290,17 +290,17 @@ export const failOnFindings = Effect.fn("Check.failOnFindings")(function* <A ext
   if (findings.length === 0) {
     return result;
   }
-  const { command, toFix: fixCommand } = yield* commands;
+  const { command, toFix: commandToFix } = yield* commands;
   if (toFix.length === 0) {
     if (dryRun === false) {
       yield* printFixed({ changes, reported });
     }
     return yield* CliKitError.CheckFailed.make({ findings, command });
   }
-  if (fixCommand === undefined) {
-    return yield* Effect.die(
-      new Error(`${command} found something fixable, but doesn't declare --${FIX}`),
-    );
-  }
-  return yield* CliKitError.CheckFailed.make({ findings, command, fixCommand });
+  return yield* Option.match(commandToFix, {
+    onNone: () =>
+      Effect.die(new Error(`${command} found something fixable, but doesn't declare --${FIX}`)),
+    onSome: (fixCommand) =>
+      Effect.fail(CliKitError.CheckFailed.make({ findings, command, fixCommand })),
+  });
 });
