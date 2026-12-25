@@ -5,6 +5,7 @@
  * packages reach; public packages publish the field empty.
  */
 import type * as Schema from "effect/Schema";
+import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import { isObject } from "./json.ts";
 
 /** @internal */
@@ -18,8 +19,8 @@ export const SOURCE_TARGET = "./src/*.ts";
  *
  * @internal
  */
-export const hasSourceImports = ({ imports }: Schema.JsonObject) =>
-  isObject(imports) && SOURCE_PATTERN in imports;
+export const hasSourceImports = ({ imports = {} }: PackageJson.PackageJson) =>
+  SOURCE_PATTERN in imports;
 
 /**
  * A manifest with `#src/*` in its `imports`, keeping every other key where it

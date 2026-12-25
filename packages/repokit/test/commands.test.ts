@@ -3170,6 +3170,21 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
+    it.effect("fails on a manifest with a malformed publishConfig, naming the file and field", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { publishConfig: "x" }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("packages/foo/package.json is not a valid manifest");
+        expect(outcome.stderr).toContain('at ["publishConfig"]');
+      }),
+    );
+
     it.effect("fails on catalogs pnpm couldn't read, naming the file", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
@@ -3460,6 +3475,16 @@ layer(NodeServices.layer)((it) => {
         {
           shape: "conditions, which are .",
           json: { bin: BIN, exports: { import: "./src/index.ts" }, imports: IMPORTS },
+          problem: "has a bin (c) and exports more than ./package.json (.)",
+        },
+        {
+          shape: "exports that are empty, shown as .",
+          json: { bin: BIN, exports: {}, imports: IMPORTS },
+          problem: "has a bin (c) and exports more than ./package.json (.)",
+        },
+        {
+          shape: "exports that are null, shown as .",
+          json: { bin: BIN, exports: null, imports: IMPORTS },
           problem: "has a bin (c) and exports more than ./package.json (.)",
         },
         {

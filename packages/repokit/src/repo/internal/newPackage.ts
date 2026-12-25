@@ -7,11 +7,11 @@
  * `./internal/*` or a public package's build: its rules write that, so there is
  * one copy of each.
  */
-import type { OmitIndexSignature, PackageJson, TsConfigJson } from "type-fest";
+import type * as TypeFest from "type-fest";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Model from "../Model.ts";
 import * as CliBuild from "./cliBuild.ts";
 import * as Fragments from "./fragments.ts";
-import * as Packages from "../Packages.ts";
 
 /** What every new package is developed with. */
 const devDependencies = {
@@ -32,7 +32,9 @@ interface ManifestOptions {
 
 /** What a kind's config has beside what every new package's has. */
 interface KindConfig {
-  readonly manifest: (options: ManifestOptions) => OmitIndexSignature<PackageJson>;
+  readonly manifest: (
+    options: ManifestOptions,
+  ) => TypeFest.OmitIndexSignature<TypeFest.PackageJson>;
   /** What its `tsconfig.json` covers beside `src/` and `test/`. */
   readonly include: ReadonlyArray<string>;
 }
@@ -56,7 +58,7 @@ const kinds = {
   cli: {
     // Everything in devDependencies, private or public, so it is ready to bundle.
     manifest: ({ name, clikit }) => ({
-      bin: { [Packages.splitName(name).unscoped]: `./${CliBuild.ENTRY}` },
+      bin: { [PackageJson.splitName(name).unscoped]: `./${CliBuild.ENTRY}` },
       exports: CliBuild.MANIFEST_ONLY,
       devDependencies: { [CliBuild.CLIKIT]: clikit, ...devDependencies },
     }),
@@ -91,7 +93,7 @@ export const tsConfig = (options: { readonly base: string; readonly kind: Model.
     extends: options.base,
     include: ["src/**/*.ts", "test/**/*.ts", "test/**/*.json", ...kinds[options.kind].include],
     compilerOptions: { types: [Fragments.runtime.types.ambient] },
-  }) satisfies TsConfigJson & { readonly $schema: string };
+  }) satisfies TypeFest.TsConfigJson & { readonly $schema: string };
 
 /**
  * The README of the new package `name`: its heading, and a hint to its author

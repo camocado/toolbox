@@ -14,16 +14,12 @@ import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
 import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
-import * as Manifest from "./Manifest.ts";
-import type * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 
 /** One of the Repo's packages, or its root. */
-export interface Member extends Omit<Repo.Package, "manifest"> {
+export interface Member extends Repo.Package {
   /** Whether it is the repo root or a package. */
   readonly kind: "root" | "package";
-  /** The fields of `json` repokit reads. */
-  readonly manifest: Manifest.Manifest;
   /** Whether it has a `tsconfig.build.json`. */
   readonly hasBuildConfig: boolean;
 }
@@ -32,7 +28,6 @@ export interface Member extends Omit<Repo.Package, "manifest"> {
  * Failures reading the Repo.
  */
 export type LoadError =
-  | RepoError.InvalidManifest
   | CliKitError.ProcessFailed
   | PackageJson.InvalidPackageJson
   | PackageManager.InvalidWorkspace
@@ -72,12 +67,11 @@ export const make = Effect.gen(function* () {
   const { root } = repo;
 
   const memberOf = Effect.fnUntraced(function* (one: Repo.Package) {
-    const { dir, json } = one;
+    const { dir } = one;
     const draft = yield* Draft.Draft;
     return {
       ...one,
       kind: dir.absolute === root ? "root" : "package",
-      manifest: yield* Manifest.decode({ json, path: path.join(dir.absolute, "package.json") }),
       hasBuildConfig: yield* draft.exists(path.join(dir.absolute, BUILD_CONFIG)),
     } satisfies Member;
   });
