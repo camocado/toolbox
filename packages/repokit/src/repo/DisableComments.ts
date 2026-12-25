@@ -102,6 +102,6 @@ export const check = Effect.fn("DisableComments.check")(function* () {
     }),
     { concurrency: 16 },
   );
-  yield* Effect.forEach(found.flat(), findings.report, { concurrency: 1, discard: true });
+  yield* Findings.reportAll(found.flat());
   return { checked: files.length } satisfies Checked;
 });

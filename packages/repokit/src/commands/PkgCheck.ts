@@ -6,7 +6,7 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Output from "@camocado/clikit/Output";
-import * as Plan from "../repo/Plan.ts";
+import * as PackageRules from "../repo/PackageRules.ts";
 import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Options from "./internal/options.ts";
@@ -17,7 +17,7 @@ import * as Passed from "./internal/passed.ts";
  */
 export const text = Effect.fnUntraced(function* (
   result: Draft.Committed,
-  { packages }: Plan.Checked,
+  { packages }: PackageRules.Checked,
 ) {
   return [
     ...(yield* Draft.outputText(result)),
@@ -31,10 +31,10 @@ export const text = Effect.fnUntraced(function* (
 });
 
 /**
- * `Plan.check` over the Repo as the run has left it, with the tools that follow
- * its fixes queued to run once the Draft is committed.
+ * `PackageRules.check` over the Repo as the run has left it, with the tools that
+ * follow its fixes queued to run once the Draft is committed.
  */
-export const checkPackages = PlanTools.queueAfter(Plan.check(), {
+export const checkPackages = PlanTools.queueAfter(PackageRules.check(), {
   install: true,
   relinks: ({ relinks }) => relinks,
 });

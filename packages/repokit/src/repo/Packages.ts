@@ -220,11 +220,11 @@ const packagesIn = Effect.fnUntraced(function* (options: {
   const { among, visibilityOf } = options;
   const repo = yield* current;
   return among(repo)
-    .flatMap((member) => {
-      const one = listed(member);
-      if (one === undefined) return [];
-      return [visibilityOf === undefined ? one : { ...one, visibility: visibilityOf(member) }];
-    })
+    .flatMap((member) =>
+      Option.toArray(listed(member)).map((one) =>
+        visibilityOf === undefined ? one : { ...one, visibility: visibilityOf(member) },
+      ),
+    )
     .sort((a, b) => a.packageName.localeCompare(b.packageName));
 });
 
@@ -254,8 +254,8 @@ export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(re
  * A member as a person picks it, by its `package.json` name; none for a
  * member without one, which can't be named.
  */
-export const listed = ({ manifest, dir }: Members.Member): Model.ListedPackage | undefined =>
-  manifest.name === undefined ? undefined : { packageName: manifest.name, dir };
+export const listed = ({ manifest, dir }: Members.Member): Option.Option<Model.ListedPackage> =>
+  Option.map(Option.fromUndefinedOr(manifest.name), (packageName) => ({ packageName, dir }));
 
 /**
  * The package of `among` whose `package.json` name is `input`. Fails with
@@ -282,10 +282,7 @@ export const find = (options: {
           where: options.where,
           available: among
             .filter(isAvailable)
-            .flatMap((member) => {
-              const one = listed(member);
-              return one === undefined ? [] : [Model.showListed(one)];
-            })
+            .flatMap((member) => Option.toArray(listed(member)).map(Model.showListed))
             .sort(),
         }),
       );

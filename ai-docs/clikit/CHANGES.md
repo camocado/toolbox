@@ -18,6 +18,7 @@ A command changes files through the Draft, never by writing them itself ([ADR-00
 A check changes nothing and fails listing what it found; `--fix` has it fix what it can. The handler is the same for both and never reads the flag: the example is `Check.ts`'s, and `Findings.ts` has the rules' side.
 
 - **The fix is the check.** `findings.fix` runs a rule's fix against the Draft and reports each file that changes, so no separate condition can disagree with it. Only `findings.fix` gives an automatic Finding, so passing one to `findings.report` doesn't compile.
+- **`keepFile` and `reportAll` are functions over the service**, as `Json.edit` is over the Draft, so `Findings.Service` holds only what `Findings.make` builds. A helper rules share goes beside them, and one with a convention in it stays in the CLI.
 - **Two mistakes in a rule are defects**, caught before anything is written: changing a file outside a fix, and a fix whose file ends up as it was because another rule put it back (`internal/draftWatch.ts`).
 - **A checking command takes no `--dry-run`**: its Findings already name each file `--fix` would write.
 - **A check that changes no files**, such as repokit's `jsdoc check`, returns a Result of its own, takes neither `Check.flag` nor `Check.provide`, and fails only on what it reported.

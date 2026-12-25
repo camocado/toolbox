@@ -9,9 +9,12 @@
  */
 import type * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import repokitManifest from "../../../package.json" with { type: "json" };
+import type * as Members from "../Members.ts";
 import * as Fragments from "./fragments.ts";
 import { isObject } from "./json.ts";
 import * as PublishFields from "./publishFields.ts";
+import { specifierFor } from "./repoDependencies.ts";
 
 /**
  * The build template of the stub.
@@ -96,6 +99,18 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
  * @internal
  */
 export const CLIKIT = "@camocado/clikit";
+
+/**
+ * The specifier a CLI lists CliKit at: the Repo's own CliKit when it is a
+ * package of the Repo, else rk's version, which every Public package shares
+ * (ADR-0003), so the CliKit rk is built on.
+ *
+ * @internal
+ */
+export const clikitSpecifier = (members: ReadonlyArray<Members.Member>) =>
+  members.some((member) => member.manifest.name === CLIKIT)
+    ? specifierFor("devDependencies")
+    : `^${repokitManifest.version}`;
 
 /**
  * Whether a manifest's devDependencies list CliKit, where a CLI lists what its

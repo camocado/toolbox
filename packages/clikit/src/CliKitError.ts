@@ -17,9 +17,9 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as Param from "effect/cli/Param";
-import * as Findings from "./Findings.ts";
 import { labels } from "./internal/checkNames.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
+import * as FindingSchemas from "./internal/findingSchemas.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 
@@ -211,7 +211,7 @@ export class ProcessExited extends Schema.TaggedError<ProcessExited>(`${TypeId}/
 }
 
 /** What to print under a Finding's problem about its fix, a line each. */
-const fixLines = Findings.Fix.match({
+const fixLines = FindingSchemas.Fix.match({
   Automatic: ({ lines }) => lines,
   Manual: ({ advice }) => [advice],
   Unknown: () => [],
@@ -255,7 +255,7 @@ export class CheckFailed extends Schema.TaggedError<CheckFailed>(`${TypeId}/Chec
   "CheckFailed",
   {
     /** Every Finding left, the fixable ones first. */
-    findings: Schema.Array(Findings.Finding),
+    findings: Schema.Array(FindingSchemas.Finding),
     /** The command that checked, by its path, such as `rk pkg check`. */
     command: Schema.String,
     /** The whole command that fixes the fixable Findings, when there are any. */
@@ -266,7 +266,9 @@ export class CheckFailed extends Schema.TaggedError<CheckFailed>(`${TypeId}/Chec
 
   override get message() {
     const count = this.findings.length;
-    const fixable = this.findings.filter(({ fix }) => Findings.Fix.guards.Automatic(fix)).length;
+    const fixable = this.findings.filter(({ fix }) =>
+      FindingSchemas.Fix.guards.Automatic(fix),
+    ).length;
     const label = labels(this.findings.flatMap(({ check }) => check ?? []));
     const fix = this.fixCommand === undefined ? "" : `, ${fixable} fixable with ${this.fixCommand}`;
     return [

@@ -5,7 +5,7 @@ CliKit is the base a CLI on Effect's `effect/cli` is built on. Effect parses the
 - **A run mode for every command.** `--json` prints the Result as one JSON value on stdout. `--no-input` never prompts: a missing answer fails, naming the flag to pass. Agents and CI can then run the CLI as people do.
 - **Questions that work with `--no-input`.** `Ask` asks for a flag or argument only when it wasn't given, and only when someone can answer.
 - **A Draft of file changes.** A command changes files through the `Draft`, which holds every change until it commits, so `--dry-run` shows the same changes a real run would make. `Json.edit` changes a JSON file and keeps its comments and layout.
-- **Checks.** A command that checks changes nothing and fails listing every Finding. `--fix` fixes what it can.
+- **Checks.** A command that checks changes nothing and fails listing every Finding. `--fix` fixes what it can. A rule gives `Findings` a fix, one thing it found or a list of them, and `Findings.keepFile` holds a file to the text it should have.
 - **Output that reads the same anywhere.** Results are styled by meaning, with no colour in a pipe or JSON. Paths are shown relative to the CLI's root. Errors are Effect's, with plain-text messages.
 
 Use it for a CLI on Effect that changes files, or that people and agents both run. A CLI that only parses its flags and prints needs `effect/cli` alone.

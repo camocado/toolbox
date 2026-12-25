@@ -6,7 +6,10 @@
  * `@effect/vitest` is given another, built on Vite itself, and a test that
  * shares a layer fails reading `config` of undefined.
  */
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import { isObject } from "./json.ts";
@@ -45,22 +48,27 @@ export const check = Effect.gen(function* () {
   const catalogs = (yield* members.catalogs).entries;
   const root = all.find(({ kind }) => kind === "root");
   const ofRoot = (name: string) =>
-    ["dependencies", "devDependencies", "optionalDependencies"]
-      .map((field) => root?.json[field])
-      .flatMap((listed) => (isObject(listed) ? [listed[name]] : []))
-      .find((specifier) => typeof specifier === "string");
+    Array.findFirst(
+      ["dependencies", "devDependencies", "optionalDependencies"]
+        .map((field) => root?.json[field])
+        .flatMap((listed) => (isObject(listed) ? [listed[name]] : [])),
+      Predicate.isString,
+    );
   /** What `specifier` comes to once the root's dependency or the catalog it names is read. */
-  const followed = (specifier: string): string | undefined => {
-    const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
-    return own !== undefined && own.startsWith("catalog:")
-      ? catalogs[own.slice("catalog:".length) || "default"]?.["vite"]
-      : own;
-  };
-  const isCore = EVERY_VITE.some((key) => {
-    const specifier = entries[key];
-    const target = specifier === undefined ? undefined : followed(specifier);
-    return target === `npm:${CORE}` || target?.startsWith(`npm:${CORE}@`);
-  });
+  const followed = (specifier: string): Option.Option<string> =>
+    Option.flatMap(
+      specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : Option.some(specifier),
+      (own) =>
+        own.startsWith("catalog:")
+          ? Option.fromUndefinedOr(catalogs[own.slice("catalog:".length) || "default"]?.["vite"])
+          : Option.some(own),
+    );
+  const isCore = EVERY_VITE.some((key) =>
+    Option.fromUndefinedOr(entries[key]).pipe(
+      Option.flatMap(followed),
+      Option.exists((target) => target === `npm:${CORE}` || target.startsWith(`npm:${CORE}@`)),
+    ),
+  );
   if (!isCore) {
     yield* findings.report({
       location: file,

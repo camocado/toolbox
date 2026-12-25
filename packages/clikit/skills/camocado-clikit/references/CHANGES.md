@@ -32,6 +32,8 @@ A Check has one handler, with and without `--fix`. Declare `Check.flag` as `fix`
 
 - **The fix is the condition.** Give `findings.fix` the change that would put things right, and run it every time: there is a Finding when it changes a file, and none when it doesn't. Testing for the problem apart from the fix lets the two come to disagree.
 - **`findings.report` is for what `--fix` can't decide.** Say what to do with `Findings.manual`, or give `Findings.unknown` when the Check can't tell.
+- **A Rule that can find several things, or none, gives `Findings.reportAll` the list.**
+- **`Findings.keepFile` is the fix for a file whose whole text the Check decides**, such as a license copied into each package. It takes a problem for a file that is missing and one for a file that differs. For part of a file, give `findings.fix` an edit.
 - **A problem says only what is wrong.** What to do goes in the fix.
 - **Leave `fix` to `Check.provide`**: the handler does the same with and without it, since a run without it is a dry run.
 - **Give it no `--dry-run`**: without `--fix`, it already shows what `--fix` would do.

@@ -8,7 +8,7 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
-import type * as CompilerRun from "../repo/CompilerRun.ts";
+import * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Declarations from "../repo/Declarations.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
@@ -57,7 +57,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: DtsCheckResult) {
  * nothing.
  */
 export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(function* () {
-  const findings = yield* Findings.Findings;
   const { tsCompiler } = yield* Settings.Current;
   if (yield* MissingTools.report([TsCompiler.compiler(tsCompiler)])) {
     return DtsCheckResult.make({ checked: 0, packages: [] });
@@ -65,46 +64,31 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
   const { packages, unbuilt, failures, stopped } = yield* Declarations.check({
     compiler: [tsCompiler],
   });
-  yield* Effect.forEach(
-    unbuilt,
-    (location) =>
-      findings.report({
-        location,
-        problem: "has no declarations in dist/ to check",
-        fix: Findings.manual("build the package, then check again"),
+  yield* Findings.reportAll([
+    ...unbuilt.map((location) => ({
+      location,
+      problem: "has no declarations in dist/ to check",
+      fix: Findings.manual("build the package, then check again"),
+    })),
+    ...stopped.map((error) =>
+      CompilerRun.asFinding({
+        error,
+        fix: Findings.manual("the compiler checks nothing until this is fixed"),
       }),
-    { concurrency: 1, discard: true },
-  );
-  const reportError = (
-    { path, line, column, code, message }: CompilerRun.CompilerError,
-    fix: ReturnType<typeof Findings.manual> | typeof Findings.unknown,
-  ) =>
-    findings.report({
-      location: `${path}:${line}:${column}`,
-      problem: `${code} ${message}`,
-      fix,
-    });
-  yield* Effect.forEach(
-    stopped,
-    (error) =>
-      reportError(error, Findings.manual("the compiler checks nothing until this is fixed")),
-    { concurrency: 1, discard: true },
-  );
-  yield* Effect.forEach(
-    failures,
-    (failure) =>
-      reportError(
-        failure,
-        Option.match(Declarations.leftOut(failure), {
+    ),
+    ...failures.map((error) =>
+      CompilerRun.asFinding({
+        error,
+        fix: Option.match(Declarations.leftOut(error), {
           onNone: () => Findings.unknown,
           onSome: (name) =>
             Findings.manual(
               `likely because ${name} is marked @internal, so the build left it out: make ${name} public, or keep it out of the public declaration, then build again`,
             ),
         }),
-      ),
-    { concurrency: 1, discard: true },
-  );
+      }),
+    ),
+  ]);
   const checked = packages.reduce((sum, one) => sum + one.declarations, 0);
   return DtsCheckResult.make({ checked, packages });
 });
