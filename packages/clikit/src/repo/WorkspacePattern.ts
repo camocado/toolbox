@@ -93,6 +93,46 @@ export const matches = (options: {
   return Option.isNone(excluded(pattern)) && Glob.match(Glob.make(trimmed(pattern)), dir.relative);
 };
 
+/**
+ * The first of `patterns` that keeps a package in `dir` out of the Repo, as it
+ * is written; none when none does.
+ *
+ * **Details**
+ *
+ * It keeps the package out whatever other patterns match it, and wherever in
+ * the list it is, as pnpm has it.
+ *
+ * **Example** (A new package the Repo would leave out)
+ *
+ * ```ts
+ * import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern"
+ *
+ * const patterns = ["packages/*", "!packages/old-*"]
+ * const pattern = WorkspacePattern.excluding({ patterns, dir: { relative: "packages/old-api" } })
+ * // => Option.some("!packages/old-*")
+ * ```
+ *
+ * @category getters
+ * @since 1.0.0
+ */
+export const excluding = (options: {
+  /** The patterns, as the Repo writes them. */
+  readonly patterns: ReadonlyArray<string>;
+  /** The folder, by its path from the root: a package's `dir` does. */
+  readonly dir: { readonly relative: string };
+}): Option.Option<string> =>
+  Array.findFirst(options.patterns, (written) =>
+    Option.exists(excluded(written), (pattern) => matches({ pattern, dir: options.dir })),
+  );
+
+/** Each pattern that one with braces, such as `{apps,libs}/*`, stands for. */
+const withoutBraces = (pattern: string): ReadonlyArray<string> => {
+  const [braces, inside] = /\{([^{}]*,[^{}]*)\}/.exec(pattern) ?? [];
+  return braces === undefined || inside === undefined
+    ? [pattern]
+    : inside.split(",").flatMap((one) => withoutBraces(pattern.replace(braces, () => one)));
+};
+
 /** What makes a segment anything but one folder's name. */
 const GLOB = /[*?[{(]/;
 
@@ -107,14 +147,14 @@ const ANY_NAME = /^(\*|\*\*|\*\*\/\*)$/;
  * **Details**
  *
  * Only a pattern that is a plain folder and then `*`, `**` or `**\/*`, such as
- * `packages/*`, gives one. `packages/widget` has no place for another package,
- * `packages/ui-*` takes only some names, and `packages/*\/*` doesn't say which
- * group.
+ * `packages/*`, gives one, and `{apps,packages}/*` gives both. `packages/widget`
+ * has no place for another package, `packages/ui-*` takes only some names, and
+ * `packages/*\/*` doesn't say which group.
  *
  * **Gotchas**
  *
- * A pattern that excludes is passed over, and takes no folder out: a package in
- * one of these may still be one it keeps out.
+ * A pattern that excludes takes no folder out, since it may keep out only some
+ * names: once the package has one, ask `excluding`.
  *
  * **Example** (Where to create a package)
  *
@@ -134,7 +174,7 @@ const ANY_NAME = /^(\*|\*\*|\*\*\/\*)$/;
  */
 export const newPackageDirs = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
   ...new Set(
-    patterns.flatMap((pattern) => {
+    patterns.flatMap(withoutBraces).flatMap((pattern) => {
       if (Option.isSome(excluded(pattern))) return [];
       const [dir, rest] = Array.span(trimmed(pattern).split("/"), (segment) => !GLOB.test(segment));
       if (!ANY_NAME.test(rest.join("/"))) return [];

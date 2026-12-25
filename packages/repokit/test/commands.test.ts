@@ -2196,6 +2196,7 @@ layer(NodeServices.layer)((it) => {
       { patterns: ["packages/*", "packages/**"], created: "packages/widget" },
       // Outside packages/, or with no one place for a package, a pattern gives none.
       { patterns: ["lib/*", "apps/*", "packages/*/*", "packages/*"], created: "packages/widget" },
+      { patterns: ["{apps,packages}/*"], created: "packages/widget" },
     ])("with $patterns creates $created, asking nobody", ({ patterns, created }) =>
       Effect.gen(function* () {
         const { exists, repo } = yield* having(...patterns);
@@ -2240,6 +2241,46 @@ layer(NodeServices.layer)((it) => {
         const dir = ["--dir", "./packages/tooling/"];
         expect((yield* run(repo, [...args, ...dir])).code).toBe(0);
         expect(yield* exists("/repo/packages/tooling/widget/package.json")).toBe(true);
+      }),
+    );
+
+    // pnpm lists a package in each, though none of these is offered.
+    it.effect.each([
+      { patterns: ["packages/**"] },
+      { patterns: ["packages/*/*"] },
+      { patterns: ["packages/*", "packages/{tooling,ui}/*"] },
+    ])("may be any that $patterns list a package in", ({ patterns }) =>
+      Effect.gen(function* () {
+        const { exists, repo } = yield* having(...patterns);
+        const outcome = yield* run(repo, [...args, "--dir", "packages/tooling"]);
+        expect(outcome.code).toBe(0);
+        expect(yield* exists("/repo/packages/tooling/widget/package.json")).toBe(true);
+      }),
+    );
+
+    it.effect.each([
+      { dir: "packages/ui", patterns: ["packages/*"] },
+      { dir: "packages/tooling", patterns: ["packages/**", "!packages/tooling/**"] },
+      { dir: "packages/../lib", patterns: ["packages/**", "lib/*"] },
+    ])("refuses $dir, which $patterns list no package in", ({ dir, patterns }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* having(...patterns);
+        const outcome = yield* run(repo, [...args, "--dir", dir]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`${dir} is not a folder a new package can go in`);
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("refuses a name a pattern keeps out of the Repo, and creates nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* having("packages/*", "!packages/wid*");
+        const outcome = yield* run(repo, args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  the Workspace pattern !packages/wid* keeps packages/widget out of the Repo: give the package another name or folder, or change the pattern",
+        );
+        expect(yield* commits).toEqual([]);
       }),
     );
 

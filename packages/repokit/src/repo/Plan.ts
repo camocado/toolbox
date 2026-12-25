@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
@@ -202,19 +203,24 @@ export interface CreateInput {
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
- * a name another package has, and one given in a scope other than the one its
+ * one a Workspace pattern keeps out of the Repo, a name another package has, and one given in a scope other than the one its
  * visibility gives it. With `link`, the root's manifest lists it too.
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { kind, starter, visibility, link } = input;
   const { name } = input.name;
   const draft = yield* Draft.Draft;
-  const { root } = yield* Members.Members;
+  const { root, dirOf, patterns } = yield* Members.Members;
   const path = yield* Path.Path;
   const packagePath = path.join(root, input.dir, name);
   // A directory that is not a package in the Repo still blocks it.
   if (yield* draft.exists(packagePath)) {
     return yield* RepoError.AlreadyExists.make({ dir: packagePath });
+  }
+  const dir = dirOf(packagePath);
+  const excluding = WorkspacePattern.excluding({ patterns: yield* patterns, dir });
+  if (Option.isSome(excluding)) {
+    return yield* RepoError.ExcludedDir.make({ dir: dir.relative, pattern: excluding.value });
   }
   const settings = yield* Settings.Current;
   const packageName = yield* Packages.fullName({ name: input.name, visibility, settings });

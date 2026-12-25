@@ -14,6 +14,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as DryRun from "@camocado/clikit/DryRun";
 import * as Output from "@camocado/clikit/Output";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
 import * as Packages from "../repo/Packages.ts";
@@ -164,7 +165,8 @@ export const init = Command.make(
   (options) =>
     Effect.gen(function* () {
       const { root, patterns } = yield* Members.Members;
-      if ((yield* patterns).length === 0) {
+      // One that excludes lists no package.
+      if ((yield* patterns).every((one) => Option.isSome(WorkspacePattern.excluded(one)))) {
         return yield* RepoError.NoWorkspacePatterns.make({
           root,
           initCommand: yield* initCommand,

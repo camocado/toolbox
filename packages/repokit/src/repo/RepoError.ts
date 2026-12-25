@@ -145,14 +145,39 @@ export class UnmanagedDir extends Schema.TaggedError<UnmanagedDir>(`${TypeId}/Un
   {
     /** The folder as it was given. */
     dir: Schema.String,
-    /** The folders a new package can go in, from the root. */
+    /** The folders offered for a new package, from the root. */
     available: Schema.Array(Schema.String),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.dir} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
+    const available =
+      this.available.length === 0 ? "" : `. Available: ${this.available.join(", ")}`;
+    return `${this.dir} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name${available}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A new package in a folder that a Workspace pattern keeps out of the Repo, so
+ * the package manager would never list it.
+ */
+export class ExcludedDir extends Schema.TaggedError<ExcludedDir>(`${TypeId}/ExcludedDir`)(
+  "ExcludedDir",
+  {
+    /** The package's folder, from the root. */
+    dir: Schema.String,
+    /** The pattern, as the Repo writes it. */
+    pattern: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `the Workspace pattern ${this.pattern} keeps ${this.dir} out of the Repo: give the package another name or folder, or change the pattern`;
   }
   override get [CliError.userMessage]() {
     return this.message;

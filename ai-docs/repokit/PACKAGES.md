@@ -4,7 +4,7 @@ What `pkg check` holds a package to depends on where it is and what kind it is. 
 
 ## Where a package is
 
-- **Managed packages** are those under `packages/`, at any depth. They come from the list pnpm gives, not a glob of rk's, so a group folder such as `packages/tooling/` needs its own Workspace pattern, which is the operator's to add. `pkg add` offers those of CliKit's `WorkspacePattern.newPackageDirs` that are under `packages/`, so only a pattern that is a plain folder and then `*`, `**` or `**/*` gives one.
+- **Managed packages** are those under `packages/`, at any depth. They come from the list pnpm gives, not a glob of rk's, so a group folder such as `packages/tooling/` needs a Workspace pattern that reaches it, which is the operator's to add: one of its own, or `packages/**`. `pkg add` offers those of CliKit's `WorkspacePattern.newPackageDirs` that are under `packages/`, so only a pattern that is a plain folder and then `*`, `**` or `**/*` gives one. `--dir` takes any folder under `packages/` a pattern reaches, offered or not. A name that a pattern such as `!packages/old-*` keeps out is refused, since pnpm would never list the package.
 - **Apps** are under `apps/`. rk checks that one is `private: true`, has no `exports`, and that nothing depends on it; `--fix` resolves none of these. It creates and removes no app.
 - **Anything else** is held only to a name of its own and to depending on no app. What only reads the Repo, such as `jsdoc check`, `ai-doc check`, `md check` and `lint check`, covers every package. `dts check` covers only the public Libraries under `packages/`, the ones that ship types.
 
