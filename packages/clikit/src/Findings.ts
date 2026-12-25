@@ -19,7 +19,7 @@ import type * as Schema from "effect/Schema";
 import * as Draft from "./Draft.ts";
 import { CheckName } from "./internal/checkNames.ts";
 import * as DraftWatch from "./internal/draftWatch.ts";
-import * as FindingSchemas from "./internal/finding.ts";
+import * as FindingSchemas from "./internal/findingSchemas.ts";
 import * as JsonEdits from "./internal/jsonEdits.ts";
 import * as JsonText from "./internal/jsonText.ts";
 

@@ -19,7 +19,7 @@ import * as CliError from "effect/cli/CliError";
 import * as Param from "effect/cli/Param";
 import { labels } from "./internal/checkNames.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
-import * as FindingSchemas from "./internal/finding.ts";
+import * as FindingSchemas from "./internal/findingSchemas.ts";
 
 const TypeId = "~@camocado/clikit/CliKitError";
 
