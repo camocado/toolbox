@@ -70,4 +70,21 @@ describe("WorkspacePattern", () => {
   ])("puts a new package for $patterns in $dirs", ({ patterns, dirs }) => {
     expect(WorkspacePattern.newPackageDirs(patterns)).toEqual(dirs);
   });
+
+  it.each([
+    { patterns: ["libs/*"], relative: "libs", takes: true },
+    { patterns: ["libs/*"], relative: "libs/ui", takes: false },
+    // Reached, though no pattern names it.
+    { patterns: ["libs/**"], relative: "libs/ui", takes: true },
+    { patterns: ["libs/*/*"], relative: "libs/ui", takes: true },
+    { patterns: ["libs/{ui,web}/*"], relative: "libs/web", takes: true },
+    // Only some names.
+    { patterns: ["libs/ui-*", "libs/core", "libs/???"], relative: "libs", takes: false },
+    { patterns: ["libs/*", "!libs/old-*"], relative: "libs", takes: true },
+    { patterns: ["!libs/ui/*", "libs/**"], relative: "libs/ui", takes: false },
+    { patterns: ["*"], relative: ".", takes: true },
+    { patterns: ["libs/*"], relative: ".", takes: false },
+  ])("says $patterns take a new package in $relative: $takes", ({ patterns, relative, takes }) => {
+    expect(WorkspacePattern.takesNewPackage({ patterns, dir: { relative } })).toBe(takes);
+  });
 });

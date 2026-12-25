@@ -6,7 +6,6 @@
  * Every path here is from the root, with `/`, as a package's `dir.relative` is.
  */
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Members from "./Members.ts";
 
@@ -53,12 +52,6 @@ export const newPackageDirs = Effect.gen(function* () {
 });
 
 /**
- * Stands for any name: no package can have it, so only a pattern that takes every name matches it.
- * As long as npm lets a name be, so none of `?` alone does.
- */
-const ANY_NAME = "*".repeat(214);
-
-/**
  * Whether a new package can go in `dir`, one a person gives: it is under
  * `packages/`, and the Repo lists a package there whatever its name. Such a
  * folder may be none of `newPackageDirs`, as `packages/tooling` is for
@@ -67,10 +60,7 @@ const ANY_NAME = "*".repeat(214);
 export const takesNewPackage = Effect.fn("Workspaces.takesNewPackage")(function* (dir: string) {
   const members = yield* Members.Members;
   const patterns = yield* members.patterns;
-  const anyPackage = { relative: `${dir}/${ANY_NAME}` };
   return (
-    holdsManaged(dir) &&
-    patterns.some((pattern) => WorkspacePattern.matches({ pattern, dir: anyPackage })) &&
-    Option.isNone(WorkspacePattern.excluding({ patterns, dir: anyPackage }))
+    holdsManaged(dir) && WorkspacePattern.takesNewPackage({ patterns, dir: { relative: dir } })
   );
 });

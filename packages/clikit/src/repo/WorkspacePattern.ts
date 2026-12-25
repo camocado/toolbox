@@ -154,7 +154,8 @@ const ANY_NAME = /^(\*|\*\*|\*\*\/\*)$/;
  * **Gotchas**
  *
  * A pattern that excludes takes no folder out, since it may keep out only some
- * names: once the package has one, ask `excluding`.
+ * names: once the package has one, ask `excluding`. For a folder a person gives,
+ * ask `takesNewPackage`: it may be none of these, and still take a package.
  *
  * **Example** (Where to create a package)
  *
@@ -182,3 +183,59 @@ export const newPackageDirs = (patterns: ReadonlyArray<string>): ReadonlyArray<s
     }),
   ),
 ];
+
+/**
+ * Stands for any name: no package can have it, so only a pattern that takes
+ * every name matches it. It is as long as npm lets a name be, so a pattern of
+ * `?` alone doesn't.
+ */
+const ANY_PACKAGE = "*".repeat(214);
+
+/**
+ * Whether a new package can go in the folder `dir`: one of `patterns` matches
+ * it there whatever its name, and none keeps every package there out.
+ *
+ * **When to use**
+ *
+ * For a folder a person gives, such as to a flag. To offer some, use
+ * `newPackageDirs`.
+ *
+ * **Details**
+ *
+ * It takes each folder `newPackageDirs` gives that no pattern excludes, and
+ * those a pattern reaches without naming, as `packages/**` does
+ * `packages/tooling`.
+ *
+ * **Example** (A folder to create a package in)
+ *
+ * ```ts
+ * import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern"
+ *
+ * const patterns = ["packages/**", "!packages/old/*"]
+ * const tooling = WorkspacePattern.takesNewPackage({
+ *   patterns,
+ *   dir: { relative: "packages/tooling" },
+ * })
+ * // => true
+ * const old = WorkspacePattern.takesNewPackage({ patterns, dir: { relative: "packages/old" } })
+ * // => false
+ * ```
+ *
+ * @category predicates
+ * @since 1.0.0
+ */
+export const takesNewPackage = (options: {
+  /** The patterns, as the Repo writes them. */
+  readonly patterns: ReadonlyArray<string>;
+  /** The folder, by its path from the root, `.` for the root itself. */
+  readonly dir: { readonly relative: string };
+}): boolean => {
+  const { patterns, dir } = options;
+  const anyPackage = {
+    relative: dir.relative === "." ? ANY_PACKAGE : `${dir.relative}/${ANY_PACKAGE}`,
+  };
+  return (
+    patterns.some((pattern) => matches({ pattern, dir: anyPackage })) &&
+    Option.isNone(excluding({ patterns, dir: anyPackage }))
+  );
+};
