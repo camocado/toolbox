@@ -278,19 +278,13 @@ const sharedName = (options: {
   readonly member: Members.Member;
   readonly manifest: string;
   readonly members: ReadonlyArray<Members.Member>;
-  readonly root: string;
-  readonly path: Path.Path;
 }): ReadonlyArray<Findings.Reported> => {
-  const { member, manifest, members, root, path } = options;
+  const { member, manifest, members } = options;
   const { name } = member.manifest;
   if (name === undefined) return [];
   const others = members
     .filter((other) => other.dir !== member.dir && other.manifest.name === name)
-    .map(({ dir, kind }) =>
-      kind === "root"
-        ? "the root"
-        : BuildConfig.toPosix({ path, relative: path.relative(root, dir) }),
-    );
+    .map(({ folder, kind }) => (kind === "root" ? "the root" : folder));
   return others.length === 0
     ? []
     : [
@@ -388,9 +382,8 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   );
   const settings = yield* Settings.Current;
   const publicManifest = Fragments.publicManifest(settings.tsCompiler);
-  const isApp = (member: Members.Member) => Packages.isApp({ root, path, member });
   /** What a package may depend on. A dependency on an app is reported as that, and as nothing else. */
-  const dependable = new Map([...byName].filter(([, member]) => !isApp(member)));
+  const dependable = new Map([...byName].filter(([, member]) => !Packages.isApp(member)));
   /**
    * The rules of a package under `packages/`; gives whether a fix adds a
    * dependency, which only an install links.
@@ -433,21 +426,19 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     (member) =>
       Effect.gen(function* () {
         const manifest = Packages.manifestPath({ path, member });
-        yield* Effect.forEach(
-          sharedName({ member, manifest, members, root, path }),
-          findings.report,
-          { concurrency: 1 },
-        );
+        yield* Effect.forEach(sharedName({ member, manifest, members }), findings.report, {
+          concurrency: 1,
+        });
         yield* Effect.forEach(
           dependenciesOnApps({ member, manifest, byName, dependable }),
           findings.report,
           { concurrency: 1 },
         );
-        if (isApp(member)) {
+        if (Packages.isApp(member)) {
           yield* appRules({ member, manifest });
           return false;
         }
-        const isManaged = Workspaces.isUnderManaged({ root, dir: member.dir, path });
+        const isManaged = Workspaces.isUnderManaged(member.folder);
         // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
         if (isManaged || member.kind === "root") {
           yield* Effect.forEach(
@@ -788,12 +779,12 @@ export const check = Effect.fn("Plan.check")(function* () {
 
 /** The managed package a person named by its `package.json` name. */
 const findManaged = Effect.fnUntraced(function* (repo: Packages.Current, input: Model.PackageRef) {
-  return yield* Packages.find({ ...repo, ...Packages.managed(repo), input });
+  return yield* Packages.find({ ...Packages.managed(repo), input });
 });
 
 /** Refuse a member that would publish against an app or a private package. */
 const ensurePublishable = (
-  { members, root, path }: Packages.Current,
+  { members }: Packages.Current,
   member: Pick<Members.Member, "dir" | "manifest">,
 ) => {
   const byName = new Map(members.map((m) => [m.manifest.name, m]));
@@ -804,9 +795,7 @@ const ensurePublishable = (
     const dependency = byName.get(name);
     return dependency === undefined ? [] : [{ name, dependency }];
   });
-  const apps = inRepo.filter(({ dependency }) =>
-    Packages.isApp({ root, path, member: dependency }),
-  );
+  const apps = inRepo.filter(({ dependency }) => Packages.isApp(dependency));
   // First, since making an app public is no way out.
   if (apps.length > 0) {
     return Effect.fail(
@@ -858,7 +847,7 @@ export interface MakePublicInput {
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const repo = yield* Packages.current;
-  const { member: target } = yield* findManaged(repo, input.name);
+  const target = yield* findManaged(repo, input.name);
   const dir = target.dir;
   if (!Packages.isPrivate(target)) {
     return yield* RepoError.RefusedAlreadyPublic.make({ dir: dir });
@@ -1017,7 +1006,7 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;
   const repo = yield* Packages.current;
-  const { member: target } = yield* findManaged(repo, input.name);
+  const target = yield* findManaged(repo, input.name);
   const packagePath = target.dir;
   const packageName: string = input.name;
   const rootManifest = repo.path.join(repo.root, "package.json");
@@ -1132,8 +1121,8 @@ export interface AddDependencyInput {
 }
 
 /** Whether a member is published. */
-const visibilityOf = (options: Parameters<typeof Packages.isPublic>[0]): Model.Visibility =>
-  Packages.isPublic(options) ? "public" : "private";
+const visibilityOf = (member: Members.Member): Model.Visibility =>
+  Packages.isPublic(member) ? "public" : "private";
 
 /** The entry from npm among `entries`, which neither planner touches. */
 const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
@@ -1141,12 +1130,11 @@ const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
 
 /** What both dependency planners say about the two parties. */
 const partiesOf = (options: {
-  readonly repo: Packages.Current;
   readonly target: RepoDependencies.Candidate;
   readonly dependency: string;
 }) => ({
   target: { packageName: options.target.name, packagePath: options.target.member.dir },
-  targetVisibility: visibilityOf({ ...options.repo, member: options.target.member }),
+  targetVisibility: visibilityOf(options.target.member),
   dependency: options.dependency,
 });
 
@@ -1194,7 +1182,7 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     name: input.dependency,
   });
   // Before `exports` and `bin` are looked for, which wouldn't make an app one.
-  if (Packages.isApp({ ...repo, member: dependency.member })) {
+  if (Packages.isApp(dependency.member)) {
     return yield* RepoError.AppDependency.make({ packageName: dependency.name });
   }
   if (!RepoDependencies.isUsable(dependency.member)) {
@@ -1213,13 +1201,12 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
       operation: "add",
     });
   }
-  const targetMember = { ...repo, member: target.member };
-  const field = input.field ?? RepoDependencies.defaultFieldOf(targetMember);
+  const field = input.field ?? RepoDependencies.defaultFieldOf(target.member);
   const parties = {
-    ...partiesOf({ repo, target, dependency: dependency.name }),
-    dependencyVisibility: visibilityOf({ ...repo, member: dependency.member }),
+    ...partiesOf({ target, dependency: dependency.name }),
+    dependencyVisibility: visibilityOf(dependency.member),
     field,
-    bundled: field === "devDependencies" && Packages.isPublicCli(targetMember),
+    bundled: field === "devDependencies" && Packages.isPublicCli(target.member),
   };
   if (entries.length === 1 && entries[0]?.field === field) {
     return { ...parties, change: AddChange.cases.Unchanged.make({}) } satisfies AddDependency;
@@ -1303,7 +1290,7 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
       operation: "rm",
     });
   }
-  const parties = partiesOf({ repo, target, dependency: dependencyName });
+  const parties = partiesOf({ target, dependency: dependencyName });
   const [first, ...rest] = entries.map((entry) => entry.field);
   if (first === undefined) {
     return {

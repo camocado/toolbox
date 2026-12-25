@@ -5,28 +5,23 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import type * as Schema from "effect/Schema";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
-import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Manifest from "./Manifest.ts";
 import type * as RepoError from "./RepoError.ts";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 
 /** One of the Repo's packages, or its root. */
-export interface Member {
-  /** Absolute; the Repo's `root` for the root itself. */
-  readonly dir: string;
+export interface Member extends Omit<Repo.Package, "manifest"> {
   /** Whether it is the repo root or a package. */
   readonly kind: "root" | "package";
-  /** Every Workspace pattern that matches it; none for the root, and for one this run created. */
-  readonly patterns: ReadonlyArray<string>;
-  /** The manifest's exact contents. */
-  readonly json: Schema.JsonObject;
   /** The fields of `json` repokit reads. */
   readonly manifest: Manifest.Manifest;
   /** Whether it has a `tsconfig.build.json`. */
@@ -58,6 +53,8 @@ export interface Service {
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
   /** The package in `dir`, such as one this run created, which isn't listed yet. */
   readonly at: (dir: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
+  /** What `folder` is for a package in `dir`, whether or not it is there to read. */
+  readonly folderOf: Repo.Service["folderOf"];
 }
 
 /**
@@ -74,18 +71,12 @@ export const make = Effect.gen(function* () {
   const packageManager = yield* PackageManager.PackageManager;
   const { root } = repo;
 
-  const memberOf = Effect.fnUntraced(function* (one: {
-    readonly dir: string;
-    readonly json: Schema.JsonObject;
-    readonly patterns: ReadonlyArray<string>;
-  }) {
-    const { dir, json, patterns } = one;
+  const memberOf = Effect.fnUntraced(function* (one: Repo.Package) {
+    const { dir, json } = one;
     const draft = yield* Draft.Draft;
     return {
-      dir,
+      ...one,
       kind: dir === root ? "root" : "package",
-      patterns,
-      json,
       manifest: yield* Manifest.decode({ json, path: path.join(dir, "package.json") }),
       hasBuildConfig: yield* draft.exists(path.join(dir, BUILD_CONFIG)),
     } satisfies Member;
@@ -94,7 +85,9 @@ export const make = Effect.gen(function* () {
   return Members.of({
     root,
     patterns: packageManager.patterns.pipe(
-      Effect.map((patterns) => patterns.filter((pattern) => !pattern.startsWith("!"))),
+      Effect.map((patterns) =>
+        patterns.filter((pattern) => Option.isNone(WorkspacePattern.excluded(pattern))),
+      ),
     ),
     catalogs: packageManager.catalogs,
     overrides: packageManager.overrides,
@@ -102,10 +95,8 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       Effect.withSpan("Members.all"),
     ),
-    at: Effect.fn("Members.at")(function* (dir) {
-      const { json } = yield* PackageJson.read(path.join(dir, "package.json"));
-      return yield* memberOf({ dir, json, patterns: [] });
-    }),
+    at: Effect.fn("Members.at")((dir) => Effect.flatMap(repo.at(dir), memberOf)),
+    folderOf: repo.folderOf,
   });
 });
 

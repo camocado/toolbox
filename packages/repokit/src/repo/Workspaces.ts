@@ -2,36 +2,17 @@
  * Which packages `rk` manages, by convention: every one under `packages/`, at
  * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
  * every one under `apps/`. And the folders a new package can go in.
+ *
+ * Every folder here is from the root, with `/`, as `Members` gives a package's.
  */
-import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import type * as Path from "effect/Path";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Members from "./Members.ts";
-
-/** What makes a pattern match more than the folders it spells out. */
-const WILDCARD = /[*?[]/;
-
-/** What makes a segment anything but one folder's name. */
-const GLOB = /[*?[{(]/;
-
-/**
- * A folder or pattern without the `./` and the `/` a person may write around it.
- */
-export const trimmed = (input: string) => input.replace(/^\.\/(?=.)|\/$/g, "");
-
-/**
- * The folder every package `pattern` matches is under, from the root, and the
- * segments after it. The folder is empty for the root itself.
- */
-const split = (pattern: string) => {
-  const [folder, rest] = Array.span(trimmed(pattern).split("/"), (segment) => !GLOB.test(segment));
-  return { folder: folder.join("/"), rest };
-};
 
 /**
  * The folder every managed package is under, from the root.
  */
-export const MANAGED = "packages";
+const MANAGED = "packages";
 
 /**
  * Where the managed packages are, as a message says it.
@@ -39,13 +20,9 @@ export const MANAGED = "packages";
 export const WHERE = `${MANAGED}/`;
 
 /**
- * Whether the package in `dir` is under `packages/`, at any depth.
+ * Whether the package in `folder` is under `packages/`, at any depth.
  */
-export const isUnderManaged = (options: {
-  readonly root: string;
-  readonly dir: string;
-  readonly path: Pick<Path.Path, "relative" | "sep">;
-}) => isBelow({ ...options, folder: MANAGED });
+export const isUnderManaged = (folder: string) => folder.startsWith(`${MANAGED}/`);
 
 /** The folder every app is under, from the root. */
 const APPS = "apps";
@@ -56,49 +33,19 @@ const APPS = "apps";
 export const WHERE_WITH_APPS = `${WHERE} or ${APPS}/`;
 
 /**
- * Whether the package in `dir` is under `apps/`, at any depth.
+ * Whether the package in `folder` is under `apps/`, at any depth.
  */
-export const isUnderApps = (options: {
-  readonly root: string;
-  readonly dir: string;
-  readonly path: Pick<Path.Path, "relative" | "sep">;
-}) => isBelow({ ...options, folder: APPS });
-
-/** Whether `dir` is below `folder`, one of the root's. */
-const isBelow = (options: {
-  readonly root: string;
-  readonly dir: string;
-  readonly path: Pick<Path.Path, "relative" | "sep">;
-  readonly folder: string;
-}) => {
-  const { root, dir, path, folder } = options;
-  const segments = path.relative(root, dir).split(path.sep);
-  return segments[0] === folder && segments.length > 1;
-};
+export const isUnderApps = (folder: string) => folder.startsWith(`${APPS}/`);
 
 /**
- * The folders under `packages/` a new package can go in, from the root, in
- * the workspace file's order: those a Workspace pattern with a wildcard at its
- * end reaches, whatever the package's name.
+ * The folders under `packages/` a new package can go in, `packages` itself
+ * among them, in the workspace file's order: those a Workspace pattern reaches
+ * whatever the package's name.
  */
 export const newPackageFolders = Effect.gen(function* () {
-  const { patterns } = yield* Members.Members;
-  const usable = (yield* patterns).filter((pattern) => WILDCARD.test(pattern));
-  return foldersIn(usable).filter((folder) => folder.split("/")[0] === MANAGED);
+  const members = yield* Members.Members;
+  const patterns = yield* members.patterns;
+  return WorkspacePattern.newPackageFolders(patterns).filter(
+    (folder) => folder === MANAGED || isUnderManaged(folder),
+  );
 });
-
-/**
- * The folders a new package can go in so that one of `patterns` matches it,
- * whatever its name, from the root, each once; `.` for the root itself. A
- * pattern with a wildcard anywhere but its end, such as
- * `plugins/*\/packages/*`, gives none: it doesn't say where one would go.
- *
- */
-const foldersIn = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
-  ...new Set(
-    patterns.flatMap((pattern) => {
-      const { folder, rest } = split(pattern);
-      return /^(\*|\*\*|\*\*\/\*)$/.test(rest.join("/")) ? [folder === "" ? "." : folder] : [];
-    }),
-  ),
-];

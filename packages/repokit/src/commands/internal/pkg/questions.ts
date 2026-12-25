@@ -12,6 +12,7 @@ import * as Settings from "../../../repo/Settings.ts";
 import * as Workspaces from "../../../repo/Workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Options from "../options.ts";
 
 /** Decodes a new package's name, refusing a scope other than the one `visibility` gives it. */
@@ -191,7 +192,7 @@ export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option
   const folders = yield* Workspaces.newPackageFolders;
   const [only, ...others] = folders;
   if (Option.isSome(provided) && only !== undefined) {
-    const folder = Workspaces.trimmed(provided.value);
+    const folder = WorkspacePattern.trimmed(provided.value);
     return folders.includes(folder)
       ? folder
       : yield* RepoError.UnmanagedFolder.make({ folder: provided.value, available: folders });

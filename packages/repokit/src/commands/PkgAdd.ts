@@ -3,12 +3,10 @@
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as BuildConfig from "../repo/internal/buildConfig.ts";
 import * as CliBuild from "../repo/internal/cliBuild.ts";
 import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
@@ -53,9 +51,9 @@ const text = (result: AddResult) =>
  */
 const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
-  const { root } = yield* Members.Members;
-  const path = yield* Path.Path;
-  const folder = BuildConfig.toPosix({ path, relative: path.relative(root, result.packagePath) });
+  const { folderOf } = yield* Members.Members;
+  // From its path alone: after a dry run, there is no package to read.
+  const folder = folderOf(result.packagePath);
   const command = Packages.splitName(result.packageName).unscoped;
   const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
