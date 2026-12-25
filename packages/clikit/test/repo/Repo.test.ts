@@ -1,3 +1,4 @@
+import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -10,6 +11,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
 import * as Formatter from "@camocado/clikit/repo/Formatter";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
@@ -31,7 +33,8 @@ const devEngines = Effect.flatMap(Path.Path, (path) =>
 );
 
 const pnpmRepo = Effect.map(devEngines, (devEngines) => ({
-  "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",
+  "pnpm-workspace.yaml":
+    "packages:\n  - .\n  - apps/*\n  - ./libs/*\n  - ./libs/**\n  - '!libs/old'\n",
   "package.json": JSON.stringify({
     name: "root",
     private: true,
@@ -85,6 +88,36 @@ const inRepo = <A, E>(
     ),
   );
 
+/** A Repo in memory at `root`, with a package in each of `dirs`, absolute, on the paths `platform` gives. */
+const inMemory = (options: {
+  readonly platform: Layer.Layer<Path.Path>;
+  readonly root: string;
+  readonly dirs: ReadonlyArray<string>;
+}) => {
+  const { platform, root, dirs } = options;
+  const disk = Path.Path.pipe(
+    Effect.map((path) =>
+      TestFileSystem.layer({
+        files: Object.fromEntries(
+          [root, ...dirs].map((dir) => [path.join(dir, "package.json"), "{}"]),
+        ),
+      }),
+    ),
+    Layer.unwrap,
+  );
+  const packageManager = Layer.mock(PackageManager.PackageManager, {
+    name: "pnpm",
+    patterns: Effect.succeed([]),
+    packages: Effect.succeed([root, ...dirs]),
+  });
+  return Repo.layer.pipe(
+    Layer.provide([packageManager, Layer.succeed(CliKit.Root, root)]),
+    Layer.provideMerge(Layer.fresh(Draft.layerFileSystem)),
+    Layer.provide(disk),
+    Layer.provide(platform),
+  );
+};
+
 layer(NodeServices.layer)("Repo", (it) => {
   it.effect("lists every package with every pattern that matches it, the root first", () =>
     Effect.gen(function* () {
@@ -111,6 +144,70 @@ layer(NodeServices.layer)("Repo", (it) => {
         "@acme/button": { dir: "libs/ui/button", patterns: ["./libs/**"] },
       });
     }),
+  );
+
+  describe.each([
+    {
+      paths: "POSIX",
+      platform: NodePath.layerPosix,
+      root: "/repo",
+      dirs: ["/repo/apps/web", "/repo/libs/ui/button"],
+      unlisted: "/repo/libs/ui/fresh",
+    },
+    {
+      paths: "Windows",
+      platform: NodePath.layerWin32,
+      root: "C:\\repo",
+      dirs: ["C:\\repo\\apps\\web", "C:\\repo\\libs\\ui\\button"],
+      unlisted: "C:\\repo\\libs\\ui\\fresh",
+    },
+  ])("on $paths paths", ({ unlisted, ...options }) => {
+    it.effect("gives each package its folder from the root, with /", () =>
+      Effect.gen(function* () {
+        const folders = (yield* (yield* Repo.Repo).packages).map(({ folder }) => folder);
+        expect(folders).toEqual([".", "apps/web", "libs/ui/button"]);
+      }).pipe(Effect.provide(inMemory(options))),
+    );
+
+    it.effect("gives the folder of a package that isn't there to read", () =>
+      Effect.gen(function* () {
+        const { folderOf } = yield* Repo.Repo;
+        expect(folderOf(unlisted)).toBe("libs/ui/fresh");
+      }).pipe(Effect.provide(inMemory(options))),
+    );
+  });
+
+  it.effect("reads a package the run has just created, which isn't listed yet", () =>
+    Effect.gen(function* () {
+      yield* inRepo(
+        yield* fixture(yield* pnpmRepo),
+        Effect.gen(function* () {
+          const repo = yield* Repo.Repo;
+          const draft = yield* Draft.Draft;
+          const dir = `${repo.root}/libs/fresh`;
+          yield* draft.writeFileString(`${dir}/package.json`, '{ "name": "@acme/fresh" }');
+          expect((yield* repo.packages).map((listed) => listed.dir)).not.toContain(dir);
+          expect(yield* repo.at(dir)).toEqual({
+            dir,
+            folder: "libs/fresh",
+            patterns: ["./libs/*", "./libs/**"],
+            json: { name: "@acme/fresh" },
+            manifest: { name: "@acme/fresh" },
+          });
+        }),
+      );
+    }),
+  );
+
+  it.effect("refuses to read a package where there is none", () =>
+    Effect.gen(function* () {
+      const { root, at } = yield* Repo.Repo;
+      const error = yield* Effect.flip(at(`${root}/apps/none`));
+      expect(error).toMatchObject({
+        _tag: "PlatformError",
+        reason: { _tag: "NotFound", pathOrDescriptor: "/repo/apps/none/package.json" },
+      });
+    }).pipe(Effect.provide(inMemory({ platform: NodePath.layerPosix, root: "/repo", dirs: [] }))),
   );
 
   it.effect("reads each manifest as the run has left it", () =>

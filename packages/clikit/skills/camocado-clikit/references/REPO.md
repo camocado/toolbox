@@ -8,7 +8,8 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 
 | To | Read |
 | --- | --- |
-| List the packages, with their folders and manifests | `Repo` |
+| List the packages, with their folders and manifests, or read one the run has just created | `Repo` |
+| Find where a new package can go, or which folders a Workspace pattern matches or excludes | `WorkspacePattern`, with the patterns `PackageManager` gives |
 | Read or edit a `package.json`, or the dependencies it lists, and tell which are Repo dependencies | `PackageJson` |
 | Read or edit a `tsconfig.json` | `TsConfig` |
 | Find which packages depend on which, why one has another, or a cycle | `DependencyGraph` |
@@ -30,11 +31,15 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 ## Using it
 
 - **`repo.packages` reads each manifest through the Draft**, as the run has left it: the root's first. `manifest` holds the fields CliKit decodes, `json` the whole file.
+- **Show a package by its `folder`**, its folder from the root, with `/` on every machine and `.` for the root. `dir` is the absolute one, for reading and writing files.
+- **A package the run has just created isn't in `repo.packages`**, since the package manager hasn't listed it. `repo.at(dir)` reads it through the Draft. Once a dry run commits, the package is gone from the Draft too, so for its folder use `repo.folderOf(dir)`, which reads nothing.
 - **Edit a manifest with `PackageJson.edit`**, or `setDependency` and `removeDependency` for one dependency. They go through `Json.edit`, so keys CliKit doesn't know, and the order of every key, stay as they were.
 - **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `PackageJson.isRepoDependency` tells one from a dependency from npm, whatever form the specifier takes, and `PackageJson.repoDependencies` lists a manifest's.
 - **`DependencyGraph.make` follows every dependency on a name in the Repo**, one with a version from npm included. Give it `where: PackageJson.isRepoDependency` to follow Repo dependencies alone.
 - **`DependencyGraph.shortestPath` is why one package has another**, an `Option` of the packages from the first to the second. **`DependencyGraph.shortestCycles`** gives one cycle for each group of packages that all depend on each other, so each problem is reported once: the packages around it, with the first repeated last. It is a shortest of those through the group's first package, so a shorter one that leaves that package out isn't given.
 - **A Workspace pattern** is one of the folder patterns a Repo lists its packages with, such as `packages/*`. Each package carries those that match it, as `patterns`.
+- **`WorkspacePattern.newPackageFolders(patterns)` is where a new package can go**: the folder of each pattern that is a plain folder and then `*`, `**` or `**/*`, such as `packages/*`, so the package is listed whatever its name. `packages/ui-*` and `packages/*/*` give none. It passes over a pattern that excludes, such as `!packages/old-*`. Check a new package's folder against what `WorkspacePattern.excluded` gives when the Repo has any.
+- **Compare a folder a person gives with `WorkspacePattern.trimmed`**, which takes off the `./` and the `/` they may write around it, as it does for a pattern.
 - **`git.files` is every file git tracks or would add**, each from the Root, sorted, less any the run has removed. Filter it for the files a command is about. It leaves out a `node_modules` whether or not the Repo ignores it, and fails outside a git repository, so read it before the first change is held.
 - **Install and format once the files are written**: queue `packageManager.install` and `formatter.format(files)` as After-commit actions ([CHANGES.md](CHANGES.md)), so a dry run lists them and runs neither.
 - **A Repo that uses no formatter the CLI supports still has a `Formatter`**: its `format` does nothing, so a command that formats directly needs no check, and its `name` is none. A dry run lists an After-commit action by its label, whatever it does, so queue a format only when there is a `name`, and it lists none that wouldn't happen.

@@ -6,7 +6,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Glob from "effect/Glob";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
@@ -15,6 +14,7 @@ import type * as CliKitError from "../CliKitError.ts";
 import * as Draft from "../Draft.ts";
 import * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
+import * as WorkspacePattern from "./WorkspacePattern.ts";
 
 /**
  * One package in the Repo.
@@ -25,6 +25,11 @@ import * as PackageManager from "./PackageManager.ts";
 export interface Package extends PackageJson.Decoded {
   /** Its folder, absolute. */
   readonly dir: string;
+  /**
+   * Its folder from the root, with `/` between names on every machine, such as
+   * `packages/widget`; `.` for the root.
+   */
+  readonly folder: string;
   /** Every Workspace pattern that matches it, such as `packages/*`, in order; none for the root. */
   readonly patterns: ReadonlyArray<string>;
 }
@@ -57,6 +62,17 @@ export interface Service {
    * manifest the run removed is left out.
    */
   readonly packages: Effect.Effect<ReadonlyArray<Package>, ReadError, Draft.Draft>;
+  /**
+   * The package in `dir`, absolute, as the run has left it, whether or not the
+   * package manager lists it yet: one the run has just created isn't. Fails
+   * when `dir` has no `package.json`.
+   */
+  readonly at: (dir: string) => Effect.Effect<Package, ReadError, Draft.Draft>;
+  /**
+   * What `folder` is for a package in `dir`, absolute, from the path alone: for
+   * one that isn't there to read, such as one a dry run would have created.
+   */
+  readonly folderOf: (dir: string) => string;
 }
 
 /**
@@ -88,31 +104,37 @@ const make = Effect.gen(function* () {
   const root = yield* Effect.flatMap(CliKit.Root, (dir) => fs.realPath(dir));
   const listed = yield* Effect.cached(packageManager.packages);
 
+  const folderOf = (dir: string) => path.relative(root, dir).split(path.sep).join("/") || ".";
+
+  const read = Effect.fnUntraced(function* (options: {
+    readonly dir: string;
+    /** Every one the Repo has. */
+    readonly patterns: ReadonlyArray<string>;
+  }) {
+    const { dir, patterns } = options;
+    const folder = folderOf(dir);
+    return {
+      dir,
+      folder,
+      // The root is a package whatever the patterns say, one written `.` included.
+      patterns:
+        folder === "."
+          ? []
+          : patterns.filter((pattern) => WorkspacePattern.matches({ pattern, folder })),
+      ...(yield* PackageJson.read(path.join(dir, "package.json"))),
+    } satisfies Package;
+  });
+
   const packages = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
-    const patterns = (yield* packageManager.patterns).filter((pattern) => !pattern.startsWith("!"));
-    const patternsOf = (dir: string) => {
-      const relative = path.relative(root, dir).split(path.sep).join("/");
-      return dir === root
-        ? []
-        : patterns.filter((pattern) =>
-            Glob.match(Glob.make(pattern.replace(/^\.\/|\/$/g, "")), relative),
-          );
-    };
+    const patterns = yield* packageManager.patterns;
     const dirs = yield* listed;
     const found = yield* Effect.forEach(
       [root, ...dirs.filter((dir) => dir !== root)],
       (dir) =>
         Effect.gen(function* () {
-          const file = path.join(dir, "package.json");
-          return (yield* draft.exists(file))
-            ? [
-                {
-                  dir,
-                  patterns: patternsOf(dir),
-                  ...(yield* PackageJson.read(file)),
-                } satisfies Package,
-              ]
+          return (yield* draft.exists(path.join(dir, "package.json")))
+            ? [yield* read({ dir, patterns })]
             : [];
         }),
       { concurrency: 1 },
@@ -123,6 +145,10 @@ const make = Effect.gen(function* () {
   return Repo.of({
     root,
     packages,
+    at: Effect.fn("Repo.at")(function* (dir) {
+      return yield* read({ dir, patterns: yield* packageManager.patterns });
+    }),
+    folderOf,
   });
 });
 

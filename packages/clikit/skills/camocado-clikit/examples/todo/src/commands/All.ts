@@ -50,10 +50,10 @@ export const all = Command.make("all", {}, () =>
     const packages = yield* repo.packages;
     const found = yield* Effect.forEach(
       packages,
-      ({ manifest, dir }) =>
+      ({ manifest, dir, folder }) =>
         Effect.map(Tasks.read(path.join(dir, "todo.json")), (tasks) => ({
           // Its folder, from the root, for a package with no name: `.` for the root itself.
-          name: manifest.name ?? (path.relative(repo.root, dir) || "."),
+          name: manifest.name ?? folder,
           tasks,
         })),
       { concurrency: 4 },
