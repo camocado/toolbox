@@ -411,6 +411,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       { forces: "catalog:", comesTo: "8.0.0" },
       { forces: "catalog:default", comesTo: "8.0.0" },
       { forces: "catalog:tooling", comesTo: "npm:core@8.4.2" },
+      { forces: "catalog: tooling ", comesTo: "npm:core@8.4.2" },
     ])("come to $comesTo when they force $forces", ({ forces, comesTo }) =>
       Effect.gen(function* () {
         expect(yield* forced({ forces })).toBe(comesTo);
@@ -452,61 +453,87 @@ layer(NodeServices.layer)("Toolchain", (it) => {
     );
   });
 
-  // Every dependency is a link, so pnpm resolves them with no registry.
-  it.effect.each<{ readonly names: string; readonly root: PackageJson.PackageJson }>([
-    {
-      names: "a dependency the root lists in every field",
-      root: {
-        dependencies: { core: "link:./dependency" },
-        devDependencies: { core: "link:./dev" },
-        optionalDependencies: { core: "link:./optional" },
-      },
-    },
-    {
-      names: "a dependency the root lists in two",
-      root: {
-        dependencies: { core: "link:./dependency" },
-        devDependencies: { core: "link:./dev" },
-      },
-    },
-    {
-      names: "a dependency the root has from a catalog",
-      root: { devDependencies: { core: "catalog:" } },
-    },
-  ])("resolves an override that names $names as pnpm does", ({ root: listed }) =>
-    Effect.gen(function* () {
+  describe("resolves as pnpm does", () => {
+    /** What `overrides` come to by CliKit, and by the lockfile the real pnpm writes for the same Repo. */
+    const resolvedBoth = Effect.fnUntraced(function* (options: {
+      readonly root?: PackageJson.PackageJson;
+      readonly overrides: Readonly<Record<string, string>>;
+    }) {
       const fs = yield* FileSystem.FileSystem;
       const root = yield* fixture({
         "package.json": JSON.stringify({
           name: "root",
           private: true,
           devEngines: yield* devEngines,
-          ...listed,
+          ...options.root,
         }),
-        "pnpm-workspace.yaml": [
-          "packages: []",
-          "catalog: { vite: 8.0.0, core: 1.0.0 }",
-          "catalogs: { tooling: { vite: 8.1.0 } }",
-          "overrides:",
-          // Keeps `core` itself off the registry; `$core` reads the root's specifier, never this.
-          ...(listed.devDependencies?.["core"] === "catalog:" ? ["  core: link:./core"] : []),
-          "  vite: $core",
-          '  "other@>1>vite@7": "catalog:tooling"',
-          "",
-        ].join("\n"),
+        // JSON is YAML too.
+        "pnpm-workspace.yaml": JSON.stringify({
+          packages: [],
+          catalog: { vite: "8.0.0", core: "1.0.0" },
+          catalogs: { tooling: { vite: "8.1.0" } },
+          overrides: options.overrides,
+        }),
       });
       const { overrides } = yield* managerAt(root, Pnpm.packageManager);
       const { entries } = yield* overrides.pipe(Effect.provide(Layer.fresh(Draft.layerFileSystem)));
       const install = ["install", "--lockfile-only", "--offline"];
       const ran = yield* ChildProcess.make("pnpm", install, { cwd: root });
       expect(yield* ran.exitCode).toBe(0);
-      const lockfile = yield* fs.readFileString(`${root}/pnpm-lock.yaml`);
-      const locked = yield* Effect.fromResult(Yaml.parse(lockfile)).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(Lockfile)),
-      );
-      expect(entries).toEqual(locked.overrides);
-    }),
-  );
+      const locked = yield* Effect.fromResult(
+        Yaml.parse(yield* fs.readFileString(`${root}/pnpm-lock.yaml`)),
+      ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Lockfile)));
+      return { entries, locked: locked.overrides };
+    });
+
+    // Every dependency is a link, so pnpm resolves them with no registry.
+    it.effect.each<{
+      readonly names: string;
+      readonly root: PackageJson.PackageJson;
+      readonly overrides?: Readonly<Record<string, string>>;
+    }>([
+      {
+        names: "a dependency the root lists in every field",
+        root: {
+          dependencies: { core: "link:./dependency" },
+          devDependencies: { core: "link:./dev" },
+          optionalDependencies: { core: "link:./optional" },
+        },
+      },
+      {
+        names: "a dependency the root lists in two",
+        root: {
+          dependencies: { core: "link:./dependency" },
+          devDependencies: { core: "link:./dev" },
+        },
+      },
+      {
+        names: "a dependency the root has from a catalog",
+        root: { devDependencies: { core: "catalog:" } },
+        // Keeps `core` itself off the registry; `$core` reads the root's specifier, never this.
+        overrides: { core: "link:./core" },
+      },
+    ])("an override that names $names", ({ root, overrides }) =>
+      Effect.gen(function* () {
+        const { entries, locked } = yield* resolvedBoth({
+          root,
+          overrides: { ...overrides, vite: "$core" },
+        });
+        expect(entries).toEqual(locked);
+      }),
+    );
+
+    it.effect.each([
+      { key: "other@>1>vite@7", forces: "catalog:tooling" },
+      { key: "vite", forces: "catalog: tooling " },
+      { key: "vite@*", forces: "catalog: " },
+    ])("an override of $key with '$forces'", ({ key, forces }) =>
+      Effect.gen(function* () {
+        const { entries, locked } = yield* resolvedBoth({ overrides: { [key]: forces } });
+        expect(entries).toEqual(locked);
+      }),
+    );
+  });
 
   // The words, as no run of a CLI here shows them: rk's tests reach only the Repo it can't place.
   it.effect("refuses a Repo on one the CLI doesn't support, naming it and those it does", () =>

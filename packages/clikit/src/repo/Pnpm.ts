@@ -70,13 +70,14 @@ const resolved = (options: {
   readonly root: PackageJson.PackageJson;
 }): Option.Option<string> => {
   const { key, specifier, catalogs, root } = options;
+  // The order pnpm looks in: optional first, and never a peer dependency.
   const ofRoot = (name: string) =>
     root.optionalDependencies?.[name] ?? root.dependencies?.[name] ?? root.devDependencies?.[name];
-  const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
+  const followed = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
   return Option.fromUndefinedOr(
-    own !== undefined && own.startsWith(CATALOG)
-      ? catalogs[own.slice(CATALOG.length) || "default"]?.[overridden(key)]
-      : own,
+    followed !== undefined && followed.startsWith(CATALOG)
+      ? catalogs[followed.slice(CATALOG.length).trim() || "default"]?.[overridden(key)]
+      : followed,
   );
 };
 

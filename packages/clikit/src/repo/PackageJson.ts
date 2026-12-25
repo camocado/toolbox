@@ -42,7 +42,7 @@ export const DependencyField = Schema.Literals([
 export type DependencyField = typeof DependencyField.Type;
 
 /** A field that may be left out, or `null`, which npm, Node and pnpm take as left out. */
-const field = <S extends Schema.Constraint>(schema: S) =>
+const nullable = <S extends Schema.Constraint>(schema: S) =>
   Schema.toEncoded(schema).pipe(
     Schema.NullOr,
     Schema.optionalKey,
@@ -68,37 +68,37 @@ const StringRecord = Schema.Record(Schema.String, Schema.String);
  */
 export const PackageJson = Schema.Struct({
   /** The package's name, scope included. */
-  name: field(Schema.String),
+  name: nullable(Schema.String),
   /** The package's version. */
-  version: field(Schema.String),
+  version: nullable(Schema.String),
   /** `true` for a package that is never published. */
-  private: field(Schema.Boolean),
+  private: nullable(Schema.Boolean),
   /** What the package is for, in a sentence, as npm shows it. */
-  description: field(Schema.String),
+  description: nullable(Schema.String),
   /** The files npm packs, as patterns from the package's folder; every file when it has none. */
-  files: field(Schema.String.pipe(Schema.Array)),
+  files: nullable(Schema.String.pipe(Schema.Array)),
   /** The module a consumer gets when nothing in `exports` says otherwise. */
-  main: field(Schema.String),
+  main: nullable(Schema.String),
   /** The command, or each command by its name, and the file it runs. */
-  bin: field(Schema.Union([Schema.String, StringRecord])),
+  bin: nullable(Schema.Union([Schema.String, StringRecord])),
   /** What other packages can import: a target, a list to try in order, or an object by subpath or condition. */
-  exports: field(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
+  exports: nullable(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
   /** What the package's own files can import by a name that starts with `#`. */
-  imports: field(Schema.JsonObject),
+  imports: nullable(Schema.JsonObject),
   /** The license, as an SPDX expression, or as old packages give it: an object with its `type`, or a list. */
-  license: field(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
+  license: nullable(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
   /** What publishing uses in place of the package manager's settings, and of some fields here. */
-  publishConfig: field(Schema.JsonObject),
+  publishConfig: nullable(Schema.JsonObject),
   /** Each script's command, by its name. */
-  scripts: field(StringRecord),
+  scripts: nullable(StringRecord),
   /** Dependencies the package needs at run time. */
-  dependencies: field(StringRecord),
+  dependencies: nullable(StringRecord),
   /** Dependencies the package's consumer provides. */
-  peerDependencies: field(StringRecord),
+  peerDependencies: nullable(StringRecord),
   /** Dependencies only the package's own tests and tools need. */
-  devDependencies: field(StringRecord),
+  devDependencies: nullable(StringRecord),
   /** Dependencies the package runs without, when they fail to install. */
-  optionalDependencies: field(StringRecord),
+  optionalDependencies: nullable(StringRecord),
 });
 /**
  * The fields of `package.json` a Repo CLI most often reads.
@@ -244,7 +244,7 @@ export const isScoped = (name: string): name is ScopedName => Option.isSome(spli
 
 /**
  * The commands a package's `bin` installs, by name: each key of a map, or for a
- * lone file the package's name without its scope.
+ * lone file the package's name, either without its scope.
  *
  * **Details**
  *
@@ -265,7 +265,7 @@ export const isScoped = (name: string): name is ScopedName => Option.isSome(spli
  */
 export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string> => {
   if (typeof bin !== "string") {
-    return Object.keys(bin);
+    return Object.keys(bin).map((name) => splitName(name).unscoped);
   }
   return name === undefined ? [] : [splitName(name).unscoped];
 };
@@ -276,8 +276,9 @@ export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string>
  *
  * **Details**
  *
- * A subpath blocked with `null` is one of them. An empty object names none, so
- * nothing in the package can be imported.
+ * A subpath blocked with `null` isn't one, since Node refuses it as it does one
+ * that isn't there. When `exports` names none, as an empty object does, nothing
+ * in the package can be imported.
  *
  * **Gotchas**
  *
@@ -305,7 +306,7 @@ export const entryPoints = ({ exports }: PackageJson): ReadonlyArray<string> => 
   if (typeof exports === "string" || Array.isArray(exports)) {
     return ["."];
   }
-  const keys = Object.keys(exports);
+  const keys = Object.entries(exports).flatMap(([key, target]) => (target === null ? [] : [key]));
   return keys.length === 0 || keys.some((key) => key.startsWith(".")) ? keys : ["."];
 };
 

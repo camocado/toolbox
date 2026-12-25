@@ -42,9 +42,15 @@ export interface Catalogs {
  *
  * **Details**
  *
- * An override that names a catalog, or another dependency, is given as the
- * specifier that has. One that names what isn't there, which the package
+ * An override that names a catalog, or a dependency of the root's, is given as
+ * the specifier that has. One that names what isn't there, which the package
  * manager refuses to install, is left out.
+ *
+ * **Gotchas**
+ *
+ * With pnpm, a catalog is read for the package overridden. So when `vite` is
+ * overridden with `$core`, and the root has `core` from a catalog, it comes to
+ * that catalog's `vite`, and not its `core`.
  *
  * @category models
  * @since 1.0.0

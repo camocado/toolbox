@@ -158,6 +158,11 @@ describe("PackageJson", () => {
         names: ["b", "c"],
       },
       {
+        of: "a map leave out a scope, as npm does",
+        manifest: { name: "a", bin: { "@acme/b": "./b.js", c: "./c.js" } },
+        names: ["b", "c"],
+      },
+      {
         of: "a lone file is the package's name",
         manifest: { name: "a", bin: "./b.js" },
         names: ["a"],
@@ -181,11 +186,16 @@ describe("PackageJson", () => {
       readonly entryPoints: ReadonlyArray<string>;
     }>([
       {
-        of: "subpaths are each of them, one blocked included",
+        of: "subpaths are each of them but one blocked",
         manifest: {
           exports: { ".": "./a.js", "./b": { default: "./b.js" }, "./internal/*": null },
         },
-        entryPoints: [".", "./b", "./internal/*"],
+        entryPoints: [".", "./b"],
+      },
+      {
+        of: "blocked subpaths alone are none",
+        manifest: { exports: { ".": null, "./internal/*": null } },
+        entryPoints: [],
       },
       { of: "one target are the root", manifest: { exports: "./a.js" }, entryPoints: ["."] },
       {
