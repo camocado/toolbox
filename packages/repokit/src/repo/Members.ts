@@ -51,10 +51,10 @@ export interface Service {
   readonly overrides: Effect.Effect<PackageManager.Overrides, LoadError, Draft.Draft>;
   /** Every member as this run has left it, the root included. */
   readonly all: Effect.Effect<ReadonlyArray<Member>, LoadError, Draft.Draft>;
-  /** The package in `dir`, such as one this run created, which isn't listed yet. */
-  readonly at: (dir: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
-  /** What `folder` is for a package in `dir`, whether or not it is there to read. */
-  readonly folderOf: Repo.Service["folderOf"];
+  /** The package at the path `absolute`, such as one this run created, which isn't listed yet. */
+  readonly at: (absolute: string) => Effect.Effect<Member, LoadError, Draft.Draft>;
+  /** What `dir` is for a package at the path `absolute`, whether or not it is there to read. */
+  readonly dirOf: Repo.Service["dirOf"];
 }
 
 /**
@@ -76,9 +76,9 @@ export const make = Effect.gen(function* () {
     const draft = yield* Draft.Draft;
     return {
       ...one,
-      kind: dir === root ? "root" : "package",
-      manifest: yield* Manifest.decode({ json, path: path.join(dir, "package.json") }),
-      hasBuildConfig: yield* draft.exists(path.join(dir, BUILD_CONFIG)),
+      kind: dir.absolute === root ? "root" : "package",
+      manifest: yield* Manifest.decode({ json, path: path.join(dir.absolute, "package.json") }),
+      hasBuildConfig: yield* draft.exists(path.join(dir.absolute, BUILD_CONFIG)),
     } satisfies Member;
   });
 
@@ -95,8 +95,8 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((packages) => Effect.forEach(packages, memberOf, { concurrency: 1 })),
       Effect.withSpan("Members.all"),
     ),
-    at: Effect.fn("Members.at")((dir) => Effect.flatMap(repo.at(dir), memberOf)),
-    folderOf: repo.folderOf,
+    at: Effect.fn("Members.at")((absolute) => Effect.flatMap(repo.at(absolute), memberOf)),
+    dirOf: repo.dirOf,
   });
 });
 

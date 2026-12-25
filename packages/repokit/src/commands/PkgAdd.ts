@@ -51,13 +51,13 @@ const text = (result: AddResult) =>
  */
 const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
-  const { folderOf } = yield* Members.Members;
+  const { dirOf } = yield* Members.Members;
   // From its path alone: after a dry run, there is no package to read.
-  const folder = folderOf(result.packagePath);
+  const dir = dirOf(result.packagePath);
   const command = Packages.splitName(result.packageName).unscoped;
   const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
-  const toRun = result.linked ? byName : style.code(`node ${folder}/${file} --help`);
+  const toRun = result.linked ? byName : style.code(`node ${dir.relative}/${file} --help`);
   const built = result.visibility === "public" ? `${style.code("vpr build")}, then ` : "";
   const next = tag("next", "info");
   return [

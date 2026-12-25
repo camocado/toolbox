@@ -4,6 +4,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type * as Repo from "@camocado/clikit/repo/Repo";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 
@@ -206,22 +207,22 @@ export type NewKind = typeof NewKind.Type;
 export interface ListedPackage {
   /** What naming it gives back: its `package.json` name, or its folder without one. */
   readonly packageName: string;
-  /** Its folder, from the root; none for a dependency on a name no package has. */
-  readonly folder: string | undefined;
+  /** Where it is; none for a dependency on a name no package has. */
+  readonly dir: Repo.Dir | undefined;
   /** Whether it is public, for a command whose choice turns on it. */
   readonly visibility?: Visibility;
 }
 
 /**
  * What a prompt shows beside a package's name: its visibility when it gives
- * one, then its folder. None when no package has the name.
+ * one, then its path from the root. None when no package has the name.
  */
-export const describeListed = ({ folder, visibility }: ListedPackage) =>
-  folder === undefined || visibility === undefined ? folder : `${visibility}, ${folder}`;
+export const describeListed = ({ dir, visibility }: ListedPackage) =>
+  dir === undefined || visibility === undefined ? dir?.relative : `${visibility}, ${dir.relative}`;
 
 /**
- * A package as errors show it: `<name> (<folder>)`, or its name alone when no
+ * A package as errors show it: `<name> (<path from the root>)`, or its name alone when no
  * package has it.
  */
-export const showListed = ({ packageName, folder }: ListedPackage) =>
-  folder === undefined ? packageName : `${packageName} (${folder})`;
+export const showListed = ({ packageName, dir }: ListedPackage) =>
+  dir === undefined ? packageName : `${packageName} (${dir.relative})`;

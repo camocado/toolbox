@@ -101,7 +101,7 @@ const privateLeftovers = (
   const fix = Findings.manual("delete it, or make the package public");
   if (member.hasBuildConfig) {
     leftovers.push({
-      location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
+      location: path.join(member.dir.absolute, BuildConfig.BUILD_CONFIG),
       problem: "private package has a build config",
       fix,
     });
@@ -194,7 +194,9 @@ const nameInScope = (options: {
   const renamed = `${scope}/${unscoped}`;
   const availability = !UNSCOPED_NAME.test(unscoped)
     ? ("invalid" as const)
-    : members.some((other) => other.dir !== member.dir && other.manifest.name === renamed)
+    : members.some(
+          (other) => other.dir.absolute !== member.dir.absolute && other.manifest.name === renamed,
+        )
       ? ("taken" as const)
       : ("free" as const);
   return { visibility, key, scope, own, unscoped, renamed, availability };
@@ -251,10 +253,10 @@ const otherFolder = ({
   const { name } = member.manifest;
   if (name === undefined) return [];
   const { unscoped, availability } = nameInScope({ ...options, name });
-  const folder = path.basename(member.dir);
+  const folder = path.basename(member.dir.absolute);
   if (unscoped === folder) return [];
-  const moved = path.join(path.dirname(member.dir), unscoped);
-  const canMove = availability === "free" && !members.some(({ dir }) => dir === moved);
+  const moved = path.join(path.dirname(member.dir.absolute), unscoped);
+  const canMove = availability === "free" && !members.some(({ dir }) => dir.absolute === moved);
   const fixes = [
     ...(canMove ? [`rename the folder to ${unscoped}`] : []),
     ...(UNSCOPED_NAME.test(folder) ? ["rename the package to match its folder"] : []),
@@ -283,8 +285,8 @@ const sharedName = (options: {
   const { name } = member.manifest;
   if (name === undefined) return [];
   const others = members
-    .filter((other) => other.dir !== member.dir && other.manifest.name === name)
-    .map(({ folder, kind }) => (kind === "root" ? "the root" : folder));
+    .filter((other) => other.dir.absolute !== member.dir.absolute && other.manifest.name === name)
+    .map(({ dir, kind }) => (kind === "root" ? "the root" : dir.relative));
   return others.length === 0
     ? []
     : [
@@ -346,7 +348,7 @@ const appRules = Effect.fnUntraced(function* (options: {
   }
   if (
     !SourceImports.hasSourceImports(member.json) &&
-    (yield* draft.exists(path.join(member.dir, "src")))
+    (yield* draft.exists(path.join(member.dir.absolute, "src")))
   ) {
     yield* addSourceImports(manifest);
   }
@@ -372,7 +374,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   const { root, members: listed, path } = yield* Packages.current;
   const { created, alone = false } = options;
   const members =
-    created === undefined || listed.some(({ dir }) => dir === created)
+    created === undefined || listed.some(({ dir }) => dir.absolute === created)
       ? listed
       : [...listed, yield* at(created)];
   const byName = new Map(
@@ -420,7 +422,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     yield* licenseRules({ member, manifest, root });
     return addsClikit;
   });
-  const held = alone ? members.filter(({ dir }) => dir === created) : members;
+  const held = alone ? members.filter(({ dir }) => dir.absolute === created) : members;
   const relinked = yield* Effect.forEach(
     held,
     (member) =>
@@ -438,7 +440,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
           yield* appRules({ member, manifest });
           return false;
         }
-        const isManaged = Workspaces.isUnderManaged(member.folder);
+        const isManaged = Workspaces.isUnderManaged(member.dir.relative);
         // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
         if (isManaged || member.kind === "root") {
           yield* Effect.forEach(
@@ -472,7 +474,7 @@ const licenseRules = Effect.fnUntraced(function* (options: {
   const rootLicense = path.join(root, LICENSE);
   if (yield* draft.exists(rootLicense)) {
     yield* keepFile({
-      file: path.join(member.dir, LICENSE),
+      file: path.join(member.dir.absolute, LICENSE),
       text: yield* draft.readFileString(rootLicense),
       missing: "a public package has no LICENSE, which the Repo's root has",
       different: "the LICENSE isn't the Repo root's",
@@ -495,7 +497,7 @@ const blockInternals = Effect.fnUntraced(function* (options: {
 }) {
   const { member, manifest } = options;
   const findings = yield* Findings.Findings;
-  const blocks = yield* InternalExports.sourceFolderBlocks(member.dir);
+  const blocks = yield* InternalExports.sourceFolderBlocks(member.dir.absolute);
   yield* findings.fix(
     'exports "./*" opens internal modules',
     PackageJson.edit(manifest, (json) => InternalExports.withInternalsBlocked({ json, blocks })),
@@ -601,23 +603,23 @@ const cliRules = Effect.fnUntraced(function* (options: {
 
   if (member.hasBuildConfig) {
     yield* findings.report({
-      location: path.join(member.dir, BuildConfig.BUILD_CONFIG),
+      location: path.join(member.dir.absolute, BuildConfig.BUILD_CONFIG),
       problem: "a CLI has a compiler build config, which Pack doesn't read",
       fix: Findings.manual("delete it"),
     });
   }
   yield* keepFile({
-    file: path.join(member.dir, CliBuild.STUB),
+    file: path.join(member.dir.absolute, CliBuild.STUB),
     text: yield* templates.build(CliBuild.STUB_TEMPLATE),
     missing: "a CLI has no stub for its bins to run",
     different: "the stub isn't the one rk writes",
   });
   // The Vite config is the package's: written once, then never read or rewritten.
-  if (!(yield* ViteConfigs.hasConfig(member.dir))) {
+  if (!(yield* ViteConfigs.hasConfig(member.dir.absolute))) {
     const text = yield* templates.build(ViteConfigs.FILE);
     yield* findings.fix(
       "a CLI has no Vite config",
-      draft.writeFileString(path.join(member.dir, ViteConfigs.FILE), text),
+      draft.writeFileString(path.join(member.dir.absolute, ViteConfigs.FILE), text),
     );
   }
   return { addsClikit };
@@ -690,11 +692,14 @@ const libraryRules = Effect.fnUntraced(function* (options: {
     .map(({ dependency }) =>
       BuildConfig.toPosix({
         path,
-        relative: path.join(path.relative(member.dir, dependency.dir), BuildConfig.BUILD_CONFIG),
+        relative: path.join(
+          path.relative(member.dir.absolute, dependency.dir.absolute),
+          BuildConfig.BUILD_CONFIG,
+        ),
       }),
     )
     .sort();
-  const buildConfig = path.join(member.dir, BuildConfig.BUILD_CONFIG);
+  const buildConfig = path.join(member.dir.absolute, BuildConfig.BUILD_CONFIG);
   const setReferences = TsConfig.setReferences(buildConfig, references);
   const unreadable = (problem: string) =>
     findings.report({ location: buildConfig, problem, fix: Findings.unknown });
@@ -799,7 +804,10 @@ const ensurePublishable = (
   // First, since making an app public is no way out.
   if (apps.length > 0) {
     return Effect.fail(
-      RepoError.DependsOnApp.make({ dir: member.dir, dependencies: apps.map(({ name }) => name) }),
+      RepoError.DependsOnApp.make({
+        dir: member.dir.absolute,
+        dependencies: apps.map(({ name }) => name),
+      }),
     );
   }
   const privateDeps = inRepo
@@ -808,7 +816,7 @@ const ensurePublishable = (
   return privateDeps.length > 0
     ? Effect.fail(
         RepoError.DependsOnPrivate.make({
-          dir: member.dir,
+          dir: member.dir.absolute,
           dependencies: privateDeps,
         }),
       )
@@ -848,9 +856,9 @@ export interface MakePublicInput {
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const repo = yield* Packages.current;
   const target = yield* findManaged(repo, input.name);
-  const dir = target.dir;
+  const dir = target.dir.absolute;
   if (!Packages.isPrivate(target)) {
-    return yield* RepoError.RefusedAlreadyPublic.make({ dir: dir });
+    return yield* RepoError.RefusedAlreadyPublic.make({ dir });
   }
   const { privateScope, publicScope } = yield* Settings.Current;
   // Found by its name, so this is it.
@@ -915,7 +923,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { members } = yield* Packages.current;
   const taken = members.find(({ manifest }) => manifest.name === packageName);
   if (taken !== undefined) {
-    return yield* RepoError.NameTaken.make({ packageName, dir: taken.dir });
+    return yield* RepoError.NameTaken.make({ packageName, dir: taken.dir.absolute });
   }
 
   if (link) {
@@ -1007,7 +1015,7 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;
   const repo = yield* Packages.current;
   const target = yield* findManaged(repo, input.name);
-  const packagePath = target.dir;
+  const packagePath = target.dir.absolute;
   const packageName: string = input.name;
   const rootManifest = repo.path.join(repo.root, "package.json");
   const links = linksIn(repo, target);
@@ -1133,7 +1141,7 @@ const partiesOf = (options: {
   readonly target: RepoDependencies.Candidate;
   readonly dependency: string;
 }) => ({
-  target: { packageName: options.target.name, packagePath: options.target.member.dir },
+  target: { packageName: options.target.name, packagePath: options.target.member.dir.absolute },
   targetVisibility: visibilityOf(options.target.member),
   dependency: options.dependency,
 });

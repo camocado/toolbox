@@ -44,7 +44,7 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
  * error says where they are: never the root itself.
  */
 export const managed = (repo: Pick<Current, "members">) => ({
-  among: everywhere(repo).filter(({ folder }) => Workspaces.isUnderManaged(folder)),
+  among: everywhere(repo).filter(({ dir }) => Workspaces.isUnderManaged(dir.relative)),
   where: Workspaces.WHERE,
 });
 
@@ -52,8 +52,8 @@ export const managed = (repo: Pick<Current, "members">) => ({
  * Whether a member is an app, a package under `apps/`: it is deployed, and
  * nothing may depend on it.
  */
-export const isApp = ({ kind, folder }: Members.Member) =>
-  kind === "package" && Workspaces.isUnderApps(folder);
+export const isApp = ({ kind, dir }: Members.Member) =>
+  kind === "package" && Workspaces.isUnderApps(dir.relative);
 
 /**
  * The packages whose dependencies a command may change, the managed ones and
@@ -70,7 +70,7 @@ export const dependencyTargets = (repo: Pick<Current, "members">) => ({
 export const manifestPath = (options: {
   readonly path: Path.Path;
   readonly member: Members.Member;
-}) => options.path.join(options.member.dir, "package.json");
+}) => options.path.join(options.member.dir.absolute, "package.json");
 
 /**
  * Checks whether a member's manifest marks it `private`.
@@ -254,8 +254,8 @@ export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(re
  * A member as a person picks it, by its `package.json` name; none for a
  * member without one, which can't be named.
  */
-export const listed = ({ manifest, folder }: Members.Member): Model.ListedPackage | undefined =>
-  manifest.name === undefined ? undefined : { packageName: manifest.name, folder };
+export const listed = ({ manifest, dir }: Members.Member): Model.ListedPackage | undefined =>
+  manifest.name === undefined ? undefined : { packageName: manifest.name, dir };
 
 /**
  * The package of `among` whose `package.json` name is `input`. Fails with

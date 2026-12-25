@@ -192,7 +192,7 @@ export const addChoices = Effect.fnUntraced(function* (options: {
     )
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
-      folder: member.folder,
+      dir: member.dir,
     }));
 });
 
@@ -209,6 +209,6 @@ export const removeChoices = Effect.fnUntraced(function* (options: { readonly ta
   const packages = candidates(repo);
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
-    folder: packages.find((candidate) => candidate.name === name)?.member.folder,
+    dir: packages.find((candidate) => candidate.name === name)?.member.dir,
   }));
 });

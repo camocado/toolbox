@@ -121,27 +121,28 @@ const inMemory = (options: {
 layer(NodeServices.layer)("Repo", (it) => {
   it.effect("lists every package with every pattern that matches it, the root first", () =>
     Effect.gen(function* () {
-      const path = yield* Path.Path;
       const { root, packages } = yield* inRepo(
         yield* fixture(yield* pnpmRepo),
         Effect.flatMap(Repo.Repo, ({ root, packages }) =>
           Effect.map(packages, (all) => ({ root, packages: all })),
         ),
       );
-      expect(packages[0]).toMatchObject({ manifest: { name: "root" }, dir: root, patterns: [] });
+      expect(packages[0]).toMatchObject({
+        manifest: { name: "root" },
+        dir: { absolute: root, relative: "." },
+        patterns: [],
+      });
+      const at = (relative: string) => ({ absolute: `${root}/${relative}`, relative });
       expect(
         Object.fromEntries(
           packages
             .slice(1)
-            .map(({ manifest, dir, patterns }) => [
-              manifest.name,
-              { dir: path.relative(root, dir), patterns },
-            ]),
+            .map(({ manifest, dir, patterns }) => [manifest.name, { dir, patterns }]),
         ),
       ).toEqual({
-        web: { dir: "apps/web", patterns: ["apps/*"] },
-        "@acme/core": { dir: "libs/core", patterns: ["./libs/*", "./libs/**"] },
-        "@acme/button": { dir: "libs/ui/button", patterns: ["./libs/**"] },
+        web: { dir: at("apps/web"), patterns: ["apps/*"] },
+        "@acme/core": { dir: at("libs/core"), patterns: ["./libs/*", "./libs/**"] },
+        "@acme/button": { dir: at("libs/ui/button"), patterns: ["./libs/**"] },
       });
     }),
   );
@@ -162,17 +163,22 @@ layer(NodeServices.layer)("Repo", (it) => {
       unlisted: "C:\\repo\\libs\\ui\\fresh",
     },
   ])("on $paths paths", ({ unlisted, ...options }) => {
-    it.effect("gives each package its folder from the root, with /", () =>
+    it.effect("gives where each package is from the root, with /", () =>
       Effect.gen(function* () {
-        const folders = (yield* (yield* Repo.Repo).packages).map(({ folder }) => folder);
-        expect(folders).toEqual([".", "apps/web", "libs/ui/button"]);
+        const { root, dirs } = options;
+        const found = (yield* (yield* Repo.Repo).packages).map(({ dir }) => dir);
+        expect(found).toEqual([
+          { absolute: root, relative: "." },
+          { absolute: dirs[0], relative: "apps/web" },
+          { absolute: dirs[1], relative: "libs/ui/button" },
+        ]);
       }).pipe(Effect.provide(inMemory(options))),
     );
 
-    it.effect("gives the folder of a package that isn't there to read", () =>
+    it.effect("gives where a package is that isn't there to read", () =>
       Effect.gen(function* () {
-        const { folderOf } = yield* Repo.Repo;
-        expect(folderOf(unlisted)).toBe("libs/ui/fresh");
+        const { dirOf } = yield* Repo.Repo;
+        expect(dirOf(unlisted)).toEqual({ absolute: unlisted, relative: "libs/ui/fresh" });
       }).pipe(Effect.provide(inMemory(options))),
     );
   });
@@ -184,12 +190,12 @@ layer(NodeServices.layer)("Repo", (it) => {
         Effect.gen(function* () {
           const repo = yield* Repo.Repo;
           const draft = yield* Draft.Draft;
-          const dir = `${repo.root}/libs/fresh`;
-          yield* draft.writeFileString(`${dir}/package.json`, '{ "name": "@acme/fresh" }');
-          expect((yield* repo.packages).map((listed) => listed.dir)).not.toContain(dir);
-          expect(yield* repo.at(dir)).toEqual({
-            dir,
-            folder: "libs/fresh",
+          const absolute = `${repo.root}/libs/fresh`;
+          yield* draft.writeFileString(`${absolute}/package.json`, '{ "name": "@acme/fresh" }');
+          const listed = (yield* repo.packages).map(({ dir }) => dir.absolute);
+          expect(listed).not.toContain(absolute);
+          expect(yield* repo.at(absolute)).toEqual({
+            dir: { absolute, relative: "libs/fresh" },
             patterns: ["./libs/*", "./libs/**"],
             json: { name: "@acme/fresh" },
             manifest: { name: "@acme/fresh" },

@@ -17,19 +17,40 @@ import * as PackageManager from "./PackageManager.ts";
 import * as WorkspacePattern from "./WorkspacePattern.ts";
 
 /**
+ * Where a package is: one folder, by its path on the disk and its path in the
+ * Repo.
+ *
+ * **Details**
+ *
+ * Read and write files with `absolute`, and show a person `relative`.
+ *
+ * **Gotchas**
+ *
+ * Tell whether two packages are the same by one of the paths: `===` on two
+ * `Dir`s compares the objects.
+ *
+ * @category models
+ * @since 1.0.0
+ */
+export interface Dir {
+  /** From the top of the disk, as the platform writes a path. */
+  readonly absolute: string;
+  /**
+   * From the Repo's root, with `/` between names on every machine, such as
+   * `packages/widget`; `.` for the root.
+   */
+  readonly relative: string;
+}
+
+/**
  * One package in the Repo.
  *
  * @category models
  * @since 1.0.0
  */
 export interface Package extends PackageJson.Decoded {
-  /** Its folder, absolute. */
-  readonly dir: string;
-  /**
-   * Its folder from the root, with `/` between names on every machine, such as
-   * `packages/widget`; `.` for the root.
-   */
-  readonly folder: string;
+  /** Where it is. */
+  readonly dir: Dir;
   /** Every Workspace pattern that matches it, such as `packages/*`, in order; none for the root. */
   readonly patterns: ReadonlyArray<string>;
 }
@@ -63,16 +84,16 @@ export interface Service {
    */
   readonly packages: Effect.Effect<ReadonlyArray<Package>, ReadError, Draft.Draft>;
   /**
-   * The package in `dir`, absolute, as the run has left it, whether or not the
-   * package manager lists it yet: one the run has just created isn't. Fails
-   * when `dir` has no `package.json`.
+   * The package at the path `absolute`, as the run has left it, whether or not
+   * the package manager lists it yet: one the run has just created isn't. Fails
+   * when there is no `package.json` there.
    */
-  readonly at: (dir: string) => Effect.Effect<Package, ReadError, Draft.Draft>;
+  readonly at: (absolute: string) => Effect.Effect<Package, ReadError, Draft.Draft>;
   /**
-   * What `folder` is for a package in `dir`, absolute, from the path alone: for
+   * What `dir` is for a package at the path `absolute`, from the path alone: for
    * one that isn't there to read, such as one a dry run would have created.
    */
-  readonly folderOf: (dir: string) => string;
+  readonly dirOf: (absolute: string) => Dir;
 }
 
 /**
@@ -104,24 +125,26 @@ const make = Effect.gen(function* () {
   const root = yield* Effect.flatMap(CliKit.Root, (dir) => fs.realPath(dir));
   const listed = yield* Effect.cached(packageManager.packages);
 
-  const folderOf = (dir: string) => path.relative(root, dir).split(path.sep).join("/") || ".";
+  const dirOf = (absolute: string): Dir => ({
+    absolute,
+    relative: path.relative(root, absolute).split(path.sep).join("/") || ".",
+  });
 
   const read = Effect.fnUntraced(function* (options: {
-    readonly dir: string;
+    readonly absolute: string;
     /** Every one the Repo has. */
     readonly patterns: ReadonlyArray<string>;
   }) {
-    const { dir, patterns } = options;
-    const folder = folderOf(dir);
+    const { absolute, patterns } = options;
+    const dir = dirOf(absolute);
     return {
       dir,
-      folder,
       // The root is a package whatever the patterns say, one written `.` included.
       patterns:
-        folder === "."
+        dir.relative === "."
           ? []
-          : patterns.filter((pattern) => WorkspacePattern.matches({ pattern, folder })),
-      ...(yield* PackageJson.read(path.join(dir, "package.json"))),
+          : patterns.filter((pattern) => WorkspacePattern.matches({ pattern, dir })),
+      ...(yield* PackageJson.read(path.join(absolute, "package.json"))),
     } satisfies Package;
   });
 
@@ -131,10 +154,10 @@ const make = Effect.gen(function* () {
     const dirs = yield* listed;
     const found = yield* Effect.forEach(
       [root, ...dirs.filter((dir) => dir !== root)],
-      (dir) =>
+      (absolute) =>
         Effect.gen(function* () {
-          return (yield* draft.exists(path.join(dir, "package.json")))
-            ? [yield* read({ dir, patterns })]
+          return (yield* draft.exists(path.join(absolute, "package.json")))
+            ? [yield* read({ absolute, patterns })]
             : [];
         }),
       { concurrency: 1 },
@@ -145,10 +168,10 @@ const make = Effect.gen(function* () {
   return Repo.of({
     root,
     packages,
-    at: Effect.fn("Repo.at")(function* (dir) {
-      return yield* read({ dir, patterns: yield* packageManager.patterns });
+    at: Effect.fn("Repo.at")(function* (absolute) {
+      return yield* read({ absolute, patterns: yield* packageManager.patterns });
     }),
-    folderOf,
+    dirOf,
   });
 });
 

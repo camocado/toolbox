@@ -3,7 +3,7 @@
  * any depth, so a group such as `packages/tooling/oxlint` too. Which are apps:
  * every one under `apps/`. And the folders a new package can go in.
  *
- * Every folder here is from the root, with `/`, as `Members` gives a package's.
+ * Every path here is from the root, with `/`, as a package's `dir.relative` is.
  */
 import * as Effect from "effect/Effect";
 import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
@@ -20,9 +20,9 @@ const MANAGED = "packages";
 export const WHERE = `${MANAGED}/`;
 
 /**
- * Whether the package in `folder` is under `packages/`, at any depth.
+ * Whether the package at `relative` is under `packages/`, at any depth.
  */
-export const isUnderManaged = (folder: string) => folder.startsWith(`${MANAGED}/`);
+export const isUnderManaged = (relative: string) => relative.startsWith(`${MANAGED}/`);
 
 /** The folder every app is under, from the root. */
 const APPS = "apps";
@@ -33,9 +33,9 @@ const APPS = "apps";
 export const WHERE_WITH_APPS = `${WHERE} or ${APPS}/`;
 
 /**
- * Whether the package in `folder` is under `apps/`, at any depth.
+ * Whether the package at `relative` is under `apps/`, at any depth.
  */
-export const isUnderApps = (folder: string) => folder.startsWith(`${APPS}/`);
+export const isUnderApps = (relative: string) => relative.startsWith(`${APPS}/`);
 
 /**
  * The folders under `packages/` a new package can go in, `packages` itself
@@ -45,7 +45,7 @@ export const isUnderApps = (folder: string) => folder.startsWith(`${APPS}/`);
 export const newPackageFolders = Effect.gen(function* () {
   const members = yield* Members.Members;
   const patterns = yield* members.patterns;
-  return WorkspacePattern.newPackageFolders(patterns).filter(
+  return WorkspacePattern.newPackageDirs(patterns).filter(
     (folder) => folder === MANAGED || isUnderManaged(folder),
   );
 });

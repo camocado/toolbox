@@ -3,8 +3,8 @@
  * as `packages/*`. This says what one excludes, which folders it matches and
  * where a new package can go, from the pattern's text alone: it reads no disk.
  *
- * Every folder is from the Repo's root, with `/` between names, as `Repo` gives
- * a package's, and `.` for the root itself.
+ * Every path is from the Repo's root, with `/` between names, as `Repo` gives in
+ * a package's `dir.relative`, and `.` for the root itself.
  *
  * @since 1.0.0
  */
@@ -61,7 +61,7 @@ export const excluded = (pattern: string): Option.Option<string> =>
   pattern.startsWith("!") ? Option.some(trimmed(pattern.slice(1))) : Option.none();
 
 /**
- * Whether `pattern` matches `folder`.
+ * Whether `pattern` matches the folder `dir`, such as a package's.
  *
  * **Details**
  *
@@ -73,10 +73,10 @@ export const excluded = (pattern: string): Option.Option<string> =>
  * ```ts
  * import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern"
  *
- * const folder = "packages/tooling/lint"
- * const direct = WorkspacePattern.matches({ pattern: "packages/*", folder })
+ * const dir = { relative: "packages/tooling/lint" }
+ * const direct = WorkspacePattern.matches({ pattern: "packages/*", dir })
  * // => false
- * const deep = WorkspacePattern.matches({ pattern: "./packages/**", folder })
+ * const deep = WorkspacePattern.matches({ pattern: "./packages/**", dir })
  * // => true
  * ```
  *
@@ -86,11 +86,11 @@ export const excluded = (pattern: string): Option.Option<string> =>
 export const matches = (options: {
   /** The pattern, as the Repo writes it. */
   readonly pattern: string;
-  /** The folder, from the root. */
-  readonly folder: string;
+  /** The folder, by its path from the root: a package's `dir` does. */
+  readonly dir: { readonly relative: string };
 }): boolean => {
-  const { pattern, folder } = options;
-  return Option.isNone(excluded(pattern)) && Glob.match(Glob.make(trimmed(pattern)), folder);
+  const { pattern, dir } = options;
+  return Option.isNone(excluded(pattern)) && Glob.match(Glob.make(trimmed(pattern)), dir.relative);
 };
 
 /** What makes a segment anything but one folder's name. */
@@ -121,7 +121,7 @@ const ANY_NAME = /^(\*|\*\*|\*\*\/\*)$/;
  * ```ts
  * import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern"
  *
- * const folders = WorkspacePattern.newPackageFolders([
+ * const dirs = WorkspacePattern.newPackageDirs([
  *   "packages/*",
  *   "./packages/tooling/*",
  *   "plugins/*\/packages/*",
@@ -132,16 +132,13 @@ const ANY_NAME = /^(\*|\*\*|\*\*\/\*)$/;
  * @category getters
  * @since 1.0.0
  */
-export const newPackageFolders = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
+export const newPackageDirs = (patterns: ReadonlyArray<string>): ReadonlyArray<string> => [
   ...new Set(
     patterns.flatMap((pattern) => {
       if (Option.isSome(excluded(pattern))) return [];
-      const [folder, rest] = Array.span(
-        trimmed(pattern).split("/"),
-        (segment) => !GLOB.test(segment),
-      );
+      const [dir, rest] = Array.span(trimmed(pattern).split("/"), (segment) => !GLOB.test(segment));
       if (!ANY_NAME.test(rest.join("/"))) return [];
-      return [folder.length === 0 ? "." : folder.join("/")];
+      return [dir.length === 0 ? "." : dir.join("/")];
     }),
   ),
 ];
