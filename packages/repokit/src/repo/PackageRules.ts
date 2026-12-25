@@ -120,8 +120,8 @@ const bothKinds = (options: {
   ];
 };
 
-/** What npm takes after a scope, as far as a rename needs to know. */
-const UNSCOPED_NAME = /^[a-z0-9][a-z0-9._~-]*$/;
+/** What npm takes after a scope in a new package's name, as far as a rename needs to know. */
+const UNSCOPED_NAME = /^[a-z0-9_-][a-z0-9._-]*$/;
 
 /**
  * The name a member has once it is in the scope its visibility gives it, and
@@ -457,9 +457,8 @@ const buildsWithCompiler = (member: Members.Member) =>
  * field its consumers install, and a compiler build that references each
  * public Library it builds against.
  *
- * Their order matters. Internals are blocked while `exports` still name
- * `src/`, before they lead to `dist/`, and the defaults may add the `exports`
- * that call for source imports.
+ * Source imports come after the defaults, which may add the `exports` that call
+ * for them.
  */
 const libraryRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;

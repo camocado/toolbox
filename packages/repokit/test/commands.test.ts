@@ -5263,7 +5263,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
-          'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
+          'effect-tsgo tsrs exited 254 without reporting an error it found. See whether it runs, with vp exec effect-tsgo tsrs --version, or pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
         );
       }),
     );
@@ -5345,23 +5345,28 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("indents a message's continuation lines under their error", () =>
-      Effect.gen(function* () {
-        const { repo } = yield* inMemory({
-          files: ONE_EXAMPLE,
-          exec: () =>
-            Effect.succeed({
-              output:
-                "packages/a/src/index.ts(5,1): error TS2322: Type 'a' is not assignable.\n  Type 'b' is missing 'c'.\n",
-              exitCode: 2,
-            }),
-        });
-        const outcome = yield* run(repo, ["jsdoc", "check"]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain(
-          "TS2322 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
-        );
-      }),
+    it.effect.each([{ eol: "\n" }, { eol: "\r\n" }])(
+      "indents a message's continuation lines under their error, for lines ending in $eol",
+      ({ eol }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: ONE_EXAMPLE,
+            exec: () =>
+              Effect.succeed({
+                output: [
+                  "packages/a/src/index.ts(5,1): error TS2322: Type 'a' is not assignable.",
+                  "  Type 'b' is missing 'c'.",
+                  "",
+                ].join(eol),
+                exitCode: 2,
+              }),
+          });
+          const outcome = yield* run(repo, ["jsdoc", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "TS2322 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
+          );
+        }),
     );
 
     it.effect("under --json, failures leave stdout empty and go to stderr", () =>
@@ -7759,7 +7764,9 @@ layer(NodeServices.layer)((it) => {
           const { run } = yield* withExamples();
           const outcome = yield* run(["jsdoc", "check", "--", "no-such-compiler"]);
           expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toMatch(/no-such-compiler exited [1-9]\d* .*is it installed\?/);
+          expect(outcome.stderr).toMatch(
+            /no-such-compiler exited [1-9]\d* .*vp exec no-such-compiler --version/,
+          );
         }),
       );
 

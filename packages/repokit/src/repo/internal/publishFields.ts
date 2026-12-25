@@ -12,6 +12,9 @@ const toDist = (target: Schema.Json): Schema.Json => {
   if (typeof target === "string") {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
   }
+  if (Array.isArray(target)) {
+    return target.map(toDist);
+  }
   if (isObject(target)) {
     return Record.map(target, (value) => toDist(value));
   }
@@ -29,8 +32,31 @@ export const withExportsInDist = (json: Schema.JsonObject): Schema.JsonObject =>
   return exports === undefined ? json : { ...json, exports: toDist(exports) };
 };
 
-/** What a `publishConfig` can swap in when packing, which a package runs as it is instead. */
-const SWAPPED = new Set(["bin", "exports", "imports"]);
+/**
+ * What pnpm swaps in from `publishConfig` when packing, which a package has as
+ * it is instead: every field it swaps but `name`, and the folder it packs.
+ */
+const SWAPPED = new Set([
+  "bin",
+  "browser",
+  "cpu",
+  "directory",
+  "engines",
+  "es2015",
+  "esnext",
+  "exports",
+  "imports",
+  "libc",
+  "main",
+  "module",
+  "os",
+  "type",
+  "types",
+  "typesVersions",
+  "typings",
+  "umd:main",
+  "unpkg",
+]);
 
 /**
  * A manifest whose `publishConfig` swaps nothing in when packing. Its other
@@ -49,9 +75,16 @@ export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject =
 
 const MANIFEST_EXPORT = "./package.json";
 
+/** `exports` as a map of subpaths: a path, a list or conditions alone are those of the package's root. */
+const subpathsOf = (exports: Schema.Json | undefined): Schema.JsonObject => {
+  if (exports === undefined || exports === null) return {};
+  const isMap = isObject(exports) && Object.keys(exports).every((key) => key.startsWith("."));
+  return isMap ? exports : { ".": exports };
+};
+
 /** `exports` that lead `./package.json` to the manifest, first when it is new. */
 const withManifestExport = (exports: Schema.Json | undefined): Schema.JsonObject => {
-  const map: Schema.JsonObject = isObject(exports) ? exports : {};
+  const map = subpathsOf(exports);
   return MANIFEST_EXPORT in map ? map : { [MANIFEST_EXPORT]: MANIFEST_EXPORT, ...map };
 };
 

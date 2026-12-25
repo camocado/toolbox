@@ -63,7 +63,7 @@ export const errorsIn = Effect.fnUntraced(function* (options: {
   const { output, root, project } = options;
   const path = yield* Path.Path;
   const errors: Array<CompilerError> = [];
-  for (const line of output.split("\n")) {
+  for (const line of output.split(/\r?\n/)) {
     const at = located.exec(line);
     const bare = at === null ? unlocated.exec(line) : null;
     if (at !== null) {

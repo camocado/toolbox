@@ -241,7 +241,7 @@ describe("PackageRules.check", () => {
         "the other catalog's entry isn't one version",
         ["catalogs:", "  tooling:", "    vite: npm:other@8.0.0", "  peers:", "    vite: ^8.0.0"],
       ],
-      ["the catalogs are empty", ["catalog:", "catalogs:", "  peers:"]],
+      ["the catalogs are empty", ["catalog:", "catalogs:"]],
     ])("has nothing to report when %s", (_when, lines) => {
       expect(run(check(workspace(...lines)))).toEqual(NOTHING);
     });
@@ -532,7 +532,7 @@ describe("PackageRules.check", () => {
     });
   });
 
-  it("drops each publishConfig swap, exports, imports and bin, and keeps its other keys", () => {
+  it("drops each field pnpm would swap in from publishConfig, and keeps its other keys", () => {
     const stale = RepoFiles.withPackages(
       RepoFiles.publicPackage("packages/foo", {
         publishConfig: {
@@ -541,12 +541,37 @@ describe("PackageRules.check", () => {
           exports: { ".": "./dist/index.js" },
           imports: {},
           bin: "./dist/bin.js",
+          type: "commonjs",
+          main: "./dist/index.cjs",
+          types: "./dist/index.d.cts",
+          engines: { node: ">=18" },
+          directory: "dist",
         },
       }),
     );
     expect(editedManifest(stale, "packages/foo")?.publishConfig).toEqual({
       access: "public",
       tag: "next",
+    });
+  });
+
+  it.each([
+    { what: "a path", exports: "./src/index.ts", root: "./dist/index.js" },
+    {
+      what: "a list",
+      exports: ["./src/index.ts", "./src/other.ts"],
+      root: ["./dist/index.js", "./dist/other.js"],
+    },
+    {
+      what: "conditions",
+      exports: { import: "./src/index.ts" },
+      root: { import: "./dist/index.js" },
+    },
+  ])("keeps exports that are $what alone as those of the package's root", ({ exports, root }) => {
+    const repo = RepoFiles.withPackages(RepoFiles.publicPackage("packages/foo", { exports }));
+    expect(editedManifest(repo, "packages/foo").exports).toEqual({
+      "./package.json": "./package.json",
+      ".": root,
     });
   });
 
@@ -1008,14 +1033,20 @@ describe("PackageRules.check", () => {
       fixes: [MATCH_FOLDER],
     },
     {
-      what: "not the package, when npm wouldn't take the folder's name",
+      what: "either, when the folder's name starts with _, which npm takes after a scope",
       dir: "packages/_lib",
+      name: "@repo/lib",
+      fixes: ["rename the folder to lib, or rename the package to match its folder"],
+    },
+    {
+      what: "not the package, when npm wouldn't take the folder's name for a new one",
+      dir: "packages/lib~",
       name: "@repo/lib",
       fixes: ["rename the folder to lib"],
     },
     {
       what: "both, when npm would take neither name",
-      dir: "packages/_lib",
+      dir: "packages/lib~",
       name: "@repo/",
       fixes: ["rename both to one name that npm takes"],
     },

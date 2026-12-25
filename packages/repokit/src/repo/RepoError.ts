@@ -612,9 +612,9 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     // Only `jsdoc check` takes a compiler, and runs it through effect-tsgo.
     const fix =
       this.check === "jsdoc check"
-        ? `Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
-        : `Run vp install, or change the Repo's with "tsCompiler" in ${Settings.FILE}`;
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? ${fix}`;
+        ? `pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
+        : `change the Repo's with "tsCompiler" in ${Settings.FILE}`;
+    return `${this.compiler} exited ${this.exitCode} without reporting an error it found. See whether it runs, with vp exec ${this.compiler} --version, or ${fix}`;
   }
 
   override get [CliError.userMessage]() {
