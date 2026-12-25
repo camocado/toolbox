@@ -7,6 +7,7 @@
  */
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
+import type * as Path from "effect/Path";
 import type * as Markdown from "effect/ui/html/Markdown";
 import * as MarkdownParser from "effect/ui/html/MarkdownParser";
 import * as Result from "effect/Result";
@@ -76,6 +77,24 @@ export const pointersIn = (text: string): Pointers => {
       ),
     ),
   };
+};
+
+/**
+ * Where `to`, a path as `pathOf` gives it, leads from `file`, absolute: a
+ * leading `/` is the Repo's root, as on GitHub and in an editor.
+ *
+ * @internal
+ */
+export const targetOf = (options: {
+  readonly path: Path.Path;
+  /** The Repo's root, absolute. */
+  readonly root: string;
+  /** The file it is written in, absolute. */
+  readonly file: string;
+  readonly to: string;
+}) => {
+  const { path, root, file, to } = options;
+  return to.startsWith("/") ? path.join(root, to) : path.resolve(path.dirname(file), to);
 };
 
 /**

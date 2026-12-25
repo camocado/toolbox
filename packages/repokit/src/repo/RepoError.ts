@@ -14,7 +14,6 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
-import { isOnDisk } from "./internal/dependencies.ts";
 import * as Settings from "./Settings.ts";
 
 const TypeId = "~@camocado/repokit/RepoError";
@@ -776,7 +775,7 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    const from = isOnDisk(this.specifier) ? "the disk" : "npm";
+    const from = /^(link|file):/.test(this.specifier) ? "the disk" : "npm";
     const installs = `${this.target} installs ${this.dependency} from ${from} (${this.specifier})`;
     return this.operation === "add"
       ? `${installs}; remove it with your package manager first`

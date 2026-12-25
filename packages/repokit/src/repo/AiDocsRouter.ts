@@ -21,6 +21,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./internal/markdown.ts";
+import * as Members from "./Members.ts";
 import * as Paths from "./internal/paths.ts";
 import * as RepoError from "./RepoError.ts";
 
@@ -161,6 +162,7 @@ export const read = Effect.fn("AiDocsRouter.read")(function* (options: {
 }) {
   const { file, text } = options;
   const path = yield* Path.Path;
+  const { root } = yield* Members.Members;
   const lines = text.split("\n");
   const opens = markersIn(lines, OPEN);
   const closes = markersIn(lines, CLOSE);
@@ -182,7 +184,7 @@ export const read = Effect.fn("AiDocsRouter.read")(function* (options: {
     text: line,
     targets: Markdown.pointersIn(line)
       .links.flatMap(Markdown.pathOf)
-      .map((to) => path.resolve(path.dirname(file), to)),
+      .map((to) => Markdown.targetOf({ path, root, file, to })),
   }));
   return Block.Found({ lines, close, inside });
 });

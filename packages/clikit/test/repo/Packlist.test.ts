@@ -43,8 +43,18 @@ describe("Packlist", () => {
     { file: "src/deep/c.ts", includes: false },
     { file: "docs/a.md", includes: true },
     { file: "docs/private.md", includes: false },
+    { file: "docs/NOTES.md", includes: true },
+    { file: "docs/TODO.md", includes: true },
   ])("leaves out a ! pattern with no / in any folder: says $file is packed: $includes", (one) => {
-    const files = ["src", "docs/", "!*.test.ts", "!docs/private.md", "!deep"];
+    const files = [
+      "src",
+      "docs/",
+      "!*.test.ts",
+      "!docs/private.md",
+      "!deep/",
+      "!/NOTES.md",
+      "!./TODO.md",
+    ];
     expect(Packlist.fromManifest({ files }).includes(one.file)).toBe(one.includes);
   });
 

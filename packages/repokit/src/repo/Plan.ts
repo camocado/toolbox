@@ -81,11 +81,8 @@ export interface Remove extends PackageTarget {
 }
 
 const dependentsOf = Effect.fnUntraced(function* ({ members }: Packages.Current, name: string) {
-  const graph = DependencyGraph.make(members, {
-    where: (dependency) =>
-      PackageJson.isRepoDependency(dependency) || Dependencies.isOnDisk(dependency.specifier),
-  });
-  const dependents = DependencyGraph.dependents(graph, name);
+  // Whatever the specifier: under `linkWorkspacePackages`, a version is this package too.
+  const dependents = DependencyGraph.dependents(DependencyGraph.make(members), name);
   return yield* Effect.forEach(
     dependents,
     ({ package: { dir }, dependency: { field } }) =>
@@ -326,9 +323,8 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
  * **Details**
  *
  * It refuses a name no managed package has, and a package any member still
- * depends on, managed or not. A version from npm of the same name is no
- * dependent, and stays. The entry `create` adds to the root to link a CLI's
- * command goes with it.
+ * depends on, managed or not. The entry `create` adds to the root to link a
+ * CLI's command goes with it.
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;

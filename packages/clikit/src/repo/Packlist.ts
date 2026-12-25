@@ -48,7 +48,7 @@ const runFiles = (manifest: PackageJson.PackageJson) => {
 /**
  * The filter `files` gives, which keeps what it lists and everything in a
  * folder it lists, and leaves out what a `!` pattern names: in any folder, for
- * one with no `/` inside it. A pattern that leaves the package, which npm can't
+ * one with no `/` before its end. A pattern that leaves the package, which npm can't
  * follow either, is left out.
  */
 const filterOf = (files: ReadonlyArray<string>) =>
@@ -58,7 +58,7 @@ const filterOf = (files: ReadonlyArray<string>) =>
       const pattern = fromFolder(negated ? written.slice(1) : written);
       const rule = Result.try(() =>
         negated
-          ? PathFilter.exclude(pattern.includes("/") ? pattern : `**/${pattern}`, {
+          ? PathFilter.exclude(/\/./.test(written) ? pattern : `**/${pattern}`, {
               subtree: "inherit",
             })
           : PathFilter.include(pattern, { subtree: "inherit", dot: true }),

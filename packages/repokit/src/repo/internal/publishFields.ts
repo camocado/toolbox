@@ -32,20 +32,16 @@ export const withExportsInDist = (json: Schema.JsonObject): Schema.JsonObject =>
   return exports === undefined ? json : { ...json, exports: toDist(exports) };
 };
 
-/**
- * What pnpm swaps in from `publishConfig` when packing, which a package has as
- * it is instead: every field it swaps but `name`, and the folder it packs.
- */
+/** What these rules derive for every public package, whatever `publishConfig` has. */
+const DERIVED = new Set(["bin", "exports", "imports"]);
+
+/** What else pnpm swaps in from `publishConfig` when packing, but for `name`. */
 const SWAPPED = new Set([
-  "bin",
   "browser",
   "cpu",
-  "directory",
   "engines",
   "es2015",
   "esnext",
-  "exports",
-  "imports",
   "libc",
   "main",
   "module",
@@ -59,8 +55,9 @@ const SWAPPED = new Set([
 ]);
 
 /**
- * A manifest whose `publishConfig` swaps nothing in when packing. Its other
- * keys stay where they are.
+ * A manifest whose `publishConfig` swaps nothing in when packing: what it would
+ * have swapped in is the manifest's own, so it packs as it did, but for what the
+ * rules derive. Its other keys stay where they are.
  *
  * @internal
  */
@@ -69,7 +66,8 @@ export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject =
   if (!isObject(publishConfig)) return json;
   return {
     ...json,
-    publishConfig: Record.filter(publishConfig, (_, key) => !SWAPPED.has(key)),
+    ...Record.filter(publishConfig, (_, key) => SWAPPED.has(key)),
+    publishConfig: Record.filter(publishConfig, (_, key) => !SWAPPED.has(key) && !DERIVED.has(key)),
   };
 };
 

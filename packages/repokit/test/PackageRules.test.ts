@@ -532,7 +532,7 @@ describe("PackageRules.check", () => {
     });
   });
 
-  it("drops each field pnpm would swap in from publishConfig, and keeps its other keys", () => {
+  it("leaves pnpm nothing to swap in from publishConfig, and packs what it would have", () => {
     const stale = RepoFiles.withPackages(
       RepoFiles.publicPackage("packages/foo", {
         publishConfig: {
@@ -544,11 +544,17 @@ describe("PackageRules.check", () => {
           type: "commonjs",
           main: "./dist/index.cjs",
           types: "./dist/index.d.cts",
-          engines: { node: ">=18" },
-          directory: "dist",
+          os: ["linux"],
         },
+        main: "./src/index.ts",
       }),
     );
+    expect(editedManifest(stale, "packages/foo")).toMatchObject({
+      type: "commonjs",
+      main: "./dist/index.cjs",
+      types: "./dist/index.d.cts",
+      os: ["linux"],
+    });
     expect(editedManifest(stale, "packages/foo")?.publishConfig).toEqual({
       access: "public",
       tag: "next",
@@ -660,18 +666,20 @@ describe("PackageRules.check", () => {
 `);
   });
 
-  it("references only a build the compiler has: none for npm's, a CLI's or one with no config", () => {
+  it("references each Library with a build, whatever its specifier, and no CLI", () => {
     const repo = RepoFiles.withPackages(
       RepoFiles.publicPackage("packages/foo", {
         dependencies: {
           "@acme/lib": "workspace:*",
-          "@acme/on-npm": "^1.0.0",
+          "@acme/linked": "link:../linked",
+          "@acme/versioned": "^1.0.0",
           "@acme/tool": "workspace:*",
           "@acme/unbuilt": "workspace:*",
         },
       }),
       RepoFiles.publicPackage("packages/lib"),
-      RepoFiles.publicPackage("packages/on-npm"),
+      RepoFiles.publicPackage("packages/linked"),
+      RepoFiles.publicPackage("packages/versioned"),
       {
         ...RepoFiles.publicPackage("packages/tool", {
           bin: "./src/bin.ts",
@@ -684,6 +692,8 @@ describe("PackageRules.check", () => {
     const written = writes(repo).find(({ path }) => path === "packages/foo/tsconfig.build.json");
     expect(written?.contents.match(/"path": "[^"]*"/g)).toEqual([
       '"path": "../lib/tsconfig.build.json"',
+      '"path": "../linked/tsconfig.build.json"',
+      '"path": "../versioned/tsconfig.build.json"',
     ]);
   });
 
@@ -698,14 +708,6 @@ describe("PackageRules.check", () => {
       buildConfig: undefined,
     });
     expect(editedManifest(repo, "packages/tool").devDependencies).toMatchObject({ yaml: "^2.0.0" });
-  });
-
-  it("lets a public Library list a version from npm of a name a private package has", () => {
-    const repo = RepoFiles.withPackages(
-      RepoFiles.publicPackage("packages/foo", { dependencies: { "@repo/secret": "^1.0.0" } }),
-      privatePackage("packages/secret"),
-    );
-    expect(decisionsIn(repo)).toEqual([]);
   });
 
   it("updates a manifest and a stale build config it changes", () => {

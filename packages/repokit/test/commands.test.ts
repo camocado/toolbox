@@ -1415,21 +1415,8 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("of a CLI the root installs from npm, leaves that entry, which goes on working", () =>
-      Effect.gen(function* () {
-        const devDependencies = { "@acme/c": "^1.0.0" };
-        const root = JSON.stringify({ name: "monorepo", private: true, devDependencies });
-        const { exists, manifest, repo } = yield* inMemory({
-          files: { ...TestRepo.PACKAGES, ...TestRepo.publicCli("c"), "/repo/package.json": root },
-        });
-        const outcome = yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"]);
-        expect(outcome.code).toBe(0);
-        expect(yield* exists("/repo/packages/c")).toBe(false);
-        expect((yield* manifest("")).devDependencies).toEqual(devDependencies);
-      }),
-    );
-
     it.effect.each([
+      { what: "at a version", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
       { what: "as a folder", listed: { devDependencies: { "@acme/c": "link:packages/c" } } },
       { what: "in another field", listed: { dependencies: { "@acme/c": "workspace:*" } } },
     ])("of a CLI the root lists $what, refuses", ({ listed }) =>
@@ -5465,6 +5452,18 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "takes a router's link that starts with / from the Repo's root, as md check does",
+      () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs({
+            "+router.md": block("- [A.md](/ai-docs/A.md): a."),
+            "A.md": "# A\n",
+          });
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
+    );
+
     it.effect("fails listing what is wrong in each file, and what to do about it", () =>
       Effect.gen(function* () {
         const repo = yield* withDocs(
@@ -7796,6 +7795,7 @@ layer(NodeServices.layer)((it) => {
               compilerOptions: {
                 strict: true,
                 composite: true,
+                declarationMap: true,
                 rootDir: "src",
                 outDir: "dist",
                 // Under these, a file with no import or export is a script, whose names are global.

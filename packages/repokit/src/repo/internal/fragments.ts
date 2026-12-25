@@ -122,6 +122,11 @@ export const examplesCompilerOptions = {
   noEmit: true,
   composite: false,
   incremental: false,
+  // Each of these needs `composite` or `declaration`.
+  declaration: false,
+  declarationMap: false,
+  emitDeclarationOnly: false,
+  isolatedDeclarations: false,
   // Each example is on its own, so two can declare the same name.
   moduleDetection: "force",
 } satisfies TsConfigJson["compilerOptions"];
