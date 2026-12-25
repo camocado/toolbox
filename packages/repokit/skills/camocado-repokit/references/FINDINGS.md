@@ -36,7 +36,7 @@ A **Public package** is published to npm under the Repo's Public scope, `publicS
 
 - in any package: the `exports` entries that block `internal/`, and the `#src/*` import;
 - in a public one: where `exports` lead, the build and dev scripts, `publishConfig`, `engines`, the `files` entries its kind needs, though it keeps any you add, and the `LICENSE` and `license` the root has;
-- in a public Library: its Build references (the entries in its `tsconfig.build.json` for the public packages it builds against), and what that file emits;
+- in a public Library: its Build references (the entries in its `tsconfig.build.json` for the public Libraries it builds against), and what that file emits;
 - in a public CLI: its `bin`, its Stub (`bin/bin.mjs`, which starts its bundle), and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
 
 **The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, any docs for agents, and a CLI's `vite.config.ts` once it is there.
