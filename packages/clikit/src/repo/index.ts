@@ -30,7 +30,8 @@ export * as Formatter from "./Formatter.ts";
 export * as Git from "./Git.ts";
 
 /**
- * Reading and editing `package.json` through the Draft.
+ * Reading and editing `package.json` through the Draft, and what npm and Node
+ * take from its fields.
  *
  * @since 1.0.0
  */
@@ -52,7 +53,7 @@ export * as Packlist from "./Packlist.ts";
 export * as PackageManager from "./PackageManager.ts";
 
 /**
- * pnpm, run through Vite+.
+ * pnpm, run on its own.
  *
  * @since 1.0.0
  */

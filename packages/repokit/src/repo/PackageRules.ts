@@ -10,6 +10,7 @@
  * in text written into config files and as a package's folder from the root.
  */
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
@@ -77,7 +78,7 @@ const unresolvedWorkspaceDependencies = (options: {
       const candidates = [...dependable.keys()].filter(
         (candidate) =>
           candidate !== name &&
-          Packages.splitName(candidate).unscoped === Packages.splitName(name).unscoped,
+          PackageJson.splitName(candidate).unscoped === PackageJson.splitName(name).unscoped,
       );
       const advice =
         candidates.length === 0
@@ -101,16 +102,19 @@ const bothKinds = (options: {
   readonly manifest: string;
 }): ReadonlyArray<Findings.Reported> => {
   const { member, manifest } = options;
-  if (member.json["bin"] === undefined || Packages.kindOf(member) === "cli") return [];
-  const others = Packages.otherExports(member);
+  if (member.manifest.bin === undefined || Packages.kindOf(member) === "cli") return [];
+  const others = Packages.otherEntryPoints(member);
   const imports =
     others.length === 0
       ? "no exports, so every file can be imported"
       : `exports more than ./package.json (${others.join(", ")})`;
+  // npm installs no command for a lone file in a package with no name.
+  const names = PackageJson.binNames(member.manifest);
+  const bin = names.length === 0 ? "a bin" : `a bin (${names.join(", ")})`;
   return [
     {
       location: manifest,
-      problem: `has a bin (${Packages.binNames(member).join(", ")}) and ${imports}, but a package is a CLI or a Library`,
+      problem: `has ${bin} and ${imports}, but a package is a CLI or a Library`,
       fix: Findings.manual("split it into a Library and a CLI that depends on it"),
     },
   ];
@@ -133,7 +137,7 @@ const nameInScope = (options: {
   const visibility = Packages.isPrivate(member) ? "private" : "public";
   const key = Settings.SCOPE_SETTING[visibility];
   const scope = Settings.scopeFor({ settings, visibility });
-  const { scope: own, unscoped } = Packages.splitName(name);
+  const { scope: own, unscoped } = PackageJson.splitName(name);
   const renamed = `${scope}/${unscoped}`;
   const availability = !UNSCOPED_NAME.test(unscoped)
     ? ("invalid" as const)
@@ -162,7 +166,7 @@ const outsideScope = ({ manifest, ...options }: NameRule): ReadonlyArray<Finding
   const { name } = options.member.manifest;
   if (name === undefined) return [];
   const { visibility, key, scope, own, renamed, availability } = nameInScope({ ...options, name });
-  if (own === scope) return [];
+  if (Option.contains(own, scope)) return [];
   const subject = `${visibility} package ${name}`;
   const rename = {
     invalid: `a name in ${scope}, such as ${scope}/my-package`,
@@ -173,10 +177,10 @@ const outsideScope = ({ manifest, ...options }: NameRule): ReadonlyArray<Finding
   return [
     {
       location: manifest,
-      problem:
-        own !== undefined
-          ? `${subject} has scope ${own}, which does not match ${setting}`
-          : `${subject} has no scope, but ${setting} sets one`,
+      problem: Option.match(own, {
+        onNone: () => `${subject} has no scope, but ${setting} sets one`,
+        onSome: (other) => `${subject} has scope ${other}, which does not match ${setting}`,
+      }),
       fix: Findings.manual(`rename it to ${rename}`),
     },
   ];
@@ -277,7 +281,7 @@ const appRules = Effect.fnUntraced(function* (options: {
       fix: Findings.manual('set "private": true, since an app is deployed, never published'),
     });
   }
-  if ("exports" in member.json) {
+  if (member.manifest.exports !== undefined) {
     yield* findings.report({
       location: manifest,
       problem: "an app has exports, but nothing may depend on an app",
@@ -287,7 +291,7 @@ const appRules = Effect.fnUntraced(function* (options: {
     });
   }
   if (
-    !SourceImports.hasSourceImports(member.json) &&
+    !SourceImports.hasSourceImports(member.manifest) &&
     (yield* draft.exists(path.join(member.dir.absolute, "src")))
   ) {
     yield* addSourceImports(manifest);
@@ -318,8 +322,7 @@ const licenseRules = Effect.fnUntraced(function* (options: {
       different: "the LICENSE isn't the Repo root's",
     });
   }
-  const { json } = yield* PackageJson.read(path.join(root, "package.json"));
-  const license = json["license"];
+  const { license } = (yield* PackageJson.read(path.join(root, "package.json"))).manifest;
   if (typeof license === "string") {
     yield* fixFields({
       manifest,
@@ -387,7 +390,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const templates = yield* Templates.Templates;
   const fields = [
-    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(Packages.binNames(member))],
+    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,
@@ -575,7 +578,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
       yield* privateLeftovers({ member, manifest });
       yield* blockInternals({ member, manifest });
       // One without exports, such as a folder of docs, has no modules to reach.
-      if ("exports" in member.json) {
+      if (member.manifest.exports !== undefined) {
         yield* addSourceImports(manifest);
       }
       return false;

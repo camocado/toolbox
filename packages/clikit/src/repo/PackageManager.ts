@@ -20,6 +20,7 @@ import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as CliKit from "../CliKit.ts";
 import type * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";
+import type * as PackageJson from "./PackageJson.ts";
 
 const TypeId = "~@camocado/clikit/repo/PackageManager";
 
@@ -39,13 +40,25 @@ export interface Catalogs {
 /**
  * The versions a Repo forces on every package in its tree, and where.
  *
+ * **Details**
+ *
+ * An override that names a catalog, or a dependency of the root's, is given as
+ * the specifier that has. One that names what isn't there, which the package
+ * manager refuses to install, is left out.
+ *
+ * **Gotchas**
+ *
+ * With pnpm, a catalog is read for the package overridden. So when `vite` is
+ * overridden with `$core`, and the root has `core` from a catalog, it comes to
+ * that catalog's `vite`, and not its `core`.
+ *
  * @category models
  * @since 1.0.0
  */
 export interface Overrides {
   /** The file they are in, absolute, whether or not it is there. */
   readonly file: string;
-  /** The specifier each forces, by what it applies to, as written: `vite`, or `vite@*`. */
+  /** The specifier each comes to, by what it applies to, as written: `vite`, or `vite@*`. */
   readonly entries: Readonly<Record<string, string>>;
 }
 
@@ -88,7 +101,7 @@ export interface Service {
   /** The Repo's overrides; no entries when it has none. */
   readonly overrides: Effect.Effect<
     Overrides,
-    InvalidWorkspace | PlatformError.PlatformError,
+    InvalidWorkspace | PackageJson.InvalidPackageJson | PlatformError.PlatformError,
     Draft.Draft
   >;
   /**

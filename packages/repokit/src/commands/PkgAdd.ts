@@ -7,10 +7,10 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as CliBuild from "../repo/internal/cliBuild.ts";
 import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
-import * as Packages from "../repo/Packages.ts";
 import * as Plan from "../repo/Plan.ts";
 import * as PlanTools from "../repo/PlanTools.ts";
 import * as RepoError from "../repo/RepoError.ts";
@@ -54,7 +54,7 @@ const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { dirOf } = yield* Members.Members;
   // From its path alone: after a dry run, there is no package to read.
   const dir = dirOf(result.packagePath);
-  const command = Packages.splitName(result.packageName).unscoped;
+  const command = PackageJson.splitName(result.packageName).unscoped;
   const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
   const toRun = result.linked ? byName : style.code(`node ${dir.relative}/${file} --help`);

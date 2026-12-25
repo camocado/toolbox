@@ -24,7 +24,7 @@ There is no way to turn a rule off. When a Finding seems wrong for the Repo, tel
 
 ## What each package is held to
 
-A **Public package** is published to npm under the Repo's Public scope, `publicScope` in `.rk/settings.json`; a **Private package** has `"private": true` and is named under the Private scope. A **Library** is a package other code imports, through its `exports`. A **CLI** is only run: it has a `bin`, and its `exports` hold only `./package.json`. An **App** is a package under `apps/`, deployed and never published.
+A **Public package** is published to npm under the Repo's Public scope, `publicScope` in `.rk/settings.json`; a **Private package** has `"private": true` and is named under the Private scope. A **Library** is a package other code imports, through its `exports`. A **CLI** is only run: it has a `bin`, and its `exports` open nothing but `./package.json`. An **App** is a package under `apps/`, deployed and never published.
 
 | Where | Held to |
 | --- | --- |

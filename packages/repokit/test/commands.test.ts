@@ -533,11 +533,12 @@ layer(NodeServices.layer)((it) => {
     );
 
     /** The root's `package.json`, listing each of `names` as a devDependency. */
-    const rootListing = (names: ReadonlyArray<string>) => ({
+    const rootListing = (names: ReadonlyArray<string>, json: object = {}) => ({
       [`${root}/package.json`]: JSON.stringify({
         name: "monorepo",
         private: true,
         devDependencies: Object.fromEntries(names.map((name) => [name, "1.0.0"])),
+        ...json,
       }),
     });
 
@@ -558,6 +559,17 @@ layer(NodeServices.layer)((it) => {
           expect((yield* run(repo, ["init", ...flags])).code).toBe(0);
           expect(JSON.parse(yield* settings)).toMatchObject({ tsCompiler, effectTsGo });
         }),
+    );
+
+    it.effect("reads the root's compiler past a null dependencies, which is none", () =>
+      Effect.gen(function* () {
+        const { repo, settings } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...rootListing(["tsrs"], { dependencies: null }) },
+          setUp: false,
+        });
+        expect((yield* run(repo, ["init", ...flags])).code).toBe(0);
+        expect(JSON.parse(yield* settings)).toMatchObject({ tsCompiler: "tsrs" });
+      }),
     );
 
     it.effect(
@@ -3170,6 +3182,21 @@ layer(NodeServices.layer)((it) => {
         }),
     );
 
+    it.effect("fails on a manifest with a malformed publishConfig, naming the file and field", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { publishConfig: "x" }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("packages/foo/package.json is not a valid manifest");
+        expect(outcome.stderr).toContain('at ["publishConfig"]');
+      }),
+    );
+
     it.effect("fails on catalogs pnpm couldn't read, naming the file", () =>
       Effect.gen(function* () {
         const { repo } = yield* inMemory({
@@ -3453,14 +3480,19 @@ layer(NodeServices.layer)((it) => {
 
       it.effect.each([
         {
-          shape: "a blocked entry",
-          json: { bin: BIN, exports: { ...MANIFEST_ONLY, "./internal/*": null }, imports: IMPORTS },
-          problem: "has a bin (c) and exports more than ./package.json (./internal/*)",
-        },
-        {
           shape: "conditions, which are .",
           json: { bin: BIN, exports: { import: "./src/index.ts" }, imports: IMPORTS },
           problem: "has a bin (c) and exports more than ./package.json (.)",
+        },
+        {
+          shape: "exports that are null, which is none",
+          json: { bin: BIN, exports: null },
+          problem: "has a bin (c) and no exports, so every file can be imported",
+        },
+        {
+          shape: "no exports, under a lone bin in a package with no name",
+          json: { name: null, bin: "./src/bin.ts" },
+          problem: "has a bin and no exports, so every file can be imported",
         },
         {
           shape: "no exports, under a lone bin named for the package",
@@ -3484,17 +3516,17 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("is a CLI with a bin and only ./package.json exported, and no Finding", () =>
+      it.effect.each([
+        { exported: "only ./package.json", exports: MANIFEST_ONLY },
+        { exported: "nothing at all", exports: {} },
+        { exported: "a blocked entry", exports: { ...MANIFEST_ONLY, "./internal/*": null } },
+      ])("is a CLI with a bin and $exported exported, and no Finding", ({ exports }) =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory({
             files: {
               ...TestRepo.PACKAGES,
               ...TestRepo.publicCli("c"),
-              ...TestRepo.privatePackage("foo", {
-                bin: BIN,
-                exports: MANIFEST_ONLY,
-                imports: IMPORTS,
-              }),
+              ...TestRepo.privatePackage("foo", { bin: BIN, exports, imports: IMPORTS }),
             },
           });
           const { code, stderr } = yield* run(repo, ["pkg", "check"]);
@@ -3537,6 +3569,30 @@ layer(NodeServices.layer)((it) => {
             '    bin.c is "./src/bin.ts"; it should be "./bin/bin.mjs"',
           ],
           fixed: { bin: { c: "./bin/bin.mjs" } },
+        },
+        {
+          rule: "bin, a lone file",
+          json: { bin: "./src/bin.ts" },
+          finds: [
+            "  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/",
+            '    bin is "./src/bin.ts"; it should be "./bin/bin.mjs"',
+          ],
+          fixed: { bin: "./bin/bin.mjs" },
+        },
+        {
+          rule: "bin, a lone file in a package with no name",
+          json: { name: null, bin: "./src/bin.ts" },
+          finds: [
+            "  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/",
+            '    bin is "./src/bin.ts"; it should be "./bin/bin.mjs"',
+          ],
+          fixed: { bin: "./bin/bin.mjs" },
+        },
+        {
+          rule: "bin, with no command in it",
+          json: { bin: {} },
+          finds: ["  [packages/c/package.json]: bin doesn't run the CLI's stub in bin/"],
+          fixed: { bin: "./bin/bin.mjs" },
         },
         {
           rule: "exports",
@@ -3641,6 +3697,20 @@ layer(NodeServices.layer)((it) => {
           const { repo, manifest } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
           yield* findsOnceThenFixes(repo, finds);
           expect(yield* manifest("packages/c")).toMatchObject(fixed);
+        }),
+      );
+
+      it.effect.each([
+        { of: "a lone bin that runs the stub", json: { bin: "./bin/bin.mjs" } },
+        { of: "a command with a scope", json: { bin: { "@acme/c": "./bin/bin.mjs" } } },
+        { of: "null dependencies", json: { dependencies: null } },
+        { of: "empty dependencies", json: { dependencies: {} } },
+      ])("has no Finding for $of", ({ json }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
+          const { code, stderr } = yield* run(repo, ["pkg", "check"]);
+          expect(stderr).toBe("");
+          expect(code).toBe(0);
         }),
       );
 

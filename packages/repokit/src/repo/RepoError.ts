@@ -451,27 +451,6 @@ export class DependsOnApp extends Schema.TaggedError<DependsOnApp>(`${TypeId}/De
   }
 }
 
-/**
- * A manifest that isn't JSON, or whose known fields have the wrong shape.
- */
-export class InvalidManifest extends Schema.TaggedError<InvalidManifest>(
-  `${TypeId}/InvalidManifest`,
-)("InvalidManifest", {
-  /** The manifest's path. */
-  path: Schema.String,
-  /** What is wrong with it, as the decoder reported it. */
-  issue: Schema.String,
-}) {
-  readonly [TypeId] = TypeId;
-
-  override get message() {
-    return `${this.path} is not a valid manifest: ${this.issue}`;
-  }
-  override get [CliError.userMessage]() {
-    return this.message;
-  }
-}
-
 const messageOf = (cause: unknown): string =>
   Predicate.isError(cause) ? cause.message : String(cause);
 

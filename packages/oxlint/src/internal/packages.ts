@@ -49,8 +49,8 @@ export const testOwnerOf = (filename: string): string | undefined => {
  * - `library`: others import its modules. Its `exports` open one, which is
  *   anything besides `./package.json`; an entry that is `null` opens nothing.
  * - `cli`: it is run and never imported, and ships one bundle with every
- *   dependency inside. It has a `bin`, and `./package.json` is the only entry
- *   in its `exports`.
+ *   dependency inside. It has a `bin`, and `exports` that open nothing but
+ *   `./package.json`.
  * - `app`: the rest. Nothing imports its modules, so it has no public ones.
  *
  * @internal
@@ -81,13 +81,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const kindOf = (fields: Record<string, unknown>): PackageKind => {
-  const { bin, exports } = fields;
-  if (!isRecord(exports)) return exports === undefined ? "app" : "library";
+  // `null` is the same as left out, as it is to Node and npm.
+  const { bin = null, exports = null } = fields;
+  if (!isRecord(exports)) return exports === null ? "app" : "library";
   const opensModule = Object.entries(exports).some(
     ([key, to]) => key !== "./package.json" && to !== null,
   );
   if (opensModule) return "library";
-  return bin !== undefined && Object.keys(exports).join() === "./package.json" ? "cli" : "app";
+  return bin === null ? "app" : "cli";
 };
 
 /** The listing a `package.json` holding `json` gives. */

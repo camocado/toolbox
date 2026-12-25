@@ -41,7 +41,8 @@ export interface Candidate {
  *
  * @internal
  */
-export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
+export const isUsable = ({ manifest }: Members.Member) =>
+  manifest.exports !== undefined || manifest.bin !== undefined;
 
 /** Whether other packages may depend on a member: one with something to use, and never an app. */
 const canBeDependency = (member: Members.Member) => isUsable(member) && !Packages.isApp(member);

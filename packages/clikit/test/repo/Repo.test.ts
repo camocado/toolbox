@@ -7,7 +7,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Yaml from "effect/encoding/Yaml";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
@@ -57,6 +59,9 @@ const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, stri
   }
   return root;
 });
+
+/** What `pnpm-lock.yaml` says each override comes to. */
+const Lockfile = Schema.Struct({ overrides: Schema.Record(Schema.String, Schema.String) });
 
 const toolsAt = (root: string) =>
   Toolchain.layer({
@@ -382,9 +387,150 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
+    /** What `forces`, in an override for `key`, comes to in a Repo whose root is `root`. */
+    const forced = (options: {
+      readonly key?: string;
+      readonly forces: string;
+      readonly root?: PackageJson.PackageJson;
+    }) => {
+      const { key = "vite", forces, root = {} } = options;
+      const workspace = {
+        catalog: { vite: "8.0.0", core: "1.0.0", "@acme/ui": "3.0.0" },
+        catalogs: { tooling: { vite: "npm:core@8.4.2" } },
+        overrides: { [key]: forces },
+      };
+      return overridesIn({
+        // JSON is YAML too.
+        [file]: JSON.stringify(workspace),
+        "/repo/package.json": JSON.stringify(root),
+      }).pipe(Effect.map(({ entries }) => entries[key]));
+    };
+
+    it.effect.each([
+      { forces: "npm:core@8.4.2", comesTo: "npm:core@8.4.2" },
+      { forces: "catalog:", comesTo: "8.0.0" },
+      { forces: "catalog:default", comesTo: "8.0.0" },
+      { forces: "catalog:tooling", comesTo: "npm:core@8.4.2" },
+      { forces: "catalog: tooling ", comesTo: "npm:core@8.4.2" },
+    ])("come to $comesTo when they force $forces", ({ forces, comesTo }) =>
+      Effect.gen(function* () {
+        expect(yield* forced({ forces })).toBe(comesTo);
+      }),
+    );
+
+    it.effect("come to the root's specifier for a dependency they name", () =>
+      Effect.gen(function* () {
+        const root = { devDependencies: { core: "2.0.0" } };
+        expect(yield* forced({ forces: "$core", root })).toBe("2.0.0");
+      }),
+    );
+
+    it.effect.each([
+      { key: "vite@*", comesTo: "8.0.0" },
+      { key: "vite@^7 || >8", comesTo: "8.0.0" },
+      { key: "other@>1>vite@7", comesTo: "8.0.0" },
+      { key: "vite@7>@acme/ui@2", comesTo: "3.0.0" },
+    ])("read a catalog for the package overridden: $key", ({ key, comesTo }) =>
+      Effect.gen(function* () {
+        expect(yield* forced({ key, forces: "catalog:" })).toBe(comesTo);
+      }),
+    );
+
+    it.effect.each([
+      { forces: "catalog:other", root: {} },
+      { forces: "$core", root: {} },
+      { forces: "$core", root: { peerDependencies: { core: "1.0.0" } } },
+    ])("leave out one that names what isn't there: $forces with $root", (options) =>
+      Effect.gen(function* () {
+        expect(yield* forced(options)).toBeUndefined();
+      }),
+    );
+
     it.effect.each([{}, { [file]: "overrides:\n" }])("have no entries in %j", (files) =>
       Effect.gen(function* () {
         expect(yield* overridesIn(files)).toEqual({ file, entries: {} });
+      }),
+    );
+  });
+
+  describe("resolves as pnpm does", () => {
+    /** What `overrides` come to by CliKit, and by the lockfile the real pnpm writes for the same Repo. */
+    const resolvedBoth = Effect.fnUntraced(function* (options: {
+      readonly root?: PackageJson.PackageJson;
+      readonly overrides: Readonly<Record<string, string>>;
+    }) {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fixture({
+        "package.json": JSON.stringify({
+          name: "root",
+          private: true,
+          devEngines: yield* devEngines,
+          ...options.root,
+        }),
+        // JSON is YAML too.
+        "pnpm-workspace.yaml": JSON.stringify({
+          packages: [],
+          catalog: { vite: "8.0.0", core: "1.0.0" },
+          catalogs: { tooling: { vite: "8.1.0" } },
+          overrides: options.overrides,
+        }),
+      });
+      const { overrides } = yield* managerAt(root, Pnpm.packageManager);
+      const { entries } = yield* overrides.pipe(Effect.provide(Layer.fresh(Draft.layerFileSystem)));
+      const install = ["install", "--lockfile-only", "--offline"];
+      const ran = yield* ChildProcess.make("pnpm", install, { cwd: root });
+      expect(yield* ran.exitCode).toBe(0);
+      const locked = yield* Effect.fromResult(
+        Yaml.parse(yield* fs.readFileString(`${root}/pnpm-lock.yaml`)),
+      ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Lockfile)));
+      return { entries, locked: locked.overrides };
+    });
+
+    // Every dependency is a link, so pnpm resolves them with no registry.
+    it.effect.each<{
+      readonly names: string;
+      readonly root: PackageJson.PackageJson;
+      readonly overrides?: Readonly<Record<string, string>>;
+    }>([
+      {
+        names: "a dependency the root lists in every field",
+        root: {
+          dependencies: { core: "link:./dependency" },
+          devDependencies: { core: "link:./dev" },
+          optionalDependencies: { core: "link:./optional" },
+        },
+      },
+      {
+        names: "a dependency the root lists in two",
+        root: {
+          dependencies: { core: "link:./dependency" },
+          devDependencies: { core: "link:./dev" },
+        },
+      },
+      {
+        names: "a dependency the root has from a catalog",
+        root: { devDependencies: { core: "catalog:" } },
+        // Keeps `core` itself off the registry; `$core` reads the root's specifier, never this.
+        overrides: { core: "link:./core" },
+      },
+    ])("an override that names $names", ({ root, overrides }) =>
+      Effect.gen(function* () {
+        const { entries, locked } = yield* resolvedBoth({
+          root,
+          overrides: { ...overrides, vite: "$core" },
+        });
+        expect(entries).toEqual(locked);
+      }),
+    );
+
+    it.effect.each([
+      { key: "other@>1>vite@7", forces: "catalog:tooling" },
+      { key: "vite", forces: "catalog: tooling " },
+      { key: "vite@*", forces: "catalog: " },
+    ])("an override of $key with '$forces'", ({ key, forces }) =>
+      Effect.gen(function* () {
+        const { entries, locked } = yield* resolvedBoth({ overrides: { [key]: forces } });
+        expect(entries).toEqual(locked);
       }),
     );
   });

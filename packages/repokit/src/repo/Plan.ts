@@ -162,11 +162,11 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   const { privateScope, publicScope } = yield* Settings.Current;
   // Found by its name, so this is it.
   const from: string = input.name;
-  if (!Packages.isScoped(from)) {
+  if (!PackageJson.isScoped(from)) {
     return yield* RepoError.NameWithoutScope.make({ packageName: from, privateScope });
   }
   yield* ensurePublishable(repo, target);
-  const to = `${publicScope}/${Packages.splitName(from).unscoped}`;
+  const to = `${publicScope}/${PackageJson.splitName(from).unscoped}`;
 
   yield* Rename.inTextFiles({ from, to });
   yield* publish(dir);

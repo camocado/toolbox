@@ -43,6 +43,22 @@ const cli = Tester.inPackage({
   devDependencies: { effect: "catalog:effect" },
 })("src", "bin.ts");
 
+/** A CLI that exports nothing at all, its manifest included. */
+const closedCli = Tester.inPackage({
+  name: "@acme/closed-cli",
+  bin: { acme: "./dist/bin.js" },
+  exports: {},
+  devDependencies: { effect: "catalog:effect" },
+})("src", "bin.ts");
+
+/** A CLI that blocks a path too, which opens nothing more than leaving it out. */
+const blockedCli = Tester.inPackage({
+  name: "@acme/blocked-cli",
+  bin: { acme: "./dist/bin.js" },
+  exports: { "./package.json": "./package.json", "./internal/*": null },
+  devDependencies: { effect: "catalog:effect" },
+})("src", "bin.ts");
+
 /** A `bin` beside a `.` export: other code imports it, so it is a Library. */
 const binLibrary = Tester.inPackage({
   name: "@acme/both",
@@ -93,6 +109,8 @@ Tester.tester.run("no-extraneous-dependencies", NoExtraneousDependencies.rule, {
     // A CLI bundles its devDependencies, so in its src/ they are listed enough.
     { code: `import { Effect } from "effect";`, filename: cli },
     { code: `const effect = await import("effect");`, filename: cli },
+    { code: `import { Effect } from "effect";`, filename: closedCli },
+    { code: `import { Effect } from "effect";`, filename: blockedCli },
     // A private devDependency in src/ is no-private-imports' to report, with its own advice.
     { code: `import * as Tooling from "@repo/tooling";`, filename: withPrivateDev },
     // A file in no package is left alone.

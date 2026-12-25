@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { isObject } from "./internal/json.ts";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Members from "./Members.ts";
 import * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
@@ -76,6 +76,12 @@ export const isPrivate = (member: Members.Member) => member.manifest.private ===
 /** The `exports` entry every package carries, which imports nothing but its manifest. */
 const MANIFEST_EXPORT = "./package.json";
 
+/** A member's entry points beside `./package.json`. */
+export const otherEntryPoints = ({
+  manifest,
+}: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
+  PackageJson.entryPoints(manifest).filter((entryPoint) => entryPoint !== MANIFEST_EXPORT);
+
 /**
  * What a package is: a CLI is only run, never imported, and a Library is only
  * imported.
@@ -83,18 +89,17 @@ const MANIFEST_EXPORT = "./package.json";
 export type Kind = "cli" | "library";
 
 /**
- * A member's kind, from its manifest and never a setting: a CLI has a `bin`
- * and only `./package.json` in its `exports`, and anything else is a Library.
- * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
+ * A member's kind, from its manifest and never a setting: a CLI has a `bin`,
+ * and `exports` that open nothing but `./package.json`, and anything else is a
+ * Library. `no-extraneous-dependencies` in `@camocado/oxlint` tells them
+ * apart alike.
  */
-export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
-  const exports = json["exports"];
-  return json["bin"] !== undefined &&
-    isObject(exports) &&
-    Object.keys(exports).join() === MANIFEST_EXPORT
+export const kindOf = ({ manifest }: Pick<Members.Member, "manifest">): Kind =>
+  manifest.bin !== undefined &&
+  manifest.exports !== undefined &&
+  otherEntryPoints({ manifest }).length === 0
     ? "cli"
     : "library";
-};
 
 /** Whether a member is published to npm: never an app, even one not yet marked private. */
 export const isPublic = (member: Members.Member) => !isPrivate(member) && !isApp(member);
@@ -104,36 +109,6 @@ export const isPublic = (member: Members.Member) => !isPrivate(member) && !isApp
  * depends on, private ones included.
  */
 export const isPublicCli = (member: Members.Member) => isPublic(member) && kindOf(member) === "cli";
-
-/**
- * The entries of a member's `exports` beside `./package.json`, blocked ones
- * included: `.` for one that is a lone target or conditions, which Node reads
- * as `.` alone. Empty with no `exports`.
- */
-export const otherExports = ({ json }: Pick<Members.Member, "json">): ReadonlyArray<string> => {
-  const exports = json["exports"];
-  if (exports === undefined) return [];
-  if (!isObject(exports) || !Object.keys(exports).some((key) => key.startsWith("."))) return ["."];
-  return Object.keys(exports).filter((key) => key !== MANIFEST_EXPORT);
-};
-
-/**
- * A package name split into its scope, if it has one, and the rest.
- */
-export const splitName = (
-  name: string,
-): { readonly scope: string | undefined; readonly unscoped: string } => {
-  const [own = "", ...rest] = name.split("/");
-  return own.startsWith("@") && rest.length > 0
-    ? { scope: own, unscoped: rest.join("/") }
-    : { scope: undefined, unscoped: name };
-};
-
-/** A package's full name, in a scope. */
-export type ScopedName = `@${string}/${string}`;
-
-/** Whether a package's name has a scope. */
-export const isScoped = (name: string): name is ScopedName => splitName(name).scope !== undefined;
 
 /**
  * A new package's full name, in the scope its visibility gives it. Fails with
@@ -155,19 +130,6 @@ export const fullName = (options: {
 };
 
 /**
- * The names a member's `bin` runs as: its keys, or for a lone path the
- * package's unscoped name, which npm gives it, or the path when it has none.
- */
-export const binNames = (
-  member: Pick<Members.Member, "json" | "manifest">,
-): ReadonlyArray<string> => {
-  const bin = member.json["bin"];
-  if (isObject(bin)) return Object.keys(bin);
-  const name = member.manifest.name;
-  return [name === undefined ? String(bin) : splitName(name).unscoped];
-};
-
-/**
  * The scope a Repo's packages already use, for each visibility; none when no
  * package has one.
  */
@@ -181,9 +143,7 @@ export interface ScopesInUse {
 /** The scope most of `members` are named in: the first by name, of those used equally. */
 const commonestScope = (members: ReadonlyArray<Members.Member>): Option.Option<Settings.Scope> => {
   const scopes = members
-    .flatMap(({ manifest: { name } }) =>
-      name !== undefined && name.includes("/") ? name.split("/", 1) : [],
-    )
+    .flatMap(({ manifest: { name = "" } }) => Option.toArray(PackageJson.splitName(name).scope))
     .filter(Schema.is(Settings.Scope));
   const counts = Map.groupBy(scopes.sort(), (scope) => scope);
   // The sort is stable, so equal counts stay in name order.

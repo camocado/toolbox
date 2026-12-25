@@ -7,6 +7,7 @@
  * The bundle holds every dependency, so a CLI lists none at run time, and
  * points at what it runs here as on npm, with no `publishConfig` swap.
  */
+import * as Record from "effect/Record";
 import type * as Schema from "effect/Schema";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import repokitManifest from "../../../package.json" with { type: "json" };
@@ -40,16 +41,19 @@ export const ENTRY = "src/bin.ts";
 export const STUB = "bin/bin.mjs";
 
 /**
- * A manifest whose `bin` runs the stub under each of `names`.
+ * A manifest whose `bin` runs the stub: each command of a map, or the lone file
+ * npm names for the package, which a map with no command in it becomes.
  *
  * @internal
  */
-export const withStubBins =
-  (names: ReadonlyArray<string>) =>
-  (json: Schema.JsonObject): Schema.JsonObject => ({
+export const withStubBins = (json: Schema.JsonObject): Schema.JsonObject => {
+  const { bin } = json;
+  const stub = `./${STUB}`;
+  return {
     ...json,
-    bin: Object.fromEntries(names.map((name) => [name, `./${STUB}`])),
-  });
+    bin: isObject(bin) && Object.keys(bin).length > 0 ? Record.map(bin, () => stub) : stub,
+  };
+};
 
 /**
  * The `exports` of a CLI: nothing to import but its manifest.
@@ -76,11 +80,11 @@ export const withManifestExportOnly = (json: Schema.JsonObject): Schema.JsonObje
  */
 export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.JsonObject => {
   const runtime = json["dependencies"];
-  if (runtime === undefined) return json;
+  if (!isObject(runtime) || Object.keys(runtime).length === 0) return json;
   const dev = json["devDependencies"];
   const devDependencies = Object.fromEntries(
-    Object.entries({ ...(isObject(runtime) ? runtime : {}), ...(isObject(dev) ? dev : {}) }).sort(
-      ([a], [b]) => a.localeCompare(b),
+    Object.entries({ ...runtime, ...(isObject(dev) ? dev : {}) }).sort(([a], [b]) =>
+      a.localeCompare(b),
     ),
   );
   // In the place of `dependencies` when the manifest had no devDependencies.

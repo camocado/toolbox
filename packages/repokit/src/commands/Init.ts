@@ -104,7 +104,7 @@ const compilerSettings = Effect.fnUntraced(function* (current: SettingsFile.Part
     return { tsCompiler, effectTsGo };
   }
   const { root, at } = yield* Members.Members;
-  const listed = TsCompiler.listed((yield* at(root)).json);
+  const listed = TsCompiler.listed((yield* at(root)).manifest);
   const found = tsCompiler ?? Option.getOrUndefined(listed.tsCompiler);
   if (found === undefined) {
     return yield* RepoError.NoCompilerListed.make();

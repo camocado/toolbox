@@ -7,8 +7,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Git from "@camocado/clikit/repo/Git";
+import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as Members from "../Members.ts";
-import type * as Packages from "../Packages.ts";
 import * as Skills from "../Skills.ts";
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
@@ -36,7 +36,7 @@ const isText = (bytes: Uint8Array) => !bytes.includes(0) && isUtf8(bytes);
  */
 export const inTextFiles = Effect.fnUntraced(function* (options: {
   /** Its full name now: without a scope, it could match an ordinary word. */
-  readonly from: Packages.ScopedName;
+  readonly from: PackageJson.ScopedName;
   /** Its full name after. */
   readonly to: string;
 }) {
