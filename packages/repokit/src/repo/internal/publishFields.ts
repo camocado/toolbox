@@ -5,9 +5,23 @@
  */
 import * as Record from "effect/Record";
 import type * as Schema from "effect/Schema";
+import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import { isObject } from "./json.ts";
 
-/** Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`. */
+/**
+ * The `exports` entry every package carries, which leads to its manifest: all a
+ * CLI exports.
+ *
+ * @internal
+ */
+export const MANIFEST_EXPORT = {
+  [PackageJson.manifestEntryPoint]: PackageJson.manifestEntryPoint,
+};
+
+/**
+ * Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`.
+ * The manifest's own entry is no module, and `withDefaults` says where it leads.
+ */
 const toDist = (target: Schema.Json): Schema.Json => {
   if (typeof target === "string") {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
@@ -16,7 +30,9 @@ const toDist = (target: Schema.Json): Schema.Json => {
     return target.map(toDist);
   }
   if (isObject(target)) {
-    return Record.map(target, (value) => toDist(value));
+    return Record.map(target, (value, key) =>
+      key === PackageJson.manifestEntryPoint ? value : toDist(value),
+    );
   }
   return target;
 };
@@ -71,8 +87,6 @@ export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject =
   };
 };
 
-const MANIFEST_EXPORT = "./package.json";
-
 /** `exports` as a map of subpaths: a path, a list or conditions alone are those of the package's root. */
 const subpathsOf = (exports: Schema.Json | undefined): Schema.JsonObject => {
   if (exports === undefined || exports === null) return {};
@@ -83,7 +97,9 @@ const subpathsOf = (exports: Schema.Json | undefined): Schema.JsonObject => {
 /** `exports` that lead `./package.json` to the manifest, first when it is new. */
 const withManifestExport = (exports: Schema.Json | undefined): Schema.JsonObject => {
   const map = subpathsOf(exports);
-  return MANIFEST_EXPORT in map ? map : { [MANIFEST_EXPORT]: MANIFEST_EXPORT, ...map };
+  return PackageJson.manifestEntryPoint in map
+    ? { ...map, ...MANIFEST_EXPORT }
+    : { ...MANIFEST_EXPORT, ...map };
 };
 
 const mergeFragment = (

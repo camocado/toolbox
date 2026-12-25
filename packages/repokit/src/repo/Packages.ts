@@ -73,14 +73,13 @@ export const manifestPath = ({ dir }: Pick<Members.Member, "dir">) =>
  */
 export const isPrivate = (member: Members.Member) => member.manifest.private === true;
 
-/** The `exports` entry every package carries, which imports nothing but its manifest. */
-const MANIFEST_EXPORT = "./package.json";
-
 /** A member's entry points beside `./package.json`. */
 export const otherEntryPoints = ({
   manifest,
 }: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
-  PackageJson.entryPoints(manifest).filter((entryPoint) => entryPoint !== MANIFEST_EXPORT);
+  PackageJson.entryPoints(manifest).filter(
+    (entryPoint) => entryPoint !== PackageJson.manifestEntryPoint,
+  );
 
 /**
  * What a package is: a CLI is only run, never imported, and a Library is only

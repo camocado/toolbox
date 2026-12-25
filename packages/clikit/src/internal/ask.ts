@@ -2,6 +2,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import type * as Terminal from "effect/Terminal";
 import type * as Command from "effect/cli/Command";
@@ -22,13 +23,12 @@ const resolveAsked = (buildCommandToRun: BuildCommandToRun) =>
   Effect.fnUntraced(function* (param: Param.Any, negatable = false) {
     const named = { ...(yield* CommandToRun.onlyName(param)), negatable };
     const tree = yield* Ask.CommandTree;
-    const usage = yield* buildCommandToRun(tree, named);
-    if (usage === undefined) {
-      return yield* Effect.die(
-        new Error(`asked for ${CommandToRun.spell(named)}, which the command lacks`),
-      );
-    }
-    return { named, usage };
+    const toRun = yield* buildCommandToRun(tree, named);
+    return yield* Option.match(toRun, {
+      onNone: () =>
+        Effect.die(new Error(`asked for ${CommandToRun.spell(named)}, which the command lacks`)),
+      onSome: (usage) => Effect.succeed({ named, usage }),
+    });
   });
 
 const interactive = (buildCommandToRun: BuildCommandToRun) =>
@@ -93,7 +93,7 @@ const nonInteractive = (buildCommandToRun: BuildCommandToRun) => {
 export type BuildCommandToRun = (
   root: Command.Command.Any,
   asked: CommandToRun.Asked,
-) => Effect.Effect<string | undefined>;
+) => Effect.Effect<Option.Option<string>>;
 
 /**
  * The `Ask` service for this run.
