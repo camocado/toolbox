@@ -21,6 +21,7 @@ interface Within {
 
 /**
  * Whether `target` is `folder` or inside it, each from the root with `/` between names.
+ * `folder` can't be the root itself: that is `.`, which no path in it starts with.
  *
  * @internal
  */
