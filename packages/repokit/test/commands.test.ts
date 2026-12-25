@@ -2207,16 +2207,16 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, args);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
-          `so pass --folder. Available: packages, packages/tooling\n  rk ${given} --folder <folder>`,
+          `so pass --dir. Available: packages, packages/tooling\n  rk ${given} --dir <dir>`,
         );
       }),
     );
 
-    it.effect("with several, takes the one --folder names", () =>
+    it.effect("with several, takes the one --dir names", () =>
       Effect.gen(function* () {
         const { exists, repo } = yield* having("packages/*", "packages/tooling/*");
-        const folder = ["--folder", "./packages/tooling/"];
-        expect((yield* run(repo, [...args, ...folder])).code).toBe(0);
+        const dir = ["--dir", "./packages/tooling/"];
+        expect((yield* run(repo, [...args, ...dir])).code).toBe(0);
         expect(yield* exists("/repo/packages/tooling/widget/package.json")).toBe(true);
       }),
     );
@@ -2227,7 +2227,7 @@ layer(NodeServices.layer)((it) => {
           files: { ...TestRepo.PACKAGES, ...TestRepo.privatePackage("widget") },
           patterns: ["packages/*", "packages/tooling/*"],
         });
-        const outcome = yield* run(repo, [...args, "--folder", "packages/tooling"]);
+        const outcome = yield* run(repo, [...args, "--dir", "packages/tooling"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           "ERROR\n  @repo/widget is already the name of the package in packages/widget",
@@ -2239,7 +2239,7 @@ layer(NodeServices.layer)((it) => {
     it.effect("outside packages/ is refused, listing those it can be", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
-        const outcome = yield* run(repo, [...args, "--folder", "apps"]);
+        const outcome = yield* run(repo, [...args, "--dir", "apps"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           "apps is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: packages",

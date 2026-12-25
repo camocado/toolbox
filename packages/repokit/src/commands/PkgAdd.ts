@@ -95,7 +95,7 @@ export const add = Command.make(
     name: Options.nameArgument,
     kind: Questions.kindFlag,
     visibility: Questions.visibilityFlag,
-    folder: Questions.folderFlag,
+    dir: Questions.dirFlag,
     link: Questions.linkFlag,
     dryRun: DryRun.flag,
     install: Options.installFlag,
@@ -113,7 +113,7 @@ export const add = Command.make(
       if (Option.isNone(options.visibility) && visibility === "public") {
         yield* Compiler.requireInstalled;
       }
-      const folder = yield* Questions.chooseFolder(options.folder);
+      const dir = yield* Questions.chooseDir(options.dir);
       const name = yield* Questions.choosePackageName({ provided: options.name, visibility });
       const link =
         kind === "cli" &&
@@ -121,7 +121,7 @@ export const add = Command.make(
       const templates = yield* Templates.Templates;
       const starter = yield* templates.starter(kind);
       const plan = yield* PlanTools.queueAfter(
-        Plan.create({ kind, starter, folder, name, visibility, link }),
+        Plan.create({ kind, starter, dir, name, visibility, link }),
         { install: options.install, relinks: PlanTools.always },
       );
       const outcome = yield* (yield* Draft.Draft).commit;
@@ -157,7 +157,7 @@ export const add = Command.make(
       description: "Add a CLI that runs from its source, installed in the repo as widget",
     },
     {
-      args: "@repo/widget --kind library --visibility private --folder packages/tooling",
+      args: "@repo/widget --kind library --visibility private --dir packages/tooling",
       description: `Choose the folder, when Workspace patterns reach several under ${Workspaces.WHERE}`,
     },
     {

@@ -1117,13 +1117,13 @@ const STARTER: Starters.Starter = {
 const createLibrary = (options: {
   readonly name: string;
   readonly visibility: Model.Visibility;
-  readonly folder?: string;
+  readonly dir?: string;
 }) => {
-  const { name, visibility, folder = "packages" } = options;
+  const { name, visibility, dir = "packages" } = options;
   return Plan.create({
     kind: "library",
     starter: STARTER,
-    folder,
+    dir,
     name: TestRepo.newName(name),
     visibility,
     link: false,
@@ -1242,7 +1242,7 @@ layer(Path.layer)((it) => {
       Effect.gen(function* () {
         const plan = yield* planned(
           repoOf({}),
-          createLibrary({ name: "widget", visibility: "private", folder: "packages/tooling" }),
+          createLibrary({ name: "widget", visibility: "private", dir: "packages/tooling" }),
         );
         expect(writtenJson(plan, "packages/tooling/widget/tsconfig.json").extends).toBe(
           "../../../tsconfig.base.json",

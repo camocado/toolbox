@@ -883,8 +883,8 @@ export interface CreateInput {
   /** The source and tests it starts with: the Starter for `kind`. */
   readonly starter: Starters.Starter;
   /** The folder to create it in, from the root, such as `packages`. */
-  readonly folder: string;
-  /** The new package's name: its directory in `folder`, and the scope it was given in, if any. */
+  readonly dir: string;
+  /** The new package's name: its directory in `dir`, and the scope it was given in, if any. */
   readonly name: Model.NewPackageName;
   /** Whether the new package is published to npm. */
   readonly visibility: Model.Visibility;
@@ -912,7 +912,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const draft = yield* Draft.Draft;
   const { root } = yield* Members.Members;
   const path = yield* Path.Path;
-  const packagePath = path.join(root, input.folder, name);
+  const packagePath = path.join(root, input.dir, name);
   // A directory that is not a package in the Repo still blocks it.
   if (yield* draft.exists(packagePath)) {
     return yield* RepoError.AlreadyExists.make({ dir: packagePath });

@@ -42,10 +42,10 @@ export const isUnderApps = (relative: string) => relative.startsWith(`${APPS}/`)
  * among them, in the workspace file's order: those a Workspace pattern reaches
  * whatever the package's name.
  */
-export const newPackageFolders = Effect.gen(function* () {
+export const newPackageDirs = Effect.gen(function* () {
   const members = yield* Members.Members;
   const patterns = yield* members.patterns;
   return WorkspacePattern.newPackageDirs(patterns).filter(
-    (folder) => folder === MANAGED || isUnderManaged(folder),
+    (dir) => dir === MANAGED || isUnderManaged(dir),
   );
 });
