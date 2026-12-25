@@ -53,7 +53,7 @@ export * as Packlist from "./Packlist.ts";
 export * as PackageManager from "./PackageManager.ts";
 
 /**
- * pnpm, and what an override of its comes to.
+ * pnpm, run on its own.
  *
  * @since 1.0.0
  */

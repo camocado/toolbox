@@ -13,6 +13,7 @@ import * as Function from "effect/Function";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import * as CliError from "effect/cli/CliError";
 import * as Draft from "../Draft.ts";
 import * as Json from "../Json.ts";
@@ -40,59 +41,64 @@ export const DependencyField = Schema.Literals([
  */
 export type DependencyField = typeof DependencyField.Type;
 
-const StringRecord = Schema.optionalKey(Schema.Record(Schema.String, Schema.String));
+/** A field that may be left out, or `null`, which npm, Node and pnpm take as left out. */
+const field = <S extends Schema.Constraint>(schema: S) =>
+  Schema.toEncoded(schema).pipe(
+    Schema.NullOr,
+    Schema.optionalKey,
+    Schema.decodeTo(Schema.optionalKey(schema), {
+      decode: SchemaGetter.transformOptional(Option.filter(Predicate.isNotNull)),
+      encode: SchemaGetter.passthrough(),
+    }),
+  );
+
+const StringRecord = Schema.Record(Schema.String, Schema.String);
 
 /**
  * The fields of `package.json` a Repo CLI most often reads.
  *
  * **Details**
  *
- * A known field of the wrong shape fails the decode, and any other key is left
- * out. A CLI that keeps fields of its own there spreads `PackageJson.fields`
- * into a Struct with them.
+ * A known field of the wrong shape fails the decode, one that is `null` is the
+ * same as one left out, and any other key is left out. A CLI that keeps fields
+ * of its own there spreads `PackageJson.fields` into a Struct with them.
  *
  * @category schemas
  * @since 1.0.0
  */
 export const PackageJson = Schema.Struct({
   /** The package's name, scope included. */
-  name: Schema.optionalKey(Schema.String),
+  name: field(Schema.String),
   /** The package's version. */
-  version: Schema.optionalKey(Schema.String),
+  version: field(Schema.String),
   /** `true` for a package that is never published. */
-  private: Schema.optionalKey(Schema.Boolean),
+  private: field(Schema.Boolean),
   /** What the package is for, in a sentence, as npm shows it. */
-  description: Schema.optionalKey(Schema.String),
+  description: field(Schema.String),
   /** The files npm packs, as patterns from the package's folder; every file when it has none. */
-  files: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  files: field(Schema.String.pipe(Schema.Array)),
   /** The module a consumer gets when nothing in `exports` says otherwise. */
-  main: Schema.optionalKey(Schema.String),
+  main: field(Schema.String),
   /** The command, or each command by its name, and the file it runs. */
-  bin: Schema.optionalKey(
-    Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
-  ),
+  bin: field(Schema.Union([Schema.String, StringRecord])),
   /** What other packages can import: a target, a list to try in order, or an object by subpath or condition. */
-  exports: Schema.optionalKey(
-    Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json), Schema.Null]),
-  ),
+  exports: field(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
   /** What the package's own files can import by a name that starts with `#`. */
-  imports: Schema.JsonObject.pipe(Schema.NullOr, Schema.optionalKey),
+  imports: field(Schema.JsonObject),
   /** The license, as an SPDX expression, or as old packages give it: an object with its `type`, or a list. */
-  license: Schema.optionalKey(
-    Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json), Schema.Null]),
-  ),
+  license: field(Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json)])),
   /** What publishing uses in place of the package manager's settings, and of some fields here. */
-  publishConfig: Schema.optionalKey(Schema.JsonObject),
+  publishConfig: field(Schema.JsonObject),
   /** Each script's command, by its name. */
-  scripts: StringRecord,
+  scripts: field(StringRecord),
   /** Dependencies the package needs at run time. */
-  dependencies: StringRecord,
+  dependencies: field(StringRecord),
   /** Dependencies the package's consumer provides. */
-  peerDependencies: StringRecord,
+  peerDependencies: field(StringRecord),
   /** Dependencies only the package's own tests and tools need. */
-  devDependencies: StringRecord,
+  devDependencies: field(StringRecord),
   /** Dependencies the package runs without, when they fail to install. */
-  optionalDependencies: StringRecord,
+  optionalDependencies: field(StringRecord),
 });
 /**
  * The fields of `package.json` a Repo CLI most often reads.
@@ -275,8 +281,8 @@ export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string>
  *
  * **Gotchas**
  *
- * It is empty for a package with no `exports` too, or with `null`, whose every
- * file can be imported.
+ * It is empty for a package with no `exports` too, whose every file can be
+ * imported.
  *
  * **Example** (Subpaths, and conditions alone)
  *
@@ -292,8 +298,8 @@ export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string>
  * @category getters
  * @since 1.0.0
  */
-export const entryPoints = ({ exports = null }: PackageJson): ReadonlyArray<string> => {
-  if (exports === null) {
+export const entryPoints = ({ exports }: PackageJson): ReadonlyArray<string> => {
+  if (exports === undefined) {
     return [];
   }
   if (typeof exports === "string" || Array.isArray(exports)) {

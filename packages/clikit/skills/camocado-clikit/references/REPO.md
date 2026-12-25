@@ -16,7 +16,7 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 | Find which packages depend on which, why one has another, or a cycle | `DependencyGraph` |
 | Find an order to build packages in | `DependencyGraph`, with Effect's `Graph.topo`, which gives each package before those it depends on, so reverse it. `VitePlus.buildOrderFields` is the fields `vp run -r` follows |
 | Install, run a tool the Repo has installed, or tell whether it has one | `PackageManager` |
-| Find the version a pnpm override comes to | `Pnpm.resolveOverride`, with the overrides and catalogs `PackageManager` gives |
+| Read the Repo's catalogs, or the version each of its overrides comes to | `PackageManager` |
 | Format files | `Formatter` |
 | Find which package manager and formatter the Repo uses | `Toolchain`, given `VitePlus` or `Pnpm` |
 | Find the files to check or change across the Repo, less what it ignores | `Git` |
@@ -36,10 +36,10 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 - **A package's `dir` is where it is, as two paths.** Read and write files with `dir.absolute`. Show a person `dir.relative`, its path from the root, with `/` on every machine and `.` for the root.
 - **A package the run has just created isn't in `repo.packages`**, since the package manager hasn't listed it. `repo.at(absolute)` reads it through the Draft. Once a dry run commits, the package is gone from the Draft too, so for its `dir` use `repo.dirOf(absolute)`, which reads nothing.
 - **Edit a manifest with `PackageJson.edit`**, or `setDependency` and `removeDependency` for one dependency. They go through `Json.edit`, so keys CliKit doesn't know, and the order of every key, stay as they were.
-- **Read a field from `manifest`**, not `json`, when CliKit decodes it: `exports`, `imports`, `license` and `publishConfig` are among them. One of the wrong shape fails the read with `InvalidPackageJson`, which names the file and the field, so a command has no shape left to check.
+- **Read a field from `manifest`**, not `json`, when CliKit decodes it: `exports`, `imports`, `license` and `publishConfig` are among them. One of the wrong shape fails the read with `InvalidPackageJson`, which names the file and the field, and one that is `null` is the same as one left out, so a command has no shape left to check.
 - **`PackageJson.entryPoints(manifest)`** gives each subpath in `exports`, one blocked with `null` included, and `.` for a lone target or conditions. It is empty both with no `exports`, when every file can be imported, and with an empty object, when none can: `manifest.exports` tells them apart.
 - **`PackageJson.binNames(manifest)`** gives the commands npm installs, whether `bin` is a map or a lone file, which takes the package's name without its scope. **`PackageJson.splitName(name)`** gives the scope, an `Option`, and the rest.
-- **An override may name a catalog, or with `$` one of the root's dependencies.** `Pnpm.resolveOverride` follows it to the specifier pnpm uses, and gives none when nothing has that name.
+- **`packageManager.overrides` gives what each override comes to**, by its key as written, such as `vite@*`: one that names a catalog, or with `$` one of the root's dependencies, is already followed. One that names what isn't there is left out.
 - **A Repo dependency** is one package depending on another of the same Repo, declared with the `workspace:` protocol. `PackageJson.isRepoDependency` tells one from a dependency from npm, whatever form the specifier takes, and `PackageJson.repoDependencies` lists a manifest's.
 - **`DependencyGraph.make` follows every dependency on a name in the Repo**, one with a version from npm included. Give it `where: PackageJson.isRepoDependency` to follow Repo dependencies alone.
 - **`DependencyGraph.shortestPath` is why one package has another**, an `Option` of the packages from the first to the second. **`DependencyGraph.shortestCycles`** gives one cycle for each group of packages that all depend on each other, so each problem is reported once: the packages around it, with the first repeated last. It is a shortest of those through the group's first package, so a shorter one that leaves that package out isn't given.

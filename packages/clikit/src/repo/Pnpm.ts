@@ -1,6 +1,5 @@
 /**
- * pnpm, and what an override of its comes to. A Repo on Vite+ can use
- * `VitePlus.pnpm`, which runs it through `vp`.
+ * pnpm. A Repo on Vite+ can use `VitePlus.pnpm`, which runs it through `vp`.
  *
  * @since 1.0.0
  */
@@ -17,7 +16,7 @@ import * as CliKit from "../CliKit.ts";
 import * as Draft from "../Draft.ts";
 import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
-import type * as PackageJson from "./PackageJson.ts";
+import * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
 
 // An empty file, and an empty field in one, are null in YAML; pnpm takes both.
@@ -52,6 +51,35 @@ const readWorkspace = Effect.fnUntraced(function* <A>(file: string, schema: Sche
   );
 });
 
+/** The package an override's key is for: `vite`, of `vite@*` and of `other@1>vite`. */
+const overridden = (key: string) =>
+  // As pnpm splits it: a `>` after a space, `|` or `@` is part of a range.
+  key.replace(/^.*?[^ |@]>/, "").replace(/(?!^)@.*$/, "");
+
+const CATALOG = "catalog:";
+
+/**
+ * What the override of `key` with `specifier` comes to, as pnpm resolves it: a
+ * dependency of the root's named with `$`, and then a catalog, whose entry is
+ * for the package overridden even when `$` led to it.
+ */
+const resolved = (options: {
+  readonly key: string;
+  readonly specifier: string;
+  readonly catalogs: PackageManager.Catalogs["entries"];
+  readonly root: PackageJson.PackageJson;
+}): Option.Option<string> => {
+  const { key, specifier, catalogs, root } = options;
+  const ofRoot = (name: string) =>
+    root.optionalDependencies?.[name] ?? root.dependencies?.[name] ?? root.devDependencies?.[name];
+  const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
+  return Option.fromUndefinedOr(
+    own !== undefined && own.startsWith(CATALOG)
+      ? catalogs[own.slice(CATALOG.length) || "default"]?.[overridden(key)]
+      : own,
+  );
+};
+
 const NAME = "pnpm";
 
 const make = Effect.gen(function* () {
@@ -60,6 +88,13 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const commands = yield* commandsAtRoot;
   const file = path.join(root, "pnpm-workspace.yaml");
+  const catalogs = readWorkspace(file, WithCatalogs).pipe(
+    Effect.map((workspace) => {
+      const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
+      return { file, entries: Record.filter(all, Predicate.isNotNull) };
+    }),
+    Effect.withSpan("Pnpm.catalogs"),
+  );
 
   return PackageManager.PackageManager.of({
     name: NAME,
@@ -67,17 +102,22 @@ const make = Effect.gen(function* () {
       Effect.map((workspace) => workspace?.packages ?? []),
       Effect.withSpan("Pnpm.patterns"),
     ),
-    catalogs: readWorkspace(file, WithCatalogs).pipe(
-      Effect.map((workspace) => {
-        const all = { default: workspace?.catalog ?? null, ...workspace?.catalogs };
-        return { file, entries: Record.filter(all, Predicate.isNotNull) };
-      }),
-      Effect.withSpan("Pnpm.catalogs"),
-    ),
-    overrides: readWorkspace(file, WithOverrides).pipe(
-      Effect.map((workspace) => ({ file, entries: workspace?.overrides ?? {} })),
-      Effect.withSpan("Pnpm.overrides"),
-    ),
+    catalogs,
+    overrides: Effect.gen(function* () {
+      const written = (yield* readWorkspace(file, WithOverrides))?.overrides ?? {};
+      const { entries } = yield* catalogs;
+      const manifest = Object.values(written).some((specifier) => specifier.startsWith("$"))
+        ? (yield* PackageJson.read(path.join(root, "package.json"))).manifest
+        : {};
+      return {
+        file,
+        entries: Record.getSomes(
+          Record.map(written, (specifier, key) =>
+            resolved({ key, specifier, catalogs: entries, root: manifest }),
+          ),
+        ),
+      };
+    }).pipe(Effect.withSpan("Pnpm.overrides")),
     packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]).pipe(
       Effect.withSpan("Pnpm.packages"),
     ),
@@ -100,59 +140,4 @@ export const packageManager: PackageManager.Definition = {
   name: NAME,
   files: ["pnpm-workspace.yaml", "pnpm-lock.yaml"],
   layer: Layer.effect(PackageManager.PackageManager, make),
-};
-
-const CATALOG = "catalog:";
-
-/**
- * The specifier an override comes to, such as `8.1.0`: its own, or what the
- * catalog or the root's dependency it names has.
- *
- * **Details**
- *
- * It is none when what it names has no such entry, which pnpm refuses to install.
- *
- * `catalog:tooling` is what the `tooling` catalog lists for the package
- * overridden, and `catalog:` what the default one does. `$effect` is what the
- * root asks for `effect` at, in `optionalDependencies`, `dependencies` or
- * `devDependencies`, the first that lists it. When that is a catalog's, it is
- * the catalog's entry for the package overridden, not for `effect`.
- *
- * **Example** (An override that names a catalog)
- *
- * ```ts
- * import * as Pnpm from "@camocado/clikit/repo/Pnpm"
- *
- * const vite = Pnpm.resolveOverride({
- *   name: "vite",
- *   specifier: "catalog:tooling",
- *   catalogs: { entries: { tooling: { vite: "8.1.0" } } },
- *   root: {}
- * })
- * // => Option.some("8.1.0")
- * ```
- *
- * @category getters
- * @since 1.0.0
- */
-export const resolveOverride = (options: {
-  /** The package overridden: `vite`, for an override of `vite@*` or `other>vite`. */
-  readonly name: string;
-  /** What the override forces, as `PackageManager`'s `overrides` gives it. */
-  readonly specifier: string;
-  /** The Repo's catalogs, as `PackageManager` gives them. */
-  readonly catalogs: Pick<PackageManager.Catalogs, "entries">;
-  /** The root's `package.json`. */
-  readonly root: PackageJson.PackageJson;
-}): Option.Option<string> => {
-  const { name, specifier, catalogs, root } = options;
-  const ofRoot = (dependency: string) =>
-    root.optionalDependencies?.[dependency] ??
-    root.dependencies?.[dependency] ??
-    root.devDependencies?.[dependency];
-  const own = specifier.startsWith("$") ? ofRoot(specifier.slice(1)) : specifier;
-  if (own === undefined || !own.startsWith(CATALOG)) {
-    return Option.fromUndefinedOr(own);
-  }
-  return Option.fromUndefinedOr(catalogs.entries[own.slice(CATALOG.length) || "default"]?.[name]);
 };

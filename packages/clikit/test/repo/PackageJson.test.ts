@@ -41,19 +41,25 @@ describe("PackageJson", () => {
     { exports: "./index.js" },
     { exports: ["./index.js", "./fallback.js"] },
     { exports: { ".": { types: "./index.d.ts", default: "./index.js" }, "./internal/*": null } },
-    { exports: null },
     { imports: { "#src/*": "./src/*.ts" } },
-    { imports: null },
     { license: "MIT" },
     { license: { type: "MIT", url: "https://example.com/license" } },
     { license: ["MIT", { type: "Apache-2.0" }] },
-    { license: null },
     { publishConfig: { access: "public", exports: { ".": "./dist/index.js" } } },
   ])("reads %j", (fields) =>
     Effect.gen(function* () {
       const { manifest } = yield* inFile(fields, PackageJson.read(FILE));
       expect(manifest).toEqual(fields);
     }),
+  );
+
+  it.effect.each(Object.keys(PackageJson.PackageJson.fields))(
+    "reads %s: null as left out",
+    (field) =>
+      Effect.gen(function* () {
+        const read = yield* inFile({ [field]: null }, PackageJson.read(FILE));
+        expect(read).toEqual({ json: { [field]: null }, manifest: {} });
+      }),
   );
 
   it.effect.each([
@@ -193,7 +199,6 @@ describe("PackageJson", () => {
         entryPoints: ["."],
       },
       { of: "an empty object are none", manifest: { exports: {} }, entryPoints: [] },
-      { of: "null are none", manifest: { exports: null }, entryPoints: [] },
       { of: "a package without any are none", manifest: { main: "./a.js" }, entryPoints: [] },
     ])("of $of", ({ manifest, entryPoints }) => {
       expect(PackageJson.entryPoints(manifest)).toEqual(entryPoints);

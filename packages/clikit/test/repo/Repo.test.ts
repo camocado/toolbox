@@ -387,6 +387,64 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
+    /** What `forces`, in an override for `key`, comes to in a Repo whose root is `root`. */
+    const forced = (options: {
+      readonly key?: string;
+      readonly forces: string;
+      readonly root?: PackageJson.PackageJson;
+    }) => {
+      const { key = "vite", forces, root = {} } = options;
+      const workspace = {
+        catalog: { vite: "8.0.0", core: "1.0.0", "@acme/ui": "3.0.0" },
+        catalogs: { tooling: { vite: "npm:core@8.4.2" } },
+        overrides: { [key]: forces },
+      };
+      return overridesIn({
+        // JSON is YAML too.
+        [file]: JSON.stringify(workspace),
+        "/repo/package.json": JSON.stringify(root),
+      }).pipe(Effect.map(({ entries }) => entries[key]));
+    };
+
+    it.effect.each([
+      { forces: "npm:core@8.4.2", comesTo: "npm:core@8.4.2" },
+      { forces: "catalog:", comesTo: "8.0.0" },
+      { forces: "catalog:default", comesTo: "8.0.0" },
+      { forces: "catalog:tooling", comesTo: "npm:core@8.4.2" },
+    ])("come to $comesTo when they force $forces", ({ forces, comesTo }) =>
+      Effect.gen(function* () {
+        expect(yield* forced({ forces })).toBe(comesTo);
+      }),
+    );
+
+    it.effect("come to the root's specifier for a dependency they name", () =>
+      Effect.gen(function* () {
+        const root = { devDependencies: { core: "2.0.0" } };
+        expect(yield* forced({ forces: "$core", root })).toBe("2.0.0");
+      }),
+    );
+
+    it.effect.each([
+      { key: "vite@*", comesTo: "8.0.0" },
+      { key: "vite@^7 || >8", comesTo: "8.0.0" },
+      { key: "other@>1>vite@7", comesTo: "8.0.0" },
+      { key: "vite@7>@acme/ui@2", comesTo: "3.0.0" },
+    ])("read a catalog for the package overridden: $key", ({ key, comesTo }) =>
+      Effect.gen(function* () {
+        expect(yield* forced({ key, forces: "catalog:" })).toBe(comesTo);
+      }),
+    );
+
+    it.effect.each([
+      { forces: "catalog:other", root: {} },
+      { forces: "$core", root: {} },
+      { forces: "$core", root: { peerDependencies: { core: "1.0.0" } } },
+    ])("leave out one that names what isn't there: $forces with $root", (options) =>
+      Effect.gen(function* () {
+        expect(yield* forced(options)).toBeUndefined();
+      }),
+    );
+
     it.effect.each([{}, { [file]: "overrides:\n" }])("have no entries in %j", (files) =>
       Effect.gen(function* () {
         expect(yield* overridesIn(files)).toEqual({ file, entries: {} });
@@ -430,26 +488,15 @@ layer(NodeServices.layer)("Toolchain", (it) => {
           "catalog: { vite: 8.0.0, core: 1.0.0 }",
           "catalogs: { tooling: { vite: 8.1.0 } }",
           "overrides:",
-          // Only the root's own specifier is read for `$core`, never this.
+          // Keeps `core` itself off the registry; `$core` reads the root's specifier, never this.
           ...(listed.devDependencies?.["core"] === "catalog:" ? ["  core: link:./core"] : []),
           "  vite: $core",
-          '  "other>vite": "catalog:tooling"',
+          '  "other@>1>vite@7": "catalog:tooling"',
           "",
         ].join("\n"),
       });
-      const manager = yield* managerAt(root, Pnpm.packageManager);
-      const { overrides, catalogs } = yield* Effect.all({
-        overrides: manager.overrides,
-        catalogs: manager.catalogs,
-      }).pipe(Effect.provide(Layer.fresh(Draft.layerFileSystem)));
-      const resolved = ["vite", "other>vite"].map((key) =>
-        Pnpm.resolveOverride({
-          name: "vite",
-          specifier: overrides.entries[key] ?? "",
-          catalogs,
-          root: listed,
-        }),
-      );
+      const { overrides } = yield* managerAt(root, Pnpm.packageManager);
+      const { entries } = yield* overrides.pipe(Effect.provide(Layer.fresh(Draft.layerFileSystem)));
       const install = ["install", "--lockfile-only", "--offline"];
       const ran = yield* ChildProcess.make("pnpm", install, { cwd: root });
       expect(yield* ran.exitCode).toBe(0);
@@ -457,10 +504,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       const locked = yield* Effect.fromResult(Yaml.parse(lockfile)).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Lockfile)),
       );
-      expect(resolved).toEqual([
-        Option.some(locked.overrides["vite"]),
-        Option.some(locked.overrides["other>vite"]),
-      ]);
+      expect(entries).toEqual(locked.overrides);
     }),
   );
 
