@@ -390,10 +390,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const templates = yield* Templates.Templates;
   const fields = [
-    [
-      "bin doesn't run the CLI's stub in bin/",
-      CliBuild.withStubBins(PackageJson.binNames(member.manifest)),
-    ],
+    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,

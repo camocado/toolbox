@@ -76,7 +76,7 @@ export const isPrivate = (member: Members.Member) => member.manifest.private ===
 /** The `exports` entry every package carries, which imports nothing but its manifest. */
 const MANIFEST_EXPORT = "./package.json";
 
-/** A member's entry points beside `./package.json`, blocked ones included. */
+/** A member's entry points beside `./package.json`. */
 export const otherEntryPoints = ({
   manifest,
 }: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
@@ -90,8 +90,8 @@ export type Kind = "cli" | "library";
 
 /**
  * A member's kind, from its manifest and never a setting: a CLI has a `bin`,
- * and `exports` with nothing in them but `./package.json`, and anything else is
- * a Library. `no-extraneous-dependencies` in `@camocado/oxlint` tells them
+ * and `exports` that open nothing but `./package.json`, and anything else is a
+ * Library. `no-extraneous-dependencies` in `@camocado/oxlint` tells them
  * apart alike.
  */
 export const kindOf = ({ manifest }: Pick<Members.Member, "manifest">): Kind =>

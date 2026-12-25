@@ -4,7 +4,7 @@
  */
 import type * as Array from "effect/Array";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Settings from "./Settings.ts";
 
 /**
@@ -19,26 +19,14 @@ const PACKAGES = {
   "effect-tsgo": "@effect/tsgo",
 } as const satisfies Record<Settings.TsCompiler | "effect-tsgo", string>;
 
-/** What a root lists its tools in: any field, so one malformed elsewhere doesn't matter here. */
-const Lists = Schema.Struct({
-  dependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  devDependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-});
-
 /**
  * The compiler settings the root's `manifest` implies: `tsrs` when it lists
  * it, even beside `typescript`, which a TypeScript 7 Repo can list for its
  * types alone; `tsc` when it lists only `typescript`; none when it lists
  * neither. effect-tsgo when it lists `@effect/tsgo`.
  */
-export const listed = (manifest: unknown) => {
-  const lists = Option.getOrElse(
-    Schema.decodeUnknownOption(Lists)(manifest),
-    (): typeof Lists.Type => ({}),
-  );
-  const names = new Set(
-    [lists.dependencies, lists.devDependencies].flatMap((list) => Object.keys(list ?? {})),
-  );
+export const listed = (manifest: PackageJson.PackageJson) => {
+  const names = new Set(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies }));
   return {
     // tsrs first: a TypeScript 7 Repo can list typescript for its types alone.
     tsCompiler: Option.fromUndefinedOr(

@@ -49,7 +49,7 @@ export const testOwnerOf = (filename: string): string | undefined => {
  * - `library`: others import its modules. Its `exports` open one, which is
  *   anything besides `./package.json`; an entry that is `null` opens nothing.
  * - `cli`: it is run and never imported, and ships one bundle with every
- *   dependency inside. It has a `bin`, and `exports` with no entry but
+ *   dependency inside. It has a `bin`, and `exports` that open nothing but
  *   `./package.json`.
  * - `app`: the rest. Nothing imports its modules, so it has no public ones.
  *
@@ -88,8 +88,7 @@ const kindOf = (fields: Record<string, unknown>): PackageKind => {
     ([key, to]) => key !== "./package.json" && to !== null,
   );
   if (opensModule) return "library";
-  const isClosed = Object.keys(exports).every((key) => key === "./package.json");
-  return bin !== null && isClosed ? "cli" : "app";
+  return bin === null ? "app" : "cli";
 };
 
 /** The listing a `package.json` holding `json` gives. */
