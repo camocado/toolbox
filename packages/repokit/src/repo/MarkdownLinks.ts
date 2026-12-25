@@ -80,7 +80,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   readonly package: Option.Option<Package>;
 }) {
   const { location, text, package: shipped } = options;
-  const { dirOf } = yield* Members.Members;
+  const { root, dirOf } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
@@ -92,8 +92,10 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   for (const { url, says } of pointing) {
     for (const to of Markdown.pathOf(url)) {
       const target = dirOf(path.resolve(path.dirname(location), to));
+      // By the absolute path: on another drive, there is none from the root.
+      const isInRepo = target.absolute === root || target.absolute.startsWith(`${root}${path.sep}`);
       // Outside the Repo, what is there differs by machine.
-      if (isWithin({ target: target.relative, folder: ".." })) {
+      if (!isInRepo) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the repo`,

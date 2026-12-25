@@ -52,7 +52,7 @@ const EXAMPLE = [
  * Whether any of `targets`, absolute, leads to `folder`, absolute: to the
  * folder itself, or to a router in it at any depth.
  */
-export const leadsTo = Effect.fnUntraced(function* (options: {
+export const leadsTo = Effect.fn("AiDocsRouter.leadsTo")(function* (options: {
   readonly targets: ReadonlyArray<string>;
   readonly folder: string;
 }) {
@@ -149,7 +149,7 @@ const markersIn = (lines: ReadonlyArray<string>, marker: string) => {
  * The block of the router `file`, absolute, whose text is `text`. A marker in a
  * code fence, as a router showing the format has, is no marker.
  */
-export const read = Effect.fnUntraced(function* (options: {
+export const read = Effect.fn("AiDocsRouter.read")(function* (options: {
   readonly file: string;
   readonly text: string;
 }) {

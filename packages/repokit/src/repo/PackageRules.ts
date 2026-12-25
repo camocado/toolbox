@@ -6,8 +6,8 @@
  * Either way they read and change the Repo through the Draft, as the run has
  * left it.
  *
- * Paths are absolute, under the Repo's real root, and relative only in text
- * written into config files, with `/`.
+ * Paths are absolute, under the Repo's real root, and relative, with `/`, only
+ * in text written into config files and as a package's folder from the root.
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
