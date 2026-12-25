@@ -11,9 +11,11 @@ import * as PathFilter from "effect/PathFilter";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
+import type * as Repo from "@camocado/clikit/repo/Repo";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Folders from "./Folders.ts";
 import * as Markdown from "./internal/markdown.ts";
+import * as Paths from "./internal/paths.ts";
 import * as Members from "./Members.ts";
 import * as Skills from "./Skills.ts";
 
@@ -51,8 +53,8 @@ const isAiDoc = (file: string) => !PathFilter.excludes(aiDocsFilter, file);
 interface Doc {
   /** Absolute. */
   readonly location: string;
-  /** The folder it is in, absolute. */
-  readonly dir: string;
+  /** The folder it is in. */
+  readonly dir: Repo.Dir;
   readonly text: string;
   readonly pointers: Markdown.Pointers;
 }
@@ -81,7 +83,7 @@ const checkSkills = Effect.fnUntraced(function* (options: {
  */
 const checkRouter = Effect.fnUntraced(function* (options: {
   readonly doc: Doc;
-  /** Every file that counts, absolute. */
+  /** Every file that counts, from the root. */
   readonly files: ReadonlyArray<string>;
 }) {
   const { doc, files } = options;
@@ -111,12 +113,12 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   // Only the block's links list what is beside it: a link elsewhere is prose.
   const linked = block.inside.flatMap(({ targets }) => targets);
   const inDir = files
-    .filter((file) => file.startsWith(`${dir}${path.sep}`))
-    .map((file) => path.relative(dir, file).split(path.sep));
+    .filter((file) => Paths.isWithin({ target: file, folder: dir.relative }))
+    .map((file) => file.slice(dir.relative.length + 1).split("/"));
   const beside = yield* Effect.forEach(
     inDir,
     Effect.fnUntraced(function* ([first = "", ...deeper]) {
-      const target = path.join(dir, first);
+      const target = path.join(dir.absolute, first);
       if (deeper.length > 0) {
         const isLinked = yield* AiDocsRouter.leadsTo({ targets: linked, folder: target });
         return isLinked ? [] : [`./${first}/`];
@@ -142,7 +144,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
  * AI docs are in, so another needs no git.
  */
 export const check = Effect.fn("AiDocs.check")(function* () {
-  const { root } = yield* Members.Members;
+  const { root, dirOf } = yield* Members.Members;
   const git = yield* Git.Git;
   const draft = yield* Draft.Draft;
   const path = yield* Path.Path;
@@ -160,7 +162,7 @@ export const check = Effect.fn("AiDocs.check")(function* () {
     const text = yield* draft.readFileString(location);
     const doc: Doc = {
       location,
-      dir: path.dirname(location),
+      dir: dirOf(path.dirname(location)),
       text,
       pointers: Markdown.pointersIn(text),
     };
@@ -169,7 +171,7 @@ export const check = Effect.fn("AiDocs.check")(function* () {
       yield* checkSkills({ folders: skillFolders, doc });
     }
     if (path.basename(location) === AiDocsRouter.FILE) {
-      yield* checkRouter({ doc, files: files.map(inRoot) });
+      yield* checkRouter({ doc, files });
     }
   }
   return { checked: docs.length } satisfies Checked;

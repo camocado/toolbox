@@ -1,9 +1,7 @@
 /**
- * A Library's build config, `tsconfig.build.json`: its name, the compiler options
- * it must set, and how a path is written in a config file.
+ * A Library's build config, `tsconfig.build.json`: its name, and the compiler
+ * options it must set.
  */
-import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
 import { isObject } from "./json.ts";
 
@@ -46,12 +44,3 @@ export const withLibraryEmit = (json: Schema.JsonObject): Schema.JsonObject => {
     compilerOptions: { ...(isObject(options) ? options : {}), ...libraryEmit },
   };
 };
-
-/**
- * A relative path as written into a config file: `/` between segments on every
- * platform.
- *
- * @internal
- */
-export const toPosix = (relative: string) =>
-  Effect.map(Path.Path, ({ sep }) => relative.split(sep).join("/"));

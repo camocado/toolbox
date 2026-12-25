@@ -21,6 +21,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./internal/markdown.ts";
+import * as Paths from "./internal/paths.ts";
 import * as RepoError from "./RepoError.ts";
 
 /**
@@ -58,9 +59,14 @@ export const leadsTo = Effect.fn("AiDocsRouter.leadsTo")(function* (options: {
 }) {
   const { targets, folder } = options;
   const path = yield* Path.Path;
-  return targets.some(
-    (to) => to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === FILE),
+  if (targets.includes(folder)) {
+    return true;
+  }
+  const routers = targets.filter((to) => path.basename(to) === FILE);
+  const inFolder = yield* Effect.findFirst(routers, (target) =>
+    Paths.isWithinAbsolute({ target, folder }),
   );
+  return Option.isSome(inFolder);
 });
 
 /** The heading of a router's description. */
@@ -240,11 +246,11 @@ const entriesBeside = Effect.fnUntraced(function* (folder: string) {
 });
 
 /**
- * The text of a new router `file`, absolute, from `template`, with an entry
+ * A new router `file`, absolute, from `template`: its text, with an entry
  * after its own for each thing already beside it that none of them leads to,
- * so `ai-doc check` passes on it.
+ * so `ai-doc check` passes on it, and the block in that.
  */
-const textOfNew = Effect.fnUntraced(function* (file: string, template: Template) {
+const newRouter = Effect.fnUntraced(function* (file: string, template: Template) {
   const path = yield* Path.Path;
   const block = yield* read({ file, text: make(template) });
   const linked = block._tag === "Found" ? block.inside.flatMap(({ targets }) => targets) : [];
@@ -252,10 +258,9 @@ const textOfNew = Effect.fnUntraced(function* (file: string, template: Template)
   const unlinked = yield* Effect.filter(beside, ({ target }) =>
     Effect.map(leadsTo({ targets: linked, folder: target }), (isLinked) => !isLinked),
   );
-  return make({
-    ...template,
-    entries: [...template.entries, ...unlinked.map(({ entry }) => entry)],
-  });
+  const entries = [...template.entries, ...unlinked.map(({ entry }) => entry)];
+  const text = make({ ...template, entries });
+  return { text, block: yield* read({ file, text }) };
 });
 
 /** The router `file`, absolute, read from the Draft, when it is there. */
@@ -336,12 +341,10 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
   const { text, block } = Option.isSome(found)
     ? found.value
     : // With the entry already in, so the folder it is for isn't listed a second time.
-      yield* textOfNew(file, {
+      yield* newRouter(file, {
         ...whenMissing,
         entries: [...whenMissing.entries, change.entry],
-      }).pipe(
-        Effect.flatMap((text) => Effect.map(read({ file, text }), (block) => ({ text, block }))),
-      );
+      });
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }

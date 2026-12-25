@@ -28,10 +28,10 @@ import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
-import * as BuildConfig from "./internal/buildConfig.ts";
 import * as CliBuild from "./internal/cliBuild.ts";
 import * as Dependencies from "./internal/dependencies.ts";
 import * as NewPackage from "./internal/newPackage.ts";
+import * as Paths from "./internal/paths.ts";
 import * as PackageRules from "./PackageRules.ts";
 import * as Packages from "./Packages.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
@@ -240,7 +240,7 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     }
   }
 
-  const base = yield* BuildConfig.toPosix(
+  const base = yield* Paths.toPosix(
     path.relative(packagePath, path.join(root, "tsconfig.base.json")),
   );
   const manifest = NewPackage.manifest({

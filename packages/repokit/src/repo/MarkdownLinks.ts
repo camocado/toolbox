@@ -14,6 +14,7 @@ import * as Git from "@camocado/clikit/repo/Git";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import type * as Repo from "@camocado/clikit/repo/Repo";
 import * as Markdown from "./internal/markdown.ts";
+import * as Paths from "./internal/paths.ts";
 import * as Members from "./Members.ts";
 import * as Packages from "./Packages.ts";
 import * as Skills from "./Skills.ts";
@@ -25,10 +26,6 @@ export interface Checked {
   /** How many Markdown files it read. */
   readonly checked: number;
 }
-
-/** Whether `target` is `folder` or inside it, each from the root with `/` between names. */
-const isWithin = ({ target, folder }: { readonly target: string; readonly folder: string }) =>
-  target === folder || target.startsWith(`${folder}/`);
 
 /** A public package, by what it ships. */
 interface Package {
@@ -54,7 +51,7 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
     const packlist = Packlist.fromManifest(member.manifest);
     const packs = (file: string) => packlist.includes(file.slice(dir.relative.length + 1));
     const shipped = files.filter(
-      (file) => isWithin({ target: file, folder: dir.relative }) && packs(file),
+      (file) => Paths.isWithin({ target: file, folder: dir.relative }) && packs(file),
     );
     return {
       dir,
@@ -62,13 +59,13 @@ const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
       ships: (target: string) =>
         target === dir.relative ||
         packs(target) ||
-        shipped.some((file) => isWithin({ target: file, folder: target })),
+        shipped.some((file) => Paths.isWithin({ target: file, folder: target })),
     };
   });
   return (file: string): Option.Option<Package> =>
-    Array.findFirst(packages, ({ dir }) => isWithin({ target: file, folder: dir.relative })).pipe(
-      Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)),
-    );
+    Array.findFirst(packages, ({ dir }) =>
+      Paths.isWithin({ target: file, folder: dir.relative }),
+    ).pipe(Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)));
 });
 
 /** Reports each link and image in `text`, a Markdown file's, that leads nowhere it may. */
@@ -93,7 +90,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
     for (const to of Markdown.pathOf(url)) {
       const target = dirOf(path.resolve(path.dirname(location), to));
       // By the absolute path: on another drive, there is none from the root.
-      const isInRepo = target.absolute === root || target.absolute.startsWith(`${root}${path.sep}`);
+      const isInRepo = yield* Paths.isWithinAbsolute({ target: target.absolute, folder: root });
       // Outside the Repo, what is there differs by machine.
       if (!isInRepo) {
         yield* findings.report({
@@ -104,7 +101,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
       } else if (
         Option.exists(
           shipped,
-          ({ dir }) => !isWithin({ target: target.relative, folder: dir.relative }),
+          ({ dir }) => !Paths.isWithin({ target: target.relative, folder: dir.relative }),
         )
       ) {
         yield* findings.report({

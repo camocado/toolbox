@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as CompilerRun from "#src/repo/CompilerRun";
@@ -82,7 +82,7 @@ describe("examplesIn", () => {
   });
 });
 
-describe("atSource, over what the compiler printed", () => {
+layer(Path.layer)("atSource, over what the compiler printed", (it) => {
   const example: DocExamples.Example = { line: 40, code: "a\nb\n", indents: [3, 5] };
   const written = new Map([
     ["/repo/pkg/.rk-docs-x/example-1.ts", { source: "/repo/pkg/src/A.ts", example }],
@@ -91,57 +91,66 @@ describe("atSource, over what the compiler printed", () => {
   const project = "/repo/pkg/.rk-docs-x/tsconfig.json";
   /** The failures `output` gives, over the one example above. */
   const failures = (output: string) =>
-    DocExamples.atSource({
-      errors: CompilerRun.errorsIn({ output, root, project }).pipe(
-        Effect.provide(Path.layer),
-        Effect.runSync,
-      ),
-      written,
-      project,
-      config: "/repo/pkg/tsconfig.json",
-    });
+    Effect.map(CompilerRun.errorsIn({ output, root, project }), (errors) =>
+      DocExamples.atSource({ errors, written, project, config: "/repo/pkg/tsconfig.json" }),
+    );
 
-  it("maps each error in an example to its source line and column, continuation lines kept", () => {
-    const output = [
-      ".rk-docs-x/example-1.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.",
-      "  Type 'x' is missing 'y'.",
-      ".rk-docs-x/example-1.ts(1,1): error TS2304: Cannot find name 'a'.",
-      "",
-      "Found 2 errors in the same file, starting at: .rk-docs-x/example-1.ts:2",
-    ].join("\n");
-    expect(failures(output)).toEqual([
-      {
-        path: "/repo/pkg/src/A.ts",
-        line: 41,
-        column: 12,
-        code: "TS2322",
-        message: "Type 'string' is not assignable to type 'number'.\n  Type 'x' is missing 'y'.",
-      },
-      {
-        path: "/repo/pkg/src/A.ts",
-        line: 40,
-        column: 4,
-        code: "TS2304",
-        message: "Cannot find name 'a'.",
-      },
-    ]);
-  });
+  it.effect(
+    "maps each error in an example to its source line and column, continuation lines kept",
+    () =>
+      Effect.gen(function* () {
+        const output = [
+          ".rk-docs-x/example-1.ts(2,7): error TS2322: Type 'string' is not assignable to type 'number'.",
+          "  Type 'x' is missing 'y'.",
+          ".rk-docs-x/example-1.ts(1,1): error TS2304: Cannot find name 'a'.",
+          "",
+          "Found 2 errors in the same file, starting at: .rk-docs-x/example-1.ts:2",
+        ].join("\n");
+        expect(yield* failures(output)).toEqual([
+          {
+            path: "/repo/pkg/src/A.ts",
+            line: 41,
+            column: 12,
+            code: "TS2322",
+            message:
+              "Type 'string' is not assignable to type 'number'.\n  Type 'x' is missing 'y'.",
+          },
+          {
+            path: "/repo/pkg/src/A.ts",
+            line: 40,
+            column: 4,
+            code: "TS2304",
+            message: "Cannot find name 'a'.",
+          },
+        ]);
+      }),
+  );
 
-  it("keeps an error outside the examples where it is", () => {
-    expect(failures("src/B.ts(3,2): error TS1005: ';' expected.")).toEqual([
-      { path: "/repo/pkg/src/B.ts", line: 3, column: 2, code: "TS1005", message: "';' expected." },
-    ]);
-  });
+  it.effect("keeps an error outside the examples where it is", () =>
+    Effect.gen(function* () {
+      expect(yield* failures("src/B.ts(3,2): error TS1005: ';' expected.")).toEqual([
+        {
+          path: "/repo/pkg/src/B.ts",
+          line: 3,
+          column: 2,
+          code: "TS1005",
+          message: "';' expected.",
+        },
+      ]);
+    }),
+  );
 
-  it("puts an error with no file on the package's config", () => {
-    expect(failures("error TS5083: Cannot read file '/repo/pkg/tsconfig.json'.")).toEqual([
-      {
-        path: "/repo/pkg/tsconfig.json",
-        line: 1,
-        column: 1,
-        code: "TS5083",
-        message: "Cannot read file '/repo/pkg/tsconfig.json'.",
-      },
-    ]);
-  });
+  it.effect("puts an error with no file on the package's config", () =>
+    Effect.gen(function* () {
+      expect(yield* failures("error TS5083: Cannot read file '/repo/pkg/tsconfig.json'.")).toEqual([
+        {
+          path: "/repo/pkg/tsconfig.json",
+          line: 1,
+          column: 1,
+          code: "TS5083",
+          message: "Cannot read file '/repo/pkg/tsconfig.json'.",
+        },
+      ]);
+    }),
+  );
 });

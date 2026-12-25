@@ -9,11 +9,9 @@
  * Paths are absolute, under the Repo's real root, and relative, with `/`, only
  * in text written into config files and as a package's folder from the root.
  */
-import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
-import * as String from "effect/String";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
@@ -29,6 +27,7 @@ import * as CliBuild from "./internal/cliBuild.ts";
 import * as Dependencies from "./internal/dependencies.ts";
 import * as Fragments from "./internal/fragments.ts";
 import * as InternalExports from "./internal/internalExports.ts";
+import * as Paths from "./internal/paths.ts";
 import * as PublishFields from "./internal/publishFields.ts";
 import * as RepoDependencies from "./internal/repoDependencies.ts";
 import * as SourceImports from "./internal/sourceImports.ts";
@@ -193,10 +192,10 @@ const otherFolder = ({ manifest, ...options }: NameRule): ReadonlyArray<Findings
   const { name } = member.manifest;
   if (name === undefined) return [];
   const { unscoped, availability } = nameInScope({ ...options, name });
-  const names = String.split(member.dir.relative, "/");
-  const folder = Array.lastNonEmpty(names);
+  const names = member.dir.relative.split("/");
+  const folder = names.at(-1) ?? "";
   if (unscoped === folder) return [];
-  const moved = [...Array.initNonEmpty(names), unscoped].join("/");
+  const moved = [...names.slice(0, -1), unscoped].join("/");
   const canMove = availability === "free" && !members.some(({ dir }) => dir.relative === moved);
   const fixes = [
     ...(canMove ? [`rename the folder to ${unscoped}`] : []),
@@ -492,7 +491,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   const references = yield* Effect.forEach(
     inRepoDeps.filter(({ dependency }) => !Packages.isPrivate(dependency)),
     ({ dependency }) =>
-      BuildConfig.toPosix(
+      Paths.toPosix(
         path.join(
           path.relative(member.dir.absolute, dependency.dir.absolute),
           BuildConfig.BUILD_CONFIG,
