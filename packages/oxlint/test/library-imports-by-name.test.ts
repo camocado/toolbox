@@ -25,6 +25,10 @@ Tester.tester.run("library-imports-by-name", LibraryImportsByName.rule, {
     { code: `import * as Plan from "#src/Plan";`, filename: cli("test", "Plan.test.ts") },
     { code: `import * as Plan from "../src/Plan.ts";`, filename: cli("test", "Plan.test.ts") },
     { code: `import * as Plan from "#src/Plan";`, filename: closed("test", "Plan.test.ts") },
+    {
+      code: `import * as Plan from "#src/Plan";`,
+      filename: Tester.inPackage({ name: "@acme/a", exports: null })("test", "Plan.test.ts"),
+    },
     // Data has no name to import it by either.
     { code: `import schema from "../src/schema.json";`, filename: testFile },
     // A module in src/.

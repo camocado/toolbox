@@ -102,18 +102,19 @@ const bothKinds = (options: {
   readonly manifest: string;
 }): ReadonlyArray<Findings.Reported> => {
   const { member, manifest } = options;
-  const { bin, exports } = member.manifest;
-  if (bin === undefined || Packages.kindOf(member) === "cli") return [];
-  // Exports that are empty or `null` have no entry point to name, and are shown as the root.
-  const others = Packages.otherEntryPoints(member).join(", ") || ".";
+  if (member.manifest.bin === undefined || Packages.kindOf(member) === "cli") return [];
+  const others = Packages.otherEntryPoints(member);
   const imports =
-    exports === undefined
+    others.length === 0
       ? "no exports, so every file can be imported"
-      : `exports more than ./package.json (${others})`;
+      : `exports more than ./package.json (${others.join(", ")})`;
+  // npm installs no command for a lone file in a package with no name.
+  const names = PackageJson.binNames(member.manifest);
+  const bin = names.length === 0 ? "a bin" : `a bin (${names.join(", ")})`;
   return [
     {
       location: manifest,
-      problem: `has a bin (${Packages.binNamesOrPath(member).join(", ")}) and ${imports}, but a package is a CLI or a Library`,
+      problem: `has ${bin} and ${imports}, but a package is a CLI or a Library`,
       fix: Findings.manual("split it into a Library and a CLI that depends on it"),
     },
   ];
@@ -391,7 +392,7 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const fields = [
     [
       "bin doesn't run the CLI's stub in bin/",
-      CliBuild.withStubBins(Packages.binNamesOrPath(member)),
+      CliBuild.withStubBins(PackageJson.binNames(member.manifest)),
     ],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",

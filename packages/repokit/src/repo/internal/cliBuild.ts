@@ -40,16 +40,17 @@ export const ENTRY = "src/bin.ts";
 export const STUB = "bin/bin.mjs";
 
 /**
- * A manifest whose `bin` runs the stub under each of `names`.
+ * A manifest whose `bin` runs the stub under each of `names`, or as it is when
+ * there are none.
  *
  * @internal
  */
 export const withStubBins =
   (names: ReadonlyArray<string>) =>
-  (json: Schema.JsonObject): Schema.JsonObject => ({
-    ...json,
-    bin: Object.fromEntries(names.map((name) => [name, `./${STUB}`])),
-  });
+  (json: Schema.JsonObject): Schema.JsonObject =>
+    names.length === 0
+      ? json
+      : { ...json, bin: Object.fromEntries(names.map((name) => [name, `./${STUB}`])) };
 
 /**
  * The `exports` of a CLI: nothing to import but its manifest.

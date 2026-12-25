@@ -76,6 +76,12 @@ export const isPrivate = (member: Members.Member) => member.manifest.private ===
 /** The `exports` entry every package carries, which imports nothing but its manifest. */
 const MANIFEST_EXPORT = "./package.json";
 
+/** A member's entry points beside `./package.json`, blocked ones included. */
+export const otherEntryPoints = ({
+  manifest,
+}: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
+  PackageJson.entryPoints(manifest).filter((entryPoint) => entryPoint !== MANIFEST_EXPORT);
+
 /**
  * What a package is: a CLI is only run, never imported, and a Library is only
  * imported.
@@ -83,12 +89,15 @@ const MANIFEST_EXPORT = "./package.json";
 export type Kind = "cli" | "library";
 
 /**
- * A member's kind, from its manifest and never a setting: a CLI has a `bin`
- * and only `./package.json` in its `exports`, and anything else is a Library.
- * `no-extraneous-dependencies` in `@camocado/oxlint` tells them apart alike.
+ * A member's kind, from its manifest and never a setting: a CLI has a `bin`,
+ * and `exports` with nothing in them but `./package.json`, and anything else is
+ * a Library. `no-extraneous-dependencies` in `@camocado/oxlint` tells them
+ * apart alike.
  */
 export const kindOf = ({ manifest }: Pick<Members.Member, "manifest">): Kind =>
-  manifest.bin !== undefined && PackageJson.entryPoints(manifest).join() === MANIFEST_EXPORT
+  manifest.bin !== undefined &&
+  manifest.exports !== undefined &&
+  otherEntryPoints({ manifest }).length === 0
     ? "cli"
     : "library";
 
@@ -100,12 +109,6 @@ export const isPublic = (member: Members.Member) => !isPrivate(member) && !isApp
  * depends on, private ones included.
  */
 export const isPublicCli = (member: Members.Member) => isPublic(member) && kindOf(member) === "cli";
-
-/** A member's entry points beside `./package.json`, blocked ones included. */
-export const otherEntryPoints = ({
-  manifest,
-}: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
-  PackageJson.entryPoints(manifest).filter((entryPoint) => entryPoint !== MANIFEST_EXPORT);
 
 /**
  * A new package's full name, in the scope its visibility gives it. Fails with
@@ -125,17 +128,6 @@ export const fullName = (options: {
         RepoError.OutsideScope.make({ given: name.scope, scope, unscoped: name.name, visibility }),
       );
 };
-
-/**
- * The names a member's `bin` runs as, or its path for a lone file in a package
- * with no name, which npm gives none.
- */
-export const binNamesOrPath = ({
-  manifest,
-}: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
-  manifest.name === undefined && typeof manifest.bin === "string"
-    ? [manifest.bin]
-    : PackageJson.binNames(manifest);
 
 /**
  * The scope a Repo's packages already use, for each visibility; none when no

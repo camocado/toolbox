@@ -3478,14 +3478,14 @@ layer(NodeServices.layer)((it) => {
           problem: "has a bin (c) and exports more than ./package.json (.)",
         },
         {
-          shape: "exports that are empty, shown as .",
-          json: { bin: BIN, exports: {}, imports: IMPORTS },
-          problem: "has a bin (c) and exports more than ./package.json (.)",
+          shape: "exports that are null, which is none",
+          json: { bin: BIN, exports: null },
+          problem: "has a bin (c) and no exports, so every file can be imported",
         },
         {
-          shape: "exports that are null, shown as .",
-          json: { bin: BIN, exports: null, imports: IMPORTS },
-          problem: "has a bin (c) and exports more than ./package.json (.)",
+          shape: "no exports, under a lone bin in a package with no name",
+          json: { name: null, bin: "./src/bin.ts" },
+          problem: "has a bin and no exports, so every file can be imported",
         },
         {
           shape: "no exports, under a lone bin named for the package",
@@ -3509,17 +3509,16 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("is a CLI with a bin and only ./package.json exported, and no Finding", () =>
+      it.effect.each([
+        { exported: "only ./package.json", exports: MANIFEST_ONLY },
+        { exported: "nothing at all", exports: {} },
+      ])("is a CLI with a bin and $exported exported, and no Finding", ({ exports }) =>
         Effect.gen(function* () {
           const { repo } = yield* inMemory({
             files: {
               ...TestRepo.PACKAGES,
               ...TestRepo.publicCli("c"),
-              ...TestRepo.privatePackage("foo", {
-                bin: BIN,
-                exports: MANIFEST_ONLY,
-                imports: IMPORTS,
-              }),
+              ...TestRepo.privatePackage("foo", { bin: BIN, exports, imports: IMPORTS }),
             },
           });
           const { code, stderr } = yield* run(repo, ["pkg", "check"]);

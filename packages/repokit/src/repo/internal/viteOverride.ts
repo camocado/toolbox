@@ -7,10 +7,8 @@
  * shares a layer fails reading `config` of undefined.
  */
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
-import * as Pnpm from "@camocado/clikit/repo/Pnpm";
 import * as Members from "../Members.ts";
 
 /** The package that stands in for Vite. */
@@ -23,11 +21,6 @@ const EVERY_VITE: ReadonlyArray<string> = ["vite", "vite@*"];
  * Reports a Repo that lists `@effect/vitest` and `vite-plus` but doesn't
  * override `vite` with Vite+'s core. Which version is a person's to pin, so
  * `--fix` leaves it.
- *
- * **Details**
- *
- * An override that names a catalog, or with `$` the root's own dependency, is
- * followed to what that says.
  *
  * @internal
  */
@@ -43,16 +36,10 @@ export const check = Effect.gen(function* () {
     return;
   }
   const { file, entries } = yield* members.overrides;
-  const catalogs = yield* members.catalogs;
-  const root = all.find(({ kind }) => kind === "root")?.manifest ?? {};
-  const isCore = EVERY_VITE.some((key) =>
-    Option.fromUndefinedOr(entries[key]).pipe(
-      Option.flatMap((specifier) =>
-        Pnpm.resolveOverride({ name: "vite", specifier, catalogs, root }),
-      ),
-      Option.exists((target) => target === `npm:${CORE}` || target.startsWith(`npm:${CORE}@`)),
-    ),
-  );
+  const isCore = EVERY_VITE.some((key) => {
+    const target = entries[key];
+    return target === `npm:${CORE}` || target?.startsWith(`npm:${CORE}@`) === true;
+  });
   if (!isCore) {
     yield* findings.report({
       location: file,

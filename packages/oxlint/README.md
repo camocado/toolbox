@@ -39,7 +39,7 @@ A config of your own can also take the pieces this Repo's is built from: `Preset
 The rules and their messages use these terms:
 
 - A **Library** is a package whose `exports` open a module, which is anything besides `./package.json`. Others import it.
-- A **CLI** is a package with a `bin` whose `exports` hold only `./package.json`. It is run, never imported, and a public one ships as one bundle with its dependencies inside.
+- A **CLI** is a package with a `bin` whose `exports` hold nothing but `./package.json`. It is run, never imported, and a public one ships as one bundle with its dependencies inside.
 - An **internal module** is a file under an `internal/` folder in a package's `src/`, such as `src/internal/json.ts` or `src/repo/internal/json.ts`.
 - A **public module** is any other file in a Library's or a CLI's `src/`, except `.d.ts` files, tests and its entry points, `index.ts` and `bin.ts`.
 
