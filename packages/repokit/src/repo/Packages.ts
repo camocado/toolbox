@@ -14,15 +14,13 @@ import * as Settings from "./Settings.ts";
 import * as Workspaces from "./Workspaces.ts";
 
 /**
- * The Repo's members at one point of the run, and what their paths are read with.
+ * The Repo's members at one point of the run.
  */
 export interface Current {
   /** The Repo's root, absolute. */
   readonly root: string;
   /** Every package, and the root. */
   readonly members: ReadonlyArray<Members.Member>;
-  /** The platform's path service. */
-  readonly path: Path.Path;
 }
 
 /**
@@ -30,7 +28,7 @@ export interface Current {
  */
 export const current = Effect.gen(function* () {
   const { root, all } = yield* Members.Members;
-  return { root, members: yield* all, path: yield* Path.Path } satisfies Current;
+  return { root, members: yield* all } satisfies Current;
 });
 
 /**
@@ -65,12 +63,10 @@ export const dependencyTargets = (repo: Pick<Current, "members">) => ({
 });
 
 /**
- * A member's `package.json`, joined with the platform's `path` service.
+ * A member's `package.json`, absolute.
  */
-export const manifestPath = (options: {
-  readonly path: Path.Path;
-  readonly member: Members.Member;
-}) => options.path.join(options.member.dir.absolute, "package.json");
+export const manifestPath = ({ dir }: Pick<Members.Member, "dir">) =>
+  Effect.map(Path.Path, (path) => path.join(dir.absolute, "package.json"));
 
 /**
  * Checks whether a member's manifest marks it `private`.

@@ -13,7 +13,6 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
 import type * as Repo from "@camocado/clikit/repo/Repo";
-import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
 import * as Members from "./Members.ts";
@@ -32,55 +31,53 @@ export interface Checked {
 interface Package {
   /** Where it is. */
   readonly dir: Repo.Dir;
-  /** Whether it ships `target`, absolute and in `dir`: a folder ships when a file in it does. */
+  /** Whether it ships `target`, from the root and in `dir`: a folder ships when a file in it does. */
   readonly ships: (target: string) => boolean;
 }
 
 /**
- * Gives the public package a file, absolute, ships in; none for one that ships
- * nowhere. The package is the managed one whose folder is nearest above it, so
- * a manifest that is no package of the Repo, such as a test fixture's, counts
- * for nothing. `files` is every file that counts, absolute.
+ * Gives the public package a file, from the root, ships in; none for one that
+ * ships nowhere. The package is the managed one whose folder is nearest above
+ * it, so a manifest that is no package of the Repo, such as a test fixture's,
+ * counts for nothing. `files` is every file that counts, from the root.
  */
 const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
   const repo = yield* Packages.current;
-  const { path } = repo;
   const nearestFirst = Packages.managed(repo).among.toSorted(
     (a, b) => b.dir.absolute.length - a.dir.absolute.length,
   );
   const packages = nearestFirst.map((member) => {
     const { dir } = member;
     const packlist = Packlist.fromManifest(member.manifest);
-    const packs = (file: string) =>
-      packlist.includes(BuildConfig.toPosix({ path, relative: path.relative(dir.absolute, file) }));
+    const packs = (file: string) => packlist.includes(file.slice(dir.relative.length + 1));
     const shipped = files.filter(
-      (file) => Paths.isWithin({ path, target: file, folder: dir.absolute }) && packs(file),
+      (file) => Paths.isWithin({ target: file, folder: dir.relative }) && packs(file),
     );
     return {
       dir,
       isPrivate: Packages.isPrivate(member),
       ships: (target: string) =>
-        target === dir.absolute ||
+        target === dir.relative ||
         packs(target) ||
-        shipped.some((file) => Paths.isWithin({ path, target: file, folder: target })),
+        shipped.some((file) => Paths.isWithin({ target: file, folder: target })),
     };
   });
   return (file: string): Option.Option<Package> =>
     Array.findFirst(packages, ({ dir }) =>
-      Paths.isWithin({ path, target: file, folder: dir.absolute }),
+      Paths.isWithin({ target: file, folder: dir.relative }),
     ).pipe(Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)));
 });
 
 /** Reports each link and image in `text`, a Markdown file's, that leads nowhere it may. */
 const checkPaths = Effect.fnUntraced(function* (options: {
-  readonly root: string;
   /** The file, absolute. */
   readonly location: string;
   readonly text: string;
   /** The package it ships in: a link to what that doesn't ship works here, and breaks once it is installed. */
   readonly package: Option.Option<Package>;
 }) {
-  const { root, location, text, package: shipped } = options;
+  const { location, text, package: shipped } = options;
+  const { root, dirOf } = yield* Members.Members;
   const draft = yield* Draft.Draft;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
@@ -91,16 +88,21 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   ];
   for (const { url, says } of pointing) {
     for (const to of Markdown.pathOf(url)) {
-      const target = path.resolve(path.dirname(location), to);
+      const target = dirOf(path.resolve(path.dirname(location), to));
+      // By the absolute path: on another drive, there is none from the root.
+      const isInRepo = yield* Paths.isWithinAbsolute({ target: target.absolute, folder: root });
       // Outside the Repo, what is there differs by machine.
-      if (!Paths.isWithin({ path, target, folder: root })) {
+      if (!isInRepo) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
       } else if (
-        Option.exists(shipped, ({ dir }) => !Paths.isWithin({ path, target, folder: dir.absolute }))
+        Option.exists(
+          shipped,
+          ({ dir }) => !Paths.isWithin({ target: target.relative, folder: dir.relative }),
+        )
       ) {
         yield* findings.report({
           location,
@@ -109,13 +111,13 @@ const checkPaths = Effect.fnUntraced(function* (options: {
             "point it at a file in the package, which is all that ships, or remove it",
           ),
         });
-      } else if (!(yield* draft.exists(target))) {
+      } else if (!(yield* draft.exists(target.absolute))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which doesn't exist`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
-      } else if (Option.exists(shipped, ({ ships }) => !ships(target))) {
+      } else if (Option.exists(shipped, ({ ships }) => !ships(target.relative))) {
         yield* findings.report({
           location,
           problem: `${says} ${url}, which the package doesn't ship`,
@@ -141,11 +143,11 @@ export const check = Effect.fn("MarkdownLinks.check")(function* () {
   if (markdown.length === 0) {
     return { checked: 0 } satisfies Checked;
   }
-  const shipsIn = yield* shipping(files.map((file) => path.join(root, file)));
+  const shipsIn = yield* shipping(files);
   for (const file of markdown) {
     const location = path.join(root, file);
     const text = yield* draft.readFileString(location);
-    yield* checkPaths({ root, location, text, package: shipsIn(location) });
+    yield* checkPaths({ location, text, package: shipsIn(file) });
   }
   return { checked: markdown.length } satisfies Checked;
 });
