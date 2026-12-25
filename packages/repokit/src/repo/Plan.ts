@@ -23,6 +23,7 @@ import * as Schema from "effect/Schema";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DependencyGraph from "@camocado/clikit/repo/DependencyGraph";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Members from "./Members.ts";
 import * as Rename from "./internal/rename.ts";
 import type * as Model from "./Model.ts";
@@ -65,6 +66,8 @@ export interface MakePublic {
   readonly from: string;
   /** The package's name after, in the public scope. */
   readonly to: string;
+  /** What it is, which decides how it builds. */
+  readonly kind: Packages.Kind;
 }
 
 /**
@@ -78,6 +81,7 @@ export interface Remove extends PackageTarget {
 }
 
 const dependentsOf = Effect.fnUntraced(function* ({ members }: Packages.Current, name: string) {
+  // Whatever the specifier: under `linkWorkspacePackages`, a version is this package too.
   const dependents = DependencyGraph.dependents(DependencyGraph.make(members), name);
   return yield* Effect.forEach(
     dependents,
@@ -109,8 +113,11 @@ const ensurePublishable = (
       }),
     );
   }
+  // The rules move a public CLI's `dependencies` to its devDependencies, for its bundle to hold.
+  const isBundled = (field: PackageJson.DependencyField) =>
+    field === "dependencies" && Packages.kindOf(member) === "cli";
   const privateDeps = inRepo
-    .filter(({ dependency }) => Packages.isPrivate(dependency))
+    .filter(({ field, dependency }) => Packages.isPrivate(dependency) && !isBundled(field))
     .map(({ name }) => name);
   return privateDeps.length > 0
     ? Effect.fail(
@@ -149,8 +156,9 @@ export interface MakePublicInput {
  * It renames the package into the Repo's public scope in every text file git
  * keeps, its manifest included, but for pnpm's lockfile and the skill folders,
  * then drops `private`, and syncs. It refuses a name no managed package has, a
- * package that is already public, one whose name has no scope, and one that
- * depends on an app or on private packages.
+ * package that is already public, one whose name has no scope, one that
+ * depends on an app, or on private packages its consumers would install, and
+ * one whose name in the public scope another package has.
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const repo = yield* Packages.current;
@@ -167,10 +175,14 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   }
   yield* ensurePublishable(repo, target);
   const to = `${publicScope}/${PackageJson.splitName(from).unscoped}`;
+  const taken = repo.members.find(({ manifest }) => manifest.name === to);
+  if (taken !== undefined) {
+    return yield* RepoError.NameTaken.make({ packageName: to, dir: taken.dir.absolute });
+  }
 
   yield* Rename.inTextFiles({ from, to });
   yield* publish(dir);
-  return { from, to } satisfies MakePublic;
+  return { from, to, kind: Packages.kindOf(target) } satisfies MakePublic;
 });
 
 /**
@@ -202,19 +214,24 @@ export interface CreateInput {
  * write the fields they hold a package to: a private package's in the new
  * package alone, while a public one is named into the scope and published
  * exactly as `makePublic` would. It refuses a directory that is already there,
- * a name another package has, and one given in a scope other than the one its
+ * one a Workspace pattern keeps out of the Repo, a name another package has, and one given in a scope other than the one its
  * visibility gives it. With `link`, the root's manifest lists it too.
  */
 export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
   const { kind, starter, visibility, link } = input;
   const { name } = input.name;
   const draft = yield* Draft.Draft;
-  const { root } = yield* Members.Members;
+  const { root, dirOf, patterns } = yield* Members.Members;
   const path = yield* Path.Path;
   const packagePath = path.join(root, input.dir, name);
   // A directory that is not a package in the Repo still blocks it.
   if (yield* draft.exists(packagePath)) {
     return yield* RepoError.AlreadyExists.make({ dir: packagePath });
+  }
+  const dir = dirOf(packagePath);
+  const excluding = WorkspacePattern.excluding({ patterns: yield* patterns, dir });
+  if (Option.isSome(excluding)) {
+    return yield* RepoError.ExcludedDir.make({ dir: packagePath, pattern: excluding.value });
   }
   const settings = yield* Settings.Current;
   const packageName = yield* Packages.fullName({ name: input.name, visibility, settings });
@@ -227,14 +244,14 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 
   if (link) {
     const rootMember = members.find(({ kind: member }) => member === "root");
-    const fromNpm = npmEntryIn(
+    const outsideEntry = outsideEntryIn(
       RepoDependencies.entriesFor({ manifest: rootMember?.manifest ?? {}, name: packageName }),
     );
-    if (Option.isSome(fromNpm)) {
-      return yield* RepoError.InstalledFromNpm.make({
+    if (Option.isSome(outsideEntry)) {
+      return yield* RepoError.NotRepoDependency.make({
         target: rootMember?.manifest.name ?? "the root",
         dependency: packageName,
-        specifier: fromNpm.value.specifier,
+        specifier: outsideEntry.value.specifier,
         operation: "add",
       });
     }
@@ -430,8 +447,8 @@ export interface AddDependencyInput {
 const visibilityOf = (member: Members.Member): Model.Visibility =>
   Packages.isPublic(member) ? "public" : "private";
 
-/** The entry from npm among `entries`, which neither planner touches. */
-const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
+/** The entry among `entries` that is no Repo dependency, but from npm or the disk, which neither planner touches. */
+const outsideEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
   Array.findFirst(entries, (entry) => !PackageJson.isRepoDependency(entry));
 
 /** What both dependency planners say about the two parties. */
@@ -465,7 +482,8 @@ const partiesOf = (options: {
  * - a package depending on itself, with `SelfDependency`;
  * - an app as the dependency, with `AppDependency`;
  * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
- * - a dependency the target installs from npm, with `InstalledFromNpm`;
+ * - a dependency the target installs from npm or the disk, with
+ *   `NotRepoDependency`;
  * - a public target and a private dependency in a field its consumers install,
  *   with `PrivateDependency`;
  * - a cycle through `dependencies`, `devDependencies` and `peerDependencies`,
@@ -498,12 +516,12 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     manifest: target.member.manifest,
     name: dependency.name,
   });
-  const npmEntry = npmEntryIn(entries);
-  if (Option.isSome(npmEntry)) {
-    return yield* RepoError.InstalledFromNpm.make({
+  const outsideEntry = outsideEntryIn(entries);
+  if (Option.isSome(outsideEntry)) {
+    return yield* RepoError.NotRepoDependency.make({
       target: target.name,
       dependency: dependency.name,
-      specifier: npmEntry.value.specifier,
+      specifier: outsideEntry.value.specifier,
       operation: "add",
     });
   }
@@ -573,7 +591,7 @@ export interface RemoveDependencyInput {
  * has is removed like any other, which is how to act on the `check` finding
  * for one. One the target doesn't list holds nothing. It refuses a target that
  * isn't a managed package or an app, with `UnknownPackage`, and a dependency
- * the target installs from npm, with `InstalledFromNpm`.
+ * the target installs from npm or the disk, with `NotRepoDependency`.
  */
 export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   input: RemoveDependencyInput,
@@ -589,12 +607,12 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     manifest: target.member.manifest,
     name: dependencyName,
   });
-  const npmEntry = npmEntryIn(entries);
-  if (Option.isSome(npmEntry)) {
-    return yield* RepoError.InstalledFromNpm.make({
+  const outsideEntry = outsideEntryIn(entries);
+  if (Option.isSome(outsideEntry)) {
+    return yield* RepoError.NotRepoDependency.make({
       target: target.name,
       dependency: dependencyName,
-      specifier: npmEntry.value.specifier,
+      specifier: outsideEntry.value.specifier,
       operation: "rm",
     });
   }

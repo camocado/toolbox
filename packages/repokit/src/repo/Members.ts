@@ -5,7 +5,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import type * as CliKitError from "@camocado/clikit/CliKitError";
@@ -13,7 +12,6 @@ import * as Draft from "@camocado/clikit/Draft";
 import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
-import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import { BUILD_CONFIG } from "./internal/buildConfig.ts";
 
 /** One of the Repo's packages, or its root. */
@@ -38,7 +36,7 @@ export type LoadError =
 export interface Service {
   /** Absolute path of the repo root, with symlinks resolved. */
   readonly root: string;
-  /** The Workspace patterns the Repo lists its packages with, in order, less those that exclude. */
+  /** The Workspace patterns the Repo lists its packages with, in order, those that exclude among them. */
   readonly patterns: Effect.Effect<ReadonlyArray<string>, LoadError, Draft.Draft>;
   /** The Repo's catalogs, and the file they are in. */
   readonly catalogs: Effect.Effect<PackageManager.Catalogs, LoadError, Draft.Draft>;
@@ -78,11 +76,7 @@ export const make = Effect.gen(function* () {
 
   return Members.of({
     root,
-    patterns: packageManager.patterns.pipe(
-      Effect.map((patterns) =>
-        patterns.filter((pattern) => Option.isNone(WorkspacePattern.excluded(pattern))),
-      ),
-    ),
+    patterns: packageManager.patterns,
     catalogs: packageManager.catalogs,
     overrides: packageManager.overrides,
     all: repo.packages.pipe(

@@ -109,8 +109,7 @@ export const add = Command.make(
       }
       const visibility = yield* Questions.chooseVisibility(options.visibility);
       yield* Questions.checkGivenName({ name: options.name, visibility: Option.some(visibility) });
-      // Given as a flag, it was checked before any question.
-      if (Option.isNone(options.visibility) && visibility === "public") {
+      if (kind === "library" && visibility === "public") {
         yield* Compiler.requireInstalled;
       }
       const dir = yield* Questions.chooseDir(options.dir);
@@ -136,9 +135,6 @@ export const add = Command.make(
     }).pipe(RepoError.fromPlatformError, Output.command({ result: AddResult, text, advice })),
 ).pipe(
   DryRun.provide,
-  Command.provideEffectDiscard((input) =>
-    Option.contains(input.visibility, "public") ? Compiler.requireInstalled : Effect.void,
-  ),
   Command.provideEffectDiscard((input) => Questions.checkGivenName(input)),
   Command.withDescription(
     `Create a package of one kind, its config generated, a README started for its author to write, and its first source and tests copied, in a folder under ${Workspaces.WHERE} a Workspace pattern reaches`,

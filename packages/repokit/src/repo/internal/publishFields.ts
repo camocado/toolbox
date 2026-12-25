@@ -12,6 +12,9 @@ const toDist = (target: Schema.Json): Schema.Json => {
   if (typeof target === "string") {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
   }
+  if (Array.isArray(target)) {
+    return target.map(toDist);
+  }
   if (isObject(target)) {
     return Record.map(target, (value) => toDist(value));
   }
@@ -29,12 +32,32 @@ export const withExportsInDist = (json: Schema.JsonObject): Schema.JsonObject =>
   return exports === undefined ? json : { ...json, exports: toDist(exports) };
 };
 
-/** What a `publishConfig` can swap in when packing, which a package runs as it is instead. */
-const SWAPPED = new Set(["bin", "exports", "imports"]);
+/** What these rules derive for every public package, whatever `publishConfig` has. */
+const DERIVED = new Set(["bin", "exports", "imports"]);
+
+/** What else pnpm swaps in from `publishConfig` when packing, but for `name`. */
+const SWAPPED = new Set([
+  "browser",
+  "cpu",
+  "engines",
+  "es2015",
+  "esnext",
+  "libc",
+  "main",
+  "module",
+  "os",
+  "type",
+  "types",
+  "typesVersions",
+  "typings",
+  "umd:main",
+  "unpkg",
+]);
 
 /**
- * A manifest whose `publishConfig` swaps nothing in when packing. Its other
- * keys stay where they are.
+ * A manifest whose `publishConfig` swaps nothing in when packing: what it would
+ * have swapped in is the manifest's own, so it packs as it did, but for what the
+ * rules derive. Its other keys stay where they are.
  *
  * @internal
  */
@@ -43,15 +66,23 @@ export const withoutPublishSwap = (json: Schema.JsonObject): Schema.JsonObject =
   if (!isObject(publishConfig)) return json;
   return {
     ...json,
-    publishConfig: Record.filter(publishConfig, (_, key) => !SWAPPED.has(key)),
+    ...Record.filter(publishConfig, (_, key) => SWAPPED.has(key)),
+    publishConfig: Record.filter(publishConfig, (_, key) => !SWAPPED.has(key) && !DERIVED.has(key)),
   };
 };
 
 const MANIFEST_EXPORT = "./package.json";
 
+/** `exports` as a map of subpaths: a path, a list or conditions alone are those of the package's root. */
+const subpathsOf = (exports: Schema.Json | undefined): Schema.JsonObject => {
+  if (exports === undefined || exports === null) return {};
+  const isMap = isObject(exports) && Object.keys(exports).every((key) => key.startsWith("."));
+  return isMap ? exports : { ".": exports };
+};
+
 /** `exports` that lead `./package.json` to the manifest, first when it is new. */
 const withManifestExport = (exports: Schema.Json | undefined): Schema.JsonObject => {
-  const map: Schema.JsonObject = isObject(exports) ? exports : {};
+  const map = subpathsOf(exports);
   return MANIFEST_EXPORT in map ? map : { [MANIFEST_EXPORT]: MANIFEST_EXPORT, ...map };
 };
 

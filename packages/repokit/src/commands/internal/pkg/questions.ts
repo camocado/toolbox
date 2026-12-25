@@ -4,7 +4,9 @@
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Flag from "effect/cli/Flag";
+import * as Members from "../../../repo/Members.ts";
 import * as Model from "../../../repo/Model.ts";
 import * as Packages from "../../../repo/Packages.ts";
 import * as RepoError from "../../../repo/RepoError.ts";
@@ -12,7 +14,6 @@ import * as Settings from "../../../repo/Settings.ts";
 import * as Workspaces from "../../../repo/Workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
-import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Options from "../options.ts";
 
 /** Decodes a new package's name, refusing a scope other than the one `visibility` gives it. */
@@ -183,25 +184,28 @@ export const dirFlag = Flag.String("dir").pipe(
 
 /**
  * The folder a new package goes in, from the root: the one given, or the only
- * one under `packages/` the Workspace patterns reach, or else one picked from
+ * one under `packages/` the Workspace patterns name, or else one picked from
  * them. Fails with `RepoError.UnmanagedDir` for one they don't reach.
  *
  * @internal
  */
 export const chooseDir = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+  const { root, dirOf } = yield* Members.Members;
+  const path = yield* Path.Path;
   const dirs = yield* Workspaces.newPackageDirs;
-  const [only, ...others] = dirs;
-  if (Option.isSome(provided) && only !== undefined) {
-    const dir = WorkspacePattern.trimmed(provided.value);
-    return dirs.includes(dir)
+  if (Option.isSome(provided)) {
+    // However it is written, such as with a `./` before it or a `..` in it.
+    const dir = dirOf(path.resolve(root, provided.value)).relative;
+    return (yield* Workspaces.takesNewPackage(dir))
       ? dir
       : yield* RepoError.UnmanagedDir.make({ dir: provided.value, available: dirs });
   }
+  const [only, ...others] = dirs;
   if (only !== undefined && others.length === 0) {
     return only;
   }
   return yield* Ask.Select({
-    provided: Option.none(),
+    provided,
     param: dirFlag,
     message: "Which folder?",
     choices: Effect.succeed(dirs),

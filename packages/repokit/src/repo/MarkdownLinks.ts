@@ -88,7 +88,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
   ];
   for (const { url, says } of pointing) {
     for (const to of Markdown.pathOf(url)) {
-      const target = dirOf(path.resolve(path.dirname(location), to));
+      const target = dirOf(Markdown.targetOf({ path, root, file: location, to }));
       // By the absolute path: on another drive, there is none from the root.
       const isInRepo = yield* Paths.isWithinAbsolute({ target: target.absolute, folder: root });
       // Outside the Repo, what is there differs by machine.
@@ -97,6 +97,13 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           location,
           problem: `${says} ${url}, which is outside the repo`,
           fix: Findings.manual("point it at a file that exists, or remove it"),
+        });
+      } else if (to.startsWith("/") && Option.isSome(shipped)) {
+        // Installed, a package has no Repo's root to start from.
+        yield* findings.report({
+          location,
+          problem: `${says} ${url}, which starts from the repo's root, and the package ships without it`,
+          fix: Findings.manual("link from this file's own folder, or use a full URL"),
         });
       } else if (
         Option.exists(

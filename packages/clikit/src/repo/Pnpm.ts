@@ -19,14 +19,14 @@ import { listedPackages } from "./internal/pnpmPackages.ts";
 import * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
 
-// An empty file, and an empty field in one, are null in YAML; pnpm takes both.
+// An empty file, and an empty field in one, are null in YAML; pnpm takes both, but no empty named catalog.
 const Workspace = Schema.NullOr(
   Schema.Struct({ packages: Schema.String.pipe(Schema.Array, Schema.NullOr, Schema.optionalKey) }),
 );
-const Catalog = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
+const Catalog = Schema.Record(Schema.String, Schema.String);
 const WithCatalogs = Schema.NullOr(
   Schema.Struct({
-    catalog: Schema.optionalKey(Catalog),
+    catalog: Catalog.pipe(Schema.NullOr, Schema.optionalKey),
     catalogs: Schema.Record(Schema.String, Catalog).pipe(Schema.NullOr, Schema.optionalKey),
   }),
 );
@@ -126,7 +126,15 @@ const make = Effect.gen(function* () {
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),
-    exec: Effect.fn("Pnpm.exec")((tool) => commands.outputAndExitCode(["pnpm", "exec", ...tool])),
+    // Else pnpm installs first when a package.json changed since the last install.
+    exec: Effect.fn("Pnpm.exec")((tool) =>
+      commands.outputAndExitCode([
+        "pnpm",
+        "--config.verify-deps-before-run=false",
+        "exec",
+        ...tool,
+      ]),
+    ),
   });
 });
 

@@ -17,8 +17,9 @@ import * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";
 
 /**
- * pnpm run through Vite+, so a Repo needs only `vp` on the path, and uses the
- * pnpm Vite+ manages.
+ * pnpm run through Vite+, so an install, and the list of packages, use the pnpm
+ * Vite+ manages. `exec` runs the `pnpm` on the path, which `vp exec` and `vpr`
+ * put there.
  *
  * @category models
  * @since 1.0.0

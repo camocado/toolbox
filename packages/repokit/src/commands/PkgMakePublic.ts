@@ -47,7 +47,13 @@ const text = MakePublicResult.match({
 
 const advice = MakePublicResult.match({
   AlreadyPublic: () => Effect.succeed([]),
-  MadePublic: PlanOutput.advice,
+  MadePublic: Effect.fnUntraced(function* (result) {
+    const { style, tag } = yield* PlanOutput.show;
+    return [
+      ...(yield* PlanOutput.advice(result)),
+      `${tag("next", "info")} run ${style.code("vpr build")}: from now on it runs from the dist/ a build writes, here as on npm`,
+    ];
+  }),
 });
 
 /** The `pkg make-public` command. */
@@ -80,14 +86,17 @@ export const makePublic = Command.make(
       if ("_tag" in planned) {
         return planned;
       }
-      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...planned });
+      const { kind, ...names } = planned;
+      if (kind === "library") {
+        yield* Compiler.requireInstalled;
+      }
+      return MakePublicResult.cases.MadePublic.make({ ...(yield* draft.commit), ...names });
     }).pipe(
       RepoError.fromPlatformError,
       Output.command({ result: MakePublicResult, text, advice }),
     ),
 ).pipe(
   DryRun.provide,
-  Command.provideEffectDiscard(Compiler.requireInstalled),
   Command.withDescription("Make a private package publishable to npm"),
   Options.examples([
     { args: "@repo/widget", description: "Publish under the repo's public scope" },

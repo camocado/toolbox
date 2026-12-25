@@ -145,14 +145,39 @@ export class UnmanagedDir extends Schema.TaggedError<UnmanagedDir>(`${TypeId}/Un
   {
     /** The folder as it was given. */
     dir: Schema.String,
-    /** The folders a new package can go in, from the root. */
+    /** The folders offered for a new package, from the root. */
     available: Schema.Array(Schema.String),
   },
 ) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.dir} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
+    const available =
+      this.available.length === 0 ? "" : `. Available: ${this.available.join(", ")}`;
+    return `${this.dir} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name${available}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A new package in a folder that a Workspace pattern keeps out of the Repo, so
+ * the package manager would never list it.
+ */
+export class ExcludedDir extends Schema.TaggedError<ExcludedDir>(`${TypeId}/ExcludedDir`)(
+  "ExcludedDir",
+  {
+    /** The folder the package would have. */
+    dir: Schema.String,
+    /** The pattern, as the Repo writes it. */
+    pattern: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `the Workspace pattern ${this.pattern} keeps ${this.dir} out of the Repo: give the package another name or folder, or change the pattern`;
   }
   override get [CliError.userMessage]() {
     return this.message;
@@ -557,7 +582,7 @@ export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalle
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten({ key: "tsCompiler", value: this.tsCompiler })}, which isn't in node_modules/.bin: ${this.fix}`;
+    return `A public Library's build script runs the Repo's compiler, ${Settings.asWritten({ key: "tsCompiler", value: this.tsCompiler })}, which isn't in node_modules/.bin: ${this.fix}`;
   }
 
   override get [CliError.userMessage]() {
@@ -578,6 +603,8 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     exitCode: Schema.Int,
     /** The check that ran it. */
     check: Schema.Literals(["jsdoc check", "dts check"]),
+    /** What it says is wrong with the config rk gave it, each error's code and message. */
+    errors: Schema.Array(Schema.String),
   },
 ) {
   readonly [TypeId] = TypeId;
@@ -586,9 +613,11 @@ export class CompilerFailed extends Schema.TaggedError<CompilerFailed>(`${TypeId
     // Only `jsdoc check` takes a compiler, and runs it through effect-tsgo.
     const fix =
       this.check === "jsdoc check"
-        ? `Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
-        : `Run vp install, or change the Repo's with "tsCompiler" in ${Settings.FILE}`;
-    return `${this.compiler} exited ${this.exitCode} without reporting an error it found: is it installed? ${fix}`;
+        ? `pass another tsc-compatible compiler to jsdoc check after --, or change the Repo's with "tsCompiler" and "effectTsGo" in ${Settings.FILE}`
+        : `change the Repo's with "tsCompiler" in ${Settings.FILE}`;
+    return this.errors.length === 0
+      ? `${this.compiler} exited ${this.exitCode} without reporting an error it found. See whether it runs, with vp exec ${this.compiler} --version, or ${fix}`
+      : `${this.compiler} exited ${this.exitCode} on the config rk gave it: ${this.errors.join(" ")} Update it, or ${fix}`;
   }
 
   override get [CliError.userMessage]() {
@@ -728,17 +757,17 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
 }
 
 /**
- * A dependency a package installs from npm rather than from the Repo, which
- * `dep add` and `dep rm` leave to the package manager.
+ * A dependency a package installs from npm, or from the disk, rather than as a
+ * Repo dependency, which `dep add` and `dep rm` leave to the package manager.
  */
-export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
-  `${TypeId}/InstalledFromNpm`,
-)("InstalledFromNpm", {
+export class NotRepoDependency extends Schema.TaggedError<NotRepoDependency>(
+  `${TypeId}/NotRepoDependency`,
+)("NotRepoDependency", {
   /** The package that lists it. */
   target: Schema.String,
   /** The dependency's name. */
   dependency: Schema.String,
-  /** Its specifier, such as `^1.0.0`. */
+  /** Its specifier, such as `^1.0.0` or `link:../core`. */
   specifier: Schema.String,
   /** What was asked: adding it as a Repo dependency, or removing one. */
   operation: Schema.Literals(["add", "rm"]),
@@ -746,7 +775,8 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    const installs = `${this.target} installs ${this.dependency} from npm (${this.specifier})`;
+    const from = /^(link|file):/.test(this.specifier) ? "the disk" : "npm";
+    const installs = `${this.target} installs ${this.dependency} from ${from} (${this.specifier})`;
     return this.operation === "add"
       ? `${installs}; remove it with your package manager first`
       : `${installs}, not as a Repo dependency; remove it with your package manager`;

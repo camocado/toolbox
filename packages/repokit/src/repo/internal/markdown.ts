@@ -7,6 +7,7 @@
  */
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
+import type * as Path from "effect/Path";
 import type * as Markdown from "effect/ui/html/Markdown";
 import * as MarkdownParser from "effect/ui/html/MarkdownParser";
 import * as Result from "effect/Result";
@@ -79,13 +80,32 @@ export const pointersIn = (text: string): Pointers => {
 };
 
 /**
- * The path a URL leads to, from the file it is in; none for one on the web, with
- * any other scheme, or that is only a `#heading`.
+ * Where `to`, a path as `pathOf` gives it, leads from `file`, absolute: a
+ * leading `/` is the Repo's root, as on GitHub and in an editor.
+ *
+ * @internal
+ */
+export const targetOf = (options: {
+  readonly path: Path.Path;
+  /** The Repo's root, absolute. */
+  readonly root: string;
+  /** The file it is written in, absolute. */
+  readonly file: string;
+  readonly to: string;
+}) => {
+  const { path, root, file, to } = options;
+  return to.startsWith("/") ? path.join(root, to) : path.resolve(path.dirname(file), to);
+};
+
+/**
+ * The path a URL leads to, from the file it is in, or from the root when it
+ * starts with `/`, less its `?query` and `#heading`; none for one on the web,
+ * with any other scheme, or that has no path.
  *
  * @internal
  */
 export const pathOf = (url: string): ReadonlyArray<string> => {
-  const [written = ""] = url.split("#");
+  const [written = ""] = url.split(/[?#]/);
   if (written === "" || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(written)) {
     return [];
   }

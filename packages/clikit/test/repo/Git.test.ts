@@ -255,6 +255,24 @@ layer(Draft.layerFileSystem.pipe(Layer.provideMerge(node)), { buildPerTest: true
       }),
     );
 
+    it.effect("lists a repository inside it as a folder, whether or not it is tracked", () =>
+      Effect.gen(function* () {
+        const { root, at } = yield* repositoryOf({
+          "a.ts": "",
+          "tracked.ts/b.ts": "",
+          "untracked/c.ts": "",
+        });
+        for (const inner of ["tracked.ts", "untracked"]) {
+          yield* git(at(inner), "init", "--quiet");
+          yield* git(at(inner), "add", ".");
+          yield* git(at(inner), "commit", "-qm", "first");
+        }
+        // As `git submodule add` does, less the clone.
+        yield* git(root, "add", "tracked.ts");
+        expect(yield* filesIn(root)).toEqual(["a.ts", "tracked.ts/", "untracked/"]);
+      }),
+    );
+
     it.effect("in a folder of a git repository, lists what that folder holds, from it", () =>
       Effect.gen(function* () {
         const { root, at } = yield* repositoryOf({

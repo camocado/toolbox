@@ -149,9 +149,13 @@ export const make: {
     }),
 );
 
-/** The first package named `name`. */
+/** Every package named `name`: two can share one by mistake. */
+const indicesOf = <P extends Node>(graph: DependencyGraph<P>, name: string) =>
+  Graph.findNodes(graph, ({ manifest }) => manifest.name === name);
+
+/** The first package named `name`, which stands for each: whatever depends on one depends on all. */
 const indexOf = <P extends Node>(graph: DependencyGraph<P>, name: string) =>
-  Graph.findNode(graph, ({ manifest }) => manifest.name === name);
+  Array.head(indicesOf(graph, name));
 
 /**
  * A package that depends on another, and how it lists it.
@@ -223,11 +227,7 @@ const packagesBetween = <P extends Node>(
  *
  * It is none when `from` doesn't lead to `to`, or when either is a name no
  * package in the graph has. From a package to itself, it is that package alone.
- *
- * **Gotchas**
- *
- * When two packages share a name by mistake, it starts from the first of them
- * alone, so it can be none though the other leads there.
+ * When two packages share a name by mistake, it starts from the nearer.
  *
  * **Example** (Saying why one package has another)
  *
@@ -260,11 +260,7 @@ export const shortestPath: {
    *
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
-   *
-   * **Gotchas**
-   *
-   * When two packages share a name by mistake, it starts from the first of them
-   * alone, so it can be none though the other leads there.
+   * When two packages share a name by mistake, it starts from the nearer.
    *
    * **Example** (Saying why one package has another)
    *
@@ -302,11 +298,7 @@ export const shortestPath: {
    *
    * It is none when `from` doesn't lead to `to`, or when either is a name no
    * package in the graph has. From a package to itself, it is that package alone.
-   *
-   * **Gotchas**
-   *
-   * When two packages share a name by mistake, it starts from the first of them
-   * alone, so it can be none though the other leads there.
+   * When two packages share a name by mistake, it starts from the nearer.
    *
    * **Example** (Saying why one package has another)
    *
@@ -345,9 +337,13 @@ export const shortestPath: {
     graph: DependencyGraph<P>,
     ends: { readonly from: string; readonly to: string },
   ): Option.Option<ReadonlyArray<P>> =>
-    Option.all({ from: indexOf(graph, ends.from), to: indexOf(graph, ends.to) }).pipe(
-      Option.flatMap((indices) => packagesBetween(graph, indices)),
-    ),
+    Option.gen(function* () {
+      const to = yield* indexOf(graph, ends.to);
+      const paths = indicesOf(graph, ends.from).flatMap((from) =>
+        Option.toArray(packagesBetween(graph, { from, to })),
+      );
+      return yield* Array.head(paths.toSorted((one, other) => one.length - other.length));
+    }),
 );
 
 /**

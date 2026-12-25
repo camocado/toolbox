@@ -43,8 +43,8 @@ export interface Service {
  * git reads the disk, not the Draft: a file the run has made is listed once the
  * Draft is committed, and so is the effect of a change to a `.gitignore`.
  *
- * It lists a submodule, or a repository inside this one, as its folder, and
- * none of the files in it.
+ * A submodule, or a repository inside this one, is a folder among the files: it
+ * is listed by its path with a `/` at the end, and none of the files in it are.
  *
  * **Example** (The Repo's JSON files)
  *
@@ -64,8 +64,23 @@ export interface Service {
  */
 export class Git extends Context.Service<Git, Service>()("@camocado/clikit/repo/Git") {}
 
-// `-z`, or git quotes a name that isn't plain ASCII.
-const LS_FILES = ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"] as const;
+// `-z`, or git quotes a name that isn't plain ASCII. `--stage` lists what it tracks, with its mode.
+const LS_FILES = ["git", "ls-files", "-z", "--stage", "--others", "--exclude-standard"] as const;
+
+/** What `--stage` puts before the path of what git tracks: its mode, object and stage. */
+const STAGED = /^(\d+) [\da-f]+ \d\t/;
+
+/** The mode of a submodule, which git tracks as one entry. */
+const SUBMODULE = "160000";
+
+/**
+ * The path in one entry git lists. A submodule's gets the `/` git puts after a
+ * repository it doesn't track, so neither is taken for a file.
+ */
+const pathIn = (entry: string) => {
+  const [before = "", mode] = STAGED.exec(entry) ?? [];
+  return `${entry.slice(before.length)}${mode === SUBMODULE ? "/" : ""}`;
+};
 
 const make = Effect.gen(function* () {
   const root = yield* CliKit.Root;
@@ -74,7 +89,13 @@ const make = Effect.gen(function* () {
   return Git.of({
     files: commands.output(LS_FILES, { label: "git ls-files" }).pipe(
       Effect.flatMap((output) =>
-        GitFiles.present({ root, listed: output.split("\0").filter((file) => file !== "") }),
+        GitFiles.present({
+          root,
+          listed: output
+            .split("\0")
+            .filter((entry) => entry !== "")
+            .map(pathIn),
+        }),
       ),
       Effect.provideService(Path.Path, path),
       Effect.withSpan("Git.files"),

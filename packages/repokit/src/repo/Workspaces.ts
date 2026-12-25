@@ -37,15 +37,30 @@ export const WHERE_WITH_APPS = `${WHERE} or ${APPS}/`;
  */
 export const isUnderApps = (relative: string) => relative.startsWith(`${APPS}/`);
 
+/** Whether the folder `dir` is one managed packages go in: `packages` or one under it. */
+const holdsManaged = (dir: string) => dir === MANAGED || isUnderManaged(dir);
+
 /**
- * The folders under `packages/` a new package can go in, `packages` itself
- * among them, in the workspace file's order: those a Workspace pattern reaches
- * whatever the package's name.
+ * The folders under `packages/` to offer for a new package, `packages` itself
+ * among them, in the workspace file's order: those a Workspace pattern names,
+ * and reaches whatever the package's name.
  */
 export const newPackageDirs = Effect.gen(function* () {
   const members = yield* Members.Members;
   const patterns = yield* members.patterns;
-  return WorkspacePattern.newPackageDirs(patterns).filter(
-    (dir) => dir === MANAGED || isUnderManaged(dir),
+  return WorkspacePattern.newPackageDirs(patterns).filter(holdsManaged);
+});
+
+/**
+ * Whether a new package can go in `dir`, one a person gives: it is under
+ * `packages/`, and the Repo lists a package there whatever its name. Such a
+ * folder may be none of `newPackageDirs`, as `packages/tooling` is for
+ * `packages/**`.
+ */
+export const takesNewPackage = Effect.fn("Workspaces.takesNewPackage")(function* (dir: string) {
+  const members = yield* Members.Members;
+  const patterns = yield* members.patterns;
+  return (
+    holdsManaged(dir) && WorkspacePattern.takesNewPackage({ patterns, dir: { relative: dir } })
   );
 });

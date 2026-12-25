@@ -340,6 +340,16 @@ const git = (dir: string, ...args: ReadonlyArray<string>) =>
 /** Makes `dir` a git repository, which every command that asks git for the Repo's files needs. */
 const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
+/** Makes the folder `dir` of the git repository at `root` a repository with one commit, as a clone in it is. */
+const gitInside = Effect.fnUntraced(function* (root: string, dir: string) {
+  const path = yield* Path.Path;
+  const inside = path.join(root, dir);
+  yield* gitInit(inside);
+  yield* git(inside, "add", ".");
+  // Named here, since the machine may have no one to commit as.
+  yield* git(inside, "-c", "user.name=a", "-c", "user.email=a@b.dev", "commit", "-qm", "first");
+});
+
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (
   { services, draft, disk }: InMemory,
@@ -1406,7 +1416,8 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect.each([
-      { what: "from npm", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
+      { what: "at a version", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
+      { what: "as a folder", listed: { devDependencies: { "@acme/c": "link:packages/c" } } },
       { what: "in another field", listed: { dependencies: { "@acme/c": "workspace:*" } } },
     ])("of a CLI the root lists $what, refuses", ({ listed }) =>
       Effect.gen(function* () {
@@ -2186,6 +2197,7 @@ layer(NodeServices.layer)((it) => {
       { patterns: ["packages/*", "packages/**"], created: "packages/widget" },
       // Outside packages/, or with no one place for a package, a pattern gives none.
       { patterns: ["lib/*", "apps/*", "packages/*/*", "packages/*"], created: "packages/widget" },
+      { patterns: ["{apps,packages}/*"], created: "packages/widget" },
     ])("with $patterns creates $created, asking nobody", ({ patterns, created }) =>
       Effect.gen(function* () {
         const { exists, repo } = yield* having(...patterns);
@@ -2230,6 +2242,46 @@ layer(NodeServices.layer)((it) => {
         const dir = ["--dir", "./packages/tooling/"];
         expect((yield* run(repo, [...args, ...dir])).code).toBe(0);
         expect(yield* exists("/repo/packages/tooling/widget/package.json")).toBe(true);
+      }),
+    );
+
+    // pnpm lists a package in each, though none of these is offered.
+    it.effect.each([
+      { patterns: ["packages/**"] },
+      { patterns: ["packages/*/*"] },
+      { patterns: ["packages/*", "packages/{tooling,ui}/*"] },
+    ])("may be any that $patterns list a package in", ({ patterns }) =>
+      Effect.gen(function* () {
+        const { exists, repo } = yield* having(...patterns);
+        const outcome = yield* run(repo, [...args, "--dir", "packages/tooling"]);
+        expect(outcome.code).toBe(0);
+        expect(yield* exists("/repo/packages/tooling/widget/package.json")).toBe(true);
+      }),
+    );
+
+    it.effect.each([
+      { dir: "packages/ui", patterns: ["packages/*"] },
+      { dir: "packages/tooling", patterns: ["packages/**", "!packages/tooling/**"] },
+      { dir: "packages/../lib", patterns: ["packages/**", "lib/*"] },
+    ])("refuses $dir, which $patterns list no package in", ({ dir, patterns }) =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* having(...patterns);
+        const outcome = yield* run(repo, [...args, "--dir", dir]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(`${dir} is not a folder a new package can go in`);
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("refuses a name a pattern keeps out of the Repo, and creates nothing", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* having("packages/*", "!packages/wid*");
+        const outcome = yield* run(repo, args);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  the Workspace pattern !packages/wid* keeps packages/widget out of the Repo: give the package another name or folder, or change the pattern",
+        );
+        expect(yield* commits).toEqual([]);
       }),
     );
 
@@ -2512,6 +2564,7 @@ layer(NodeServices.layer)((it) => {
         expect(yield* manifest("packages/foo")).toMatchObject({ name: "@acme/foo" });
         expect(yield* manifest("packages/foo")).not.toHaveProperty("private");
         expect(outcome.stdout).toBe("[made public] @repo/foo is now @acme/foo");
+        expect(outcome.stderr).toContain("[next] run vpr build: ");
         expect(yield* commits).toMatchObject([{ runs: ["vp install", "vp fmt"], userRuns: [] }]);
       }),
     );
@@ -2646,6 +2699,23 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
           "ERROR\n  packages/foo depends on private packages, make them public first: @repo/bar",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a package whose public name another has, refuses naming its folder", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("tooling/a", { name: "@repo/a" }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/a"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a is already the name of the package in packages/a",
         );
         expect(yield* commits).toEqual([]);
       }),
@@ -2993,7 +3063,27 @@ layer(NodeServices.layer)((it) => {
         ),
       );
       const refusal =
-        "A public package's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>";
+        "A public Library's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>";
+
+      it.effect.each([
+        { args: ["pkg", "add", "@acme/tool", "--kind", "cli", "--visibility", "public", "--link"] },
+        { args: ["pkg", "make-public", "@repo/tool"] },
+      ])("$args makes a CLI, which Vite+ Pack builds", ({ args }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...withoutTsrs,
+              ...(args[1] === "add"
+                ? {}
+                : TestRepo.privatePackage("tool", {
+                    bin: { tool: "./src/bin.ts" },
+                    exports: { "./package.json": "./package.json" },
+                  })),
+            },
+          });
+          expect((yield* run(repo, args)).code).toBe(0);
+        }),
+      );
 
       it.effect.each([
         {
@@ -3010,16 +3100,16 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect.each([
-        { args: ["pkg", "add", "--visibility", "public"] },
-        { args: ["pkg", "make-public"] },
-      ])("$args fails naming tsCompiler before it asks for what was left out", ({ args }) =>
-        Effect.gen(function* () {
-          const { repo } = yield* inMemory({ files: withoutTsrs });
-          const outcome = yield* run(repo, args);
-          expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain(refusal);
-        }),
+      it.effect(
+        "pkg add, given a public Library, fails naming tsCompiler before it asks more",
+        () =>
+          Effect.gen(function* () {
+            const { repo } = yield* inMemory({ files: withoutTsrs });
+            const args = ["pkg", "add", "--kind", "library", "--visibility", "public"];
+            const outcome = yield* run(repo, args);
+            expect(outcome.code).toBe(1);
+            expect(outcome.stderr).toContain(refusal);
+          }),
       );
 
       it.effect(
@@ -3810,30 +3900,33 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("--fix installs once it adds CliKit, and not when nothing needs linking", () =>
+      // Checked on pnpm 12.18: after each of the first three, a frozen install refuses the lockfile
+      // or the command still runs the old file, until an install.
+      it.effect.each([
+        {
+          fixes: "a missing CliKit",
+          json: { devDependencies: {} },
+          runs: ["vp install", "vp fmt"],
+        },
+        {
+          fixes: "a dependency listed at run time",
+          json: { dependencies: { "@camocado/clikit": "^0.0.0" }, devDependencies: {} },
+          runs: ["vp install", "vp fmt"],
+        },
+        {
+          fixes: "a bin that runs its source",
+          json: { bin: { c: "./src/bin.ts" } },
+          runs: ["vp install", "vp fmt"],
+        },
+        { fixes: "its build script", json: { scripts: {} }, runs: ["vp fmt"] },
+      ])("--fix of $fixes runs $runs", ({ json, runs }) =>
         Effect.gen(function* () {
-          const added = yield* withCli({ [CLI_MANIFEST]: cliManifest({ devDependencies: {} }) });
-          expect((yield* run(added.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* added.commits).toMatchObject([{ runs: ["vp install", "vp fmt"] }]);
-
-          // Listed at run time, it moves to devDependencies, which needs no install.
-          const moved = yield* withCli({
-            [CLI_MANIFEST]: cliManifest({
-              dependencies: { "@camocado/clikit": "^0.0.0" },
-              devDependencies: {},
-            }),
-          });
-          expect((yield* run(moved.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* moved.manifest("packages/c")).toMatchObject({
+          const { commits, manifest, repo } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          expect(yield* commits).toMatchObject([{ runs }]);
+          expect(yield* manifest("packages/c")).toMatchObject({
             devDependencies: { "@camocado/clikit": "^0.0.0" },
           });
-          expect(yield* moved.commits).toMatchObject([{ runs: ["vp fmt"] }]);
-
-          const listed = yield* withCli({
-            [CLI_MANIFEST]: cliManifest({ bin: { c: "./src/bin.ts" } }),
-          });
-          expect((yield* run(listed.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* listed.commits).toMatchObject([{ runs: ["vp fmt"] }]);
         }),
       );
 
@@ -4728,6 +4821,20 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("of a package the target lists as a folder, refuses saying so", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { dependencies: { "@acme/b": "link:../b" } }),
+          },
+        });
+        const outcome = yield* run(repo, ["dep", "rm", "@repo/foo", "@acme/b", "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("installs @acme/b from the disk (link:../b), not as");
+      }),
+    );
+
     it.effect("of a target that isn't a package, fails listing those it could be", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory();
@@ -5144,7 +5251,7 @@ layer(NodeServices.layer)((it) => {
         const outcome = yield* run(repo, ["jsdoc", "check"]);
         expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain(
-          'effect-tsgo tsrs exited 254 without reporting an error it found: is it installed? Pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
+          'effect-tsgo tsrs exited 254 without reporting an error it found. See whether it runs, with vp exec effect-tsgo tsrs --version, or pass another tsc-compatible compiler to jsdoc check after --, or change the Repo\'s with "tsCompiler" and "effectTsGo" in .rk/settings.json',
         );
       }),
     );
@@ -5226,23 +5333,28 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
-    it.effect("indents a message's continuation lines under their error", () =>
-      Effect.gen(function* () {
-        const { repo } = yield* inMemory({
-          files: ONE_EXAMPLE,
-          exec: () =>
-            Effect.succeed({
-              output:
-                "packages/a/src/index.ts(5,1): error TS2322: Type 'a' is not assignable.\n  Type 'b' is missing 'c'.\n",
-              exitCode: 2,
-            }),
-        });
-        const outcome = yield* run(repo, ["jsdoc", "check"]);
-        expect(outcome.code).toBe(1);
-        expect(outcome.stderr).toContain(
-          "TS2322 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
-        );
-      }),
+    it.effect.each([{ eol: "\n" }, { eol: "\r\n" }])(
+      "indents a message's continuation lines under their error, for lines ending in $eol",
+      ({ eol }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: ONE_EXAMPLE,
+            exec: () =>
+              Effect.succeed({
+                output: [
+                  "packages/a/src/index.ts(5,1): error TS2322: Type 'a' is not assignable.",
+                  "  Type 'b' is missing 'c'.",
+                  "",
+                ].join(eol),
+                exitCode: 2,
+              }),
+          });
+          const outcome = yield* run(repo, ["jsdoc", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(outcome.stderr).toContain(
+            "TS2322 Type 'a' is not assignable.\n      Type 'b' is missing 'c'.\n  rk jsdoc check:",
+          );
+        }),
     );
 
     it.effect("under --json, failures leave stdout empty and go to stderr", () =>
@@ -5292,22 +5404,29 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("dts check", () => {
-    it.effect(
-      "a compiler that rejects the config rk gave it fails as one that can't run does",
-      () =>
-        Effect.gen(function* () {
-          const { repo } = yield* inMemory({
-            files: BUILT,
-            exec: () =>
-              Effect.succeed({
-                output: "error TS5023: Unknown compiler option 'skipLibCheck'.\n",
-                exitCode: 1,
-              }),
-          });
-          const outcome = yield* run(repo, ["dts", "check"]);
-          expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain("tsrs exited 1");
-        }),
+    it.effect("a compiler that rejects the config rk gave it fails, saying what it said", () =>
+      Effect.gen(function* () {
+        // As TypeScript 5.4 answers `es2025`: it checks the types all the same.
+        const { repo } = yield* inMemory({
+          files: BUILT,
+          exec: (tool) => {
+            const project = tool.find((word) => word.endsWith("tsconfig.json")) ?? "";
+            return Effect.succeed({
+              output: [
+                `${project}(3,15): error TS6046: Argument for '--target' option must be: 'es5', 'es6'.`,
+                `${project.replace("tsconfig.json", "canary.ts")}(1,14): error TS2322: Type 'number' is not assignable to type 'string'.`,
+                "",
+              ].join("\n"),
+              exitCode: 2,
+            });
+          },
+        });
+        const outcome = yield* run(repo, ["dts", "check"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "tsrs exited 2 on the config rk gave it: TS6046 Argument for '--target' option must be: 'es5', 'es6'. Update it, or change",
+        );
+      }),
     );
   });
 
@@ -5331,6 +5450,18 @@ layer(NodeServices.layer)((it) => {
         expect(outcome.code).toBe(0);
         expect(JSON.parse(outcome.stdout)).toEqual({ checked: 1 });
       }),
+    );
+
+    it.effect(
+      "takes a router's link that starts with / from the Repo's root, as md check does",
+      () =>
+        Effect.gen(function* () {
+          const repo = yield* withDocs({
+            "+router.md": block("- [A.md](/ai-docs/A.md): a."),
+            "A.md": "# A\n",
+          });
+          expect(yield* findingsIn(repo)).toEqual([]);
+        }),
     );
 
     it.effect("fails listing what is wrong in each file, and what to do about it", () =>
@@ -5502,6 +5633,29 @@ layer(NodeServices.layer)((it) => {
           });
           // A file in a folder says nothing of the folder, unless it is its router.
           expect(yield* findingsIn(repo)).toEqual(["[ai-docs/+router.md]: has no link to ./e/"]);
+        }),
+      );
+
+      it.effect("needs an entry for a git repository beside it, a submodule or not", () =>
+        Effect.gen(function* () {
+          const { dir, run } = yield* repoOnRealDisk({
+            "ai-docs/+router.md": block("- [linked/](./linked/): a clone."),
+            "ai-docs/clone/A.md": "",
+            "ai-docs/linked/A.md": "",
+            "ai-docs/submodule/A.md": "",
+          });
+          yield* gitInit(dir);
+          for (const inside of ["clone", "linked", "submodule"]) {
+            yield* gitInside(dir, `ai-docs/${inside}`);
+          }
+          // As `git submodule add` does, less the clone.
+          yield* git(dir, "add", "ai-docs/submodule");
+          const outcome = yield* run(["ai-doc", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            "  [ai-docs/+router.md]: has no link to ./clone/",
+            "  [ai-docs/+router.md]: has no link to ./submodule/",
+          ]);
         }),
       );
 
@@ -5748,6 +5902,7 @@ layer(NodeServices.layer)((it) => {
             "B.md": "",
             "my file.md": "",
             "100%.md": "",
+            "Q.md": "[x](./B.md?raw=true) [x](./B.md?plain=1#L3)",
             "_adrs/0001-a.md": "",
             "_tmp/draft.md": "[x](./gone.md)",
           },
@@ -5759,12 +5914,20 @@ layer(NodeServices.layer)((it) => {
 
     it.effect("finds a link that leads out of the Repo, whether or not it leads to a file", () =>
       Effect.gen(function* () {
-        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/etc/hosts) [x](../)" });
+        const repo = yield* withDocs({ "A.md": "[x](../../out.md) [x](/../out.md) [x](../)" });
         yield* repo.draft.writeFileString("/out.md", "");
-        yield* repo.draft.writeFileString("/etc/hosts", "");
         expect(yield* findingsIn(repo)).toEqual([
           "[ai-docs/A.md]: links to ../../out.md, which is outside the repo",
-          "[ai-docs/A.md]: links to /etc/hosts, which is outside the repo",
+          "[ai-docs/A.md]: links to /../out.md, which is outside the repo",
+        ]);
+      }),
+    );
+
+    it.effect("follows a link that starts with / from the Repo's root, as GitHub does", () =>
+      Effect.gen(function* () {
+        const repo = yield* withDocs({ "A.md": "[x](/ai-docs/B.md) [x](/B.md)", "B.md": "" });
+        expect(yield* findingsIn(repo)).toEqual([
+          "[ai-docs/A.md]: links to /B.md, which doesn't exist",
         ]);
       }),
     );
@@ -5794,11 +5957,12 @@ layer(NodeServices.layer)((it) => {
         { name: "one files lists", file: "docs/GUIDE.md", up: "../" },
       ])("is held to what ships: $name", ({ file, up = "./" }) =>
         Effect.gen(function* () {
-          const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md)`;
+          const text = `[x](${up}src/a.ts) [x](${up}test/a.test.ts) [x](${up}../../ai-docs/A.md) [x](/packages/a/src/a.ts)`;
           const repo = yield* withFile({ file, text, json: { files } });
           expect(yield* findingsIn(repo)).toEqual([
             `[packages/a/${file}]: links to ${up}test/a.test.ts, which the package doesn't ship`,
             `[packages/a/${file}]: links to ${up}../../ai-docs/A.md, which is outside the package`,
+            `[packages/a/${file}]: links to /packages/a/src/a.ts, which starts from the repo's root, and the package ships without it`,
           ]);
         }),
       );
@@ -6016,6 +6180,18 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const repo = yield* withDocs({}, { others: { "README.md": blanket } });
         const outcome = yield* run(repo, ["lint", "check"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("[pass] No source files to check");
+      }),
+    );
+
+    it.effect("passes over a submodule named as a source file is", () =>
+      Effect.gen(function* () {
+        const { dir, run } = yield* repoOnRealDisk({ "vendor/three.js/README.md": "" });
+        yield* gitInit(dir);
+        yield* gitInside(dir, "vendor/three.js");
+        yield* git(dir, "add", "vendor/three.js");
+        const outcome = yield* run(["lint", "check"]);
         expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("[pass] No source files to check");
       }),
@@ -6828,6 +7004,16 @@ layer(NodeServices.layer)((it) => {
     };
     const rm = (...args: ReadonlyArray<string>) => ["ai-doc", "area", "rm", ...args];
 
+    it.effect("takes no file in work/ for an area, and deletes nothing", () =>
+      Effect.gen(function* () {
+        const { at, fs, run } = yield* repoOnRealDisk({ ...FILES, "work/makefile": "all:\n" });
+        const outcome = yield* run(rm("makefile", "--auto-confirm"));
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toMatch(/named makefile.*client-work, finance$/m);
+        expect(yield* fs.exists(at("work/makefile"))).toBe(true);
+      }),
+    );
+
     it.effect("refuses a work/+router.md with no block, and deletes nothing", () =>
       Effect.gen(function* () {
         const { at, fs, run } = yield* repoOnRealDisk({
@@ -7317,7 +7503,7 @@ layer(NodeServices.layer)((it) => {
     );
 
     /** What links the Package skills of the Repo's dependencies into it. */
-    const SYNC_SKILLS = "vpx skills sync -y";
+    const SYNC_SKILLS = "vpx skills sync -y -r";
 
     it.effect.each([{ flags: [] }, { flags: ["--dry-run"] }])(
       "init $flags suggests syncing skills when camocado-repokit isn't in the Repo",
@@ -7600,12 +7786,79 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
+      it.effect("leaves nothing in a package whose own config emits, and lets it", () =>
+        Effect.gen(function* () {
+          const example = " * ```ts\n * const name = 1\n * ```";
+          const { at, fs, run } = yield* withExamples({
+            "packages/a/package.json": greeting["packages/a/package.json"],
+            "packages/a/tsconfig.json": JSON.stringify({
+              compilerOptions: {
+                strict: true,
+                composite: true,
+                declarationMap: true,
+                rootDir: "src",
+                outDir: "dist",
+                // Under these, a file with no import or export is a script, whose names are global.
+                module: "esnext",
+                moduleResolution: "bundler",
+                types: [],
+              },
+              include: ["src"],
+            }),
+            "packages/a/src/A.ts": `/**\n${example}\n *\n${example}\n */\nexport const a = 1;\n`,
+          });
+          const outcome = yield* run(["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
+          expect(outcome.stderr).toBe("");
+          expect(outcome.code).toBe(0);
+          expect((yield* fs.readDirectory(at("packages/a"))).toSorted()).toEqual([
+            "package.json",
+            "src",
+            "tsconfig.json",
+          ]);
+        }),
+      );
+
+      it.effect("lists a warning effect-tsgo fails on, as it does an error", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const code = [
+            "/**",
+            " * ```ts",
+            ' * import * as Effect from "effect/Effect"',
+            ' * const failing = Effect.fail(new Error("x"))',
+            " * ```",
+            " */",
+            "export const a = 1;",
+            "",
+          ].join("\n");
+          const { at, fs, run } = yield* withExamples({
+            ...greeting,
+            "packages/a/tsconfig.json": greeting["packages/a/tsconfig.json"].replace(
+              '"strict"',
+              '"plugins":[{"name":"@effect/language-service"}],"strict"',
+            ),
+            "packages/a/src/Greeter.ts": code,
+            "packages/a/src/deep/internal/Util.ts": "",
+          });
+          yield* fs.makeDirectory(at("packages/a/node_modules"));
+          yield* fs.symlink(
+            path.resolve(import.meta.dirname, "../node_modules/effect"),
+            at("packages/a/node_modules/effect"),
+          );
+          const outcome = yield* run(["jsdoc", "check", "--", "effect-tsgo", "tsrs"]);
+          expect(outcome.code).toBe(1);
+          expect(errorsIn(outcome.stderr)).toEqual(["packages/a/src/Greeter.ts:4 TS377023"]);
+        }),
+      );
+
       it.effect("fails naming a compiler that can't run", () =>
         Effect.gen(function* () {
           const { run } = yield* withExamples();
           const outcome = yield* run(["jsdoc", "check", "--", "no-such-compiler"]);
           expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toMatch(/no-such-compiler exited [1-9]\d* .*is it installed\?/);
+          expect(outcome.stderr).toMatch(
+            /no-such-compiler exited [1-9]\d* .*vp exec no-such-compiler --version/,
+          );
         }),
       );
 

@@ -133,6 +133,30 @@ layer(Path.layer)((it) => {
       }),
     );
 
+    it.effect(
+      "lets a CLI bundle a private dependency, moved to devDependencies, but not a peer",
+      () =>
+        Effect.gen(function* () {
+          const withCli = (field: string) =>
+            RepoFiles.repoOf({
+              "packages/tool/package.json": {
+                name: "@repo/tool",
+                private: true,
+                bin: { tool: "./src/bin.ts" },
+                exports: { "./package.json": "./package.json" },
+                [field]: { "@repo/core": "workspace:*" },
+              },
+              "packages/core/package.json": { name: "@repo/core", private: true },
+            });
+          const plan = yield* makePublic(withCli("dependencies"), "@repo/tool");
+          const manifest = writtenJson(plan, "packages/tool/package.json");
+          expect(manifest).not.toHaveProperty("dependencies");
+          expect(manifest.devDependencies).toMatchObject({ "@repo/core": "workspace:*" });
+          const refused = yield* Effect.flip(makePublic(withCli("peerDependencies"), "@repo/tool"));
+          expect(refused).toMatchObject({ _tag: "DependsOnPrivate", dependencies: ["@repo/core"] });
+        }),
+    );
+
     it.effect("refuses a package that depends on an app not yet private", () =>
       Effect.gen(function* () {
         // A private one is rk's: pkg make-public › of a package that depends on an app.

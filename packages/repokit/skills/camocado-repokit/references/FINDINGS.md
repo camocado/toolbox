@@ -36,7 +36,7 @@ A **Public package** is published to npm under the Repo's Public scope, `publicS
 
 - in any package: the `exports` entries that block `internal/`, and the `#src/*` import;
 - in a public one: where `exports` lead, the build and dev scripts, `publishConfig`, `engines`, the `files` entries its kind needs, though it keeps any you add, and the `LICENSE` and `license` the root has;
-- in a public Library: its Build references (the entries in its `tsconfig.build.json` for the public packages it builds against), and what that file emits;
+- in a public Library: its Build references (the entries in its `tsconfig.build.json` for the public Libraries it builds against), and what that file emits;
 - in a public CLI: its `bin`, its Stub (`bin/bin.mjs`, which starts its bundle), and its dependencies' field, always `devDependencies`, with `@camocado/clikit` among them.
 
 **The rest is the package's**: which other packages it depends on, its `tsconfig.json`, its README, any docs for agents, and a CLI's `vite.config.ts` once it is there.
@@ -83,7 +83,7 @@ It reads the `.d.ts` files each public Library's build left in `dist/`, so fix t
 
 ## From `jsdoc`
 
-- **A compiler error, with its code**: the location is the line of the example in the doc comment. Fix the example, or the code when the example was right.
+- **A compiler error, with its code**, or a warning effect-tsgo fails on: the location is the line of the example in the doc comment. Fix the example, or the code when the example was right.
 - **An example that can't find its own package's module**: build, then check again.
 - **An example that isn't meant to compile**: open its fence with `ts skip-check` in place of `ts`. Keep that for a fragment, never for an example that broke.
 - **A tool `isn't in node_modules/.bin`**: install first. When it is still missing, add the package named to the root, or change the setting if the Repo no longer uses that compiler.
@@ -101,6 +101,7 @@ A folder of AI docs, the Markdown files that tell agents about the Repo, has a R
 
 - **`doesn't exist`**: find where the file went, and link to it there. Remove the link only when the file is gone for good. A path that goes through a file, such as `./README.md/part`, was never there: correct it, with `#` before a heading.
 - **`outside the package`**, or **`which the package doesn't ship`**: the file ships in a Public package, and the link would break once it is installed. Link to a file that ships, add the file to `files` when consumers need it, or use a full URL.
+- **`starts from the repo's root`**: the link starts with `/`, which leads nowhere once the package is installed. Write it from the file's own folder, such as `../src/a.ts`, or use a full URL.
 - **`outside the repo`**: use a full URL, or remove it.
 
 ## From `lint`

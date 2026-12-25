@@ -74,7 +74,8 @@ export const withManifestExportOnly = (json: Schema.JsonObject): Schema.JsonObje
 
 /**
  * A manifest with its `dependencies` moved to `devDependencies`, sorted by
- * name: one listed in both keeps its devDependencies specifier.
+ * name: one listed in both keeps its `dependencies` specifier, the one pnpm
+ * installs.
  *
  * @internal
  */
@@ -83,7 +84,7 @@ export const withoutRuntimeDependencies = (json: Schema.JsonObject): Schema.Json
   if (!isObject(runtime) || Object.keys(runtime).length === 0) return json;
   const dev = json["devDependencies"];
   const devDependencies = Object.fromEntries(
-    Object.entries({ ...runtime, ...(isObject(dev) ? dev : {}) }).sort(([a], [b]) =>
+    Object.entries({ ...(isObject(dev) ? dev : {}), ...runtime }).sort(([a], [b]) =>
       a.localeCompare(b),
     ),
   );
@@ -119,10 +120,8 @@ export const clikitSpecifier = (members: ReadonlyArray<Members.Member>) =>
 /**
  * Whether a manifest's devDependencies list CliKit, where a CLI lists what its
  * bundle holds.
- *
- * @internal
  */
-export const listsClikit = (json: Schema.JsonObject): boolean => {
+const listsClikit = (json: Schema.JsonObject): boolean => {
   const dev = json["devDependencies"];
   return isObject(dev) && CLIKIT in dev;
 };

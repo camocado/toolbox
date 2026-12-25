@@ -315,6 +315,31 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
+    it.effect("runs a tool without installing what a package.json has gained since", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const manifest = { name: "root", private: true, devEngines: yield* devEngines };
+        const listing = (...names: ReadonlyArray<string>) =>
+          JSON.stringify({
+            ...manifest,
+            dependencies: Object.fromEntries(names.map((name) => [name, `link:./${name}`])),
+          });
+        const root = yield* fixture({
+          "package.json": listing("a"),
+          "pnpm-workspace.yaml": "packages: []\n",
+          "a/package.json": '{ "name": "a" }',
+          "b/package.json": '{ "name": "b" }',
+        });
+        const install = ChildProcess.make("pnpm", ["install", "--offline"], { cwd: root });
+        expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
+        yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
+        const { exec } = yield* managerAt(root, Pnpm.packageManager);
+        const tool = ["node", "--eval", "console.log('ran')"] as const;
+        expect(yield* exec(tool)).toEqual({ output: "ran\n", exitCode: 0 });
+        expect(yield* fs.exists(`${root}/node_modules/b`)).toBe(false);
+      }),
+    );
+
     it.effect.each(["", "# nothing yet\n", "packages:\n"])(
       "has no patterns in a workspace file holding %j",
       (text) =>
@@ -347,7 +372,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
 
     it.effect("are those of the workspace file, the unnamed one as default", () =>
       Effect.gen(function* () {
-        const text = "catalog:\n  zod: 4.0.0\ncatalogs:\n  peers:\n    effect: ~4.2.1\n  empty:\n";
+        const text = "catalog:\n  zod: 4.0.0\ncatalogs:\n  peers:\n    effect: ~4.2.1\n";
         expect(yield* catalogsIn({ [file]: text })).toEqual({
           file,
           entries: { default: { zod: "4.0.0" }, peers: { effect: "~4.2.1" } },
@@ -363,11 +388,13 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         }),
     );
 
-    it.effect("are refused when pnpm couldn't read them, naming the file", () =>
-      Effect.gen(function* () {
-        const error = yield* Effect.flip(catalogsIn({ [file]: "catalogs: 1\n" }));
-        expect(error).toMatchObject({ _tag: "InvalidWorkspace", path: file });
-      }),
+    it.effect.each(["catalogs: 1\n", "catalogs:\n  empty:\n"])(
+      "are refused when pnpm couldn't read them, naming the file, as for %j",
+      (text) =>
+        Effect.gen(function* () {
+          const error = yield* Effect.flip(catalogsIn({ [file]: text }));
+          expect(error).toMatchObject({ _tag: "InvalidWorkspace", path: file });
+        }),
     );
   });
 

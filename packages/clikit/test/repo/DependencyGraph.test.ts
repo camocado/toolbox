@@ -98,6 +98,17 @@ describe("DependencyGraph", () => {
       expect(Option.map(path, namesOf)).toEqual(Option.some(["ui"]));
     });
 
+    it("starts from the nearer of two packages with one name", () => {
+      const graph = DependencyGraph.make([
+        pkg("app", { dependencies: { ui: "workspace:*" } }),
+        pkg("app", { dependencies: { core: "workspace:*" } }),
+        pkg("ui", { dependencies: { core: "workspace:*" } }),
+        pkg("core"),
+      ]);
+      const path = DependencyGraph.shortestPath(graph, { from: "app", to: "core" });
+      expect(Option.map(path, namesOf)).toEqual(Option.some(["app", "core"]));
+    });
+
     it("can be piped", () => {
       const path = Function.pipe(chain, DependencyGraph.shortestPath({ from: "ui", to: "core" }));
       expect(Option.map(path, namesOf)).toEqual(Option.some(["ui", "core"]));

@@ -69,8 +69,6 @@ export interface Overrides {
  * @since 1.0.0
  */
 export interface Ran {
-  /** The command that ran, as a failure names it. */
-  readonly command: string;
   /** Everything it printed on stdout. */
   readonly output: string;
   /** 0 when it succeeded. */
