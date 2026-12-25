@@ -478,13 +478,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   yield* fixFields({ manifest, rules });
   yield* addSourceImports(manifest);
 
-  const inRepoDeps = PackageJson.dependencies(
-    member.manifest,
-    Dependencies.BUILD_DEPENDENCY_FIELDS,
-  ).flatMap(({ name }) => {
-    const dependency = byName.get(name);
-    return dependency === undefined ? [] : [{ name, dependency }];
-  });
+  const inRepoDeps = Dependencies.builtAgainst({ manifest: member.manifest, byName });
   for (const { name, dependency } of inRepoDeps) {
     if (Packages.isPrivate(dependency)) {
       yield* findings.report({

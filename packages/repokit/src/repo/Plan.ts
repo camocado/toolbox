@@ -94,13 +94,7 @@ const ensurePublishable = (
   member: Pick<Members.Member, "dir" | "manifest">,
 ) => {
   const byName = new Map(members.map((m) => [m.manifest.name, m]));
-  const inRepo = PackageJson.dependencies(
-    member.manifest,
-    Dependencies.BUILD_DEPENDENCY_FIELDS,
-  ).flatMap(({ name }) => {
-    const dependency = byName.get(name);
-    return dependency === undefined ? [] : [{ name, dependency }];
-  });
+  const inRepo = Dependencies.builtAgainst({ manifest: member.manifest, byName });
   const apps = inRepo.filter(({ dependency }) => Packages.isApp(dependency));
   // First, since making an app public is no way out.
   if (apps.length > 0) {
