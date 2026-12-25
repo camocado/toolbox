@@ -760,9 +760,9 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
  * A dependency a package installs from npm, or from the disk, rather than as a
  * Repo dependency, which `dep add` and `dep rm` leave to the package manager.
  */
-export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
-  `${TypeId}/InstalledFromNpm`,
-)("InstalledFromNpm", {
+export class NotRepoDependency extends Schema.TaggedError<NotRepoDependency>(
+  `${TypeId}/NotRepoDependency`,
+)("NotRepoDependency", {
   /** The package that lists it. */
   target: Schema.String,
   /** The dependency's name. */

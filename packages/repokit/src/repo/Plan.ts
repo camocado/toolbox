@@ -244,14 +244,14 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
 
   if (link) {
     const rootMember = members.find(({ kind: member }) => member === "root");
-    const fromNpm = npmEntryIn(
+    const outsideEntry = outsideEntryIn(
       RepoDependencies.entriesFor({ manifest: rootMember?.manifest ?? {}, name: packageName }),
     );
-    if (Option.isSome(fromNpm)) {
-      return yield* RepoError.InstalledFromNpm.make({
+    if (Option.isSome(outsideEntry)) {
+      return yield* RepoError.NotRepoDependency.make({
         target: rootMember?.manifest.name ?? "the root",
         dependency: packageName,
-        specifier: fromNpm.value.specifier,
+        specifier: outsideEntry.value.specifier,
         operation: "add",
       });
     }
@@ -447,8 +447,8 @@ export interface AddDependencyInput {
 const visibilityOf = (member: Members.Member): Model.Visibility =>
   Packages.isPublic(member) ? "public" : "private";
 
-/** The entry among `entries` that is from npm or the disk, no Repo dependency, which neither planner touches. */
-const npmEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
+/** The entry among `entries` that is no Repo dependency, but from npm or the disk, which neither planner touches. */
+const outsideEntryIn = (entries: ReturnType<typeof RepoDependencies.entriesFor>) =>
   Array.findFirst(entries, (entry) => !PackageJson.isRepoDependency(entry));
 
 /** What both dependency planners say about the two parties. */
@@ -482,7 +482,8 @@ const partiesOf = (options: {
  * - a package depending on itself, with `SelfDependency`;
  * - an app as the dependency, with `AppDependency`;
  * - a dependency with neither `exports` nor `bin`, with `NothingToUse`;
- * - a dependency the target installs from npm, with `InstalledFromNpm`;
+ * - a dependency the target installs from npm or the disk, with
+ *   `NotRepoDependency`;
  * - a public target and a private dependency in a field its consumers install,
  *   with `PrivateDependency`;
  * - a cycle through `dependencies`, `devDependencies` and `peerDependencies`,
@@ -515,12 +516,12 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     manifest: target.member.manifest,
     name: dependency.name,
   });
-  const npmEntry = npmEntryIn(entries);
-  if (Option.isSome(npmEntry)) {
-    return yield* RepoError.InstalledFromNpm.make({
+  const outsideEntry = outsideEntryIn(entries);
+  if (Option.isSome(outsideEntry)) {
+    return yield* RepoError.NotRepoDependency.make({
       target: target.name,
       dependency: dependency.name,
-      specifier: npmEntry.value.specifier,
+      specifier: outsideEntry.value.specifier,
       operation: "add",
     });
   }
@@ -590,7 +591,7 @@ export interface RemoveDependencyInput {
  * has is removed like any other, which is how to act on the `check` finding
  * for one. One the target doesn't list holds nothing. It refuses a target that
  * isn't a managed package or an app, with `UnknownPackage`, and a dependency
- * the target installs from npm, with `InstalledFromNpm`.
+ * the target installs from npm or the disk, with `NotRepoDependency`.
  */
 export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
   input: RemoveDependencyInput,
@@ -606,12 +607,12 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
     manifest: target.member.manifest,
     name: dependencyName,
   });
-  const npmEntry = npmEntryIn(entries);
-  if (Option.isSome(npmEntry)) {
-    return yield* RepoError.InstalledFromNpm.make({
+  const outsideEntry = outsideEntryIn(entries);
+  if (Option.isSome(outsideEntry)) {
+    return yield* RepoError.NotRepoDependency.make({
       target: target.name,
       dependency: dependencyName,
-      specifier: npmEntry.value.specifier,
+      specifier: outsideEntry.value.specifier,
       operation: "rm",
     });
   }
