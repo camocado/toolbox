@@ -3861,30 +3861,33 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect("--fix installs once it adds CliKit, and not when nothing needs linking", () =>
+      // Checked on pnpm 12.18: after each of the first three, a frozen install refuses the lockfile
+      // or the command still runs the old file, until an install.
+      it.effect.each([
+        {
+          fixes: "a missing CliKit",
+          json: { devDependencies: {} },
+          runs: ["vp install", "vp fmt"],
+        },
+        {
+          fixes: "a dependency listed at run time",
+          json: { dependencies: { "@camocado/clikit": "^0.0.0" }, devDependencies: {} },
+          runs: ["vp install", "vp fmt"],
+        },
+        {
+          fixes: "a bin that runs its source",
+          json: { bin: { c: "./src/bin.ts" } },
+          runs: ["vp install", "vp fmt"],
+        },
+        { fixes: "its build script", json: { scripts: {} }, runs: ["vp fmt"] },
+      ])("--fix of $fixes runs $runs", ({ json, runs }) =>
         Effect.gen(function* () {
-          const added = yield* withCli({ [CLI_MANIFEST]: cliManifest({ devDependencies: {} }) });
-          expect((yield* run(added.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* added.commits).toMatchObject([{ runs: ["vp install", "vp fmt"] }]);
-
-          // Listed at run time, it moves to devDependencies, which needs no install.
-          const moved = yield* withCli({
-            [CLI_MANIFEST]: cliManifest({
-              dependencies: { "@camocado/clikit": "^0.0.0" },
-              devDependencies: {},
-            }),
-          });
-          expect((yield* run(moved.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* moved.manifest("packages/c")).toMatchObject({
+          const { commits, manifest, repo } = yield* withCli({ [CLI_MANIFEST]: cliManifest(json) });
+          expect((yield* run(repo, ["pkg", "check", "--fix"])).code).toBe(0);
+          expect(yield* commits).toMatchObject([{ runs }]);
+          expect(yield* manifest("packages/c")).toMatchObject({
             devDependencies: { "@camocado/clikit": "^0.0.0" },
           });
-          expect(yield* moved.commits).toMatchObject([{ runs: ["vp fmt"] }]);
-
-          const listed = yield* withCli({
-            [CLI_MANIFEST]: cliManifest({ bin: { c: "./src/bin.ts" } }),
-          });
-          expect((yield* run(listed.repo, ["pkg", "check", "--fix"])).code).toBe(0);
-          expect(yield* listed.commits).toMatchObject([{ runs: ["vp fmt"] }]);
         }),
       );
 

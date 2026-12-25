@@ -376,8 +376,7 @@ const fixFields = Effect.fnUntraced(function* (options: {
  * options from `@camocado/clikit/pack`, the stub its bins run, as rk writes it,
  * and a Vite config, which rk writes only when it has none. It has no build
  * config or build references, and may depend on a private package, as a
- * devDependency, since it bundles it. Gives whether it adds CliKit, which
- * only an install links.
+ * devDependency, since it bundles it.
  */
 const cliRules = Effect.fnUntraced(function* (options: {
   readonly member: Members.Member;
@@ -401,8 +400,6 @@ const cliRules = Effect.fnUntraced(function* (options: {
     ],
   ] as const;
   yield* fixFields({ manifest, rules: fields });
-  // Read once its runtime dependencies are devDependencies, so the fix and the install agree.
-  const addsClikit = !CliBuild.listsClikit((yield* PackageJson.read(manifest)).json);
   yield* findings.fix(
     `a CLI doesn't list ${CliBuild.CLIKIT}, whose Pack options its Vite config builds with`,
     PackageJson.edit(manifest, CliBuild.withClikit(CliBuild.clikitSpecifier(members))),
@@ -442,7 +439,6 @@ const cliRules = Effect.fnUntraced(function* (options: {
       draft.writeFileString(path.join(member.dir.absolute, ViteConfigs.FILE), text),
     );
   }
-  return { addsClikit };
 });
 
 /**
@@ -562,10 +558,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   const publicManifest = Fragments.publicManifest(settings.tsCompiler);
   /** What a package may depend on. A dependency on an app is reported as that, and as nothing else. */
   const dependable = new Map([...byName].filter(([, member]) => !Packages.isApp(member)));
-  /**
-   * The rules of a package under `packages/`; gives whether a fix adds a
-   * dependency, which only an install links.
-   */
+  /** The rules of a package under `packages/`. */
   const packageRules = Effect.fnUntraced(function* (options: {
     readonly member: Members.Member;
     readonly manifest: string;
@@ -581,19 +574,15 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
       if (member.manifest.exports !== undefined) {
         yield* addSourceImports(manifest);
       }
-      return false;
+      return;
     }
-    const addsClikit =
-      Packages.kindOf(member) === "cli"
-        ? (yield* cliRules({ member, manifest, members })).addsClikit
-        : yield* libraryRules({ member, manifest, byName: dependable, publicManifest }).pipe(
-            Effect.as(false),
-          );
+    yield* Packages.kindOf(member) === "cli"
+      ? cliRules({ member, manifest, members })
+      : libraryRules({ member, manifest, byName: dependable, publicManifest });
     yield* licenseRules({ member, manifest, root });
-    return addsClikit;
   });
   const held = alone ? members.filter(({ dir }) => dir.absolute === created) : members;
-  const relinked = yield* Effect.forEach(
+  yield* Effect.forEach(
     held,
     (member) =>
       Effect.gen(function* () {
@@ -601,8 +590,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
         yield* Findings.reportAll(sharedName({ member, manifest, members }));
         yield* Findings.reportAll(dependenciesOnApps({ member, manifest, byName, dependable }));
         if (Packages.isApp(member)) {
-          yield* appRules({ member, manifest });
-          return false;
+          return yield* appRules({ member, manifest });
         }
         const isManaged = Workspaces.isUnderManaged(member.dir.relative);
         // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
@@ -611,12 +599,17 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
             unresolvedWorkspaceDependencies({ member, manifest, byName, dependable }),
           );
         }
-        return isManaged ? yield* packageRules({ member, manifest }) : false;
+        if (isManaged) {
+          yield* packageRules({ member, manifest });
+        }
       }),
-    { concurrency: 1 },
+    { concurrency: 1, discard: true },
   );
-  return { relinks: relinked.some(Boolean) };
 });
+
+/** What an install reads of the Repo's packages: what each depends on, and the commands it links. */
+const linksOf = ({ members }: Packages.Current) =>
+  JSON.stringify(members.map(({ manifest }) => [PackageJson.dependencies(manifest), manifest.bin]));
 
 /**
  * Applies what the rules fix, for a planner to end with. Their Findings go
@@ -631,7 +624,7 @@ export const sync = (options: RulesOptions = {}) =>
 export interface Checked {
   /** How many managed packages the Repo has: those under `packages/`. */
   readonly packages: number;
-  /** Whether a fix adds a dependency, which only an install links. */
+  /** Whether a fix changes what a package depends on or its commands, which only an install links. */
   readonly relinks: boolean;
 }
 
@@ -662,12 +655,13 @@ export interface Checked {
 export const check = Effect.fn("PackageRules.check")(function* () {
   yield* Catalogs.checkPeers;
   yield* ViteOverride.check;
-  const { relinks } = yield* runRules();
+  const before = yield* Packages.current;
+  yield* runRules();
   const current = yield* Packages.current;
   // After the rules, whose fixes can add a dependency.
   yield* RepoDependencies.checkCycles(current);
   return {
     packages: Packages.managed(current).among.length,
-    relinks,
+    relinks: linksOf(before) !== linksOf(current),
   } satisfies Checked;
 });
