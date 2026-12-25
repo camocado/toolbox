@@ -340,6 +340,16 @@ const git = (dir: string, ...args: ReadonlyArray<string>) =>
 /** Makes `dir` a git repository, which every command that asks git for the Repo's files needs. */
 const gitInit = (dir: string) => git(dir, "init", "--quiet");
 
+/** Makes the folder `dir` of the git repository at `root` a repository with one commit, as a clone in it is. */
+const gitInside = Effect.fnUntraced(function* (root: string, dir: string) {
+  const path = yield* Path.Path;
+  const inside = path.join(root, dir);
+  yield* gitInit(inside);
+  yield* git(inside, "add", ".");
+  // Named here, since the machine may have no one to commit as.
+  yield* git(inside, "-c", "user.name=a", "-c", "user.email=a@b.dev", "commit", "-qm", "first");
+});
+
 /** Run the CLI on `args` over the Repo in memory. */
 const run = (
   { services, draft, disk }: InMemory,
@@ -5505,6 +5515,29 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
+      it.effect("needs an entry for a git repository beside it, a submodule or not", () =>
+        Effect.gen(function* () {
+          const { dir, run } = yield* repoOnRealDisk({
+            "ai-docs/+router.md": block("- [linked/](./linked/): a clone."),
+            "ai-docs/clone/A.md": "",
+            "ai-docs/linked/A.md": "",
+            "ai-docs/submodule/A.md": "",
+          });
+          yield* gitInit(dir);
+          for (const inside of ["clone", "linked", "submodule"]) {
+            yield* gitInside(dir, `ai-docs/${inside}`);
+          }
+          // As `git submodule add` does, less the clone.
+          yield* git(dir, "add", "ai-docs/submodule");
+          const outcome = yield* run(["ai-doc", "check"]);
+          expect(outcome.code).toBe(1);
+          expect(problemsIn(outcome.stderr)).toEqual([
+            "  [ai-docs/+router.md]: has no link to ./clone/",
+            "  [ai-docs/+router.md]: has no link to ./submodule/",
+          ]);
+        }),
+      );
+
       it.effect("is checked at any depth, and a folder without one is not a Finding", () =>
         Effect.gen(function* () {
           const repo = yield* withDocs({
@@ -6016,6 +6049,18 @@ layer(NodeServices.layer)((it) => {
       Effect.gen(function* () {
         const repo = yield* withDocs({}, { others: { "README.md": blanket } });
         const outcome = yield* run(repo, ["lint", "check"]);
+        expect(outcome.code).toBe(0);
+        expect(outcome.stdout).toBe("[pass] No source files to check");
+      }),
+    );
+
+    it.effect("passes over a submodule named as a source file is", () =>
+      Effect.gen(function* () {
+        const { dir, run } = yield* repoOnRealDisk({ "vendor/three.js/README.md": "" });
+        yield* gitInit(dir);
+        yield* gitInside(dir, "vendor/three.js");
+        yield* git(dir, "add", "vendor/three.js");
+        const outcome = yield* run(["lint", "check"]);
         expect(outcome.code).toBe(0);
         expect(outcome.stdout).toBe("[pass] No source files to check");
       }),

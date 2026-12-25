@@ -27,6 +27,7 @@ Each is a file in `node_modules/@camocado/clikit/src/repo/`, such as `Repo.ts`.
 
 - **`Repo.layer` is the Repo at `CliKit.Root`**, the folder the CLI was run in, or the nearest one holding its `rootMarker`, so a CLI that works on a Repo from anywhere inside it gives `CliKit.layer` a `rootMarker`, such as `pnpm-workspace.yaml`.
 - **It needs a `PackageManager`**, which `Toolchain.layer` provides, along with a `Formatter`: the tools the Repo uses, found from the Repo itself. `Toolchain.layer` takes the package managers the CLI supports: `VitePlus.pnpm`, for pnpm run through Vite+, or `Pnpm.packageManager`, for pnpm on its own. A Repo on another fails, naming the one it found. Give it `formatters`, such as `VitePlus.formatter`, to format what the CLI writes.
+- **A path from `Git.files` that ends in `/` is a folder**: a submodule, or another git repository inside this one. Every other path is a file.
 - **`Git.layer` is git at `CliKit.Root`.** Take it, or the layer it goes into, as an argument of the function that makes the root command, as a test puts `TestGit.layer` in its place ([TESTING.md](TESTING.md)).
 - **Provide them on the commands that need them**, with `Command.provide`. Building `Toolchain.layer` reads the Repo, so on the root command it would fail every command run outside one, `--help` aside.
 
