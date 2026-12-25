@@ -23,6 +23,7 @@ describe("Packlist", () => {
     "readme",
     "LICENSE",
     "LICENCE.txt",
+    "COPYING",
     "bin/cli.mjs",
     "lib/main.js",
     "bin/other.mjs",
@@ -33,6 +34,18 @@ describe("Packlist", () => {
       bin: { cli: "./bin/cli.mjs", other: "bin/other.mjs" },
     });
     expect(packlist.includes(file)).toBe(true);
+  });
+
+  // As `npm pack` and `pnpm pack` did with these `files`.
+  it.each([
+    { file: "src/a.ts", includes: true },
+    { file: "src/a.test.ts", includes: false },
+    { file: "src/deep/c.ts", includes: false },
+    { file: "docs/a.md", includes: true },
+    { file: "docs/private.md", includes: false },
+  ])("leaves out a ! pattern with no / in any folder: says $file is packed: $includes", (one) => {
+    const files = ["src", "docs/", "!*.test.ts", "!docs/private.md", "!deep"];
+    expect(Packlist.fromManifest({ files }).includes(one.file)).toBe(one.includes);
   });
 
   it("packs only the README and license in the package's folder", () => {

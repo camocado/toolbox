@@ -33,7 +33,7 @@ export interface Packlist {
 }
 
 /** What npm packs from a package's folder whatever `files` says: the manifest, the README and the license. */
-const ALWAYS = /^(?:package\.json|readme(?:\.[^/]*)?|licen[cs]e(?:\.[^/]*)?)$/i;
+const ALWAYS = /^(?:package\.json|(?:readme|licen[cs]e|copying)(?:\.[^/]*)?)$/i;
 
 /** A path as written in a manifest, such as `./bin/cli.mjs`, as one from the package's folder. */
 const fromFolder = (written: string) => written.replace(/^\.?\/+/, "").replace(/\/+$/, "");
@@ -47,8 +47,9 @@ const runFiles = (manifest: PackageJson.PackageJson) => {
 
 /**
  * The filter `files` gives, which keeps what it lists and everything in a
- * folder it lists, and leaves out what a `!` pattern names. A pattern that
- * leaves the package, which npm can't follow either, is left out.
+ * folder it lists, and leaves out what a `!` pattern names: in any folder, for
+ * one with no `/` inside it. A pattern that leaves the package, which npm can't
+ * follow either, is left out.
  */
 const filterOf = (files: ReadonlyArray<string>) =>
   PathFilter.select(
@@ -57,7 +58,9 @@ const filterOf = (files: ReadonlyArray<string>) =>
       const pattern = fromFolder(negated ? written.slice(1) : written);
       const rule = Result.try(() =>
         negated
-          ? PathFilter.exclude(pattern, { subtree: "inherit" })
+          ? PathFilter.exclude(pattern.includes("/") ? pattern : `**/${pattern}`, {
+              subtree: "inherit",
+            })
           : PathFilter.include(pattern, { subtree: "inherit", dot: true }),
       );
       return Result.isSuccess(rule) ? [rule.success] : [];
