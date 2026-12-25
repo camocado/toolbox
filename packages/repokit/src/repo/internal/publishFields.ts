@@ -18,7 +18,10 @@ export const MANIFEST_EXPORT = {
   [PackageJson.manifestEntryPoint]: PackageJson.manifestEntryPoint,
 };
 
-/** Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`. */
+/**
+ * Where a module in `src/` lands in the build: `./src/x.ts` is `./dist/x.js`.
+ * The manifest's own entry is no module, and `withDefaults` says where it leads.
+ */
 const toDist = (target: Schema.Json): Schema.Json => {
   if (typeof target === "string") {
     return target.replace(/^\.\/src\//, "./dist/").replace(/\.ts$/, ".js");
@@ -27,7 +30,9 @@ const toDist = (target: Schema.Json): Schema.Json => {
     return target.map(toDist);
   }
   if (isObject(target)) {
-    return Record.map(target, (value) => toDist(value));
+    return Record.map(target, (value, key) =>
+      key === PackageJson.manifestEntryPoint ? value : toDist(value),
+    );
   }
   return target;
 };
@@ -92,7 +97,9 @@ const subpathsOf = (exports: Schema.Json | undefined): Schema.JsonObject => {
 /** `exports` that lead `./package.json` to the manifest, first when it is new. */
 const withManifestExport = (exports: Schema.Json | undefined): Schema.JsonObject => {
   const map = subpathsOf(exports);
-  return PackageJson.manifestEntryPoint in map ? map : { ...MANIFEST_EXPORT, ...map };
+  return PackageJson.manifestEntryPoint in map
+    ? { ...map, ...MANIFEST_EXPORT }
+    : { ...MANIFEST_EXPORT, ...map };
 };
 
 const mergeFragment = (
