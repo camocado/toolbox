@@ -635,6 +635,54 @@ describe("PackageRules.check", () => {
 `);
   });
 
+  it("references only a build the compiler has: none for npm's, a CLI's or one with no config", () => {
+    const repo = RepoFiles.withPackages(
+      RepoFiles.publicPackage("packages/foo", {
+        dependencies: {
+          "@acme/lib": "workspace:*",
+          "@acme/on-npm": "^1.0.0",
+          "@acme/tool": "workspace:*",
+          "@acme/unbuilt": "workspace:*",
+        },
+      }),
+      RepoFiles.publicPackage("packages/lib"),
+      RepoFiles.publicPackage("packages/on-npm"),
+      {
+        ...RepoFiles.publicPackage("packages/tool", {
+          bin: "./src/bin.ts",
+          exports: { "./package.json": "./package.json" },
+        }),
+        buildConfig: undefined,
+      },
+      { ...RepoFiles.publicPackage("libs/unbuilt"), buildConfig: undefined },
+    );
+    const written = writes(repo).find(({ path }) => path === "packages/foo/tsconfig.build.json");
+    expect(written?.contents.match(/"path": "[^"]*"/g)).toEqual([
+      '"path": "../lib/tsconfig.build.json"',
+    ]);
+  });
+
+  it("moves a CLI's dependency listed in both fields at the version pnpm installs", () => {
+    const repo = RepoFiles.withPackages({
+      ...RepoFiles.publicPackage("packages/tool", {
+        bin: "./src/bin.ts",
+        exports: { "./package.json": "./package.json" },
+        dependencies: { yaml: "^2.0.0" },
+        devDependencies: { yaml: "^1.0.0" },
+      }),
+      buildConfig: undefined,
+    });
+    expect(editedManifest(repo, "packages/tool").devDependencies).toMatchObject({ yaml: "^2.0.0" });
+  });
+
+  it("lets a public Library list a version from npm of a name a private package has", () => {
+    const repo = RepoFiles.withPackages(
+      RepoFiles.publicPackage("packages/foo", { dependencies: { "@repo/secret": "^1.0.0" } }),
+      privatePackage("packages/secret"),
+    );
+    expect(decisionsIn(repo)).toEqual([]);
+  });
+
   it("updates a manifest and a stale build config it changes", () => {
     const repo = RepoFiles.withPackages(
       RepoFiles.publicPackage("packages/foo", {

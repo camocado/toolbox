@@ -14,6 +14,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
+import { isFolder } from "./internal/dependencies.ts";
 import * as Settings from "./Settings.ts";
 
 const TypeId = "~@camocado/repokit/RepoError";
@@ -582,7 +583,7 @@ export class CompilerNotInstalled extends Schema.TaggedError<CompilerNotInstalle
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `A public package's build script runs the Repo's compiler, ${Settings.asWritten({ key: "tsCompiler", value: this.tsCompiler })}, which isn't in node_modules/.bin: ${this.fix}`;
+    return `A public Library's build script runs the Repo's compiler, ${Settings.asWritten({ key: "tsCompiler", value: this.tsCompiler })}, which isn't in node_modules/.bin: ${this.fix}`;
   }
 
   override get [CliError.userMessage]() {
@@ -753,8 +754,8 @@ export class DependencyCycle extends Schema.TaggedError<DependencyCycle>(
 }
 
 /**
- * A dependency a package installs from npm rather than from the Repo, which
- * `dep add` and `dep rm` leave to the package manager.
+ * A dependency a package installs from npm, or from a folder, rather than as a
+ * Repo dependency, which `dep add` and `dep rm` leave to the package manager.
  */
 export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   `${TypeId}/InstalledFromNpm`,
@@ -763,7 +764,7 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   target: Schema.String,
   /** The dependency's name. */
   dependency: Schema.String,
-  /** Its specifier, such as `^1.0.0`. */
+  /** Its specifier, such as `^1.0.0` or `link:../core`. */
   specifier: Schema.String,
   /** What was asked: adding it as a Repo dependency, or removing one. */
   operation: Schema.Literals(["add", "rm"]),
@@ -771,7 +772,8 @@ export class InstalledFromNpm extends Schema.TaggedError<InstalledFromNpm>(
   readonly [TypeId] = TypeId;
 
   override get message() {
-    const installs = `${this.target} installs ${this.dependency} from npm (${this.specifier})`;
+    const from = isFolder(this.specifier) ? "a folder" : "npm";
+    const installs = `${this.target} installs ${this.dependency} from ${from} (${this.specifier})`;
     return this.operation === "add"
       ? `${installs}; remove it with your package manager first`
       : `${installs}, not as a Repo dependency; remove it with your package manager`;

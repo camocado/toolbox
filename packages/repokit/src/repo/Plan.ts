@@ -79,7 +79,11 @@ export interface Remove extends PackageTarget {
 }
 
 const dependentsOf = Effect.fnUntraced(function* ({ members }: Packages.Current, name: string) {
-  const dependents = DependencyGraph.dependents(DependencyGraph.make(members), name);
+  const graph = DependencyGraph.make(members, {
+    where: (dependency) =>
+      PackageJson.isRepoDependency(dependency) || Dependencies.isFolder(dependency.specifier),
+  });
+  const dependents = DependencyGraph.dependents(graph, name);
   return yield* Effect.forEach(
     dependents,
     ({ package: { dir }, dependency: { field } }) =>
@@ -110,8 +114,11 @@ const ensurePublishable = (
       }),
     );
   }
+  // The rules move a public CLI's `dependencies` to its devDependencies, for its bundle to hold.
+  const isBundled = (field: PackageJson.DependencyField) =>
+    field === "dependencies" && Packages.kindOf(member) === "cli";
   const privateDeps = inRepo
-    .filter(({ dependency }) => Packages.isPrivate(dependency))
+    .filter(({ field, dependency }) => Packages.isPrivate(dependency) && !isBundled(field))
     .map(({ name }) => name);
   return privateDeps.length > 0
     ? Effect.fail(
@@ -150,8 +157,9 @@ export interface MakePublicInput {
  * It renames the package into the Repo's public scope in every text file git
  * keeps, its manifest included, but for pnpm's lockfile and the skill folders,
  * then drops `private`, and syncs. It refuses a name no managed package has, a
- * package that is already public, one whose name has no scope, and one that
- * depends on an app or on private packages.
+ * package that is already public, one whose name has no scope, one that
+ * depends on an app, or on private packages its consumers would install, and
+ * one whose name in the public scope another package has.
  */
 export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePublicInput) {
   const repo = yield* Packages.current;
@@ -168,6 +176,10 @@ export const makePublic = Effect.fn("Plan.makePublic")(function* (input: MakePub
   }
   yield* ensurePublishable(repo, target);
   const to = `${publicScope}/${PackageJson.splitName(from).unscoped}`;
+  const taken = repo.members.find(({ manifest }) => manifest.name === to);
+  if (taken !== undefined) {
+    return yield* RepoError.NameTaken.make({ packageName: to, dir: taken.dir.absolute });
+  }
 
   yield* Rename.inTextFiles({ from, to });
   yield* publish(dir);
@@ -312,8 +324,9 @@ const linksIn = ({ members }: Packages.Current, target: Members.Member) => {
  * **Details**
  *
  * It refuses a name no managed package has, and a package any member still
- * depends on, managed or not. The entry `create` adds to the root to link a
- * CLI's command goes with it.
+ * depends on, managed or not. A version from npm of the same name is no
+ * dependent, and stays. The entry `create` adds to the root to link a CLI's
+ * command goes with it.
  */
 export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const draft = yield* Draft.Draft;

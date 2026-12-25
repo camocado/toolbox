@@ -1415,8 +1415,22 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("of a CLI the root installs from npm, leaves that entry, which goes on working", () =>
+      Effect.gen(function* () {
+        const devDependencies = { "@acme/c": "^1.0.0" };
+        const root = JSON.stringify({ name: "monorepo", private: true, devDependencies });
+        const { exists, manifest, repo } = yield* inMemory({
+          files: { ...TestRepo.PACKAGES, ...TestRepo.publicCli("c"), "/repo/package.json": root },
+        });
+        const outcome = yield* run(repo, ["pkg", "rm", "@acme/c", "--auto-confirm"]);
+        expect(outcome.code).toBe(0);
+        expect(yield* exists("/repo/packages/c")).toBe(false);
+        expect((yield* manifest("")).devDependencies).toEqual(devDependencies);
+      }),
+    );
+
     it.effect.each([
-      { what: "from npm", listed: { devDependencies: { "@acme/c": "^1.0.0" } } },
+      { what: "as a folder", listed: { devDependencies: { "@acme/c": "link:packages/c" } } },
       { what: "in another field", listed: { dependencies: { "@acme/c": "workspace:*" } } },
     ])("of a CLI the root lists $what, refuses", ({ listed }) =>
       Effect.gen(function* () {
@@ -2702,6 +2716,23 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("of a package whose public name another has, refuses naming its folder", () =>
+      Effect.gen(function* () {
+        const { commits, repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("tooling/a", { name: "@repo/a" }),
+          },
+        });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/a"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain(
+          "ERROR\n  @acme/a is already the name of the package in packages/a",
+        );
+        expect(yield* commits).toEqual([]);
+      }),
+    );
+
     it.effect("of a package that depends on an app, refuses saying nothing may", () =>
       Effect.gen(function* () {
         const { commits, repo } = yield* inMemory({
@@ -3044,7 +3075,27 @@ layer(NodeServices.layer)((it) => {
         ),
       );
       const refusal =
-        "A public package's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>";
+        "A public Library's build script runs the Repo's compiler, \"tsCompiler\": \"tsrs\" in .rk/settings.json, which isn't in node_modules/.bin: add tsrs to the root's devDependencies and run vp install, or change tsCompiler with rk config --ts-compiler <tsc|tsrs>";
+
+      it.effect.each([
+        { args: ["pkg", "add", "@acme/tool", "--kind", "cli", "--visibility", "public", "--link"] },
+        { args: ["pkg", "make-public", "@repo/tool"] },
+      ])("$args makes a CLI, which Vite+ Pack builds", ({ args }) =>
+        Effect.gen(function* () {
+          const { repo } = yield* inMemory({
+            files: {
+              ...withoutTsrs,
+              ...(args[1] === "add"
+                ? {}
+                : TestRepo.privatePackage("tool", {
+                    bin: { tool: "./src/bin.ts" },
+                    exports: { "./package.json": "./package.json" },
+                  })),
+            },
+          });
+          expect((yield* run(repo, args)).code).toBe(0);
+        }),
+      );
 
       it.effect.each([
         {
@@ -3061,16 +3112,16 @@ layer(NodeServices.layer)((it) => {
         }),
       );
 
-      it.effect.each([
-        { args: ["pkg", "add", "--visibility", "public"] },
-        { args: ["pkg", "make-public"] },
-      ])("$args fails naming tsCompiler before it asks for what was left out", ({ args }) =>
-        Effect.gen(function* () {
-          const { repo } = yield* inMemory({ files: withoutTsrs });
-          const outcome = yield* run(repo, args);
-          expect(outcome.code).toBe(1);
-          expect(outcome.stderr).toContain(refusal);
-        }),
+      it.effect(
+        "pkg add, given a public Library, fails naming tsCompiler before it asks more",
+        () =>
+          Effect.gen(function* () {
+            const { repo } = yield* inMemory({ files: withoutTsrs });
+            const args = ["pkg", "add", "--kind", "library", "--visibility", "public"];
+            const outcome = yield* run(repo, args);
+            expect(outcome.code).toBe(1);
+            expect(outcome.stderr).toContain(refusal);
+          }),
       );
 
       it.effect(
@@ -4779,6 +4830,20 @@ layer(NodeServices.layer)((it) => {
           "ERROR\n  @acme/a installs @acme/b from npm (^1.0.0), not as a Repo dependency; remove it with your package manager",
         );
         expect(yield* commits).toEqual([]);
+      }),
+    );
+
+    it.effect("of a package the target lists as a folder, refuses saying so", () =>
+      Effect.gen(function* () {
+        const { repo } = yield* inMemory({
+          files: {
+            ...TestRepo.PACKAGES,
+            ...TestRepo.privatePackage("foo", { dependencies: { "@acme/b": "link:../b" } }),
+          },
+        });
+        const outcome = yield* run(repo, ["dep", "rm", "@repo/foo", "@acme/b", "--auto-confirm"]);
+        expect(outcome.code).toBe(1);
+        expect(outcome.stderr).toContain("installs @acme/b from a folder (link:../b), not as");
       }),
     );
 

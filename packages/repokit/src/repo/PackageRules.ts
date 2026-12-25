@@ -442,10 +442,20 @@ const cliRules = Effect.fnUntraced(function* (options: {
 });
 
 /**
+ * Whether a member has a compiler build for another to reference: a public
+ * Library's, which these rules write under `packages/`, and a person elsewhere.
+ * Pack builds a CLI, from no build config.
+ */
+const buildsWithCompiler = (member: Members.Member) =>
+  !Packages.isPrivate(member) &&
+  Packages.kindOf(member) === "library" &&
+  (Workspaces.isUnderManaged(member.dir.relative) || member.hasBuildConfig);
+
+/**
  * The rules of a public Library: `exports` that lead to its build in `dist/`,
  * with no `publishConfig` swap, repokit's defaults, no private package in a
  * field its consumers install, and a compiler build that references each
- * public package it builds against.
+ * public Library it builds against.
  *
  * Their order matters. Internals are blocked while `exports` still name
  * `src/`, before they lead to `dist/`, and the defaults may add the `exports`
@@ -488,7 +498,7 @@ const libraryRules = Effect.fnUntraced(function* (options: {
   }
   // Written into the file, so relative to the package and with `/` on every platform.
   const references = yield* Effect.forEach(
-    inRepoDeps.filter(({ dependency }) => !Packages.isPrivate(dependency)),
+    inRepoDeps.filter(({ dependency }) => buildsWithCompiler(dependency)),
     ({ dependency }) =>
       Paths.toPosix(
         path.join(
@@ -644,7 +654,7 @@ export interface Checked {
  * exports `./*` blocks `./internal/*` and each source folder's `internal/`. A
  * public Library's `exports` lead to its build in `dist/`, with no
  * `publishConfig` swap, and it carries repokit's defaults and a compiler build
- * config with references to the public packages it builds against. A public CLI
+ * config with references to the public Libraries it builds against. A public CLI
  * lists CliKit, whose Pack options it builds with, and has the stub its bins
  * run. What needs a decision, such as a private package that still carries
  * publish fields, is reported.

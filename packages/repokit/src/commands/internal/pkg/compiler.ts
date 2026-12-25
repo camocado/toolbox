@@ -1,7 +1,7 @@
 /**
- * The check `pkg add`, for a public package, and `pkg make-public` run before
- * they ask anything: the compiler a public package's `build` script runs is
- * installed. Each declares it on the command, so it runs before the handler.
+ * The check `pkg add` and `pkg make-public` make of a Library that is to be
+ * public, as soon as they know it is one: the compiler its `build` script runs
+ * is installed. A CLI's runs Vite+ Pack.
  */
 import * as Effect from "effect/Effect";
 import * as Ask from "@camocado/clikit/Ask";

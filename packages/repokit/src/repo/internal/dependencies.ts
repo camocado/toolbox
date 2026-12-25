@@ -14,8 +14,9 @@ export const BUILD_DEPENDENCY_FIELDS: ReadonlyArray<PackageJson.DependencyField>
 
 /**
  * The packages of the Repo a manifest's package is built against, each with the
- * name it is listed by: those of `byName` in `BUILD_DEPENDENCY_FIELDS`, whatever
- * their specifier.
+ * name and the field it is listed by: its Repo dependencies in
+ * `BUILD_DEPENDENCY_FIELDS` that `byName` has. A version from npm, even of a
+ * name in the Repo, is no package of the Repo's.
  *
  * @internal
  */
@@ -24,7 +25,17 @@ export const builtAgainst = (options: {
   /** The packages to look in; one with no name is never found. */
   readonly byName: ReadonlyMap<string | undefined, Members.Member>;
 }) =>
-  PackageJson.dependencies(options.manifest, BUILD_DEPENDENCY_FIELDS).flatMap(({ name }) => {
-    const dependency = options.byName.get(name);
-    return dependency === undefined ? [] : [{ name, dependency }];
-  });
+  PackageJson.dependencies(options.manifest, BUILD_DEPENDENCY_FIELDS)
+    .filter(PackageJson.isRepoDependency)
+    .flatMap(({ name, field }) => {
+      const dependency = options.byName.get(name);
+      return dependency === undefined ? [] : [{ name, field, dependency }];
+    });
+
+/**
+ * Whether `specifier` leads to a folder on the disk, as `link:../core` does: not a
+ * Repo dependency, but not from npm either.
+ *
+ * @internal
+ */
+export const isFolder = (specifier: string) => /^(link|file):/.test(specifier);

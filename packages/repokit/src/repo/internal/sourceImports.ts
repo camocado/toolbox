@@ -2,7 +2,7 @@
  * The `imports` entry every package carries, so its own tests reach any module
  * in `src/`, internal ones included, as `#src/<path>`. A package's `imports`
  * apply only to its own files, so the `exports` map still decides what other
- * packages reach; public packages publish the field empty.
+ * packages reach.
  */
 import type * as Schema from "effect/Schema";
 import type * as PackageJson from "@camocado/clikit/repo/PackageJson";

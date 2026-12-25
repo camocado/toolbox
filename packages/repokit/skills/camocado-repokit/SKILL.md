@@ -36,7 +36,7 @@ description: "Running rk, the CLI of @camocado/repokit that manages a Repo of Ty
 - **`rk pkg make-public` renames the package in every text file git doesn't ignore**, docs and CI workflows included, so it needs a git repository. It leaves `pnpm-lock.yaml` to the install, and the skills in `.agents/skills/` and `.claude/skills/` to `skills sync`: run that after, when the package ships a skill, rather than edit them. Look for the old name in files git ignores. It refuses a package whose name has no scope: give it one by hand first.
 - **Renaming a package is by hand**, its folder with it: follow Renaming a package in [references/FINDINGS.md](references/FINDINGS.md).
 - **`rk pkg` and `rk dep` commands install and format after they write.** `--no-install` leaves both to you: they are in the Result's `userRuns`, and in the `[next]` line.
-- **A CLI lists every dependency in `devDependencies`**, since a public one's bundle holds them all, private packages included. `rk dep add` does that by itself for a public CLI: pass `--dev` for a private one.
+- **A CLI lists every dependency in `devDependencies`**, since a public one's bundle holds them all, private packages included. `rk dep add` does that by itself for a public CLI, and `rk pkg make-public` moves a private one's `dependencies` there.
 
 ## Deleting
 

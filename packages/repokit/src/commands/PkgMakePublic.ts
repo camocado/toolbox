@@ -68,6 +68,15 @@ export const makePublic = Command.make(
         choices: Packages.privatePackages,
         what: Choices.managed("private packages"),
       });
+      const { members } = yield* Packages.current;
+      const target = members.find(({ manifest }) => manifest.name === name);
+      if (
+        target !== undefined &&
+        Packages.isPrivate(target) &&
+        Packages.kindOf(target) === "library"
+      ) {
+        yield* Compiler.requireInstalled;
+      }
       const planned = yield* PlanTools.queueAfter(Plan.makePublic({ name }), {
         install: options.install,
         relinks: PlanTools.always,
@@ -87,7 +96,6 @@ export const makePublic = Command.make(
     ),
 ).pipe(
   DryRun.provide,
-  Command.provideEffectDiscard(Compiler.requireInstalled),
   Command.withDescription("Make a private package publishable to npm"),
   Options.examples([
     { args: "@repo/widget", description: "Publish under the repo's public scope" },
