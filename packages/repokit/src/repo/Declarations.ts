@@ -123,9 +123,11 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
       packagePath: member.dir.absolute,
       declarations: files.length,
     })),
-    unbuilt: libraries
-      .filter(({ files }) => files.length === 0)
-      .map(({ member }) => Packages.manifestPath({ path, member })),
+    unbuilt: yield* Effect.forEach(
+      libraries.filter(({ files }) => files.length === 0),
+      ({ member }) => Packages.manifestPath(member),
+      { concurrency: 1 },
+    ),
   };
   const files = built.flatMap((one) => one.files);
   if (files.length === 0) return { ...checked, failures: [], stopped: [] } satisfies Checked;

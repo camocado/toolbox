@@ -178,8 +178,8 @@ export interface Options extends Pick<TestToolchain.Options, "exec" | "patterns"
 }
 
 /** Where an install puts the files repokit copies, in the Repo at `root`. */
-export const templatesIn = (path: Path.Path, root: string) =>
-  path.join(root, "node_modules/@camocado/repokit/templates");
+export const templatesIn = (root: string) =>
+  Effect.map(Path.Path, (path) => path.join(root, "node_modules/@camocado/repokit/templates"));
 
 /** Vite's own parser, from the repo these tests are in: a native module, which no Repo in memory can hold. */
 const parser = SourceComments.layer.pipe(
@@ -195,31 +195,27 @@ const parser = SourceComments.layer.pipe(
  * any Repo that has repokit as a dependency.
  */
 export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
-  Path.Path.pipe(
-    Effect.map((path) => {
-      const templatesDir = templatesIn(path, root);
-      const templates = Object.entries(TEMPLATES).map(([file, text]) => [
-        path.join(templatesDir, file),
-        text,
-      ]);
-      const members = Object.keys(files)
-        .filter((file) => path.basename(file) === "package.json")
-        .map((file) => path.relative(root, path.dirname(file)) || ".");
-      return Services.layerOnToolchain({ templatesDir }).pipe(
-        Layer.provideMerge(
-          Layer.mergeAll(
-            TestToolchain.layer({ ...toolchain, root, members }),
-            TestGit.layer,
-            parser,
-          ),
-        ),
-        Layer.provideMerge(Draft.layerFileSystem),
-        Layer.provideMerge(
-          TestFileSystem.layer({ files: { ...Object.fromEntries(templates), ...files } }),
-        ),
-        Layer.provide(Layer.succeed(CliKit.Root, root)),
-      );
-    }),
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const templatesDir = yield* templatesIn(root);
+    const templates = Object.entries(TEMPLATES).map(([file, text]) => [
+      path.join(templatesDir, file),
+      text,
+    ]);
+    const members = Object.keys(files)
+      .filter((file) => path.basename(file) === "package.json")
+      .map((file) => path.relative(root, path.dirname(file)) || ".");
+    return Services.layerOnToolchain({ templatesDir }).pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(TestToolchain.layer({ ...toolchain, root, members }), TestGit.layer, parser),
+      ),
+      Layer.provideMerge(Draft.layerFileSystem),
+      Layer.provideMerge(
+        TestFileSystem.layer({ files: { ...Object.fromEntries(templates), ...files } }),
+      ),
+      Layer.provide(Layer.succeed(CliKit.Root, root)),
+    );
+  }).pipe(
     Layer.unwrap,
     // Only the templates, which are there, could fail it.
     Layer.orDie,

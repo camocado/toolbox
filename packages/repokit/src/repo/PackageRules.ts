@@ -9,9 +9,11 @@
  * Paths are absolute, under the Repo's real root, and relative only in text
  * written into config files, with `/`.
  */
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import type * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as PackageJson from "@camocado/clikit/repo/PackageJson";
@@ -33,29 +35,30 @@ import * as SourceImports from "./internal/sourceImports.ts";
 import * as ViteConfigs from "./internal/viteConfigs.ts";
 import * as ViteOverride from "./internal/viteOverride.ts";
 
-/** Files and fields a private package may need a person to remove. */
-const privateLeftovers = (
-  member: Members.Member,
-  path: Path.Path,
-): ReadonlyArray<Findings.Reported> => {
-  const leftovers: Array<Findings.Reported> = [];
+/** Reports the files and fields a private package may need a person to remove. */
+const privateLeftovers = Effect.fnUntraced(function* (options: {
+  readonly member: Members.Member;
+  readonly manifest: string;
+}) {
+  const { member, manifest } = options;
+  const findings = yield* Findings.Findings;
+  const path = yield* Path.Path;
   const fix = Findings.manual("delete it, or make the package public");
   if (member.hasBuildConfig) {
-    leftovers.push({
+    yield* findings.report({
       location: path.join(member.dir.absolute, BuildConfig.BUILD_CONFIG),
       problem: "private package has a build config",
       fix,
     });
   }
   if (member.manifest.publishConfig !== undefined) {
-    leftovers.push({
-      location: Packages.manifestPath({ path, member }),
+    yield* findings.report({
+      location: manifest,
       problem: "private package has publishConfig",
       fix,
     });
   }
-  return leftovers;
-};
+});
 
 /**
  * Each `workspace:` dependency whose name no member has, which pnpm would
@@ -63,12 +66,12 @@ const privateLeftovers = (
  */
 const unresolvedWorkspaceDependencies = (options: {
   readonly member: Members.Member;
+  readonly manifest: string;
   readonly byName: ReadonlyMap<string, Members.Member>;
   /** Those of `byName` an entry may name: all but the apps. */
   readonly dependable: ReadonlyMap<string, Members.Member>;
-  readonly path: Path.Path;
 }): ReadonlyArray<Findings.Reported> => {
-  const { member, byName, dependable, path } = options;
+  const { member, manifest, byName, dependable } = options;
   return PackageJson.repoDependencies(member.manifest)
     .filter(({ name }) => !byName.has(name))
     .map(({ field, name, specifier }) => {
@@ -82,7 +85,7 @@ const unresolvedWorkspaceDependencies = (options: {
           ? "rename it or remove it"
           : `did you mean ${candidates.sort().join(" or ")}?`;
       return {
-        location: Packages.manifestPath({ path, member }),
+        location: manifest,
         problem: `${field} has ${name} (${specifier}), but no package in the Repo is named that`,
         fix: Findings.manual(advice),
       };
@@ -185,19 +188,16 @@ const outsideScope = ({ manifest, ...options }: NameRule): ReadonlyArray<Finding
  * it. Which of the two is right is a person's to say, of those that can be renamed: the
  * folder only when the package can keep its name and no other package is there.
  */
-const otherFolder = ({
-  manifest,
-  path,
-  ...options
-}: NameRule & { readonly path: Path.Path }): ReadonlyArray<Findings.Reported> => {
+const otherFolder = ({ manifest, ...options }: NameRule): ReadonlyArray<Findings.Reported> => {
   const { member, members } = options;
   const { name } = member.manifest;
   if (name === undefined) return [];
   const { unscoped, availability } = nameInScope({ ...options, name });
-  const folder = path.basename(member.dir.absolute);
+  const names = String.split(member.dir.relative, "/");
+  const folder = Array.lastNonEmpty(names);
   if (unscoped === folder) return [];
-  const moved = path.join(path.dirname(member.dir.absolute), unscoped);
-  const canMove = availability === "free" && !members.some(({ dir }) => dir.absolute === moved);
+  const moved = [...Array.initNonEmpty(names), unscoped].join("/");
+  const canMove = availability === "free" && !members.some(({ dir }) => dir.relative === moved);
   const fixes = [
     ...(canMove ? [`rename the folder to ${unscoped}`] : []),
     ...(UNSCOPED_NAME.test(folder) ? ["rename the package to match its folder"] : []),
@@ -489,20 +489,19 @@ const libraryRules = Effect.fnUntraced(function* (options: {
     }
   }
   // Written into the file, so relative to the package and with `/` on every platform.
-  const references = inRepoDeps
-    .filter(({ dependency }) => !Packages.isPrivate(dependency))
-    .map(({ dependency }) =>
-      BuildConfig.toPosix({
-        path,
-        relative: path.join(
+  const references = yield* Effect.forEach(
+    inRepoDeps.filter(({ dependency }) => !Packages.isPrivate(dependency)),
+    ({ dependency }) =>
+      BuildConfig.toPosix(
+        path.join(
           path.relative(member.dir.absolute, dependency.dir.absolute),
           BuildConfig.BUILD_CONFIG,
         ),
-      }),
-    )
-    .sort();
+      ),
+    { concurrency: 1 },
+  );
   const buildConfig = path.join(member.dir.absolute, BuildConfig.BUILD_CONFIG);
-  const setReferences = TsConfig.setReferences(buildConfig, references);
+  const setReferences = TsConfig.setReferences(buildConfig, references.toSorted());
   const unreadable = (problem: string) =>
     findings.report({ location: buildConfig, problem, fix: Findings.unknown });
   const keepBuildConfig = member.hasBuildConfig
@@ -546,7 +545,7 @@ type RulesOptions =
  */
 const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
   const { at } = yield* Members.Members;
-  const { root, members: listed, path } = yield* Packages.current;
+  const { root, members: listed } = yield* Packages.current;
   const { created, alone = false } = options;
   const members =
     created === undefined || listed.some(({ dir }) => dir.absolute === created)
@@ -572,9 +571,9 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     const { member, manifest } = options;
     yield* Findings.reportAll(bothKinds({ member, manifest }));
     yield* Findings.reportAll(outsideScope({ member, manifest, members, settings }));
-    yield* Findings.reportAll(otherFolder({ member, manifest, members, settings, path }));
+    yield* Findings.reportAll(otherFolder({ member, manifest, members, settings }));
     if (Packages.isPrivate(member)) {
-      yield* Findings.reportAll(privateLeftovers(member, path));
+      yield* privateLeftovers({ member, manifest });
       yield* blockInternals({ member, manifest });
       // One without exports, such as a folder of docs, has no modules to reach.
       if ("exports" in member.json) {
@@ -596,7 +595,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
     held,
     (member) =>
       Effect.gen(function* () {
-        const manifest = Packages.manifestPath({ path, member });
+        const manifest = yield* Packages.manifestPath(member);
         yield* Findings.reportAll(sharedName({ member, manifest, members }));
         yield* Findings.reportAll(dependenciesOnApps({ member, manifest, byName, dependable }));
         if (Packages.isApp(member)) {
@@ -607,7 +606,7 @@ const runRules = Effect.fnUntraced(function* (options: RulesOptions = {}) {
         // A package anywhere else has no rule but these: a name of its own, and no dependency on an app.
         if (isManaged || member.kind === "root") {
           yield* Findings.reportAll(
-            unresolvedWorkspaceDependencies({ member, byName, dependable, path }),
+            unresolvedWorkspaceDependencies({ member, manifest, byName, dependable }),
           );
         }
         return isManaged ? yield* packageRules({ member, manifest }) : false;

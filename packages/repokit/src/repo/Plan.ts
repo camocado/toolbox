@@ -77,11 +77,15 @@ export interface Remove extends PackageTarget {
   readonly unlinked: boolean;
 }
 
-const dependentsOf = ({ members, path }: Packages.Current, name: string) =>
-  DependencyGraph.dependents(DependencyGraph.make(members), name).map((dependent) => ({
-    path: Packages.manifestPath({ path, member: dependent.package }),
-    field: dependent.dependency.field,
-  }));
+const dependentsOf = Effect.fnUntraced(function* ({ members }: Packages.Current, name: string) {
+  const dependents = DependencyGraph.dependents(DependencyGraph.make(members), name);
+  return yield* Effect.forEach(
+    dependents,
+    ({ package: { dir }, dependency: { field } }) =>
+      Effect.map(Packages.manifestPath({ dir }), (path) => ({ path, field })),
+    { concurrency: 1 },
+  );
+});
 
 /** The managed package a person named by its `package.json` name. */
 const findManaged = Effect.fnUntraced(function* (repo: Packages.Current, input: Model.PackageRef) {
@@ -236,10 +240,9 @@ export const create = Effect.fn("Plan.create")(function* (input: CreateInput) {
     }
   }
 
-  const base = BuildConfig.toPosix({
-    path,
-    relative: path.relative(packagePath, path.join(root, "tsconfig.base.json")),
-  });
+  const base = yield* BuildConfig.toPosix(
+    path.relative(packagePath, path.join(root, "tsconfig.base.json")),
+  );
   const manifest = NewPackage.manifest({
     name: packageName,
     kind,
@@ -312,9 +315,9 @@ export const remove = Effect.fn("Plan.remove")(function* (input: RemoveInput) {
   const target = yield* findManaged(repo, input.name);
   const packagePath = target.dir.absolute;
   const packageName: string = input.name;
-  const rootManifest = repo.path.join(repo.root, "package.json");
+  const rootManifest = (yield* Path.Path).join(repo.root, "package.json");
   const links = linksIn(repo, target);
-  const dependents = dependentsOf(repo, packageName).filter(
+  const dependents = (yield* dependentsOf(repo, packageName)).filter(
     ({ path, field }) => !(links && path === rootManifest && field === "devDependencies"),
   );
   if (dependents.length > 0) {
@@ -533,10 +536,12 @@ export const addDependency = Effect.fn("Plan.addDependency")(function* (input: A
     return yield* RepoError.DependencyCycle.make({ cycle: cycle.value });
   }
 
-  yield* PackageJson.setDependency(
-    Packages.manifestPath({ path: repo.path, member: target.member }),
-    { name: dependency.name, field, specifier: RepoDependencies.specifierFor(field) },
-  );
+  const manifest = yield* Packages.manifestPath(target.member);
+  yield* PackageJson.setDependency(manifest, {
+    name: dependency.name,
+    field,
+    specifier: RepoDependencies.specifierFor(field),
+  });
   yield* PackageRules.sync();
   const [first, ...rest] = entries.map((entry) => entry.field).filter((other) => other !== field);
   return {
@@ -601,10 +606,8 @@ export const removeDependency = Effect.fn("Plan.removeDependency")(function* (
       change: RemoveChange.cases.Unchanged.make({}),
     } satisfies RemoveDependency;
   }
-  yield* PackageJson.removeDependency(
-    Packages.manifestPath({ path: repo.path, member: target.member }),
-    dependencyName,
-  );
+  const manifest = yield* Packages.manifestPath(target.member);
+  yield* PackageJson.removeDependency(manifest, dependencyName);
   yield* PackageRules.sync();
   return {
     ...parties,

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as CompilerRun from "#src/repo/CompilerRun";
 // oxlint-disable-next-line camocado/no-internal-imports -- Finds doc examples and maps errors back to them, over a table of source texts: through rk, each case is a Repo and a compiler run.
 import * as DocExamples from "#src/repo/internal/docExamples";
@@ -85,13 +87,15 @@ describe("atSource, over what the compiler printed", () => {
   const written = new Map([
     ["/repo/pkg/.rk-docs-x/example-1.ts", { source: "/repo/pkg/src/A.ts", example }],
   ]);
-  const resolve = (file: string) => (file.startsWith("/") ? file : `/repo/pkg/${file}`);
-
+  const root = "/repo/pkg";
   const project = "/repo/pkg/.rk-docs-x/tsconfig.json";
   /** The failures `output` gives, over the one example above. */
   const failures = (output: string) =>
     DocExamples.atSource({
-      errors: CompilerRun.errorsIn({ output, resolve, project }),
+      errors: CompilerRun.errorsIn({ output, root, project }).pipe(
+        Effect.provide(Path.layer),
+        Effect.runSync,
+      ),
       written,
       project,
       config: "/repo/pkg/tsconfig.json",

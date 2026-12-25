@@ -14,7 +14,6 @@ import * as Git from "@camocado/clikit/repo/Git";
 import * as AiDocsRouter from "./AiDocsRouter.ts";
 import * as Folders from "./Folders.ts";
 import * as Markdown from "./internal/markdown.ts";
-import * as Paths from "./internal/paths.ts";
 import * as Members from "./Members.ts";
 import * as Skills from "./Skills.ts";
 
@@ -89,7 +88,7 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   const { location, dir, text } = doc;
   const findings = yield* Findings.Findings;
   const path = yield* Path.Path;
-  const block = AiDocsRouter.read({ path, file: location, text });
+  const block = yield* AiDocsRouter.read({ file: location, text });
   if (block._tag !== "Found") {
     // Without a block to read, what it lists is unknown, so nothing it lacks is reported.
     return yield* findings.report({
@@ -112,21 +111,23 @@ const checkRouter = Effect.fnUntraced(function* (options: {
   // Only the block's links list what is beside it: a link elsewhere is prose.
   const linked = block.inside.flatMap(({ targets }) => targets);
   const inDir = files
-    .filter((file) => file !== dir && Paths.isWithin({ path, target: file, folder: dir }))
+    .filter((file) => file.startsWith(`${dir}${path.sep}`))
     .map((file) => path.relative(dir, file).split(path.sep));
-  const beside = Array.dedupe(
-    inDir.flatMap(([first = "", ...deeper]) => {
+  const beside = yield* Effect.forEach(
+    inDir,
+    Effect.fnUntraced(function* ([first = "", ...deeper]) {
       const target = path.join(dir, first);
       if (deeper.length > 0) {
-        const isLinked = linked.some((to) => AiDocsRouter.leadsTo({ path, to, folder: target }));
+        const isLinked = yield* AiDocsRouter.leadsTo({ targets: linked, folder: target });
         return isLinked ? [] : [`./${first}/`];
       }
       return !Markdown.isFile(first) || first === AiDocsRouter.FILE || linked.includes(target)
         ? []
         : [`./${first}`];
     }),
+    { concurrency: 1 },
   );
-  for (const missing of beside) {
+  for (const missing of Array.dedupe(beside.flat())) {
     yield* findings.report({
       location,
       problem: `has no link to ${missing}`,

@@ -7982,7 +7982,7 @@ layer(NodeServices.layer)((it) => {
             // The real Toolchain is found, so it needs a file that says which.
             files: { ...TestRepo.PACKAGES, [`${root}/pnpm-workspace.yaml`]: "packages: []\n" },
           });
-          const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+          const templatesDir = yield* TestRepo.templatesIn(root);
           const layer = Services.layer({ templatesDir }).pipe(
             // As it starts to load, and no sooner: finding the root resolves it too.
             Effect.succeed,
@@ -8009,7 +8009,7 @@ layer(NodeServices.layer)((it) => {
         Effect.gen(function* () {
           const { failNextOnDisk, repo } = yield* inMemory();
           yield* failNextOnDisk({ path: `${root}/package.json`, method: "readFile", ...failure });
-          const templatesDir = TestRepo.templatesIn(yield* Path.Path, root);
+          const templatesDir = yield* TestRepo.templatesIn(root);
           const layer = Services.layer({ templatesDir }).pipe(
             Layer.provide(Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {})),
           );

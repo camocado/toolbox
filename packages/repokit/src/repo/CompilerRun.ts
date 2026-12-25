@@ -54,30 +54,37 @@ const unlocated = /^error (TS\d+): (.*)$/;
  *
  * @internal
  */
-export const errorsIn = (options: {
+export const errorsIn = Effect.fnUntraced(function* (options: {
   readonly output: string;
-  /** A path as the compiler printed it, made absolute. */
-  readonly resolve: (file: string) => string;
+  /** The folder the compiler ran in, absolute, which a path it printed may start from. */
+  readonly root: string;
   readonly project: string;
-}): ReadonlyArray<CompilerError> => {
+}) {
+  const { output, root, project } = options;
+  const path = yield* Path.Path;
   const errors: Array<CompilerError> = [];
-  for (const line of options.output.split("\n")) {
+  for (const line of output.split("\n")) {
     const at = located.exec(line);
     const bare = at === null ? unlocated.exec(line) : null;
     if (at !== null) {
       const [, file = "", row = "1", column = "1", code = "", message = ""] = at;
-      const path = options.resolve(file);
-      errors.push({ path, line: Number(row), column: Number(column), code, message });
+      errors.push({
+        path: path.resolve(root, file),
+        line: Number(row),
+        column: Number(column),
+        code,
+        message,
+      });
     } else if (bare !== null) {
       const [, code = "", message = ""] = bare;
-      errors.push({ path: options.project, line: 1, column: 1, code, message });
+      errors.push({ path: project, line: 1, column: 1, code, message });
     } else if (/^\s/.test(line) && line.trim() !== "") {
       const last = errors.pop();
       if (last !== undefined) errors.push({ ...last, message: `${last.message}\n${line}` });
     }
   }
   return errors;
-};
+});
 
 /**
  * What the compiler reported.
@@ -151,7 +158,7 @@ export const run = Effect.fn("CompilerRun.run")(function* (options: {
     "--pretty",
     "false",
   ]);
-  const errors = errorsIn({ output, resolve: (file) => path.resolve(root, file), project });
+  const errors = yield* errorsIn({ output, root, project });
   const report: Report = { folder, project, exitCode, errors };
   if (failed(report)) {
     return yield* RepoError.CompilerFailed.make({ compiler: compiler.join(" "), exitCode, check });

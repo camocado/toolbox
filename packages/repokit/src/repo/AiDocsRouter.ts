@@ -22,7 +22,6 @@ import * as Path from "effect/Path";
 import * as Draft from "@camocado/clikit/Draft";
 import * as Markdown from "./internal/markdown.ts";
 import * as RepoError from "./RepoError.ts";
-import * as Paths from "./internal/paths.ts";
 
 /**
  * The name of a folder's router: `+` lists it first in its folder, and
@@ -50,19 +49,19 @@ const EXAMPLE = [
 ].join("\n");
 
 /**
- * Whether `to`, absolute, leads to `folder`, absolute: to the folder itself, or
- * to a router in it at any depth.
+ * Whether any of `targets`, absolute, leads to `folder`, absolute: to the
+ * folder itself, or to a router in it at any depth.
  */
-export const leadsTo = (options: {
-  readonly path: Path.Path;
-  readonly to: string;
+export const leadsTo = Effect.fnUntraced(function* (options: {
+  readonly targets: ReadonlyArray<string>;
   readonly folder: string;
-}) => {
-  const { path, to, folder } = options;
-  return (
-    to === folder || (Paths.isWithin({ path, target: to, folder }) && path.basename(to) === FILE)
+}) {
+  const { targets, folder } = options;
+  const path = yield* Path.Path;
+  return targets.some(
+    (to) => to === folder || (to.startsWith(`${folder}${path.sep}`) && path.basename(to) === FILE),
   );
-};
+});
 
 /** The heading of a router's description. */
 const DESCRIPTION_HEADING = "## Description";
@@ -150,12 +149,12 @@ const markersIn = (lines: ReadonlyArray<string>, marker: string) => {
  * The block of the router `file`, absolute, whose text is `text`. A marker in a
  * code fence, as a router showing the format has, is no marker.
  */
-export const read = (options: {
-  readonly path: Path.Path;
+export const read = Effect.fnUntraced(function* (options: {
   readonly file: string;
   readonly text: string;
-}): Block => {
-  const { path, file, text } = options;
+}) {
+  const { file, text } = options;
+  const path = yield* Path.Path;
   const lines = text.split("\n");
   const opens = markersIn(lines, OPEN);
   const closes = markersIn(lines, CLOSE);
@@ -180,7 +179,7 @@ export const read = (options: {
       .map((to) => path.resolve(path.dirname(file), to)),
   }));
   return Block.Found({ lines, close, inside });
-};
+});
 
 /** An entry: a list item that leads with a link, then says what it holds. */
 const ENTRY = /^- \[[^\]]+\]\([^)]+\): \S/;
@@ -247,25 +246,26 @@ const entriesBeside = Effect.fnUntraced(function* (folder: string) {
  */
 const textOfNew = Effect.fnUntraced(function* (file: string, template: Template) {
   const path = yield* Path.Path;
-  const block = read({ path, file, text: make(template) });
+  const block = yield* read({ file, text: make(template) });
   const linked = block._tag === "Found" ? block.inside.flatMap(({ targets }) => targets) : [];
-  const beside = (yield* entriesBeside(path.dirname(file)))
-    .filter(
-      ({ target }) => !linked.some((to) => to === target || leadsTo({ path, to, folder: target })),
-    )
-    .map(({ entry }) => entry);
-  return make({ ...template, entries: [...template.entries, ...beside] });
+  const beside = yield* entriesBeside(path.dirname(file));
+  const unlinked = yield* Effect.filter(beside, ({ target }) =>
+    Effect.map(leadsTo({ targets: linked, folder: target }), (isLinked) => !isLinked),
+  );
+  return make({
+    ...template,
+    entries: [...template.entries, ...unlinked.map(({ entry }) => entry)],
+  });
 });
 
 /** The router `file`, absolute, read from the Draft, when it is there. */
 const readFile = Effect.fnUntraced(function* (file: string) {
   const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
   if (!(yield* draft.exists(file))) {
     return Option.none();
   }
   const text = yield* draft.readFileString(file);
-  return Option.some({ text, block: read({ path, file, text }) });
+  return Option.some({ text, block: yield* read({ file, text }) });
 });
 
 /** The refusal for the router `file`, whose block is `block`, unless it was found. */
@@ -293,18 +293,18 @@ export const ensureReadable = Effect.fn("AiDocsRouter.ensureReadable")(function*
 });
 
 /** The lines of a router whose block is `block`, with `entry` for `folder`, in place of any it has. */
-const withEntry = (options: {
-  readonly path: Path.Path;
+const withEntry = Effect.fnUntraced(function* (options: {
   readonly block: Block & { readonly _tag: "Found" };
   readonly folder: string;
   readonly entry: string;
-}) => {
-  const { path, block, folder, entry } = options;
+}) {
+  const { block, folder, entry } = options;
   const { lines, inside, close } = block;
+  const path = yield* Path.Path;
   // Any line that leads there, even one that isn't a well-formed entry, so no second one is added.
-  const found = inside.find(({ targets }) => targets.some((to) => leadsTo({ path, to, folder })));
-  if (found !== undefined) {
-    return lines.with(found.at, entry);
+  const found = yield* Effect.findFirst(inside, ({ targets }) => leadsTo({ targets, folder }));
+  if (Option.isSome(found)) {
+    return lines.with(found.value.at, entry);
   }
   const entries = inside.filter(({ text }) => ENTRY.test(text));
   const after = Array.findLast(entries, ({ targets }) =>
@@ -315,7 +315,7 @@ const withEntry = (options: {
     Option.getOrElse(() => close),
   );
   return lines.toSpliced(after, 0, entry);
-};
+});
 
 /**
  * Holds in the Draft the router `file`, absolute, with `entry` for `folder`,
@@ -332,7 +332,6 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
 }) {
   const { file, whenMissing, ...change } = options;
   const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
   const found = yield* readFile(file);
   const { text, block } = Option.isSome(found)
     ? found.value
@@ -340,11 +339,13 @@ export const addEntry = Effect.fn("AiDocsRouter.addEntry")(function* (options: {
       yield* textOfNew(file, {
         ...whenMissing,
         entries: [...whenMissing.entries, change.entry],
-      }).pipe(Effect.map((text) => ({ text, block: read({ path, file, text }) })));
+      }).pipe(
+        Effect.flatMap((text) => Effect.map(read({ file, text }), (block) => ({ text, block }))),
+      );
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }
-  const edited = withEntry({ path, block, ...change }).join("\n");
+  const edited = (yield* withEntry({ block, ...change })).join("\n");
   if (Option.isNone(found) || edited !== text) {
     yield* draft.writeFileString(file, edited);
   }
@@ -361,7 +362,6 @@ export const removeEntry = Effect.fn("AiDocsRouter.removeEntry")(function* (opti
 }) {
   const { file, folder } = options;
   const draft = yield* Draft.Draft;
-  const path = yield* Path.Path;
   const found = yield* readFile(file);
   if (Option.isNone(found)) {
     return;
@@ -370,12 +370,9 @@ export const removeEntry = Effect.fn("AiDocsRouter.removeEntry")(function* (opti
   if (block._tag !== "Found") {
     return yield* refusalFor(file, block);
   }
-  const gone = new Set(
-    block.inside
-      .filter(({ targets }) => targets.some((to) => leadsTo({ path, to, folder })))
-      .map(({ at }) => at),
-  );
-  const kept = block.lines.filter((_, at) => !gone.has(at)).join("\n");
+  const gone = yield* Effect.filter(block.inside, ({ targets }) => leadsTo({ targets, folder }));
+  const goneAt = new Set(gone.map(({ at }) => at));
+  const kept = block.lines.filter((_, at) => !goneAt.has(at)).join("\n");
   if (kept !== text) {
     yield* draft.writeFileString(file, kept);
   }

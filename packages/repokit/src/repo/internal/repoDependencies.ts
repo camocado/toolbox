@@ -150,7 +150,7 @@ export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) 
   const graph = buildOrder(repo.members.filter((member) => !Packages.isApp(member)));
   for (const cycle of DependencyGraph.shortestCycles(graph)) {
     yield* findings.report({
-      location: Packages.manifestPath({ path: repo.path, member: cycle[0] }),
+      location: yield* Packages.manifestPath(cycle[0]),
       problem: `${namesOf(cycle).join(" -> ")} is a cycle, which stops vp run -r build once one of them has a build script`,
       fix: Findings.manual(
         "drop one of these dependencies, or move what they share into a package both depend on",
