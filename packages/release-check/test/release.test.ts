@@ -81,7 +81,8 @@ const writeCli = Effect.fnUntraced(function* (options: {
       name: `@acme-public/${name}`,
       version: "0.0.0",
       type: "module",
-      bin: { [name]: "./src/bin.ts" },
+      // As rk leaves it, so no fix changes it and installs.
+      bin: { [name]: "./bin/bin.mjs" },
       exports: { "./package.json": "./package.json" },
       devDependencies,
     }),
@@ -627,9 +628,9 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
               JSON.stringify({
                 name: "@acme-public/with-vite",
                 type: "module",
-                bin: { "with-vite": "./src/bin.ts" },
+                // This and CliKit as rk leaves them, so no fix changes them and installs.
+                bin: { "with-vite": "./bin/bin.mjs" },
                 exports: { "./package.json": "./package.json" },
-                // Listed, so no fix adds it and installs.
                 devDependencies: { "@camocado/clikit": "*" },
               }),
             );
