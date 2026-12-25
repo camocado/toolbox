@@ -41,11 +41,10 @@ layer(NodeServices.layer)("TestToolchain", (it) => {
     }).pipe(onToolchain),
   );
 
-  it.effect("answers a tool with what the test says, under the command it was run as", () =>
+  it.effect("answers a tool with what the test says", () =>
     Effect.gen(function* () {
       const packageManager = yield* PackageManager.PackageManager;
       expect(yield* packageManager.exec(["tsrs", "-p", "."])).toEqual({
-        command: "tsrs -p .",
         output: "ok",
         exitCode: 0,
       });

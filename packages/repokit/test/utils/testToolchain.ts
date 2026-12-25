@@ -104,11 +104,7 @@ export class TestToolchain extends Context.Service<TestToolchain, TestService>()
  */
 export type Exec = (
   tool: Parameters<PackageManager.Service["exec"]>[0],
-) => Effect.Effect<
-  Pick<PackageManager.Ran, "output" | "exitCode">,
-  never,
-  FileSystem.FileSystem | Path.Path
->;
+) => Effect.Effect<PackageManager.Ran, never, FileSystem.FileSystem | Path.Path>;
 
 /**
  * How a test's Toolchain answers.
@@ -205,10 +201,7 @@ export const layer = (options: Options) =>
         exec: Effect.fnUntraced(function* (tool) {
           yield* record(ToolCall.Exec({ tool }));
           yield* failures.exec.check;
-          return {
-            command: tool.join(" "),
-            ...(yield* Effect.provideContext(exec(tool), context)),
-          };
+          return yield* Effect.provideContext(exec(tool), context);
         }),
       });
       const formatter = Formatter.Formatter.of({

@@ -5,7 +5,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "../../CliKit.ts";
 import * as Subprocess from "../../Subprocess.ts";
-import type * as PackageManager from "../PackageManager.ts";
 
 /**
  * A command as a person types it: the program, then its arguments.
@@ -48,10 +47,7 @@ export const commandsAtRoot = Effect.gen(function* () {
       Effect.provideContext(Subprocess.output(toRun(command, options)), context),
     /** Gives how it went, whatever its exit code. */
     outputAndExitCode: (command: Command) =>
-      Subprocess.outputAndExitCode(toRun(command)).pipe(
-        Effect.map((ran): PackageManager.Ran => ({ command: nameOf(command), ...ran })),
-        Effect.provideContext(context),
-      ),
+      Effect.provideContext(Subprocess.outputAndExitCode(toRun(command)), context),
   };
 });
 
