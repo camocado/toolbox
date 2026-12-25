@@ -113,7 +113,7 @@ const bothKinds = (options: {
   return [
     {
       location: manifest,
-      problem: `has a bin (${Packages.binNames(member).join(", ")}) and ${imports}, but a package is a CLI or a Library`,
+      problem: `has a bin (${Packages.binNamesOrPath(member).join(", ")}) and ${imports}, but a package is a CLI or a Library`,
       fix: Findings.manual("split it into a Library and a CLI that depends on it"),
     },
   ];
@@ -389,7 +389,10 @@ const cliRules = Effect.fnUntraced(function* (options: {
   const path = yield* Path.Path;
   const templates = yield* Templates.Templates;
   const fields = [
-    ["bin doesn't run the CLI's stub in bin/", CliBuild.withStubBins(Packages.binNames(member))],
+    [
+      "bin doesn't run the CLI's stub in bin/",
+      CliBuild.withStubBins(Packages.binNamesOrPath(member)),
+    ],
     [
       "exports don't lead ./package.json to the manifest, all a CLI exports",
       CliBuild.withManifestExportOnly,

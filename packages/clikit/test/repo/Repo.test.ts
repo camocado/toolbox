@@ -7,7 +7,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Yaml from "effect/encoding/Yaml";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
@@ -57,6 +59,9 @@ const fixture = Effect.fnUntraced(function* (files: Readonly<Record<string, stri
   }
   return root;
 });
+
+/** What `pnpm-lock.yaml` says each override comes to. */
+const Lockfile = Schema.Struct({ overrides: Schema.Record(Schema.String, Schema.String) });
 
 const toolsAt = (root: string) =>
   Toolchain.layer({
@@ -388,6 +393,76 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
   });
+
+  // Every dependency is a link, so pnpm resolves them with no registry.
+  it.effect.each<{ readonly names: string; readonly root: PackageJson.PackageJson }>([
+    {
+      names: "a dependency the root lists in every field",
+      root: {
+        dependencies: { core: "link:./dependency" },
+        devDependencies: { core: "link:./dev" },
+        optionalDependencies: { core: "link:./optional" },
+      },
+    },
+    {
+      names: "a dependency the root lists in two",
+      root: {
+        dependencies: { core: "link:./dependency" },
+        devDependencies: { core: "link:./dev" },
+      },
+    },
+    {
+      names: "a dependency the root has from a catalog",
+      root: { devDependencies: { core: "catalog:" } },
+    },
+  ])("resolves an override that names $names as pnpm does", ({ root: listed }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* fixture({
+        "package.json": JSON.stringify({
+          name: "root",
+          private: true,
+          devEngines: yield* devEngines,
+          ...listed,
+        }),
+        "pnpm-workspace.yaml": [
+          "packages: []",
+          "catalog: { vite: 8.0.0, core: 1.0.0 }",
+          "catalogs: { tooling: { vite: 8.1.0 } }",
+          "overrides:",
+          // Only the root's own specifier is read for `$core`, never this.
+          ...(listed.devDependencies?.["core"] === "catalog:" ? ["  core: link:./core"] : []),
+          "  vite: $core",
+          '  "other>vite": "catalog:tooling"',
+          "",
+        ].join("\n"),
+      });
+      const manager = yield* managerAt(root, Pnpm.packageManager);
+      const { overrides, catalogs } = yield* Effect.all({
+        overrides: manager.overrides,
+        catalogs: manager.catalogs,
+      }).pipe(Effect.provide(Layer.fresh(Draft.layerFileSystem)));
+      const resolved = ["vite", "other>vite"].map((key) =>
+        Pnpm.resolveOverride({
+          name: "vite",
+          specifier: overrides.entries[key] ?? "",
+          catalogs,
+          root: listed,
+        }),
+      );
+      const install = ["install", "--lockfile-only", "--offline"];
+      const ran = yield* ChildProcess.make("pnpm", install, { cwd: root });
+      expect(yield* ran.exitCode).toBe(0);
+      const lockfile = yield* fs.readFileString(`${root}/pnpm-lock.yaml`);
+      const locked = yield* Effect.fromResult(Yaml.parse(lockfile)).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(Lockfile)),
+      );
+      expect(resolved).toEqual([
+        Option.some(locked.overrides["vite"]),
+        Option.some(locked.overrides["other>vite"]),
+      ]);
+    }),
+  );
 
   // The words, as no run of a CLI here shows them: rk's tests reach only the Repo it can't place.
   it.effect("refuses a Repo on one the CLI doesn't support, naming it and those it does", () =>

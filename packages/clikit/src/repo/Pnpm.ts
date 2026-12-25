@@ -106,10 +106,11 @@ const CATALOG = "catalog:";
 
 /**
  * The specifier an override comes to, such as `8.1.0`: its own, or what the
- * catalog or the root's dependency it names has. None when that has no such
- * entry, which pnpm refuses to install.
+ * catalog or the root's dependency it names has.
  *
  * **Details**
+ *
+ * It is none when what it names has no such entry, which pnpm refuses to install.
  *
  * `catalog:tooling` is what the `tooling` catalog lists for the package
  * overridden, and `catalog:` what the default one does. `$effect` is what the

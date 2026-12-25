@@ -43,8 +43,11 @@ describe("PackageJson", () => {
     { exports: { ".": { types: "./index.d.ts", default: "./index.js" }, "./internal/*": null } },
     { exports: null },
     { imports: { "#src/*": "./src/*.ts" } },
+    { imports: null },
     { license: "MIT" },
     { license: { type: "MIT", url: "https://example.com/license" } },
+    { license: ["MIT", { type: "Apache-2.0" }] },
+    { license: null },
     { publishConfig: { access: "public", exports: { ".": "./dist/index.js" } } },
   ])("reads %j", (fields) =>
     Effect.gen(function* () {
@@ -56,7 +59,7 @@ describe("PackageJson", () => {
   it.effect.each([
     { field: "exports", value: 1 },
     { field: "imports", value: "./src/index.ts" },
-    { field: "license", value: ["MIT"] },
+    { field: "license", value: 1 },
     { field: "publishConfig", value: "public" },
   ])("refuses $field of the wrong shape, naming the file and the field", ({ field, value }) =>
     Effect.gen(function* () {

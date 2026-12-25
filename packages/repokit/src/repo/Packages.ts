@@ -130,7 +130,9 @@ export const fullName = (options: {
  * The names a member's `bin` runs as, or its path for a lone file in a package
  * with no name, which npm gives none.
  */
-export const binNames = ({ manifest }: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
+export const binNamesOrPath = ({
+  manifest,
+}: Pick<Members.Member, "manifest">): ReadonlyArray<string> =>
   manifest.name === undefined && typeof manifest.bin === "string"
     ? [manifest.bin]
     : PackageJson.binNames(manifest);

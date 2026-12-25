@@ -1,5 +1,6 @@
 /**
- * What an override comes to. What `Pnpm` reads from a Repo is in `Repo.test.ts`.
+ * What an override comes to. What `Pnpm` reads from a Repo is in `Repo.test.ts`,
+ * which also holds what is here to the real pnpm.
  */
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
@@ -31,12 +32,10 @@ describe("an override", () => {
     expect(resolved("$core", { devDependencies: { core: "2.0.0" } })).toEqual(Option.some("2.0.0"));
   });
 
-  // As pnpm 12 resolved it: `$core` gives `catalog:`, read for the package overridden.
   it("that names a dependency from a catalog comes to the entry of the package overridden", () => {
     expect(resolved("$core", { dependencies: { core: "catalog:" } })).toEqual(Option.some("8.0.0"));
   });
 
-  // The order pnpm 12 has, which differs from the order it lists the fields in.
   it("that names a dependency in several fields goes by optional, then runtime, then dev", () => {
     const root = {
       optionalDependencies: { core: "1.0.0" },

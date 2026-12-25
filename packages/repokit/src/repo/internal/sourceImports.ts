@@ -19,8 +19,8 @@ export const SOURCE_TARGET = "./src/*.ts";
  *
  * @internal
  */
-export const hasSourceImports = ({ imports = {} }: PackageJson.PackageJson) =>
-  SOURCE_PATTERN in imports;
+export const hasSourceImports = ({ imports }: PackageJson.PackageJson) =>
+  SOURCE_PATTERN in (imports ?? {});
 
 /**
  * A manifest with `#src/*` in its `imports`, keeping every other key where it

@@ -71,17 +71,16 @@ export const PackageJson = Schema.Struct({
   bin: Schema.optionalKey(
     Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
   ),
-  /**
-   * What other packages can import: one target, a list of them to try in order,
-   * or an object by subpath or by condition. `null` is the same as none.
-   */
+  /** What other packages can import: a target, a list to try in order, or an object by subpath or condition. */
   exports: Schema.optionalKey(
     Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json), Schema.Null]),
   ),
   /** What the package's own files can import by a name that starts with `#`. */
-  imports: Schema.optionalKey(Schema.JsonObject),
-  /** The license, as an SPDX expression; old packages give an object with its `type` and `url`. */
-  license: Schema.optionalKey(Schema.Union([Schema.String, Schema.JsonObject])),
+  imports: Schema.JsonObject.pipe(Schema.NullOr, Schema.optionalKey),
+  /** The license, as an SPDX expression, or as old packages give it: an object with its `type`, or a list. */
+  license: Schema.optionalKey(
+    Schema.Union([Schema.String, Schema.JsonObject, Schema.Array(Schema.Json), Schema.Null]),
+  ),
   /** What publishing uses in place of the package manager's settings, and of some fields here. */
   publishConfig: Schema.optionalKey(Schema.JsonObject),
   /** Each script's command, by its name. */
