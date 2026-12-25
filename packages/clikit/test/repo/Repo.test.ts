@@ -334,7 +334,8 @@ layer(NodeServices.layer)("Toolchain", (it) => {
         expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
         yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
         const { exec } = yield* managerAt(root, Pnpm.packageManager);
-        expect(yield* exec(["node", "--print", "1"])).toEqual({ output: "1\n", exitCode: 0 });
+        const tool = ["node", "--eval", "console.log('ran')"] as const;
+        expect(yield* exec(tool)).toEqual({ output: "ran\n", exitCode: 0 });
         expect(yield* fs.exists(`${root}/node_modules/b`)).toBe(false);
       }),
     );
