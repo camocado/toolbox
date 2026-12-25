@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import type * as Findings from "@camocado/clikit/Findings";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as RepoError from "./RepoError.ts";
 import type * as TsCompiler from "./TsCompiler.ts";
@@ -27,6 +28,22 @@ export interface CompilerError {
   /** The compiler's message, continuation lines included. */
   readonly message: string;
 }
+
+/**
+ * An error as a check reports it: where it is, and the compiler's code and
+ * message. How it is fixed is the check's to say.
+ */
+export const asFinding = (options: {
+  readonly error: CompilerError;
+  readonly fix: Findings.Reported["fix"];
+}): Findings.Reported => {
+  const { path, line, column, code, message } = options.error;
+  return {
+    location: `${path}:${line}:${column}`,
+    problem: `${code} ${message}`,
+    fix: options.fix,
+  };
+};
 
 const located = /^(.+)\((\d+),(\d+)\): error (TS\d+): (.*)$/;
 const unlocated = /^error (TS\d+): (.*)$/;

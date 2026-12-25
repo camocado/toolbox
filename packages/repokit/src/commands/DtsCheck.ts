@@ -8,7 +8,7 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
-import type * as CompilerRun from "../repo/CompilerRun.ts";
+import * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Declarations from "../repo/Declarations.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
@@ -64,14 +64,6 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
   const { packages, unbuilt, failures, stopped } = yield* Declarations.check({
     compiler: [tsCompiler],
   });
-  const errorAt = (
-    { path, line, column, code, message }: CompilerRun.CompilerError,
-    fix: Findings.Reported["fix"],
-  ): Findings.Reported => ({
-    location: `${path}:${line}:${column}`,
-    problem: `${code} ${message}`,
-    fix,
-  });
   yield* Findings.reportAll([
     ...unbuilt.map((location) => ({
       location,
@@ -79,19 +71,22 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
       fix: Findings.manual("build the package, then check again"),
     })),
     ...stopped.map((error) =>
-      errorAt(error, Findings.manual("the compiler checks nothing until this is fixed")),
+      CompilerRun.asFinding({
+        error,
+        fix: Findings.manual("the compiler checks nothing until this is fixed"),
+      }),
     ),
-    ...failures.map((failure) =>
-      errorAt(
-        failure,
-        Option.match(Declarations.leftOut(failure), {
+    ...failures.map((error) =>
+      CompilerRun.asFinding({
+        error,
+        fix: Option.match(Declarations.leftOut(error), {
           onNone: () => Findings.unknown,
           onSome: (name) =>
             Findings.manual(
               `likely because ${name} is marked @internal, so the build left it out: make ${name} public, or keep it out of the public declaration, then build again`,
             ),
         }),
-      ),
+      }),
     ),
   ]);
   const checked = packages.reduce((sum, one) => sum + one.declarations, 0);

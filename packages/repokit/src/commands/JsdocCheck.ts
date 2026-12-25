@@ -10,6 +10,7 @@ import * as Command from "effect/cli/Command";
 import * as Check from "@camocado/clikit/Check";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Output from "@camocado/clikit/Output";
+import * as CompilerRun from "../repo/CompilerRun.ts";
 import * as Examples from "../repo/Examples.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import * as Settings from "../repo/Settings.ts";
@@ -71,11 +72,7 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
     compiler: Option.getOrElse(given, () => TsCompiler.command(settings)),
   });
   yield* Findings.reportAll(
-    failures.map(({ path, line, column, code, message }) => ({
-      location: `${path}:${line}:${column}`,
-      problem: `${code} ${message}`,
-      fix: Findings.unknown,
-    })),
+    failures.map((error) => CompilerRun.asFinding({ error, fix: Findings.unknown })),
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);
   return JsdocCheckResult.make({ checked, packages });
