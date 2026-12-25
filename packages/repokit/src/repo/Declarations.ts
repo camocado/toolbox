@@ -104,7 +104,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
       (member) => !Packages.isPrivate(member) && Packages.kindOf(member) === "library",
     ),
     Effect.fnUntraced(function* (member) {
-      const dist = path.join(member.dir, "dist");
+      const dist = path.join(member.dir.absolute, "dist");
       const found = (yield* fs.exists(dist))
         ? yield* SourceFiles.filesIn({
             dir: dist,
@@ -119,8 +119,8 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
   const built = libraries.filter(({ files }) => files.length > 0);
   const checked = {
     packages: built.map(({ member, files }) => ({
-      packageName: member.manifest.name ?? path.relative(repo.root, member.dir),
-      packagePath: member.dir,
+      packageName: member.manifest.name ?? path.relative(repo.root, member.dir.absolute),
+      packagePath: member.dir.absolute,
       declarations: files.length,
     })),
     unbuilt: libraries
@@ -133,7 +133,7 @@ export const check = Effect.fn("Declarations.check")(function* (options: {
   // A Library may use Node's types without saying so, as its consumers have them. A package can
   // have them itself, where the root doesn't.
   const typeRoots = yield* Effect.filter(
-    [repo.root, ...built.map(({ member }) => member.dir)].map((dir) =>
+    [repo.root, ...built.map(({ member }) => member.dir.absolute)].map((dir) =>
       path.join(dir, "node_modules", "@types"),
     ),
     (typeRoot) => fs.exists(path.join(typeRoot, "node")),

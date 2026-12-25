@@ -3,12 +3,10 @@
  */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Draft from "@camocado/clikit/Draft";
 import * as DryRun from "@camocado/clikit/DryRun";
-import * as BuildConfig from "../repo/internal/buildConfig.ts";
 import * as CliBuild from "../repo/internal/cliBuild.ts";
 import * as Members from "../repo/Members.ts";
 import * as Model from "../repo/Model.ts";
@@ -53,13 +51,13 @@ const text = (result: AddResult) =>
  */
 const howToRun = Effect.fnUntraced(function* (result: AddResult) {
   const { style, tag } = yield* PlanOutput.show;
-  const { root } = yield* Members.Members;
-  const path = yield* Path.Path;
-  const folder = BuildConfig.toPosix({ path, relative: path.relative(root, result.packagePath) });
+  const { dirOf } = yield* Members.Members;
+  // From its path alone: after a dry run, there is no package to read.
+  const dir = dirOf(result.packagePath);
   const command = Packages.splitName(result.packageName).unscoped;
   const file = result.visibility === "public" ? CliBuild.STUB : CliBuild.ENTRY;
   const byName = style.code(`vp exec ${command} --help`);
-  const toRun = result.linked ? byName : style.code(`node ${folder}/${file} --help`);
+  const toRun = result.linked ? byName : style.code(`node ${dir.relative}/${file} --help`);
   const built = result.visibility === "public" ? `${style.code("vpr build")}, then ` : "";
   const next = tag("next", "info");
   return [
@@ -97,7 +95,7 @@ export const add = Command.make(
     name: Options.nameArgument,
     kind: Questions.kindFlag,
     visibility: Questions.visibilityFlag,
-    folder: Questions.folderFlag,
+    dir: Questions.dirFlag,
     link: Questions.linkFlag,
     dryRun: DryRun.flag,
     install: Options.installFlag,
@@ -115,7 +113,7 @@ export const add = Command.make(
       if (Option.isNone(options.visibility) && visibility === "public") {
         yield* Compiler.requireInstalled;
       }
-      const folder = yield* Questions.chooseFolder(options.folder);
+      const dir = yield* Questions.chooseDir(options.dir);
       const name = yield* Questions.choosePackageName({ provided: options.name, visibility });
       const link =
         kind === "cli" &&
@@ -123,7 +121,7 @@ export const add = Command.make(
       const templates = yield* Templates.Templates;
       const starter = yield* templates.starter(kind);
       const plan = yield* PlanTools.queueAfter(
-        Plan.create({ kind, starter, folder, name, visibility, link }),
+        Plan.create({ kind, starter, dir, name, visibility, link }),
         { install: options.install, relinks: PlanTools.always },
       );
       const outcome = yield* (yield* Draft.Draft).commit;
@@ -159,7 +157,7 @@ export const add = Command.make(
       description: "Add a CLI that runs from its source, installed in the repo as widget",
     },
     {
-      args: "@repo/widget --kind library --visibility private --folder packages/tooling",
+      args: "@repo/widget --kind library --visibility private --dir packages/tooling",
       description: `Choose the folder, when Workspace patterns reach several under ${Workspaces.WHERE}`,
     },
     {

@@ -3,10 +3,9 @@
  * shown with its path beside it, so two packages in folders of one name stay apart.
  */
 import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Ask from "@camocado/clikit/Ask";
-import * as Members from "../../repo/Members.ts";
+import type * as Members from "../../repo/Members.ts";
 import * as Model from "../../repo/Model.ts";
 import * as RepoError from "../../repo/RepoError.ts";
 import * as Workspaces from "../../repo/Workspaces.ts";
@@ -19,15 +18,13 @@ import * as Workspaces from "../../repo/Workspaces.ts";
 export const asChoices = Effect.fnUntraced(function* <E, R>(
   listed: Effect.Effect<ReadonlyArray<Model.ListedPackage>, E, R>,
 ) {
-  const path = yield* Path.Path;
-  const { root } = yield* Members.Members;
   return (yield* listed).map((one) => {
-    const description = Model.describeListed({ path, root, listed: one });
+    const description = Model.describeListed(one);
     return {
       title: one.packageName,
       value: one.packageName,
       ...(description === undefined ? {} : { description }),
-      listedAs: Model.showListed({ path, root, listed: one }),
+      listedAs: Model.showListed(one),
     } satisfies Ask.Choice<string>;
   });
 });

@@ -93,3 +93,11 @@ export * as TsConfig from "./TsConfig.ts";
  * @since 1.0.0
  */
 export * as VitePlus from "./VitePlus.ts";
+
+/**
+ * What a Workspace pattern excludes, which folders it matches, and where a new
+ * package can go.
+ *
+ * @since 1.0.0
+ */
+export * as WorkspacePattern from "./WorkspacePattern.ts";

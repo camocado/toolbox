@@ -12,6 +12,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as Findings from "@camocado/clikit/Findings";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Packlist from "@camocado/clikit/repo/Packlist";
+import type * as Repo from "@camocado/clikit/repo/Repo";
 import * as BuildConfig from "./internal/buildConfig.ts";
 import * as Markdown from "./internal/markdown.ts";
 import * as Paths from "./internal/paths.ts";
@@ -29,8 +30,8 @@ export interface Checked {
 
 /** A public package, by what it ships. */
 interface Package {
-  /** Its folder, absolute. */
-  readonly dir: string;
+  /** Where it is. */
+  readonly dir: Repo.Dir;
   /** Whether it ships `target`, absolute and in `dir`: a folder ships when a file in it does. */
   readonly ships: (target: string) => boolean;
 }
@@ -44,27 +45,29 @@ interface Package {
 const shipping = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
   const repo = yield* Packages.current;
   const { path } = repo;
-  const nearestFirst = Packages.managed(repo).among.toSorted((a, b) => b.dir.length - a.dir.length);
+  const nearestFirst = Packages.managed(repo).among.toSorted(
+    (a, b) => b.dir.absolute.length - a.dir.absolute.length,
+  );
   const packages = nearestFirst.map((member) => {
     const { dir } = member;
     const packlist = Packlist.fromManifest(member.manifest);
     const packs = (file: string) =>
-      packlist.includes(BuildConfig.toPosix({ path, relative: path.relative(dir, file) }));
+      packlist.includes(BuildConfig.toPosix({ path, relative: path.relative(dir.absolute, file) }));
     const shipped = files.filter(
-      (file) => Paths.isWithin({ path, target: file, folder: dir }) && packs(file),
+      (file) => Paths.isWithin({ path, target: file, folder: dir.absolute }) && packs(file),
     );
     return {
       dir,
       isPrivate: Packages.isPrivate(member),
       ships: (target: string) =>
-        target === dir ||
+        target === dir.absolute ||
         packs(target) ||
         shipped.some((file) => Paths.isWithin({ path, target: file, folder: target })),
     };
   });
   return (file: string): Option.Option<Package> =>
     Array.findFirst(packages, ({ dir }) =>
-      Paths.isWithin({ path, target: file, folder: dir }),
+      Paths.isWithin({ path, target: file, folder: dir.absolute }),
     ).pipe(Option.filter(({ isPrivate, ships }) => !isPrivate && ships(file)));
 });
 
@@ -97,7 +100,7 @@ const checkPaths = Effect.fnUntraced(function* (options: {
           fix: Findings.manual("point it at a file that exists, or remove it"),
         });
       } else if (
-        Option.exists(shipped, ({ dir }) => !Paths.isWithin({ path, target, folder: dir }))
+        Option.exists(shipped, ({ dir }) => !Paths.isWithin({ path, target, folder: dir.absolute }))
       ) {
         yield* findings.report({
           location,

@@ -12,6 +12,7 @@ import * as Settings from "../../../repo/Settings.ts";
 import * as Workspaces from "../../../repo/Workspaces.ts";
 import * as Ask from "@camocado/clikit/Ask";
 import * as Style from "@camocado/clikit/Style";
+import * as WorkspacePattern from "@camocado/clikit/repo/WorkspacePattern";
 import * as Options from "../options.ts";
 
 /** Decodes a new package's name, refusing a scope other than the one `visibility` gives it. */
@@ -172,7 +173,7 @@ export const chooseLink = Effect.fnUntraced(function* (options: {
 });
 
 /** @internal */
-export const folderFlag = Flag.String("folder").pipe(
+export const dirFlag = Flag.String("dir").pipe(
   Flag.withDescription(
     `Folder to create it in, from the repo's root, one under ${Workspaces.WHERE} a Workspace pattern reaches (prompts when there are several)`,
   ),
@@ -183,27 +184,27 @@ export const folderFlag = Flag.String("folder").pipe(
 /**
  * The folder a new package goes in, from the root: the one given, or the only
  * one under `packages/` the Workspace patterns reach, or else one picked from
- * them. Fails with `RepoError.UnmanagedFolder` for one they don't reach.
+ * them. Fails with `RepoError.UnmanagedDir` for one they don't reach.
  *
  * @internal
  */
-export const chooseFolder = Effect.fnUntraced(function* (provided: Option.Option<string>) {
-  const folders = yield* Workspaces.newPackageFolders;
-  const [only, ...others] = folders;
+export const chooseDir = Effect.fnUntraced(function* (provided: Option.Option<string>) {
+  const dirs = yield* Workspaces.newPackageDirs;
+  const [only, ...others] = dirs;
   if (Option.isSome(provided) && only !== undefined) {
-    const folder = Workspaces.trimmed(provided.value);
-    return folders.includes(folder)
-      ? folder
-      : yield* RepoError.UnmanagedFolder.make({ folder: provided.value, available: folders });
+    const dir = WorkspacePattern.trimmed(provided.value);
+    return dirs.includes(dir)
+      ? dir
+      : yield* RepoError.UnmanagedDir.make({ dir: provided.value, available: dirs });
   }
   if (only !== undefined && others.length === 0) {
     return only;
   }
   return yield* Ask.Select({
     provided: Option.none(),
-    param: folderFlag,
+    param: dirFlag,
     message: "Which folder?",
-    choices: Effect.succeed(folders),
+    choices: Effect.succeed(dirs),
     what: `folder for a new package in ${Workspaces.WHERE}`,
   });
 });

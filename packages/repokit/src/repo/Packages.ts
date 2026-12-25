@@ -43,10 +43,8 @@ export const everywhere = ({ members }: Pick<Current, "members">): ReadonlyArray
  * The packages a command may change, those under `packages/`, and how an
  * error says where they are: never the root itself.
  */
-export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
-  among: everywhere(repo).filter(({ dir }) =>
-    Workspaces.isUnderManaged({ root: repo.root, dir, path: repo.path }),
-  ),
+export const managed = (repo: Pick<Current, "members">) => ({
+  among: everywhere(repo).filter(({ dir }) => Workspaces.isUnderManaged(dir.relative)),
   where: Workspaces.WHERE,
 });
 
@@ -54,21 +52,15 @@ export const managed = (repo: Pick<Current, "members" | "root" | "path">) => ({
  * Whether a member is an app, a package under `apps/`: it is deployed, and
  * nothing may depend on it.
  */
-export const isApp = (
-  options: Pick<Current, "root" | "path"> & { readonly member: Members.Member },
-) =>
-  options.member.kind === "package" &&
-  Workspaces.isUnderApps({ root: options.root, dir: options.member.dir, path: options.path });
+export const isApp = ({ kind, dir }: Members.Member) =>
+  kind === "package" && Workspaces.isUnderApps(dir.relative);
 
 /**
  * The packages whose dependencies a command may change, the managed ones and
  * the apps, and how an error says where they are.
  */
-export const dependencyTargets = (repo: Pick<Current, "members" | "root" | "path">) => ({
-  among: [
-    ...managed(repo).among,
-    ...everywhere(repo).filter((member) => isApp({ ...repo, member })),
-  ],
+export const dependencyTargets = (repo: Pick<Current, "members">) => ({
+  among: [...managed(repo).among, ...everywhere(repo).filter(isApp)],
   where: Workspaces.WHERE_WITH_APPS,
 });
 
@@ -78,7 +70,7 @@ export const dependencyTargets = (repo: Pick<Current, "members" | "root" | "path
 export const manifestPath = (options: {
   readonly path: Path.Path;
   readonly member: Members.Member;
-}) => options.path.join(options.member.dir, "package.json");
+}) => options.path.join(options.member.dir.absolute, "package.json");
 
 /**
  * Checks whether a member's manifest marks it `private`.
@@ -109,16 +101,13 @@ export const kindOf = ({ json }: Pick<Members.Member, "json">): Kind => {
 };
 
 /** Whether a member is published to npm: never an app, even one not yet marked private. */
-export const isPublic = (
-  options: Pick<Current, "root" | "path"> & { readonly member: Members.Member },
-) => !isPrivate(options.member) && !isApp(options);
+export const isPublic = (member: Members.Member) => !isPrivate(member) && !isApp(member);
 
 /**
  * Whether a member is a public CLI, whose bundle holds every package it
  * depends on, private ones included.
  */
-export const isPublicCli = (options: Parameters<typeof isPublic>[0]) =>
-  isPublic(options) && kindOf(options.member) === "cli";
+export const isPublicCli = (member: Members.Member) => isPublic(member) && kindOf(member) === "cli";
 
 /**
  * The entries of a member's `exports` beside `./package.json`, blocked ones
@@ -232,7 +221,7 @@ const packagesIn = Effect.fnUntraced(function* (options: {
   const repo = yield* current;
   return among(repo)
     .flatMap((member) => {
-      const one = listed({ path: repo.path, member });
+      const one = listed(member);
       if (one === undefined) return [];
       return [visibilityOf === undefined ? one : { ...one, visibility: visibilityOf(member) }];
     })
@@ -262,26 +251,11 @@ export const managedPackages = packagesIn({
 export const targetPackages = packagesIn({ among: (repo) => dependencyTargets(repo).among });
 
 /**
- * A package found by its `package.json` name, with its folder.
- */
-export interface Found {
-  /** The package found. */
-  readonly member: Members.Member;
-  /** Its directory's name. */
-  readonly folder: string;
-}
-
-/**
  * A member as a person picks it, by its `package.json` name; none for a
  * member without one, which can't be named.
  */
-export const listed = (options: {
-  readonly path: Path.Path;
-  readonly member: Members.Member;
-}): Model.ListedPackage | undefined =>
-  options.member.manifest.name === undefined
-    ? undefined
-    : { packageName: options.member.manifest.name, packagePath: options.member.dir };
+export const listed = ({ manifest, dir }: Members.Member): Model.ListedPackage | undefined =>
+  manifest.name === undefined ? undefined : { packageName: manifest.name, dir };
 
 /**
  * The package of `among` whose `package.json` name is `input`. Fails with
@@ -289,21 +263,19 @@ export const listed = (options: {
  * folders: a name stays put when a folder moves, and should be unique in the
  * Repo, which `pkg check` reports when it isn't.
  */
-export const find = (
-  options: Pick<Current, "root" | "path"> & {
-    /** The packages to look in. */
-    readonly among: ReadonlyArray<Members.Member>;
-    /** Whether an error suggests a package: every one of `among` when left out. */
-    readonly isAvailable?: (member: Members.Member) => boolean;
-    /** How errors name where `among` are, such as `packages/*`. */
-    readonly where: string;
-    readonly input: string;
-  },
-): Effect.Effect<Found, RepoError.UnknownPackage> => {
-  const { root, path, among, input, isAvailable = () => true } = options;
+export const find = (options: {
+  /** The packages to look in. */
+  readonly among: ReadonlyArray<Members.Member>;
+  /** Whether an error suggests a package: every one of `among` when left out. */
+  readonly isAvailable?: (member: Members.Member) => boolean;
+  /** How errors name where `among` are, such as `packages/*`. */
+  readonly where: string;
+  readonly input: string;
+}): Effect.Effect<Members.Member, RepoError.UnknownPackage> => {
+  const { among, input, isAvailable = () => true } = options;
   const found = among.find(({ manifest }) => manifest.name === input);
   return found !== undefined
-    ? Effect.succeed({ member: found, folder: path.basename(found.dir) })
+    ? Effect.succeed(found)
     : Effect.fail(
         RepoError.UnknownPackage.make({
           packageName: input,
@@ -311,8 +283,8 @@ export const find = (
           available: among
             .filter(isAvailable)
             .flatMap((member) => {
-              const one = listed({ path, member });
-              return one === undefined ? [] : [Model.showListed({ path, root, listed: one })];
+              const one = listed(member);
+              return one === undefined ? [] : [Model.showListed(one)];
             })
             .sort(),
         }),

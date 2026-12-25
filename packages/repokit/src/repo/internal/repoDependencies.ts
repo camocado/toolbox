@@ -44,9 +44,7 @@ export interface Candidate {
 export const isUsable = ({ json }: Members.Member) => "exports" in json || "bin" in json;
 
 /** Whether other packages may depend on a member: one with something to use, and never an app. */
-const canBeDependency = (
-  options: Pick<Packages.Current, "root" | "path"> & { readonly member: Members.Member },
-) => isUsable(options.member) && !Packages.isApp(options);
+const canBeDependency = (member: Members.Member) => isUsable(member) && !Packages.isApp(member);
 
 /**
  * One side of a Repo dependency: `target`, a managed package or an app, or
@@ -62,7 +60,7 @@ const namedOn = (options: Packages.Current & { readonly side: Side }) =>
     : {
         among: Packages.everywhere(options),
         where: "the Repo",
-        isAvailable: (member: Members.Member) => canBeDependency({ ...options, member }),
+        isAvailable: canBeDependency,
       };
 
 /**
@@ -89,11 +87,7 @@ export const find = Effect.fnUntraced(function* (
   options: Packages.Current & { readonly side: Side; readonly name: string },
 ) {
   const { name } = options;
-  const { member } = yield* Packages.find({
-    ...options,
-    ...namedOn(options),
-    input: name,
-  });
+  const member = yield* Packages.find({ ...namedOn(options), input: name });
   return { member, name } satisfies Candidate;
 });
 
@@ -153,7 +147,7 @@ export const cycleThrough = (options: {
  */
 export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) {
   const findings = yield* Findings.Findings;
-  const graph = buildOrder(repo.members.filter((member) => !Packages.isApp({ ...repo, member })));
+  const graph = buildOrder(repo.members.filter((member) => !Packages.isApp(member)));
   for (const cycle of DependencyGraph.shortestCycles(graph)) {
     yield* findings.report({
       location: Packages.manifestPath({ path: repo.path, member: cycle[0] }),
@@ -172,8 +166,8 @@ export const checkCycles = Effect.fnUntraced(function* (repo: Packages.Current) 
  *
  * @internal
  */
-export const defaultFieldOf = (options: Parameters<typeof Packages.isPublicCli>[0]) =>
-  Packages.isPublicCli(options) ? "devDependencies" : "dependencies";
+export const defaultFieldOf = (member: Members.Member) =>
+  Packages.isPublicCli(member) ? "devDependencies" : "dependencies";
 
 /**
  * What `dep add` offers as the dependency of `target` in `field`, or in the
@@ -190,16 +184,15 @@ export const addChoices = Effect.fnUntraced(function* (options: {
 }) {
   const repo = yield* Packages.current;
   const target = yield* find({ ...repo, side: "target", name: options.target });
-  const field = options.field ?? defaultFieldOf({ ...repo, member: target.member });
+  const field = options.field ?? defaultFieldOf(target.member);
   const listed = target.member.manifest[field] ?? {};
   return candidates(repo)
     .filter(
-      ({ member, name }) =>
-        canBeDependency({ ...repo, member }) && name !== target.name && !(name in listed),
+      ({ member, name }) => canBeDependency(member) && name !== target.name && !(name in listed),
     )
     .map(({ member, name }): Model.ListedPackage => ({
       packageName: name,
-      packagePath: member.dir,
+      dir: member.dir,
     }));
 });
 
@@ -216,6 +209,6 @@ export const removeChoices = Effect.fnUntraced(function* (options: { readonly ta
   const packages = candidates(repo);
   return [...new Set(names)].sort().map((name): Model.ListedPackage => ({
     packageName: name,
-    packagePath: packages.find((candidate) => candidate.name === name)?.member.dir,
+    dir: packages.find((candidate) => candidate.name === name)?.member.dir,
   }));
 });

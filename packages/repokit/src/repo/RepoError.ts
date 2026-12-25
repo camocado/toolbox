@@ -140,18 +140,19 @@ export class InsideRepo extends Schema.TaggedError<InsideRepo>(`${TypeId}/Inside
  * A folder given for a new package that isn't one under `packages/` a
  * Workspace pattern puts one in.
  */
-export class UnmanagedFolder extends Schema.TaggedError<UnmanagedFolder>(
-  `${TypeId}/UnmanagedFolder`,
-)("UnmanagedFolder", {
-  /** The folder as it was given. */
-  folder: Schema.String,
-  /** The folders a new package can go in, from the root. */
-  available: Schema.Array(Schema.String),
-}) {
+export class UnmanagedDir extends Schema.TaggedError<UnmanagedDir>(`${TypeId}/UnmanagedDir`)(
+  "UnmanagedDir",
+  {
+    /** The folder as it was given. */
+    dir: Schema.String,
+    /** The folders a new package can go in, from the root. */
+    available: Schema.Array(Schema.String),
+  },
+) {
   readonly [TypeId] = TypeId;
 
   override get message() {
-    return `${this.folder} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
+    return `${this.dir} is not a folder a new package can go in: one under packages/ that a Workspace pattern reaches whatever the package's name. Available: ${this.available.join(", ")}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

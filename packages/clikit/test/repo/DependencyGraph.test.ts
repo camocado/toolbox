@@ -7,7 +7,7 @@ import type * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Repo from "@camocado/clikit/repo/Repo";
 
 const pkg = (name: string, manifest: PackageJson.PackageJson = {}): Repo.Package => ({
-  dir: `/repo/packages/${name}`,
+  dir: { absolute: `/repo/packages/${name}`, relative: `packages/${name}` },
   patterns: ["packages/*"],
   json: {},
   manifest: { name, ...manifest },

@@ -3,8 +3,8 @@
  * an area's name and purpose, and decoding them from what was typed.
  */
 import * as Effect from "effect/Effect";
-import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type * as Repo from "@camocado/clikit/repo/Repo";
 import * as RepoError from "./RepoError.ts";
 import * as Settings from "./Settings.ts";
 
@@ -207,46 +207,22 @@ export type NewKind = typeof NewKind.Type;
 export interface ListedPackage {
   /** What naming it gives back: its `package.json` name, or its folder without one. */
   readonly packageName: string;
-  /** Its directory, absolute; none for a dependency on a name no package has. */
-  readonly packagePath: string | undefined;
+  /** Where it is; none for a dependency on a name no package has. */
+  readonly dir: Repo.Dir | undefined;
   /** Whether it is public, for a command whose choice turns on it. */
   readonly visibility?: Visibility;
 }
 
-/** A listed package, and what its path is shown from. */
-interface ShowOptions {
-  /** The platform's path service. */
-  readonly path: Pick<Path.Path, "relative" | "sep">;
-  /** The Repo's root, absolute. */
-  readonly root: string;
-  /** The package to show. */
-  readonly listed: ListedPackage;
-}
-
-/** Where `listed` is, from the root; none when no package has its name. */
-const relativePath = ({ path, root, listed }: ShowOptions) =>
-  listed.packagePath === undefined
-    ? undefined
-    : path.relative(root, listed.packagePath).split(path.sep).join("/");
+/**
+ * What a prompt shows beside a package's name: its visibility when it gives
+ * one, then its path from the root. None when no package has the name.
+ */
+export const describeListed = ({ dir, visibility }: ListedPackage) =>
+  dir === undefined || visibility === undefined ? dir?.relative : `${visibility}, ${dir.relative}`;
 
 /**
- * What a prompt shows beside a package's name: its visibility when `listed`
- * gives it, then its path from the root. None when no package has the name.
+ * A package as errors show it: `<name> (<path from the root>)`, or its name alone when no
+ * package has it.
  */
-export const describeListed = (options: ShowOptions) => {
-  const relative = relativePath(options);
-  const { visibility } = options.listed;
-  return relative === undefined || visibility === undefined
-    ? relative
-    : `${visibility}, ${relative}`;
-};
-
-/**
- * A package as errors show it: `<name> (<path from the root>)`, or its name
- * alone when no package has it.
- */
-export const showListed = (options: ShowOptions) => {
-  const { packageName } = options.listed;
-  const relative = relativePath(options);
-  return relative === undefined ? packageName : `${packageName} (${relative})`;
-};
+export const showListed = ({ packageName, dir }: ListedPackage) =>
+  dir === undefined ? packageName : `${packageName} (${dir.relative})`;

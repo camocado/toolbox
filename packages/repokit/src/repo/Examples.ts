@@ -119,7 +119,7 @@ export const check = Effect.fn("Examples.check")(function* (options: {
   const checked = yield* Effect.forEach(
     members,
     (member) =>
-      Effect.map(checkPackage({ root, dir: member.dir, compiler }), (result) => ({
+      Effect.map(checkPackage({ root, dir: member.dir.absolute, compiler }), (result) => ({
         member,
         ...result,
       })),
@@ -128,8 +128,8 @@ export const check = Effect.fn("Examples.check")(function* (options: {
   const withExamples = checked.filter((one) => one.examples > 0);
   return {
     packages: withExamples.map(({ member, examples }) => ({
-      packageName: member.manifest.name ?? path.relative(root, member.dir),
-      packagePath: member.dir,
+      packageName: member.manifest.name ?? path.relative(root, member.dir.absolute),
+      packagePath: member.dir.absolute,
       examples,
     })),
     failures: withExamples
