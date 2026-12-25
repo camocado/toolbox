@@ -60,7 +60,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: JsdocCheckResult)
 export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   compiler: ReadonlyArray<string> = [],
 ) {
-  const findings = yield* Findings.Findings;
   const settings = yield* Settings.Current;
   const given = Array.isReadonlyArrayNonEmpty(compiler) ? Option.some(compiler) : Option.none();
   if (Option.isNone(given)) {
@@ -71,15 +70,12 @@ export const checkExamples = Effect.fn("JsdocCheck.checkExamples")(function* (
   const { packages, failures } = yield* Examples.check({
     compiler: Option.getOrElse(given, () => TsCompiler.command(settings)),
   });
-  yield* Effect.forEach(
-    failures,
-    ({ path, line, column, code, message }) =>
-      findings.report({
-        location: `${path}:${line}:${column}`,
-        problem: `${code} ${message}`,
-        fix: Findings.unknown,
-      }),
-    { concurrency: 1, discard: true },
+  yield* Findings.reportAll(
+    failures.map(({ path, line, column, code, message }) => ({
+      location: `${path}:${line}:${column}`,
+      problem: `${code} ${message}`,
+      fix: Findings.unknown,
+    })),
   );
   const checked = packages.reduce((sum, one) => sum + one.examples, 0);
   return JsdocCheckResult.make({ checked, packages });

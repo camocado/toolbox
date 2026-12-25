@@ -18,7 +18,6 @@ import * as TsCompiler from "../../repo/TsCompiler.ts";
  */
 export const report = Effect.fnUntraced(function* (tools: ReadonlyArray<TsCompiler.Tool>) {
   const { root } = yield* Members.Members;
-  const findings = yield* Findings.Findings;
   const packageManager = yield* PackageManager.PackageManager;
   const settings = yield* Settings.Current;
   const missing = yield* Effect.filter(tools, ({ bin }) =>
@@ -27,15 +26,12 @@ export const report = Effect.fnUntraced(function* (tools: ReadonlyArray<TsCompil
   if (missing.length === 0) return false;
   const cli = yield* Ask.CommandTree;
   const location = yield* SettingsFile.pathIn(root);
-  yield* Effect.forEach(
-    missing,
-    (tool) =>
-      findings.report({
-        location,
-        problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
-        fix: Findings.manual(TsCompiler.fix({ cli: cli.name, tool })),
-      }),
-    { concurrency: 1, discard: true },
+  yield* Findings.reportAll(
+    missing.map((tool) => ({
+      location,
+      problem: `"${tool.setting}": ${JSON.stringify(settings[tool.setting])} runs ${tool.bin}, which isn't in node_modules/.bin`,
+      fix: Findings.manual(TsCompiler.fix({ cli: cli.name, tool })),
+    })),
   );
   return true;
 });

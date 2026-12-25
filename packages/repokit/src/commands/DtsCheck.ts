@@ -57,7 +57,6 @@ export const text = Effect.fnUntraced(function* ({ packages }: DtsCheckResult) {
  * nothing.
  */
 export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(function* () {
-  const findings = yield* Findings.Findings;
   const { tsCompiler } = yield* Settings.Current;
   if (yield* MissingTools.report([TsCompiler.compiler(tsCompiler)])) {
     return DtsCheckResult.make({ checked: 0, packages: [] });
@@ -65,35 +64,25 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
   const { packages, unbuilt, failures, stopped } = yield* Declarations.check({
     compiler: [tsCompiler],
   });
-  yield* Effect.forEach(
-    unbuilt,
-    (location) =>
-      findings.report({
-        location,
-        problem: "has no declarations in dist/ to check",
-        fix: Findings.manual("build the package, then check again"),
-      }),
-    { concurrency: 1, discard: true },
-  );
-  const reportError = (
+  const errorAt = (
     { path, line, column, code, message }: CompilerRun.CompilerError,
-    fix: ReturnType<typeof Findings.manual> | typeof Findings.unknown,
-  ) =>
-    findings.report({
-      location: `${path}:${line}:${column}`,
-      problem: `${code} ${message}`,
-      fix,
-    });
-  yield* Effect.forEach(
-    stopped,
-    (error) =>
-      reportError(error, Findings.manual("the compiler checks nothing until this is fixed")),
-    { concurrency: 1, discard: true },
-  );
-  yield* Effect.forEach(
-    failures,
-    (failure) =>
-      reportError(
+    fix: Findings.Reported["fix"],
+  ): Findings.Reported => ({
+    location: `${path}:${line}:${column}`,
+    problem: `${code} ${message}`,
+    fix,
+  });
+  yield* Findings.reportAll([
+    ...unbuilt.map((location) => ({
+      location,
+      problem: "has no declarations in dist/ to check",
+      fix: Findings.manual("build the package, then check again"),
+    })),
+    ...stopped.map((error) =>
+      errorAt(error, Findings.manual("the compiler checks nothing until this is fixed")),
+    ),
+    ...failures.map((failure) =>
+      errorAt(
         failure,
         Option.match(Declarations.leftOut(failure), {
           onNone: () => Findings.unknown,
@@ -103,8 +92,8 @@ export const checkDeclarations = Effect.fn("DtsCheck.checkDeclarations")(functio
             ),
         }),
       ),
-    { concurrency: 1, discard: true },
-  );
+    ),
+  ]);
   const checked = packages.reduce((sum, one) => sum + one.declarations, 0);
   return DtsCheckResult.make({ checked, packages });
 });

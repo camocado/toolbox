@@ -1,8 +1,8 @@
 /**
- * The planners below `rk`, for what a run of it can't show cheaply: a rule's
- * table of Repos, layouts a command test would need a Repo built for each,
- * paths under Windows, key order, a generated file's text, and the steps of
- * one run sharing a Draft. A behaviour `rk` shows is tested in
+ * The planners and the package rules below `rk`, for what a run of it can't
+ * show cheaply: a rule's table of Repos, layouts a command test would need a
+ * Repo built for each, paths under Windows, key order, a generated file's text,
+ * and the steps of one run sharing a Draft. A behaviour `rk` shows is tested in
  * `commands.test.ts`, with the words a person reads; here an error is checked
  * by its tag, and a Finding by its value.
  */
@@ -19,6 +19,7 @@ import * as Findings from "@camocado/clikit/Findings";
 import * as TestRepo from "./utils/testRepo.ts";
 import { SETTINGS } from "./utils/testSettings.ts";
 import type * as Model from "#src/repo/Model";
+import * as PackageRules from "#src/repo/PackageRules";
 import * as Plan from "#src/repo/Plan";
 import * as Settings from "#src/repo/Settings";
 import type * as Starters from "#src/repo/Starters";
@@ -125,7 +126,7 @@ interface Written {
 const check = (repo: RepoFiles, settings = SETTINGS) =>
   Effect.gen(function* () {
     const findings = yield* Findings.make;
-    yield* Plan.check().pipe(Effect.provideService(Findings.Findings, findings));
+    yield* PackageRules.check().pipe(Effect.provideService(Findings.Findings, findings));
     const { changes, contents } = yield* commit;
     const writes = changes.map((change): Written => {
       if (change._tag !== "Create" && change._tag !== "Update") {
@@ -156,7 +157,7 @@ const editedManifest = (repo: RepoFiles, dir: string) => {
 /** What a package that can be a dependency exports. */
 const EXPORTS = { ".": "./src/index.ts" };
 
-describe("Plan.check", () => {
+describe("PackageRules.check", () => {
   it("reports nothing about a dependency on a package with neither exports nor bin", () => {
     const repo = repoOf({
       "packages/a/package.json": {
@@ -177,7 +178,7 @@ describe("Plan.check", () => {
       "packages/tooling/b/package.json": { name: "@repo/b", private: true },
       "apps/web/package.json": { name: "@repo/web", private: true },
     });
-    const checked = Plan.check().pipe(
+    const checked = PackageRules.check().pipe(
       Effect.provideServiceEffect(Findings.Findings, Findings.make),
       inRepo(repo, SETTINGS),
       Effect.orDie,

@@ -1,6 +1,6 @@
 # Packages
 
-What `pkg check` holds a package to depends on where it is and what kind it is. Every planner ends with the same rules ([PLANNERS.md](./PLANNERS.md)), so a command leaves nothing for a check to fix.
+What `pkg check` holds a package to depends on where it is and what kind it is. The rules are in `repo/PackageRules.ts`. Every planner ends with the same rules ([PLANNERS.md](./PLANNERS.md)), so a command leaves nothing for a check to fix.
 
 ## Where a package is
 

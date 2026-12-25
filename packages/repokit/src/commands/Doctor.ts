@@ -10,7 +10,7 @@ import * as Output from "@camocado/clikit/Output";
 import * as AiDocs from "../repo/AiDocs.ts";
 import * as DisableComments from "../repo/DisableComments.ts";
 import * as MarkdownLinks from "../repo/MarkdownLinks.ts";
-import type * as Plan from "../repo/Plan.ts";
+import type * as PackageRules from "../repo/PackageRules.ts";
 import * as RepoError from "../repo/RepoError.ts";
 import { aiDoc } from "./AiDoc.ts";
 import * as AiDocCheck from "./AiDocCheck.ts";
@@ -44,7 +44,7 @@ export const DoctorResult = Schema.Struct({
 export interface DoctorResult extends Schema.Schema.Type<typeof DoctorResult> {}
 
 /** What each check did and covered, labelled with its command group. Only `pkg check` changes files, so the Draft's lines are its own. */
-const text = Effect.fnUntraced(function* (result: DoctorResult, checked: Plan.Checked) {
+const text = Effect.fnUntraced(function* (result: DoctorResult, checked: PackageRules.Checked) {
   return Check.labelled([
     {
       name: pkg.name,
