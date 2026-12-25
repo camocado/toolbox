@@ -4,7 +4,8 @@
  * A Finding says what is wrong and how it is fixed. A rule that can fix what it
  * finds gives `fix` the fix itself, and the Finding comes from what that
  * changes, so the list and what `--fix` writes can't disagree. One that can't
- * gives `report` a Finding whose fix is `manual` or `unknown`.
+ * gives `report` a Finding whose fix is `manual` or `unknown`. `keepFile` is
+ * the fix for a file whose whole text is known, and `reportAll` reports a list.
  *
  * @since 1.0.0
  */
@@ -14,9 +15,11 @@ import * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
+import type * as Schema from "effect/Schema";
+import * as Draft from "./Draft.ts";
 import { CheckName } from "./internal/checkNames.ts";
 import * as DraftWatch from "./internal/draftWatch.ts";
+import * as FindingSchemas from "./internal/finding.ts";
 import * as JsonEdits from "./internal/jsonEdits.ts";
 import * as JsonText from "./internal/jsonText.ts";
 
@@ -26,20 +29,26 @@ import * as JsonText from "./internal/jsonText.ts";
  * @category schemas
  * @since 1.0.0
  */
-export const Fix = Schema.TaggedUnion({
+export const Fix: Schema.TaggedUnion<{
   /** The command's `--fix` fixes it, as only `Findings.fix` can say. */
-  Automatic: {
-    /** What `--fix` changes, a line each. */
-    lines: Schema.NonEmptyArray(Schema.String),
-  },
+  readonly Automatic: Schema.TaggedStruct<
+    "Automatic",
+    {
+      /** What `--fix` changes, a line each. */
+      readonly lines: Schema.NonEmptyArray<Schema.String>;
+    }
+  >;
   /** A person fixes it, since it needs a decision. */
-  Manual: {
-    /** What to do, such as `delete it, or make the package public`. */
-    advice: Schema.String,
-  },
+  readonly Manual: Schema.TaggedStruct<
+    "Manual",
+    {
+      /** What to do, such as `delete it, or make the package public`. */
+      readonly advice: Schema.String;
+    }
+  >;
   /** The check can't say, such as for an error another tool found. */
-  Unknown: {},
-});
+  readonly Unknown: Schema.TaggedStruct<"Unknown", {}>;
+}> = FindingSchemas.Fix;
 /**
  * How a Finding is fixed.
  *
@@ -70,20 +79,20 @@ export const unknown = Fix.cases.Unknown.make({});
  * @category schemas
  * @since 1.0.0
  */
-export const Finding = Schema.Struct({
+export const Finding: Schema.Struct<{
   /**
    * Where it is, as a person reads it in brackets: a file, a file with its
    * line and column, a package. A path is absolute, and prints relative to
    * `CliKit.Root`.
    */
-  location: Schema.String,
+  readonly location: Schema.String;
   /** Plain text: only what is wrong, since what to do about it is the fix's to say. */
-  problem: Schema.String,
+  readonly problem: Schema.String;
   /** How it is fixed. */
-  fix: Fix,
+  readonly fix: typeof Fix;
   /** The check that found it, in a command that runs several; `Check.named` sets it. */
-  check: Schema.optionalKey(Schema.String),
-});
+  readonly check: Schema.optionalKey<Schema.String>;
+}> = FindingSchemas.Finding;
 /**
  * Something a check found out of place, and how it is fixed.
  *
@@ -158,6 +167,82 @@ export interface Service {
  * @since 1.0.0
  */
 export class Findings extends Context.Service<Findings, Service>()("@camocado/clikit/Findings") {}
+
+/**
+ * Gives each Finding of a list, in its order: `report` for a rule that can find
+ * several things at once, or none.
+ *
+ * **Example** (A rule that finds each file with no owner)
+ *
+ * ```ts
+ * import * as Findings from "@camocado/clikit/Findings"
+ *
+ * declare const unowned: ReadonlyArray<string>
+ *
+ * const rule = Findings.reportAll(
+ *   unowned.map((file) => ({
+ *     location: file,
+ *     problem: "has no owner",
+ *     fix: Findings.manual("name one")
+ *   }))
+ * )
+ * ```
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export const reportAll = Effect.fn("Findings.reportAll")(function* (
+  found: ReadonlyArray<Reported>,
+) {
+  const findings = yield* Findings;
+  yield* Effect.forEach(found, findings.report, { concurrency: 1, discard: true });
+});
+
+/**
+ * Holds the file at `path` to `contents`, as a fix: gives a Finding with
+ * `missing` when nothing is there, one with `different` when its text is
+ * another, and none when it is right.
+ *
+ * **When to use**
+ *
+ * Use for a file whose whole text the check decides, such as a license copied
+ * into each package. For part of one, give `fix` an edit, such as `Json.edit`.
+ *
+ * **Example** (A package's license, as the root has it)
+ *
+ * ```ts
+ * import * as Findings from "@camocado/clikit/Findings"
+ *
+ * declare const rootLicense: string
+ *
+ * const rule = Findings.keepFile({
+ *   path: "/repo/packages/widget/LICENSE",
+ *   contents: rootLicense,
+ *   missing: "has no LICENSE",
+ *   different: "the LICENSE isn't the root's"
+ * })
+ * ```
+ *
+ * @category combinators
+ * @since 1.0.0
+ */
+export const keepFile = Effect.fn("Findings.keepFile")(function* (options: {
+  /** The file, absolute. */
+  readonly path: string;
+  /** All it should hold. */
+  readonly contents: string;
+  /** The problem when nothing is there. */
+  readonly missing: string;
+  /** The problem when it holds something else. */
+  readonly different: string;
+}) {
+  const { path, contents, missing, different } = options;
+  const draft = yield* Draft.Draft;
+  const findings = yield* Findings;
+  const problem = (yield* draft.exists(path)) ? different : missing;
+  // A write of what the file already holds changes nothing, so it gives no Finding.
+  yield* findings.fix(problem, draft.writeFileString(path, contents));
+});
 
 /** Reads the files as the run has left them when it runs. */
 type ReadNow = Effect.Effect<DraftWatch.Reads>;
