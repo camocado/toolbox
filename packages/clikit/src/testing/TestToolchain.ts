@@ -177,9 +177,13 @@ const make = Effect.fnUntraced(function* ({ packages = [], exec = noAnswer }: Op
     packages: Ref.update(timesListed, (count) => count + 1).pipe(
       Effect.andThen(failures.packages.check),
       Effect.as([root, ...packages.map((dir) => path.join(root, dir))]),
+      Effect.withSpan("TestToolchain.packages"),
     ),
-    install: Effect.andThen(record(ToolCall.Install()), failures.install.check),
-    exec: Effect.fnUntraced(function* (tool) {
+    install: record(ToolCall.Install()).pipe(
+      Effect.andThen(failures.install.check),
+      Effect.withSpan("TestToolchain.install"),
+    ),
+    exec: Effect.fn("TestToolchain.exec")(function* (tool) {
       yield* record(ToolCall.Exec({ tool }));
       yield* failures.exec.check;
       return yield* Effect.provideContext(exec(tool), context);
@@ -187,17 +191,22 @@ const make = Effect.fnUntraced(function* ({ packages = [], exec = noAnswer }: Op
   });
   const formatter = Formatter.Formatter.of({
     name: Option.some("vp fmt"),
-    format: (files) => Effect.andThen(record(ToolCall.Format({ files })), failures.format.check),
+    format: Effect.fn("TestToolchain.format")(function* (files) {
+      yield* record(ToolCall.Format({ files }));
+      yield* failures.format.check;
+    }),
   });
   const service = TestToolchain.of({
     ran: Ref.get(ran),
     timesListed: Ref.get(timesListed),
-    failNext: Failure.$match({
-      Packages: ({ error }) => failures.packages.set(error),
-      Install: ({ error }) => failures.install.set(error),
-      Format: ({ error }) => failures.format.set(error),
-      Exec: ({ error }) => failures.exec.set(error),
-    }),
+    failNext: Effect.fn("TestToolchain.failNext")(
+      Failure.$match({
+        Packages: ({ error }) => failures.packages.set(error),
+        Install: ({ error }) => failures.install.set(error),
+        Format: ({ error }) => failures.format.set(error),
+        Exec: ({ error }) => failures.exec.set(error),
+      }),
+    ),
   });
   return Context.make(PackageManager.PackageManager, packageManager).pipe(
     Context.add(Formatter.Formatter, formatter),
@@ -213,20 +222,22 @@ const make = Effect.fnUntraced(function* ({ packages = [], exec = noAnswer }: Op
  *
  * What pnpm reads from the Repo's files is read from them, by the code a CLI
  * runs with: the Workspace patterns, catalogs and overrides in
- * `pnpm-workspace.yaml`, and which tools are installed, by their bins in the
- * root's `node_modules/.bin`. A file the run has changed through the Draft is
- * read as changed.
+ * `pnpm-workspace.yaml`, through the Draft, and which tools are installed, by
+ * their bins in the root's `node_modules/.bin`, from the disk.
  *
- * What takes a process comes from the test. `packages` is what a listing gives,
- * so one a run has just created isn't in it, as with pnpm until it installs.
- * `exec` is what a tool answers. An install and a format do nothing but be
- * recorded, and the formatter's name is `vp fmt`.
+ * What takes a process comes from the test. `packages` is what every listing
+ * gives, so a package a run creates is never in one, though pnpm lists it once
+ * it is on the disk. `exec` is what a tool answers. An install and a format do
+ * nothing but be recorded, and the formatter's name is `vp fmt`.
  *
  * **Gotchas**
  *
  * A CLI that provides `Toolchain.layer` to its own commands runs on that,
  * whatever the test has around it. Take the layer as an argument of the function
  * that makes the root command, and give this one in its place.
+ *
+ * A tool with no answer is a defect, which ends a run of `TestCli` with exit
+ * code 1 and nothing printed: the run's `exit` names the command.
  *
  * **Example** (A Repo in memory, whose tools find nothing wrong)
  *

@@ -62,8 +62,9 @@ const all = Command.make("all", {}, () =>
 
 /**
  * The `all` command, over the Repo at CliKit's Root, whose packages the
- * `PackageManager` in `toolchain` lists. A command that installs or formats
- * takes `PackageManager` or `Formatter` itself, with `Layer.provideMerge` here.
+ * `PackageManager` in `toolchain` lists. A command that installs takes
+ * `PackageManager` itself, with `Layer.provideMerge` here. One that formats takes
+ * `Formatter` too, which `toolchain` then has to give, so it goes in its type.
  */
 export const make = <E, R>(toolchain: Layer.Layer<PackageManager.PackageManager, E, R>) =>
   // On this command alone: the others work outside a Repo too.

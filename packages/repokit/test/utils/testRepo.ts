@@ -196,6 +196,13 @@ const parser = SourceComments.layer.pipe(
   Layer.provide(Layer.succeed(CliKit.Root, fileURLToPath(new URL("../../../..", import.meta.url)))),
 );
 
+/** The folder of each package but the root, given every file by its path from the root. */
+export const packagesIn = (path: Path.Path, files: ReadonlyArray<string>) =>
+  files
+    .filter((file) => path.basename(file) === "package.json")
+    .map((file) => path.dirname(file))
+    .filter((dir) => dir !== ".");
+
 /**
  * The Repo of `files`, on `rk`'s own layer over the Toolchain, and all it stands on: the
  * Draft and Effect's `FileSystem` over the same files, git, and the Toolchain
@@ -217,10 +224,10 @@ export const layer = ({
       path.join(templatesDir, file),
       text,
     ]);
-    const packages = Object.keys(files)
-      .filter((file) => path.basename(file) === "package.json")
-      .map((file) => path.relative(root, path.dirname(file)))
-      .filter((dir) => dir !== "");
+    const packages = packagesIn(
+      path,
+      Object.keys(files).map((file) => path.relative(root, file)),
+    );
     return Services.layerOnToolchain({ templatesDir }).pipe(
       Layer.provideMerge(
         Layer.mergeAll(TestToolchain.layer({ ...tools, packages }), TestGit.layer, parser),

@@ -89,12 +89,19 @@ layer(Path.layer)("TestToolchain", (it) => {
     }).pipe(Effect.provide(repoOf({}))),
   );
 
-  it.effect("lists the root and each package it is given, and counts the listings", () =>
+  it.effect("lists the root and each package it is given", () =>
+    Effect.gen(function* () {
+      const packageManager = yield* PackageManager.PackageManager;
+      expect(yield* packageManager.packages).toEqual(["/repo", "/repo/packages/a"]);
+    }).pipe(onToolchain),
+  );
+
+  it.effect("counts the listings", () =>
     Effect.gen(function* () {
       const packageManager = yield* PackageManager.PackageManager;
       const { timesListed } = yield* TestToolchain.TestToolchain;
       expect(yield* timesListed).toBe(0);
-      expect(yield* packageManager.packages).toEqual(["/repo", "/repo/packages/a"]);
+      yield* packageManager.packages;
       yield* packageManager.packages;
       expect(yield* timesListed).toBe(2);
     }).pipe(onToolchain),
@@ -116,15 +123,27 @@ layer(Path.layer)("TestToolchain", (it) => {
     };
     const file = "/repo/pnpm-workspace.yaml";
 
-    it.effect("its Workspace patterns, catalogs and overrides", () =>
+    it.effect("its Workspace patterns, as the run has left them", () =>
       Effect.gen(function* () {
         const packageManager = yield* PackageManager.PackageManager;
+        const draft = yield* Draft.Draft;
         expect(yield* packageManager.patterns).toEqual(["libs/*"]);
-        expect(yield* packageManager.catalogs).toEqual({
-          file,
-          entries: { default: { effect: "4.2.1" } },
-        });
-        expect(yield* packageManager.overrides).toEqual({ file, entries: { effect: "4.2.1" } });
+        yield* draft.writeFileString(file, "packages: [apps/*]");
+        expect(yield* packageManager.patterns).toEqual(["apps/*"]);
+      }).pipe(Effect.provide(repoOf({}, files))),
+    );
+
+    it.effect("its catalogs", () =>
+      Effect.gen(function* () {
+        const { catalogs } = yield* PackageManager.PackageManager;
+        expect(yield* catalogs).toEqual({ file, entries: { default: { effect: "4.2.1" } } });
+      }).pipe(Effect.provide(repoOf({}, files))),
+    );
+
+    it.effect("what its overrides come to", () =>
+      Effect.gen(function* () {
+        const { overrides } = yield* PackageManager.PackageManager;
+        expect(yield* overrides).toEqual({ file, entries: { effect: "4.2.1" } });
       }).pipe(Effect.provide(repoOf({}, files))),
     );
 

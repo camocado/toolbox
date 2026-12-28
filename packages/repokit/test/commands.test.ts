@@ -420,9 +420,7 @@ const writtenToDisk = Effect.fnUntraced(function* (files: Readonly<Record<string
 const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const path = yield* Path.Path;
   const { runOn, ...disk } = yield* writtenToDisk(files);
-  const packages = Object.keys(files)
-    .filter((file) => file !== "package.json" && path.basename(file) === "package.json")
-    .map((file) => path.dirname(file));
+  const packages = TestRepo.packagesIn(path, Object.keys(files));
   const repoLayer = Services.layerOnToolchain({ templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provideMerge(
       Layer.mergeAll(TestToolchain.layer({ packages }), Git.layer, SourceComments.layer),
