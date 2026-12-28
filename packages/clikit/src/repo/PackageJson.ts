@@ -271,6 +271,23 @@ export const binNames = ({ name, bin = {} }: PackageJson): ReadonlyArray<string>
 };
 
 /**
+ * The manifest's own entry in `exports`: both the subpath it is imported by and
+ * the file that subpath leads to.
+ *
+ * **Example** (A package that exports its manifest alone)
+ *
+ * ```ts
+ * import * as PackageJson from "@camocado/clikit/repo/PackageJson"
+ *
+ * const exports = { [PackageJson.manifestEntryPoint]: PackageJson.manifestEntryPoint }
+ * ```
+ *
+ * @category constants
+ * @since 1.0.0
+ */
+export const manifestEntryPoint = "./package.json";
+
+/**
  * The entry points a package's `exports` names, in order: each subpath, or `.`
  * alone when it is one target, a list of them or conditions, as Node reads it.
  *

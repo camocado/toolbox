@@ -4088,6 +4088,28 @@ layer(NodeServices.layer)((it) => {
           ],
         },
         {
+          rule: "a blocked ./package.json",
+          files: {
+            [MANIFEST]: libraryManifest({ exports: { ...DIST_EXPORTS, "./package.json": null } }),
+          },
+          finds: [
+            "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
+            '    exports["./package.json"] is null; it should be "./package.json"',
+          ],
+        },
+        {
+          rule: "a ./package.json that isn't the manifest",
+          files: {
+            [MANIFEST]: libraryManifest({
+              exports: { ...DIST_EXPORTS, "./package.json": "./src/package.json" },
+            }),
+          },
+          finds: [
+            "  [packages/c/package.json]: fields don't match repokit's defaults for a public Library",
+            '    exports["./package.json"] is "./src/package.json"; it should be "./package.json"',
+          ],
+        },
+        {
           rule: "a publishConfig swap",
           files: {
             [MANIFEST]: libraryManifest({

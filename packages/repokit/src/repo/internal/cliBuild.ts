@@ -56,20 +56,13 @@ export const withStubBins = (json: Schema.JsonObject): Schema.JsonObject => {
 };
 
 /**
- * The `exports` of a CLI: nothing to import but its manifest.
- *
- * @internal
- */
-export const MANIFEST_ONLY = { "./package.json": "./package.json" };
-
-/**
  * A manifest whose `exports` hold `./package.json` alone.
  *
  * @internal
  */
 export const withManifestExportOnly = (json: Schema.JsonObject): Schema.JsonObject => ({
   ...json,
-  exports: MANIFEST_ONLY,
+  exports: PublishFields.MANIFEST_EXPORT,
 });
 
 /**

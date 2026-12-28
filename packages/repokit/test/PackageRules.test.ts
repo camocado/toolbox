@@ -589,6 +589,19 @@ describe("PackageRules.check", () => {
     expect(Object.keys(manifest?.exports)).toEqual(["./package.json", "."]);
   });
 
+  it("leads a ./package.json export to the manifest, in the place it has", () => {
+    const repo = RepoFiles.withPackages(
+      RepoFiles.publicPackage("packages/foo", {
+        exports: { ".": "./dist/index.js", "./package.json": null },
+      }),
+    );
+    // As entries, since their order is part of what is kept.
+    expect(Object.entries(editedManifest(repo, "packages/foo").exports)).toEqual([
+      [".", "./dist/index.js"],
+      ["./package.json", "./package.json"],
+    ]);
+  });
+
   it("merges the manifest fragment: fragment values win, files keeps package extras", () => {
     const repo = RepoFiles.withPackages(
       RepoFiles.publicPackage("packages/foo", {

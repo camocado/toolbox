@@ -12,6 +12,7 @@ import * as PackageJson from "@camocado/clikit/repo/PackageJson";
 import type * as Model from "../Model.ts";
 import * as CliBuild from "./cliBuild.ts";
 import * as Fragments from "./fragments.ts";
+import * as PublishFields from "./publishFields.ts";
 
 /** What every new package is developed with. */
 const devDependencies = {
@@ -43,7 +44,7 @@ const kinds = {
   library: {
     manifest: () => ({
       exports: {
-        "./package.json": "./package.json",
+        ...PublishFields.MANIFEST_EXPORT,
         ".": "./src/index.ts",
         "./*": "./src/*.ts",
         "./index": null,
@@ -59,7 +60,7 @@ const kinds = {
     // Everything in devDependencies, private or public, so it is ready to bundle.
     manifest: ({ name, clikit }) => ({
       bin: { [PackageJson.splitName(name).unscoped]: `./${CliBuild.ENTRY}` },
-      exports: CliBuild.MANIFEST_ONLY,
+      exports: PublishFields.MANIFEST_EXPORT,
       devDependencies: { [CliBuild.CLIKIT]: clikit, ...devDependencies },
     }),
     // The Vite config it has once it is public.

@@ -182,7 +182,7 @@ const argumentPlaceholder = (argument: CommandSpec.Argument) =>
  * it isn't one. A given flag marked `ReplaceWhenAsked` is replaced when it
  * is `asked`. A placeholder for a parameter that repeats says so, as
  * `<name...>` or `--flag <metavar>...`, and one for a flag its `--no-` answers
- * too gives both, as `<--flag|--no-flag>`. `undefined` when the arguments don't
+ * too gives both, as `<--flag|--no-flag>`. `None` when the arguments don't
  * choose a command, or the command has no parameter `asked`.
  *
  * @internal
@@ -196,7 +196,7 @@ export const toRun = Effect.fnUntraced(function* (options: {
 }) {
   const reading = yield* Arguments.read(options);
   if (Option.isNone(reading)) {
-    return undefined;
+    return Option.none();
   }
   const { flags, positionals, spec } = reading.value;
   const isAsked = (named: Named) => isSame(named, options.asked);
@@ -223,14 +223,18 @@ export const toRun = Effect.fnUntraced(function* (options: {
     })),
   ];
   if (!parameters.some((parameter) => isAsked(parameter.named))) {
-    return undefined;
+    return Option.none();
   }
-  return make({
-    reading: reading.value,
-    args: options.args,
-    replaced: replace === undefined ? [] : (flags.get(replace.name) ?? []),
-    missing: parameters
-      .filter((parameter) => !parameter.given && (parameter.suggested || isAsked(parameter.named)))
-      .map((parameter) => parameter.placeholder),
-  });
+  return Option.some(
+    make({
+      reading: reading.value,
+      args: options.args,
+      replaced: replace === undefined ? [] : (flags.get(replace.name) ?? []),
+      missing: parameters
+        .filter(
+          (parameter) => !parameter.given && (parameter.suggested || isAsked(parameter.named)),
+        )
+        .map((parameter) => parameter.placeholder),
+    }),
+  );
 });
