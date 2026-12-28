@@ -39,8 +39,6 @@ const onToolchain = Effect.provide(
 const format = (files: ReadonlyArray<string>) =>
   Formatter.Formatter.use((formatter) => formatter.format(files));
 
-const patterns = PackageManager.PackageManager.use((packageManager) => packageManager.patterns);
-
 const exited = (command: string) => CliKitError.ProcessExited.make({ command, exitCode: 1 });
 
 layer(Path.layer)("TestToolchain", (it) => {
@@ -139,20 +137,21 @@ layer(Path.layer)("TestToolchain", (it) => {
     );
   });
 
-  it.layer(repoOf({}, { "pnpm-workspace.yaml": "packages: [outer/*]" }))(
-    "in a block that has one already",
-    (it) => {
-      it.effect("reads the files it is given", () =>
-        Effect.gen(function* () {
-          const inner = repoOf({}, { "pnpm-workspace.yaml": "packages: [inner/*]" });
-          expect({
-            outer: yield* patterns,
-            inner: yield* patterns.pipe(Effect.provide(inner)),
-          }).toEqual({ outer: ["outer/*"], inner: ["inner/*"] });
-        }),
-      );
-    },
-  );
+  it.layer(repoOf({}, { "node_modules/.bin/tsc": "" }))("in a block that has one already", (it) => {
+    it.effect("reads the files it is given", () =>
+      Effect.gen(function* () {
+        // Read from the disk, not through the Draft, which each Repo has its own of anyway.
+        const installed = PackageManager.PackageManager.use(({ isInstalled }) =>
+          Effect.all({ tsc: isInstalled("tsc"), tsrs: isInstalled("tsrs") }),
+        );
+        const inner = repoOf({}, { "node_modules/.bin/tsrs": "" });
+        expect({
+          outer: yield* installed,
+          inner: yield* installed.pipe(Effect.provide(inner)),
+        }).toEqual({ outer: { tsc: true, tsrs: false }, inner: { tsc: false, tsrs: true } });
+      }),
+    );
+  });
 
   describe("fails once, as the test says, and then works", () => {
     it.effect("a listing", () =>
