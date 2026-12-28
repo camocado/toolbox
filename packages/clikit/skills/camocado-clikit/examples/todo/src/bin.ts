@@ -12,7 +12,14 @@ import * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
-import { cli } from "./Cli.ts";
+import * as Toolchain from "@camocado/clikit/repo/Toolchain";
+import * as VitePlus from "@camocado/clikit/repo/VitePlus";
+import * as Cli from "./Cli.ts";
+
+// The tools of the Repo the CLI is run in, of those it supports: here pnpm run
+// through Vite+, or `Pnpm.packageManager` for pnpm on its own. A Repo on another
+// fails before the command that needs them runs, naming the one it found.
+const cli = Cli.make(Toolchain.layer({ packageManagers: [VitePlus.pnpm] }));
 
 // A CLI of your own reads its version from its `package.json`, as `rk`'s Starter
 // does: this example has none.

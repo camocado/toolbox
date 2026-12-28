@@ -1089,13 +1089,15 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             [
               'const testing = await import("@camocado/clikit/testing");',
               'const testFileSystem = await import("@camocado/clikit/testing/TestFileSystem");',
+              'const testToolchain = await import("@camocado/clikit/testing/TestToolchain");',
               'const root = await import("@camocado/clikit");',
               "console.log(JSON.stringify({",
               "  testDraft: typeof testing.TestDraft.layer,",
               "  testCli: typeof testing.TestCli.run,",
               "  testFileSystem: typeof testing.TestFileSystem.layer,",
-              "  byPath: typeof testFileSystem.layer,",
-              '  inRoot: ["TestDraft", "TestCli", "TestFileSystem"].filter((name) => name in root),',
+              "  testToolchain: typeof testing.TestToolchain.layer,",
+              "  byPath: [testFileSystem.layer, testToolchain.layer].map((layer) => typeof layer),",
+              '  inRoot: ["TestDraft", "TestCli", "TestFileSystem", "TestToolchain"].filter((name) => name in root),',
               "}));",
             ].join("\n"),
           ]);
@@ -1104,7 +1106,8 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             testDraft: "function",
             testCli: "function",
             testFileSystem: "function",
-            byPath: "function",
+            testToolchain: "function",
+            byPath: ["function", "function"],
             inRoot: [],
           });
         }),

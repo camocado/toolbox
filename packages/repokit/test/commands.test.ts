@@ -24,6 +24,7 @@ import * as Draft from "@camocado/clikit/Draft";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestPnpm from "@camocado/clikit/testing/TestPnpm";
+import * as TestToolchain from "@camocado/clikit/testing/TestToolchain";
 import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Git from "@camocado/clikit/repo/Git";
 import * as Formatter from "@camocado/clikit/repo/Formatter";
@@ -37,7 +38,6 @@ import * as Members from "#src/repo/Members";
 import * as Services from "#src/repo/Services";
 import * as Templates from "#src/repo/Templates";
 import * as TestRepo from "./utils/testRepo.ts";
-import * as TestToolchain from "./utils/testToolchain.ts";
 
 /**
  * The CLI as `bin.ts` runs it, over a Repo held in memory: when it prompts,
@@ -417,25 +417,15 @@ const writtenToDisk = Effect.fnUntraced(function* (files: Readonly<Record<string
  * A Repo on the real disk holding `files`, on a Toolchain that lists each
  * folder given a `package.json` as a package, and runs nothing.
  */
-const repoOnRealDisk = Effect.fnUntraced(function* (
-  files: Readonly<Record<string, string>>,
-  toolchain: Pick<TestToolchain.Options, "patterns"> = {},
-) {
+const repoOnRealDisk = Effect.fnUntraced(function* (files: Readonly<Record<string, string>>) {
   const path = yield* Path.Path;
   const { runOn, ...disk } = yield* writtenToDisk(files);
-  const members = [
-    ".",
-    ...Object.keys(files)
-      .filter((file) => file !== "package.json" && path.basename(file) === "package.json")
-      .map((file) => path.dirname(file)),
-  ];
+  const packages = Object.keys(files)
+    .filter((file) => file !== "package.json" && path.basename(file) === "package.json")
+    .map((file) => path.dirname(file));
   const repoLayer = Services.layerOnToolchain({ templatesDir: TEMPLATES_DIR }).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(
-        TestToolchain.layer({ ...toolchain, root: disk.dir, members }),
-        Git.layer,
-        SourceComments.layer,
-      ),
+      Layer.mergeAll(TestToolchain.layer({ packages }), Git.layer, SourceComments.layer),
     ),
     Layer.provide(Layer.succeed(CliKit.Root, disk.dir)),
     Layer.provide(realProcesses),

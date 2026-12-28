@@ -1,18 +1,35 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as CliKit from "@camocado/clikit/CliKit";
 import * as CliKitError from "@camocado/clikit/CliKitError";
+import * as Draft from "@camocado/clikit/Draft";
 import * as Formatter from "@camocado/clikit/repo/Formatter";
 import * as PackageManager from "@camocado/clikit/repo/PackageManager";
-import * as TestToolchain from "./utils/testToolchain.ts";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
+import * as TestToolchain from "@camocado/clikit/testing/TestToolchain";
+
+/** A Repo in memory of `files`, by path from its root, on the tools `options` describes. */
+const repoOf = (options: TestToolchain.Options, files: Readonly<Record<string, string>> = {}) =>
+  Layer.merge(TestToolchain.layer(options), Layer.fresh(Draft.layerFileSystem)).pipe(
+    Layer.provideMerge(
+      TestFileSystem.layer({
+        files: Object.fromEntries(
+          Object.entries(files).map(([file, text]) => [`/repo/${file}`, text]),
+        ),
+      }),
+    ),
+    Layer.provide(Layer.succeed(CliKit.Root, "/repo")),
+  );
 
 /** Runs `effect` on a Toolchain whose tools print `ok`. */
 const onToolchain = Effect.provide(
-  TestToolchain.layer({
-    root: "/repo",
-    members: [".", "packages/a"],
+  repoOf({
+    packages: ["packages/a"],
     exec: () => Effect.succeed({ output: "ok", exitCode: 0 }),
   }),
   { local: true },
@@ -22,9 +39,11 @@ const onToolchain = Effect.provide(
 const format = (files: ReadonlyArray<string>) =>
   Formatter.Formatter.use((formatter) => formatter.format(files));
 
+const patterns = PackageManager.PackageManager.use((packageManager) => packageManager.patterns);
+
 const exited = (command: string) => CliKitError.ProcessExited.make({ command, exitCode: 1 });
 
-layer(NodeServices.layer)("TestToolchain", (it) => {
+layer(Path.layer)("TestToolchain", (it) => {
   it.effect("records tools, installs and formats in one list, in the order they ran", () =>
     Effect.gen(function* () {
       const packageManager = yield* PackageManager.PackageManager;
@@ -51,13 +70,88 @@ layer(NodeServices.layer)("TestToolchain", (it) => {
     }).pipe(onToolchain),
   );
 
+  it.effect("gives a tool the disk the test runs on", () => {
+    const cat: TestToolchain.Exec = ([, file = ""]) =>
+      FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
+        Effect.map((output) => ({ output, exitCode: 0 })),
+        Effect.orDie,
+      );
+    return Effect.gen(function* () {
+      const packageManager = yield* PackageManager.PackageManager;
+      expect((yield* packageManager.exec(["cat", "/repo/a.md"])).output).toBe("# A");
+    }).pipe(Effect.provide(repoOf({ exec: cat }, { "a.md": "# A" })));
+  });
+
   it.effect("dies naming the command when a test runs a tool it gave no answer for", () =>
     Effect.gen(function* () {
       const packageManager = yield* PackageManager.PackageManager;
       const exit = yield* Effect.exit(packageManager.exec(["tsrs", "-p", "."]));
       expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause)).toBe(true);
       expect(String(Exit.isFailure(exit) && Cause.squash(exit.cause))).toContain("tsrs -p .");
-    }).pipe(Effect.provide(TestToolchain.layer({ root: "/repo" }))),
+    }).pipe(Effect.provide(repoOf({}))),
+  );
+
+  it.effect("lists the root and each package it is given, and counts the listings", () =>
+    Effect.gen(function* () {
+      const packageManager = yield* PackageManager.PackageManager;
+      const { timesListed } = yield* TestToolchain.TestToolchain;
+      expect(yield* timesListed).toBe(0);
+      expect(yield* packageManager.packages).toEqual(["/repo", "/repo/packages/a"]);
+      yield* packageManager.packages;
+      expect(yield* timesListed).toBe(2);
+    }).pipe(onToolchain),
+  );
+
+  describe("reads from the Repo's files, as pnpm does,", () => {
+    const files = {
+      "package.json": '{ "devDependencies": { "effect": "catalog:" } }',
+      "pnpm-workspace.yaml": [
+        "packages:",
+        "  - libs/*",
+        "catalog:",
+        "  effect: 4.2.1",
+        "overrides:",
+        "  effect: $effect",
+        "",
+      ].join("\n"),
+      "node_modules/.bin/tsc": "",
+    };
+    const file = "/repo/pnpm-workspace.yaml";
+
+    it.effect("its Workspace patterns, catalogs and overrides", () =>
+      Effect.gen(function* () {
+        const packageManager = yield* PackageManager.PackageManager;
+        expect(yield* packageManager.patterns).toEqual(["libs/*"]);
+        expect(yield* packageManager.catalogs).toEqual({
+          file,
+          entries: { default: { effect: "4.2.1" } },
+        });
+        expect(yield* packageManager.overrides).toEqual({ file, entries: { effect: "4.2.1" } });
+      }).pipe(Effect.provide(repoOf({}, files))),
+    );
+
+    it.effect("which tools are installed", () =>
+      Effect.gen(function* () {
+        const packageManager = yield* PackageManager.PackageManager;
+        expect(yield* packageManager.isInstalled("tsc")).toBe(true);
+        expect(yield* packageManager.isInstalled("tsrs")).toBe(false);
+      }).pipe(Effect.provide(repoOf({}, files))),
+    );
+  });
+
+  it.layer(repoOf({}, { "pnpm-workspace.yaml": "packages: [outer/*]" }))(
+    "in a block that has one already",
+    (it) => {
+      it.effect("reads the files it is given", () =>
+        Effect.gen(function* () {
+          const inner = repoOf({}, { "pnpm-workspace.yaml": "packages: [inner/*]" });
+          expect({
+            outer: yield* patterns,
+            inner: yield* patterns.pipe(Effect.provide(inner)),
+          }).toEqual({ outer: ["outer/*"], inner: ["inner/*"] });
+        }),
+      );
+    },
   );
 
   describe("fails once, as the test says, and then works", () => {

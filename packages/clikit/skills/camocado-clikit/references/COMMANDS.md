@@ -1,6 +1,6 @@
 # Commands
 
-Starting a CLI, writing its commands, their Results and errors, and bundling it. [Cli.ts](../examples/todo/src/Cli.ts) is the `todo` CLI's root command, [bin.ts](../examples/todo/src/bin.ts) runs it, [List.ts](../examples/todo/src/commands/List.ts) is a command with a Result and Advice after it, lines on what to do next, and [tasks.ts](../examples/todo/src/internal/tasks.ts) has an error of the CLI's own.
+Starting a CLI, writing its commands, their Results and errors, and bundling it. [Cli.ts](../examples/todo/src/Cli.ts) makes the `todo` CLI's root command, [bin.ts](../examples/todo/src/bin.ts) runs it, [List.ts](../examples/todo/src/commands/List.ts) is a command with a Result and Advice after it, lines on what to do next, and [tasks.ts](../examples/todo/src/internal/tasks.ts) has an error of the CLI's own.
 
 ## Who does what
 
@@ -30,7 +30,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 | Recognise CliKit's own errors | `CliKitError` |
 | Work in a Repo | the `repo/` modules, and [REPO.md](REPO.md) |
 | Bundle the CLI | `pack/Pack` |
-| Test it | `testing/TestCli`, `testing/TestDraft` and `testing/TestFileSystem`, and [TESTING.md](TESTING.md) |
+| Test it | `testing/TestCli`, `testing/TestDraft`, `testing/TestFileSystem` and `testing/TestToolchain`, and [TESTING.md](TESTING.md) |
 
 ## Putting the CLI together
 

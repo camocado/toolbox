@@ -10,21 +10,9 @@ import * as Schema from "effect/Schema";
 import * as Command from "effect/cli/Command";
 import * as Output from "@camocado/clikit/Output";
 import * as Style from "@camocado/clikit/Style";
+import type * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as Repo from "@camocado/clikit/repo/Repo";
-import * as Toolchain from "@camocado/clikit/repo/Toolchain";
-import * as VitePlus from "@camocado/clikit/repo/VitePlus";
 import * as Tasks from "../internal/tasks.ts";
-
-/**
- * The Repo at CliKit's Root, on the `PackageManager` that `Toolchain.layer`
- * finds there, of those this CLI supports: here pnpm run through Vite+, or
- * `Pnpm.packageManager` for pnpm on its own. A Repo on another fails before the
- * command runs, naming the one it found. A command that installs or formats
- * takes `PackageManager` or `Formatter` itself, with `Layer.provideMerge` here.
- */
-const RepoLive = Repo.layer.pipe(
-  Layer.provide(Toolchain.layer({ packageManagers: [VitePlus.pnpm] })),
-);
 
 /** What `todo all` gives back: each package with tasks, the root's first. */
 const AllResult = Schema.Struct({
@@ -40,8 +28,7 @@ const AllResult = Schema.Struct({
 /** What `todo all` gives back: each package with tasks, the root's first. */
 interface AllResult extends Schema.Schema.Type<typeof AllResult> {}
 
-/** The `all` command. */
-export const all = Command.make("all", {}, () =>
+const all = Command.make("all", {}, () =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const repo = yield* Repo.Repo;
@@ -71,8 +58,13 @@ export const all = Command.make("all", {}, () =>
         ),
     }),
   ),
-).pipe(
-  Command.withDescription("List the tasks of every package in the Repo"),
+).pipe(Command.withDescription("List the tasks of every package in the Repo"));
+
+/**
+ * The `all` command, over the Repo at CliKit's Root, whose packages the
+ * `PackageManager` in `toolchain` lists. A command that installs or formats
+ * takes `PackageManager` or `Formatter` itself, with `Layer.provideMerge` here.
+ */
+export const make = <E, R>(toolchain: Layer.Layer<PackageManager.PackageManager, E, R>) =>
   // On this command alone: the others work outside a Repo too.
-  Command.provide(RepoLive),
-);
+  Command.provide(all, Repo.layer.pipe(Layer.provide(toolchain)));
