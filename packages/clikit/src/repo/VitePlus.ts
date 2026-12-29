@@ -51,7 +51,9 @@ export const pnpm: PackageManager.Definition = {
           "--only-projects",
           "--json",
         ]).pipe(Effect.withSpan("VitePlus.packages")),
-        install: commands.run(["vp", "install"]).pipe(Effect.withSpan("VitePlus.install")),
+        install: commands
+          .run(["vp", "install", "--no-frozen-lockfile"], { label: "vp install" })
+          .pipe(Effect.withSpan("VitePlus.install")),
         exec: Effect.fn("VitePlus.exec")(function* (tool) {
           const hasVitePlus = yield* isInstalled(root).pipe(
             Effect.provideContext(context),

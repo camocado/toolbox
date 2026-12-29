@@ -110,7 +110,10 @@ export interface Service {
     ReadonlyArray<string>,
     CliKitError.ProcessFailed | UnexpectedOutput
   >;
-  /** Installs the Repo, showing its output on stderr as it runs. */
+  /**
+   * Installs the Repo, showing its output on stderr as it runs. It brings a
+   * lockfile that is out of date up to date, in CI too.
+   */
   readonly install: Effect.Effect<void, CliKitError.ProcessFailed>;
   /**
    * Whether a tool is installed at the Repo's root, and not only on the `PATH`,

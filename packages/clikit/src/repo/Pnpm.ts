@@ -123,7 +123,10 @@ const make = Effect.gen(function* () {
     packages: listedPackages(commands, ["pnpm", "ls", "-r", "--depth", "-1", "--json"]).pipe(
       Effect.withSpan("Pnpm.packages"),
     ),
-    install: commands.run(["pnpm", "install"]).pipe(Effect.withSpan("Pnpm.install")),
+    // In CI, pnpm refuses to change a lockfile unless told to.
+    install: commands
+      .run(["pnpm", "install", "--no-frozen-lockfile"], { label: "pnpm install" })
+      .pipe(Effect.withSpan("Pnpm.install")),
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),

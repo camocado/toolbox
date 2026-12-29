@@ -16,7 +16,9 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
+import * as CliError from "effect/cli/CliError";
 import * as Change from "../Change.ts";
+import * as CliKitError from "../CliKitError.ts";
 import type * as Draft from "../Draft.ts";
 import { DryRun } from "../DryRun.ts";
 import { Committed } from "./committed.ts";
@@ -164,6 +166,29 @@ type Action = Data.TaggedEnum<{
 }>;
 const Action = Data.taggedEnum<Action>();
 
+/** Runs those of `actions` to run, in order; when one fails, says what `changes` were made and what is left. */
+const runAll = (options: {
+  readonly actions: ReadonlyArray<Action>;
+  readonly changes: ReadonlyArray<Change.Change>;
+}) =>
+  Effect.forEach(
+    options.actions,
+    (action, index) =>
+      action._tag === "LeftToUser"
+        ? Effect.void
+        : Effect.mapError(action.run, (cause) =>
+            CliKitError.AfterCommitFailed.make({
+              problem: cause[CliError.userMessage],
+              changes: options.changes,
+              userRuns: options.actions
+                .filter(({ _tag }, at) => at >= index || _tag === "LeftToUser")
+                .map(({ label }) => label),
+              cause,
+            }),
+          ),
+    { concurrency: 1, discard: true },
+  );
+
 interface State {
   readonly held: ReadonlyArray<HeldChange>;
   readonly actions: ReadonlyArray<Action>;
@@ -310,16 +335,16 @@ export const make = Effect.gen(function* (): Effect.fn.Return<
       const { beforeCommit } = yield* DraftWatch.Watch;
       yield* beforeCommit({ before: disk, after: yield* view });
       const { held, actions } = yield* Ref.getAndSet(state, empty);
-      const runs = actions.filter(Action.$is("Run"));
+      const changes = held.map(changeOf);
       if (!dryRun) {
         yield* apply(held);
-        yield* Effect.forEach(runs, (action) => action.run, { concurrency: 1, discard: true });
+        yield* runAll({ actions, changes });
       }
       return Committed.make({
         dryRun,
-        changes: held.map(changeOf),
-        runs: runs.map((action) => action.label),
-        userRuns: actions.filter(Action.$is("LeftToUser")).map((action) => action.label),
+        changes,
+        runs: actions.filter(Action.$is("Run")).map(({ label }) => label),
+        userRuns: actions.filter(Action.$is("LeftToUser")).map(({ label }) => label),
       });
     }).pipe(Effect.withSpan("Draft.commit")),
   };

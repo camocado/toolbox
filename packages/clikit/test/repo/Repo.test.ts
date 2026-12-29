@@ -9,6 +9,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Sink from "effect/Sink";
@@ -108,9 +110,9 @@ const globalVp = Effect.gen(function* () {
   return [alone];
 });
 
-/** Starts every process with a `PATH` of `folders` and the system's own. */
-const onPath = (folders: ReadonlyArray<string>) => {
-  const env = { ...process.env, PATH: [...folders, "/usr/bin", "/bin"].join(":") };
+/** Starts every process with `variables` over the environment the tests run in. */
+const withEnv = (variables: Readonly<Record<string, string>>) => {
+  const env = { ...Record.filter(process.env, Predicate.isNotUndefined), ...variables };
   return ChildProcessSpawner.ChildProcessSpawner.pipe(
     Effect.map(({ spawn }) =>
       ChildProcessSpawner.make((command) => spawn(ChildProcess.setEnv(command, env))),
@@ -118,6 +120,10 @@ const onPath = (folders: ReadonlyArray<string>) => {
     Layer.effect(ChildProcessSpawner.ChildProcessSpawner),
   );
 };
+
+/** Starts every process with a `PATH` of `folders` and the system's own. */
+const onPath = (folders: ReadonlyArray<string>) =>
+  withEnv({ PATH: [...folders, "/usr/bin", "/bin"].join(":") });
 
 /** Gives a run a stderr that is kept in `text`. */
 const stderrTo = (text: Ref.Ref<string>) =>
@@ -366,28 +372,51 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
+    /** A Repo installed with one dependency, `a`, whose package.json has gained another, `b`, since. */
+    const behindItsManifest = Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const manifest = { name: "root", private: true, devEngines: yield* devEngines };
+      const listing = (...names: ReadonlyArray<string>) =>
+        JSON.stringify({
+          ...manifest,
+          dependencies: Object.fromEntries(names.map((name) => [name, `link:./${name}`])),
+        });
+      const root = yield* fixture({
+        "package.json": listing("a"),
+        "pnpm-workspace.yaml": "packages: []\n",
+        "a/package.json": '{ "name": "a" }',
+        "b/package.json": '{ "name": "b" }',
+      });
+      const install = ChildProcess.make("pnpm", ["install", "--offline"], { cwd: root });
+      expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
+      yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
+      return root;
+    });
+
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name installs what a package.json has gained, in CI too", ({ manager }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* behindItsManifest;
+        const { install } = yield* managerAt(root, manager).pipe(
+          Effect.provide(withEnv({ CI: "true" })),
+        );
+        yield* install;
+        expect(yield* fs.exists(`${root}/node_modules/b`)).toBe(true);
+        expect(yield* fs.readFileString(`${root}/pnpm-lock.yaml`)).toContain("link:b");
+      }),
+    );
+
     it.effect.each([
       { name: "pnpm", manager: Pnpm.packageManager },
       { name: "vp", manager: VitePlus.pnpm },
     ])("$name runs a tool without installing what a package.json has gained since", ({ manager }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const manifest = { name: "root", private: true, devEngines: yield* devEngines };
-        const listing = (...names: ReadonlyArray<string>) =>
-          JSON.stringify({
-            ...manifest,
-            dependencies: Object.fromEntries(names.map((name) => [name, `link:./${name}`])),
-          });
-        const root = yield* fixture({
-          "package.json": listing("a"),
-          "pnpm-workspace.yaml": "packages: []\n",
-          "a/package.json": '{ "name": "a" }',
-          "b/package.json": '{ "name": "b" }',
-        });
-        const install = ChildProcess.make("pnpm", ["install", "--offline"], { cwd: root });
-        expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
+        const root = yield* behindItsManifest;
         yield* fs.symlink(`${TOOLBOX}/node_modules/vite-plus`, `${root}/node_modules/vite-plus`);
-        yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
         const { exec } = yield* managerAt(root, manager);
         const tool = ["node", "--eval", "console.log('ran')"] as const;
         expect(yield* exec(tool)).toEqual({ output: "ran\n", exitCode: 0 });

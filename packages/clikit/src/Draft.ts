@@ -30,6 +30,7 @@ import type * as Schema from "effect/Schema";
 import type * as CliError from "effect/cli/CliError";
 import * as Change from "./Change.ts";
 import * as CliKit from "./CliKit.ts";
+import type * as CliKitError from "./CliKitError.ts";
 import type { DryRun } from "./DryRun.ts";
 import { madeLine } from "./internal/changeText.ts";
 import { Committed as CommittedSchema } from "./internal/committed.ts";
@@ -142,9 +143,14 @@ export interface Service {
    * order. Under a dry run, applies and runs nothing. Either way it reports
    * them and empties the Draft. A command that needs no action when nothing
    * changed queues none. When a change fails, the directories this commit
-   * made are removed, with all they hold.
+   * made are removed, with all they hold. When an action fails, the changes
+   * stay, the actions after it don't run, and `AfterCommitFailed` says both.
    */
-  readonly commit: Effect.Effect<Committed, PlatformError.PlatformError | AfterCommitError, DryRun>;
+  readonly commit: Effect.Effect<
+    Committed,
+    PlatformError.PlatformError | CliKitError.AfterCommitFailed,
+    DryRun
+  >;
 }
 
 /**
