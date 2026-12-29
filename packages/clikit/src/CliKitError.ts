@@ -4,9 +4,9 @@
  * Each carries a type-id field that `isCliKitError` checks, a plain `message`
  * built from its fields, and that message as Effect's `userMessage`, so
  * `Command.run` prints it under its `ERROR` heading. They exit with Effect's
- * default code of 1. `CurrentFolderDeleted` fails before `Command.run` starts,
- * so `CliKit.layer` prints it, the same way. `Json.InvalidJson` lives in `Json`,
- * and `isCliKitError` doesn't recognise it.
+ * default code of 1. `CurrentFolderDeleted` has no `userMessage`: `CliKit.layer`
+ * prints it, the same way, before `Command.run` starts. `Json.InvalidJson` lives
+ * in `Json`, and `isCliKitError` doesn't recognise it.
  *
  * An application's own errors are `Schema.TaggedError`s of the same form,
  * with its own type ID, that set `userMessage` the same way, with no CliKit
@@ -72,7 +72,9 @@ export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProp
  *
  * **Details**
  *
- * `CliKit.layer` fails with it, whatever the command.
+ * `CliKit.layer` fails with it, whatever the command, once it has printed it.
+ * So it has no `userMessage`, for which `Command.run` would print it again
+ * where the layer is on a command.
  *
  * **Example** (The printed message)
  *
@@ -93,10 +95,6 @@ export class CurrentFolderDeleted extends Schema.TaggedError<CurrentFolderDelete
 
   override get message() {
     return "The folder this was run in no longer exists. Run it again from one that does";
-  }
-
-  override get [CliError.userMessage]() {
-    return this.message;
   }
 }
 

@@ -15,6 +15,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 const script = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 const TOY = script("./utils/toyBin.ts");
+const TOY_LAYER_ON_COMMAND = script("./utils/toyLayerOnCommandBin.ts");
 const TODO = script("../skills/camocado-clikit/examples/todo/src/bin.ts");
 
 /** Loaded before a CLI, breaks how it reads its arguments, which no CLI has an error for. */
@@ -125,6 +126,7 @@ layer(NodeServices.layer)((it) => {
       { what: "with a root marker", args: [TOY, "die"], env: { TOY_ROOT_MARKER: "package.json" } },
       { what: "under --json", args: [TOY, "die", "--json"], env: {} },
       { what: "asked for --help", args: [TOY, "--help"], env: {} },
+      { what: "with CliKit's layer on its command", args: [TOY_LAYER_ON_COMMAND], env: {} },
       { what: "that is the Package skill's todo example", args: [TODO, "list"], env: {} },
     ])("a CLI $what does too", ({ args, env }) =>
       Effect.gen(function* () {
