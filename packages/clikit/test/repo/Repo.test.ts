@@ -90,6 +90,25 @@ const managerAt = (root: string, { layer }: PackageManager.Definition) =>
 /** This Repo's root, whose Vite+ a fixture borrows. */
 const TOOLBOX = fileURLToPath(new URL("../../../..", import.meta.url));
 
+/** A Repo that has a tool installed, `hello`, which runs `script`, and Vite+ when `vitePlus`. */
+const repoWithTool = Effect.fnUntraced(function* (options: {
+  readonly script: string;
+  readonly vitePlus: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fixture({
+    ...(yield* pnpmRepo),
+    // Without one, the global `vp` looks up the latest Node online.
+    ".node-version": process.versions.node,
+    "node_modules/.bin/hello": `#!/bin/sh\n${options.script}\n`,
+  });
+  yield* fs.chmod(`${root}/node_modules/.bin/hello`, 0o755);
+  if (options.vitePlus) {
+    yield* fs.symlink(`${TOOLBOX}/node_modules/vite-plus`, `${root}/node_modules/vite-plus`);
+  }
+  return root;
+});
+
 /** The folders of a `PATH` with this Repo's own `vp`, first as under `vpr`, and the Node it runs on. */
 const ownVp = Effect.map(Path.Path, (path) => [
   path.join(TOOLBOX, "node_modules/.bin"),
@@ -372,6 +391,46 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
+    it.effect.each([
+      { where: "a Repo on Vite+, by its own vp", path: ownVp, vitePlus: true },
+      { where: "a Repo on Vite+, by the global vp", path: globalVp, vitePlus: true },
+      { where: "a Repo without Vite+, by the global vp", path: globalVp, vitePlus: false },
+    ])("names the signal that stopped a tool, in $where", ({ path, vitePlus }) =>
+      Effect.gen(function* () {
+        const root = yield* repoWithTool({ script: "kill -KILL $$", vitePlus });
+        const error = yield* managerAt(root, VitePlus.pnpm).pipe(
+          Effect.flatMap(({ exec }) => exec(["hello"])),
+          Effect.flip,
+          Effect.provide(onPath(yield* path)),
+        );
+        expect(error).toMatchObject({ _tag: "ProcessKilled", signal: "SIGKILL" });
+      }),
+    );
+
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name names the signal that stopped an install", ({ name, manager }) =>
+      Effect.gen(function* () {
+        const root = yield* fixture({
+          "package.json": JSON.stringify({
+            name: "root",
+            private: true,
+            devEngines: yield* devEngines,
+            // The parent of the shell a script runs in is pnpm.
+            scripts: { preinstall: "kill -KILL $PPID" },
+          }),
+          "pnpm-workspace.yaml": "packages: []\n",
+        });
+        const { install } = yield* managerAt(root, manager);
+        expect(yield* Effect.flip(install)).toMatchObject({
+          _tag: "ProcessKilled",
+          command: `${name} install`,
+          signal: "SIGKILL",
+        });
+      }),
+    );
+
     /** A Repo installed with one dependency, `a`, whose package.json has gained another, `b`, since. */
     const behindItsManifest = Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -430,17 +489,7 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       { where: "a Repo without Vite+, by the global vp", path: globalVp, vitePlus: false },
     ])("runs a tool with no pnpm on the PATH, in $where", ({ path, vitePlus }) =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const root = yield* fixture({
-          ...(yield* pnpmRepo),
-          // Without one, the global `vp` looks up the latest Node online.
-          ".node-version": process.versions.node,
-          "node_modules/.bin/hello": '#!/bin/sh\necho "ran with $*"\nexit 3\n',
-        });
-        yield* fs.chmod(`${root}/node_modules/.bin/hello`, 0o755);
-        if (vitePlus) {
-          yield* fs.symlink(`${TOOLBOX}/node_modules/vite-plus`, `${root}/node_modules/vite-plus`);
-        }
+        const root = yield* repoWithTool({ script: 'echo "ran with $*"\nexit 3', vitePlus });
         const stderr = yield* Ref.make("");
         const exec = (manager: PackageManager.Definition) =>
           Effect.flatMap(managerAt(root, manager), ({ exec }) => exec(["hello", "-p", "a b"]));

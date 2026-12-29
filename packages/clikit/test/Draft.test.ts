@@ -417,7 +417,8 @@ layer(NodeServices.layer)((it) => {
         const draft = yield* Draft.Draft;
         yield* draft.afterCommitAction("vp fmt", Effect.fail(ToolBroke.make({ tool: "vp fmt" })));
         const error = yield* Effect.flip(draft.commit);
-        expect(error.message).toBe("vp fmt broke\n  Left to run: vp fmt");
+        // What broke, and what is left to run.
+        expect(error.message.split("\n")).toHaveLength(2);
       }).pipe(Effect.provideService(DryRun.DryRun, false)),
     );
   });

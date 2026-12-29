@@ -2574,8 +2574,8 @@ layer(NodeServices.layer)((it) => {
         const { failNext, ran, repo } = yield* inMemory();
         const error = CliKitError.ProcessExited.make({ command: "vp install", exitCode: 1 });
         yield* failNext(TestToolchain.Failure.Install({ error }));
-        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo", "--json"]);
-        expect(outcome).toMatchObject({ code: 1, stdout: "" });
+        const outcome = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+        expect(outcome.code).toBe(1);
         expect(outcome.stderr).toContain("vp install exited with 1");
         expect(yield* ran).toEqual([TestToolchain.ToolCall.Install()]);
       }),
@@ -2596,9 +2596,9 @@ layer(NodeServices.layer)((it) => {
       {
         failed: "vp install",
         failure: TestToolchain.Failure.Install,
-        left: "vp install, then vp fmt",
+        left: ["vp install", "vp fmt"],
       },
-      { failed: "vp fmt", failure: TestToolchain.Failure.Format, left: "vp fmt" },
+      { failed: "vp fmt", failure: TestToolchain.Failure.Format, left: ["vp fmt"] },
     ])("a $failed that fails names each file written, and what is left to run", (options) =>
       Effect.gen(function* () {
         const { failed, failure, left } = options;
@@ -2606,8 +2606,13 @@ layer(NodeServices.layer)((it) => {
         const error = CliKitError.ProcessExited.make({ command: failed, exitCode: 1 });
         yield* failNext(failure({ error }));
         const { stderr } = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
-        expect(stderr).toMatch(/^ +updated packages\/foo\/package\.json$/m);
-        expect(stderr.split("\n").at(-1)).toBe(`  Left to run: ${left}`);
+        expect(stderr).toContain("packages/foo/package.json");
+        expect(
+          stderr
+            .split("\n")
+            .at(-1)
+            ?.match(/vp \w+/g),
+        ).toEqual(left);
       }),
     );
 

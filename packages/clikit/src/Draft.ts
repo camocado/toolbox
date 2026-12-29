@@ -64,13 +64,12 @@ export interface Committed extends Schema.Schema.Type<typeof Committed> {}
 
 /**
  * What an after-commit action may fail with: an error that has a `userMessage`,
- * which Effect prints as one meant for people.
+ * which leads the message of the `AfterCommitFailed` that `commit` fails with.
  *
  * **Details**
  *
  * Effect's `PlatformError` has none, so an action that reads or writes files
- * maps it to an error of the CLI's own. An error with no `userMessage` is
- * printed as a stack trace.
+ * maps it to an error of the CLI's own.
  *
  * @category models
  * @since 1.0.0

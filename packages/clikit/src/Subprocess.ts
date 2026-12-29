@@ -57,12 +57,16 @@ const start = (options: Run) =>
   );
 
 /** The exit code of a tool that ended by itself. */
-const exitCodeOf = (options: Run, status: ChildProcessSpawner.ExitStatus) =>
+const exitCodeOf = ({
+  command,
+  status,
+}: {
+  readonly command: string;
+  readonly status: ChildProcessSpawner.ExitStatus;
+}) =>
   status._tag === "Exited"
     ? Effect.succeed(status.code)
-    : Effect.fail(
-        CliKitError.ProcessKilled.make({ command: labelOf(options), signal: status.signal }),
-      );
+    : Effect.fail(CliKitError.ProcessKilled.make({ command, signal: status.signal }));
 
 const checkExitCode = ({
   command,
@@ -109,7 +113,7 @@ export const run = Effect.fn("Subprocess.run")(
       [Stream.run(handle.all, stdio.stderr({ endOnDone: false })), handle.exitStatus],
       { concurrency: "unbounded" },
     ).pipe(Effect.orDie);
-    return yield* exitCodeOf(options, status);
+    return yield* exitCodeOf({ command: labelOf(options), status });
   },
   Effect.scoped,
   (effect, options) =>
@@ -145,7 +149,7 @@ export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(funct
     ],
     { concurrency: "unbounded" },
   ).pipe(Effect.orDie);
-  return { output, exitCode: yield* exitCodeOf(options, status) };
+  return { output, exitCode: yield* exitCodeOf({ command: labelOf(options), status }) };
 }, Effect.scoped);
 
 /**
