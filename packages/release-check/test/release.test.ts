@@ -232,6 +232,18 @@ const writeReadmeExample = Effect.gen(function* () {
   return file;
 });
 
+/** Loaded before a CLI, breaks how it reads its arguments, which no CLI has an error for. */
+const BREAK_ARGUMENTS =
+  'data:text/javascript,process.argv.slice = () => { throw new Error("no arguments") }';
+
+/** Runs the CLI at `script` under `--json` with a defect, whose trace goes to stderr alone. */
+const printsTraceOnStderr = Effect.fnUntraced(function* (script: string) {
+  const { node } = yield* Consumer.Consumer;
+  const { stderr, ...ended } = yield* node(["--import", BREAK_ARGUMENTS, script, "--json"]);
+  expect(ended).toEqual({ exitCode: 1, stdout: "" });
+  expect(stderr).toMatch(/no arguments\n +at /);
+});
+
 /** Typechecks `packages/<folder>` and runs its tests. */
 const typechecksAndPasses = Effect.fnUntraced(function* (folder: string) {
   const path = yield* Path.Path;
@@ -1185,6 +1197,32 @@ layer(consumer, { timeout: "5 minutes", excludeTestServices: true, concurrent: C
             changes: [{ _tag: "Create", path: todo }],
           });
           expect(JSON.parse(yield* fs.readFileString(todo))).toEqual(["Write the README"]);
+        }).pipe(ownRepo),
+      );
+    });
+
+    describe("an unexpected failure's trace is on stderr alone, under --json", () => {
+      it.effect("from rk", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const { rkAlone } = yield* Consumer.Consumer;
+          yield* printsTraceOnStderr(path.join(rkAlone, "node_modules", REPOKIT, "bin/bin.mjs"));
+        }),
+      );
+
+      it.effect("from a CLI pkg add creates", () =>
+        Effect.gen(function* () {
+          const [folder, name] = ["cli-failing", "@acme/cli-failing"];
+          yield* addPackage({ folder, kind: "cli", name, visibility: "private" });
+          // CI installs with a frozen lockfile unless told not to.
+          yield* succeeds(["install", "--no-frozen-lockfile"]);
+          yield* printsTraceOnStderr(`packages/${folder}/src/bin.ts`);
+        }).pipe(ownRepo),
+      );
+
+      it.effect("from the example CLI in clikit's README", () =>
+        Effect.gen(function* () {
+          yield* printsTraceOnStderr(yield* writeReadmeExample);
         }).pipe(ownRepo),
       );
     });

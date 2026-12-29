@@ -39,5 +39,5 @@ Command.run(Rk.make(RepoLive).pipe(Command.provide(Draft.layerFileSystem), CliKi
       rootMarker: Settings.FILE,
     }).pipe(Layer.provideMerge(NodeServices.layer)),
   ),
-  NodeRuntime.runMain,
+  NodeRuntime.runMain(CliKit.runMainOptions),
 );

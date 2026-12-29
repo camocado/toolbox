@@ -69,7 +69,7 @@ Command.run(cli, { version: "0.1.0" }).pipe(
       Layer.provideMerge(NodeServices.layer),
     ),
   ),
-  NodeRuntime.runMain,
+  NodeRuntime.runMain(CliKit.runMainOptions),
 );
 ```
 
@@ -82,6 +82,8 @@ node todo.ts add "Ship it" --json
 ```
 
 The first prints what it would create and writes nothing. The second prints `[created] todo.json`. The third prints its Result as JSON.
+
+`CliKit.runMainOptions` goes to the platform's `runMain` in every CLI's entry point. With it, a failure nobody named, such as a bug, prints its trace on stderr. Without it, `runMain` prints the trace on stdout, where `--json` puts the Result.
 
 For a whole CLI on CliKit, with many commands, checks and tests, read [repokit's source](https://github.com/camocado/toolbox/tree/main/packages/repokit), the `rk` CLI.
 

@@ -8,7 +8,7 @@ Effect keeps these, so leave them to it:
 
 - **Parsing**: it reports a command line that doesn't parse, with help.
 - **Help**, `--version` and shell completions. CliKit leaves out Effect's `--wizard` and `--log-level`.
-- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr.
+- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr. Any other failure, a defect included, prints with its stack trace, on stderr too once the entry point gives `runMain` CliKit's options.
 - **Exit codes**: 0, 130 when interrupted, and 1 for a failure, unless the error sets `Runtime.errorExitCode`. Set that only when a caller acts on the code.
 
 ## Which module to read
@@ -37,6 +37,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 - **`CliKit.withRunMode` goes last on the root command**, so its flags reach every subcommand. A command that asks doesn't compile without it.
 - **A service whose layer can fail goes on the command that needs it, with `Command.provide`**, as the Repo does in [All.ts](../examples/todo/src/commands/All.ts), so its failure prints like any other error. The Draft goes in the entry point, beside `CliKit.layer`, as in [bin.ts](../examples/todo/src/bin.ts), so a test can give its own.
 - **`CliKit.layer` and the platform go around the program `Command.run` returns**, in one `Effect.provide`. Keep the platform in the entry point alone, so a test can run the same commands on a scripted terminal.
+- **The entry point runs the program with `NodeRuntime.runMain(CliKit.runMainOptions)`**, as in [bin.ts](../examples/todo/src/bin.ts). A bare `runMain` prints the trace of a defect, or of an error with no `userMessage`, on stdout, where a program reads the Result.
 - **The Root is the folder the CLI shows paths relative to**: the one it was run in, or, given `CliKit.layer({ rootMarker })`, the nearest one holding that file, such as `pnpm-workspace.yaml`. Give a marker when the CLI works on a project from anywhere inside it. Read it as `CliKit.Root`.
 
 ## Results

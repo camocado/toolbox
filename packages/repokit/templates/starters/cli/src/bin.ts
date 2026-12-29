@@ -15,5 +15,5 @@ import { cli } from "./Cli.ts";
 
 Command.run(cli, { version: packageJson.version }).pipe(
   Effect.provide(CliKit.layer().pipe(Layer.provideMerge(NodeServices.layer))),
-  NodeRuntime.runMain,
+  NodeRuntime.runMain(CliKit.runMainOptions),
 );
