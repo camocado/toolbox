@@ -119,11 +119,12 @@ export interface Service {
   readonly isInstalled: (tool: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /**
    * Runs a tool the Repo has installed, such as `["tsc", "--noEmit"]`, and gives
-   * back its output whatever its exit code.
+   * back its output whatever its exit code. A tool a signal stops has none, so
+   * it fails with `ProcessKilled`.
    */
   readonly exec: (
     tool: readonly [string, ...Array<string>],
-  ) => Effect.Effect<Ran, CliKitError.ProcessNotStarted>;
+  ) => Effect.Effect<Ran, CliKitError.ProcessNotStarted | CliKitError.ProcessKilled>;
 }
 
 /**

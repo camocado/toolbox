@@ -43,7 +43,7 @@ export type CliKitError =
  * @category errors
  * @since 1.0.0
  */
-export type ProcessFailed = ProcessNotStarted | ProcessExited;
+export type ProcessFailed = ProcessNotStarted | ProcessExited | ProcessKilled;
 
 /**
  * Checks whether a value is one of CliKit's own errors.
@@ -200,6 +200,19 @@ export class EmptyChoices extends Schema.TaggedError<EmptyChoices>(`${TypeId}/Em
 /**
  * The tool could not be started, such as one that isn't installed.
  *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = CliKitError.ProcessNotStarted.make({
+ *   command: "vp install",
+ *   notOnPath: "vp",
+ *   cause: new Error("spawn vp ENOENT")
+ * })
+ * error.message // => "Failed to run vp install: vp isn't on the PATH"
+ * ```
+ *
  * @category errors
  * @since 1.0.0
  */
@@ -208,12 +221,17 @@ export class ProcessNotStarted extends Schema.TaggedError<ProcessNotStarted>(
 )("ProcessNotStarted", {
   /** How the tool is named in the message, such as `vp install`. */
   command: Schema.String,
+  /** The program, such as `vp`, when it failed to start because it isn't on the `PATH`. */
+  notOnPath: Schema.optionalKey(Schema.String),
   /** The platform error. */
   cause: Schema.Defect(),
 }) {
   readonly [TypeId] = TypeId;
 
   override get message() {
+    if (this.notOnPath !== undefined) {
+      return `Failed to run ${this.command}: ${this.notOnPath} isn't on the PATH`;
+    }
     const reason = Predicate.isError(this.cause) ? this.cause.message : String(this.cause);
     return `Failed to run ${this.command}: ${reason}`;
   }
@@ -241,6 +259,41 @@ export class ProcessExited extends Schema.TaggedError<ProcessExited>(`${TypeId}/
 
   override get message() {
     return `${this.command} exited with ${this.exitCode}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A signal stopped the tool, such as one the system killed for the memory it
+ * used.
+ *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = CliKitError.ProcessKilled.make({ command: "vp install", signal: "SIGKILL" })
+ * error.message // => "vp install was stopped by SIGKILL"
+ * ```
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ProcessKilled extends Schema.TaggedError<ProcessKilled>(`${TypeId}/ProcessKilled`)(
+  "ProcessKilled",
+  {
+    /** How the tool is named in the message, such as `vp install`. */
+    command: Schema.String,
+    /** The signal's name, such as `SIGKILL`. */
+    signal: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.command} was stopped by ${this.signal}`;
   }
   override get [CliError.userMessage]() {
     return this.message;

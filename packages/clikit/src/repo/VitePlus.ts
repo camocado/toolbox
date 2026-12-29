@@ -10,16 +10,23 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as CliKit from "../CliKit.ts";
 import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
+import { pnpmExec } from "./internal/pnpmExec.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
 import * as Formatter from "./Formatter.ts";
 import type * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
 import * as Pnpm from "./Pnpm.ts";
 
+/** Whether the Repo at `root` has Vite+ installed. */
+const isInstalled = Effect.fnUntraced(function* (root: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  return yield* fs.exists(path.join(root, "node_modules", "vite-plus"));
+});
+
 /**
  * pnpm run through Vite+, so an install, and the list of packages, use the pnpm
- * Vite+ manages. `exec` runs the `pnpm` on the path, which `vp exec` and `vpr`
- * put there.
+ * Vite+ manages, and nothing needs more than `vp` on the `PATH`.
  *
  * @category models
  * @since 1.0.0
@@ -29,9 +36,12 @@ export const pnpm: PackageManager.Definition = {
   layer: Layer.effect(
     PackageManager.PackageManager,
     Effect.gen(function* () {
+      const root = yield* CliKit.Root;
+      const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const commands = yield* commandsAtRoot;
+      const pnpm = yield* PackageManager.PackageManager;
       return PackageManager.PackageManager.of({
-        ...(yield* PackageManager.PackageManager),
+        ...pnpm,
         // `vp ls` in full: a Repo's own `vp`, first on the path under `vpr`, has no short form.
         packages: listedPackages(commands, [
           "vp",
@@ -42,6 +52,26 @@ export const pnpm: PackageManager.Definition = {
           "--json",
         ]).pipe(Effect.withSpan("VitePlus.packages")),
         install: commands.run(["vp", "install"]).pipe(Effect.withSpan("VitePlus.install")),
+        exec: Effect.fn("VitePlus.exec")(function* (tool) {
+          const hasVitePlus = yield* isInstalled(root).pipe(
+            Effect.provideContext(context),
+            Effect.orElseSucceed(() => false),
+          );
+          if (hasVitePlus) {
+            return yield* commands.outputAndExitCode(["vp", "exec", ...tool]);
+          }
+          // Without Vite+, the global `vp` warns on `exec`. Only it has `env`: where a package's own
+          // `vp` comes first on the path, as under `vpr`, so does a pnpm.
+          return yield* pnpm
+            .exec(tool)
+            .pipe(
+              Effect.catchTag("ProcessNotStarted", (error) =>
+                error.notOnPath === undefined
+                  ? Effect.fail(error)
+                  : commands.outputAndExitCode(["vp", "env", "exec", ...pnpmExec(tool)]),
+              ),
+            );
+        }),
       });
     }),
   ).pipe(Layer.provide(Pnpm.packageManager.layer)),
@@ -54,12 +84,7 @@ export const pnpm: PackageManager.Definition = {
  * @since 1.0.0
  */
 export const formatter: Formatter.Definition = {
-  detect: Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const root = yield* CliKit.Root;
-    return yield* fs.exists(path.join(root, "node_modules", "vite-plus"));
-  }).pipe(Effect.withSpan("VitePlus.detect")),
+  detect: Effect.flatMap(CliKit.Root, isInstalled).pipe(Effect.withSpan("VitePlus.detect")),
   layer: Layer.effect(
     Formatter.Formatter,
     Effect.gen(function* () {

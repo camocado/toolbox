@@ -18,6 +18,7 @@ const processNotStarted = CliKitError.ProcessNotStarted.make({
   cause: new Error("ENOENT"),
 });
 const processExited = CliKitError.ProcessExited.make({ command: "vp install", exitCode: 1 });
+const processKilled = CliKitError.ProcessKilled.make({ command: "vp install", signal: "SIGKILL" });
 const checkFailed = CliKitError.CheckFailed.make({
   findings: [
     {
@@ -35,6 +36,7 @@ const errors = [
   emptyChoices,
   processNotStarted,
   processExited,
+  processKilled,
   checkFailed,
 ];
 

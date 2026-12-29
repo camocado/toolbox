@@ -59,7 +59,7 @@ export type Failure = Data.TaggedEnum<{
   Install: { readonly error: Effect.Error<PackageManager.Service["install"]> };
   /** Of a format. */
   Format: { readonly error: CliKitError.ProcessFailed };
-  /** Of a tool that couldn't start. One that ran and found errors is an answer of `exec`. */
+  /** Of a tool that couldn't start, or was killed. One that ran and found errors is an answer of `exec`. */
   Exec: { readonly error: Effect.Error<ReturnType<PackageManager.Service["exec"]>> };
 }>;
 /**

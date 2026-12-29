@@ -15,6 +15,7 @@ import * as Yaml from "effect/encoding/Yaml";
 import * as CliKit from "../CliKit.ts";
 import * as Draft from "../Draft.ts";
 import { commandsAtRoot } from "./internal/commandsAtRoot.ts";
+import { pnpmExec } from "./internal/pnpmExec.ts";
 import { listedPackages } from "./internal/pnpmPackages.ts";
 import * as PackageJson from "./PackageJson.ts";
 import * as PackageManager from "./PackageManager.ts";
@@ -126,15 +127,7 @@ const make = Effect.gen(function* () {
     isInstalled: Effect.fn("Pnpm.isInstalled")((tool) =>
       fs.exists(path.join(root, "node_modules", ".bin", tool)),
     ),
-    // Else pnpm installs first when a package.json changed since the last install.
-    exec: Effect.fn("Pnpm.exec")((tool) =>
-      commands.outputAndExitCode([
-        "pnpm",
-        "--config.verify-deps-before-run=false",
-        "exec",
-        ...tool,
-      ]),
-    ),
+    exec: Effect.fn("Pnpm.exec")((tool) => commands.outputAndExitCode(pnpmExec(tool))),
   });
 });
 
