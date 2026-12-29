@@ -94,7 +94,7 @@ It builds first, then shows the run's exit code, stdout and stderr apart, and de
 
 The Repo is a git repository with no packages, and only `rk` is installed in it, so `doctor` reports its compiler missing.
 
-It is for looking, not for asserting: a failure it shows gets a command test, and the release check tests the packages as npm ships them.
+It is for looking, not for asserting: a failure it shows gets a command test, or one of the entry point when only a process meets it, and the release check tests the packages as npm ships them.
 
 ## File names
 

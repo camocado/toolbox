@@ -5,6 +5,8 @@
  * stripped from that message, so a path outside the root stays absolute.
  * `MissingInput` and `CheckFailed` print the command they suggest with the
  * arguments as given.
+ *
+ * And the printing of an error that never reaches `Command.run`, in Effect's form.
  */
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -35,7 +37,7 @@ const withoutRoot = (error: CliError.UserError, prefix: string) => {
  *
  * @internal
  */
-export const printError = Effect.fnUntraced(function* (error: CliKitError.CliKitError) {
+export const printError = Effect.fnUntraced(function* (error: CliKitError.CurrentFolderDeleted) {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
   const shown = CliError.UserError.make({ cause: error, userMessage: error.message });
   yield* Console.error(CliOutput.defaultFormatter({ colors: canColor }).formatError(shown));

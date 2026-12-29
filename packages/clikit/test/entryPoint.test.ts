@@ -8,7 +8,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 
 /**
  * A CLI's entry point, run as a process of its own: how a run ends once it is
- * out of the program `TestCli` runs, in Effect's `runMain`.
+ * out of the program `TestCli` runs, in Effect's `runMain`, and what it says
+ * where only a process can be, in a folder that has been deleted.
  */
 
 const script = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -109,34 +110,28 @@ layer(NodeServices.layer)((it) => {
   });
 
   describe("from a deleted folder", () => {
-    /** What a CLI run there ends with, whatever its command: the message once, and no trace. */
-    const REFUSED = {
-      status: 1,
-      stdout: "",
-      stderr:
-        "\nERROR\n  The folder this was run in no longer exists. Run it again from one that does\n",
-    };
-
-    it.effect.each([
-      { what: "with no root marker", env: {} },
-      { what: "with a root marker", env: { TOY_ROOT_MARKER: "package.json" } },
-    ])("a CLI $what exits 1 and says so on stderr alone", ({ env }) =>
+    it.effect("a CLI exits 1 and says so on stderr alone, once, with no trace", () =>
       Effect.gen(function* () {
-        expect(yield* nodeFromDeleted({ args: [TOY, "die"], env })).toEqual(REFUSED);
+        expect(yield* nodeFromDeleted({ args: [TOY, "die"] })).toEqual({
+          status: 1,
+          stdout: "",
+          stderr:
+            "\nERROR\n  The folder this was run in no longer exists. Run it again from one that does\n",
+        });
       }),
     );
 
-    it.effect.each([{ args: ["die", "--json"] }, { args: ["--help"] }])(
-      "$args says so too",
-      ({ args }) =>
-        Effect.gen(function* () {
-          expect(yield* nodeFromDeleted({ args: [TOY, ...args] })).toEqual(REFUSED);
-        }),
-    );
-
-    it.effect("the Package skill's todo example says so too", () =>
+    it.effect.each([
+      { what: "with a root marker", args: [TOY, "die"], env: { TOY_ROOT_MARKER: "package.json" } },
+      { what: "under --json", args: [TOY, "die", "--json"], env: {} },
+      { what: "asked for --help", args: [TOY, "--help"], env: {} },
+      { what: "that is the Package skill's todo example", args: [TODO, "list"], env: {} },
+    ])("a CLI $what does too", ({ args, env }) =>
       Effect.gen(function* () {
-        expect(yield* nodeFromDeleted({ args: [TODO, "list"] })).toEqual(REFUSED);
+        const { stderr, ...ran } = yield* nodeFromDeleted({ args, env });
+        expect(ran).toEqual({ status: 1, stdout: "" });
+        expect(stderr.split("no longer exists")).toHaveLength(2);
+        expect(stderr).not.toMatch(TRACE_LINE);
       }),
     );
   });

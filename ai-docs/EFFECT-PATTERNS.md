@@ -6,10 +6,10 @@ The Effect rules that `vpr check` runs come from `@effect/tsgo`'s `correctness`,
 
 | Pattern | Effect | This Repo | Enforced by |
 | --- | --- | --- | --- |
-| A type ID: a `"~<package>/<Module>[/<Name>]"` const, unexported | `cli/CliError.ts:25`, `Chunk.ts:35` | `clikit/src/CliKitError.ts:21`, `AskedTypeId` in `clikit/src/Ask.ts` | `camocado/effect-ids` |
-| An error: `` `${TypeId}/<Tag>` `` as its identifier, and `readonly [TypeId] = TypeId` | `cli/CliError.ts:204`, `:216` | `MissingInput` in `clikit/src/CliKitError.ts:91` | `camocado/tagged-errors` |
+| A type ID: a `"~<package>/<Module>[/<Name>]"` const, unexported | `cli/CliError.ts:25`, `Chunk.ts:35` | `clikit/src/CliKitError.ts:25`, `AskedTypeId` in `clikit/src/Ask.ts` | `camocado/effect-ids` |
+| An error: `` `${TypeId}/<Tag>` `` as its identifier, and `readonly [TypeId] = TypeId` | `cli/CliError.ts:204`, `:216` | `MissingInput` in `clikit/src/CliKitError.ts:133` | `camocado/tagged-errors` |
 | A type-ID property usually marks identity: `typeof TypeId`, or a variance struct. It may hold a module's own data, but never names an internal type in a public one | `Cause.ts:275`, `Chunk.ts:55`; data: `SnapshotTypeId` in `ui/Query.ts` | `Asked` in `clikit/src/Ask.ts:64` | `camocado/tagged-errors` for an error, `rk dts check` for an internal type |
-| A guard checks for the type ID, for a module whose errors are exported as a union | `isCliError`, `cli/CliError.ts:48` | `isCliKitError`, `clikit/src/CliKitError.ts:59` | review |
+| A guard checks for the type ID, for a module whose errors are exported as a union | `isCliError`, `cli/CliError.ts:48` | `isCliKitError`, `clikit/src/CliKitError.ts:68` | review |
 | A context key: `"<package>/<Module>[/<Name>]"`, named for the public module it serves, even in `internal/` | `"effect/Clock"`, `internal/effect.ts:6509` | `"@camocado/clikit/Ask/CommandTree"`, `"@camocado/clikit/Spacing/Spacer"` in `internal/spacing.ts` | `camocado/effect-ids` |
 | Another package's module: imported as a namespace from its own path, never from a barrel such as `effect`, `effect/cli` or `@camocado/clikit/repo` | `effect/src` imports its own modules relatively; its packages show it: `@effect/platform-node`'s `src/NodeServices.ts:13` | `repokit/src/commands/Rk.ts:7`, and `Function` in `clikit/src/Draft.ts:25` | the path: `no-restricted-imports`, which reports any import from a barrel; the namespace: `effecttsgo/prefer-namespace-import`, which reports a module taken by name. For the packages `namespaceImportPackages` lists in `tsconfig.base.json` |
 | A public type names no internal one | [MODULES.md](./MODULES.md) | `Ask.Asked` | `rk dts check`, the release check |
