@@ -22,8 +22,8 @@
       "version": "0.0.0"
     },
     "code-review": {
-      "commit": "0b6ad38f17bccc599a6b1e6e9c6c8a76c0751112",
-      "computedHash": "109168608762ae3ba1e5ba091f11387e9b6e0a006ddc8de714b6f25f5cdd8272",
+      "commit": "dd951e4d67840c7af1e8c33f4c5024a35f415470",
+      "computedHash": "685c4afef15716fe571bb563c807d1e6550a88fe3fd0c1cfdaa1557a8d4be2b6",
       "skillPath": "skills/engineering/code-review/SKILL.md",
       "source": "camocado/skills",
       "sourceType": "github"
