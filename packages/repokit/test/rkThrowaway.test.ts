@@ -3,8 +3,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
+import { runProcess } from "./utils/runProcess.ts";
 
 /**
  * `scripts/rk-throwaway.sh`, run as `vpr rk:throwaway` runs it, on the `rk` that
@@ -18,18 +18,12 @@ const SCRIPT = fileURLToPath(new URL("../scripts/rk-throwaway.sh", import.meta.u
 const sh = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
   const temp = yield* fs.makeTempDirectoryScoped({ prefix: "repokit-throwaway-" });
-  const ran = yield* ChildProcess.make("sh", args, {
-    // The task runner sets FORCE_COLOR for `vpr test`, and rk would print colour.
-    env: { TMPDIR: temp, FORCE_COLOR: undefined },
-    extendEnv: true,
-  });
-  const ended = yield* Effect.all(
-    {
-      status: ran.exitCode,
-      stdout: ran.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      stderr: ran.stderr.pipe(Stream.decodeText(), Stream.mkString),
-    },
-    { concurrency: "unbounded" },
+  const ended = yield* runProcess(
+    ChildProcess.make("sh", args, {
+      // The task runner sets FORCE_COLOR for `vpr test`, and rk would print colour.
+      env: { TMPDIR: temp, FORCE_COLOR: undefined },
+      extendEnv: true,
+    }),
   );
   return { ...ended, left: yield* fs.readDirectory(temp) };
 });

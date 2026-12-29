@@ -506,6 +506,31 @@ export class FileSystemFailed extends Schema.TaggedError<FileSystemFailed>(
   }
 }
 
+/**
+ * `rk` can't find the files it ships, such as its templates, because Node can't
+ * resolve its own `package.json`, which they are found through.
+ *
+ * **Details**
+ *
+ * Node resolves one that is missing, and fails on one it can't read, which its
+ * error names.
+ */
+export class ShippedFilesNotFound extends Schema.TaggedError<ShippedFilesNotFound>(
+  `${TypeId}/ShippedFilesNotFound`,
+)("ShippedFilesNotFound", {
+  /** Node's error. */
+  cause: Schema.Defect(),
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `rk can't find the files it ships: ${messageOf(this.cause)}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 /** What a message calls some of `FileSystem`'s methods; it calls any other by its own name. */
 const OPERATIONS: Readonly<Record<string, string>> = {
   // What `exists` calls.

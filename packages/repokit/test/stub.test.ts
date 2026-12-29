@@ -3,8 +3,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
+import { runProcess } from "./utils/runProcess.ts";
 
 /**
  * The stub a CLI's bin runs, as repokit's build template has it, run by Node
@@ -21,15 +21,7 @@ layer(NodeServices.layer)((it) => {
       yield* fs.makeDirectory(path.dirname(stub));
       yield* fs.writeFileString(path.join(dir, "package.json"), '{ "name": "@acme/tool" }');
       yield* fs.copyFile(path.resolve(import.meta.dirname, "../templates/build/bin.mjs"), stub);
-      const ran = yield* ChildProcess.make(process.execPath, [stub, "--help"]);
-      const ended = yield* Effect.all(
-        {
-          status: ran.exitCode,
-          stdout: ran.stdout.pipe(Stream.decodeText(), Stream.mkString),
-          stderr: ran.stderr.pipe(Stream.decodeText(), Stream.mkString),
-        },
-        { concurrency: "unbounded" },
-      );
+      const ended = yield* runProcess(ChildProcess.make(process.execPath, [stub, "--help"]));
       expect(ended).toEqual({
         status: 1,
         stdout: "",
