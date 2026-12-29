@@ -33,5 +33,7 @@ Command.run(cli, { version: "0.1.0" }).pipe(
       Layer.provideMerge(NodeServices.layer),
     ),
   ),
-  NodeRuntime.runMain,
+  // A failure nobody named then prints its trace on stderr, and stdout holds
+  // only a Result.
+  NodeRuntime.runMain(CliKit.runMainOptions),
 );

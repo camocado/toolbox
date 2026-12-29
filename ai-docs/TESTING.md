@@ -10,6 +10,7 @@ A test drives the code through a seam and checks what can be seen there. Each be
 | --- | --- | --- |
 | A library's public API | Everything the library promises, through its exported modules | `packages/clikit/test/Draft.test.ts` imports `@camocado/clikit/Draft` |
 | A CLI's commands, run with `TestCli.run` | What a person sees: output, exit code, the files changed, the questions asked | `packages/repokit/test/commands.test.ts` runs `rk` over a Repo in memory |
+| A CLI's entry point, run as a process | How a run ends outside the program `TestCli.run` runs, in Effect's `runMain`: an unexpected failure's trace, and an interruption | `packages/clikit/test/entryPoint.test.ts`, over `test/utils/toyBin.ts` |
 | A module below the commands, by exception | Logic with many cases that is cheap to reach below the CLI and slow through it, such as a decoder's table of inputs | `packages/repokit/test/Model.test.ts` |
 | A lint rule, through oxlint's rule tester | The rule's reports on code written for the test | `packages/oxlint/test/` |
 | A test helper, by exception | What the tests built on it rely on and wouldn't notice losing, such as that two Repos in memory share nothing | `packages/repokit/test/testRepo.test.ts` |

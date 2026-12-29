@@ -1,5 +1,6 @@
 /**
- * CliKit on Effect's own `Command.run`: two global flags and a layer.
+ * CliKit on Effect's own `Command.run`: two global flags, a layer, and the
+ * options its entry point runs with.
  *
  * Effect prints every error that sets `userMessage`, and owns help, parse
  * errors, exit codes and interruption. CliKit adds what Effect can't: the run
@@ -9,6 +10,9 @@
  * The CLI's own services go on the root command with `Command.provide`, which
  * reaches every subcommand: a failure building them then happens inside the
  * handler, where Effect prints it like any other.
+ *
+ * The entry point runs the program with the platform's own `runMain`, given
+ * `runMainOptions`, so that stdout holds a Result and nothing else.
  *
  * **Example** (Starting a CLI)
  *
@@ -26,9 +30,13 @@
  *
  * @since 1.0.0
  */
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Runtime from "effect/Runtime";
 import * as Stdio from "effect/Stdio";
 import * as Command from "effect/cli/Command";
 import * as BuiltIns from "./internal/builtIns.ts";
@@ -194,3 +202,73 @@ export const layer = (
     readonly rootMarker?: RootMarker;
   } = {},
 ) => Layer.merge(base, rooted(options));
+
+/**
+ * Whether `runMain` would report a failure: not one that was only interrupted,
+ * nor one `Command.run` has printed. Effect marks a printed error itself, not
+ * the cause it is in, so the mark is read off the squashed cause.
+ */
+const shouldReport = (cause: Cause.Cause<unknown>) =>
+  !Cause.hasInterruptsOnly(cause) && cause.pipe(Cause.squash, Runtime.getErrorReported);
+
+/**
+ * The options a CLI's entry point gives the platform's `runMain`, so a failure
+ * nobody named prints its trace on stderr.
+ *
+ * **When to use**
+ *
+ * Give it to `runMain` in every CLI. On its own, `runMain` logs such a failure
+ * to stdout, where a script reads the Result under `--json`.
+ *
+ * **Details**
+ *
+ * An unexpected failure is a defect, or an error with no `userMessage`. What
+ * `runMain` reports, and the exit codes, stay Effect's: an error `Command.run`
+ * has printed isn't printed again, and an interrupted run prints nothing.
+ *
+ * **Gotchas**
+ *
+ * The two options go together: `disableErrorReporting` keeps `runMain` from
+ * printing the trace, and `teardown` prints it. With `disableErrorReporting`
+ * alone, an unexpected failure shows nothing.
+ *
+ * **Example** (An entry point on Node)
+ *
+ * ```ts
+ * import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+ * import * as NodeServices from "@effect/platform-node/NodeServices"
+ * import * as Effect from "effect/Effect"
+ * import * as Layer from "effect/Layer"
+ * import * as Command from "effect/cli/Command"
+ * import * as CliKit from "@camocado/clikit/CliKit"
+ *
+ * declare const cli: Command.Command<"rk", {}, {}, never, never>
+ *
+ * Command.run(cli, { version: "1.0.0" }).pipe(
+ *   Effect.provide(CliKit.layer().pipe(Layer.provideMerge(NodeServices.layer))),
+ *   NodeRuntime.runMain(CliKit.runMainOptions)
+ * )
+ * ```
+ *
+ * @category running
+ * @since 1.0.0
+ */
+export const runMainOptions: {
+  /** Stops `runMain` logging the failure to stdout. */
+  readonly disableErrorReporting: true;
+  /** Logs the failure to stderr, then ends the run as Effect's `defaultTeardown` does. */
+  readonly teardown: Runtime.Teardown;
+} = {
+  disableErrorReporting: true,
+  teardown: (exit, onExit) => {
+    if (Exit.isFailure(exit) && shouldReport(exit.cause)) {
+      Effect.logError(exit.cause).pipe(
+        Effect.provideService(Logger.LogToStderr, true),
+        // An error can throw as it is printed, such as from its `message`. Thrown
+        // from here, that would skip the exit code, and the run would exit 0.
+        Effect.runSyncExit,
+      );
+    }
+    Runtime.defaultTeardown(exit, onExit);
+  },
+};

@@ -2,6 +2,15 @@
 
 A CLI runs on Effect's own `Command.run`, with `CliKit.withRunMode` last on the root command and `CliKit.layer` around it: the example is in `CliKit.ts`. Effect owns help, parse errors, exit codes and interruption, and CliKit keeps them as they are ([ADR-0004](../_adrs/0004-clikit-extends-effect-cli-only-where-effect-cant.md)). `--wizard` and `--log-level` are left out of the built-in flags: `--wizard` is a second way to prompt ([ADR-0001](../_adrs/0001-one-prompting-mechanism.md)).
 
+## The entry point
+
+An entry point ends in `NodeRuntime.runMain(CliKit.runMainOptions)`: `rk`'s, the CLI Starter's, the `todo` example's and the one in CliKit's README. Keep the four alike. The doc comment on `runMainOptions` says what it prints where.
+
+This departs from the `typescript-effect` skill's `references/CLI.md`, which has a bare `runMain`, and extensions only as global flags and a layer:
+
+- **Why not a layer**: `runMain` logs outside the program, so nothing `CliKit.layer` provides reaches that log.
+- **Why not a runner**: CliKit imports no platform package, so it can't call `runMain`, and running stays Effect's.
+
 ## Errors
 
 In the form [EFFECT-PATTERNS.md](../EFFECT-PATTERNS.md) gives, with `CliKitError.ts` as the example. A message getter can't read a service, so:
