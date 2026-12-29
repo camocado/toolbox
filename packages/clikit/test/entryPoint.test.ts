@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 
@@ -19,9 +20,9 @@ const TODO = script("../skills/camocado-clikit/examples/todo/src/bin.ts");
 const BREAK_ARGUMENTS =
   'data:text/javascript,process.argv.slice = () => { throw new Error("no arguments") }';
 
-/** Runs Node on `args`, and gives how it ended and what it printed. */
-const node = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
-  const ran = yield* ChildProcess.make(process.execPath, args);
+/** Runs `command`, and gives how it ended and what it printed. */
+const ended = Effect.fnUntraced(function* (command: ChildProcess.Command) {
+  const ran = yield* command;
   return yield* Effect.all(
     {
       status: ran.exitCode,
@@ -29,6 +30,26 @@ const node = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
       stderr: ran.stderr.pipe(Stream.decodeText(), Stream.mkString),
     },
     { concurrency: "unbounded" },
+  );
+});
+
+/** Runs Node on `args`. */
+const node = (args: ReadonlyArray<string>) => ended(ChildProcess.make(process.execPath, args));
+
+/** Runs Node on `args`, with `env`, from a folder deleted before Node starts. */
+const nodeFromDeleted = Effect.fnUntraced(function* (options: {
+  readonly args: ReadonlyArray<string>;
+  readonly env?: Record<string, string>;
+}) {
+  const cwd = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: "clikit-" });
+  const deleting = 'mkdir gone && cd gone && rmdir "$PWD" && exec "$@"';
+  return yield* ended(
+    ChildProcess.make("sh", ["-c", deleting, "sh", process.execPath, ...options.args], {
+      cwd,
+      // The task runner sets FORCE_COLOR for `vpr test`, and the CLI would print colour.
+      env: { FORCE_COLOR: undefined, ...options.env },
+      extendEnv: true,
+    }),
   );
 });
 
@@ -84,6 +105,39 @@ layer(NodeServices.layer)((it) => {
           expect(stderr).toContain("no arguments");
           expect(stderr).toMatch(TRACE_LINE);
         }),
+    );
+  });
+
+  describe("from a deleted folder", () => {
+    /** What a CLI run there ends with, whatever its command: the message once, and no trace. */
+    const REFUSED = {
+      status: 1,
+      stdout: "",
+      stderr:
+        "\nERROR\n  The folder this was run in no longer exists. Run it again from one that does\n",
+    };
+
+    it.effect.each([
+      { what: "with no root marker", env: {} },
+      { what: "with a root marker", env: { TOY_ROOT_MARKER: "package.json" } },
+    ])("a CLI $what exits 1 and says so on stderr alone", ({ env }) =>
+      Effect.gen(function* () {
+        expect(yield* nodeFromDeleted({ args: [TOY, "die"], env })).toEqual(REFUSED);
+      }),
+    );
+
+    it.effect.each([{ args: ["die", "--json"] }, { args: ["--help"] }])(
+      "$args says so too",
+      ({ args }) =>
+        Effect.gen(function* () {
+          expect(yield* nodeFromDeleted({ args: [TOY, ...args] })).toEqual(REFUSED);
+        }),
+    );
+
+    it.effect("the Package skill's todo example says so too", () =>
+      Effect.gen(function* () {
+        expect(yield* nodeFromDeleted({ args: [TODO, "list"] })).toEqual(REFUSED);
+      }),
     );
   });
 });

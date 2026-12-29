@@ -164,6 +164,8 @@ const base = Layer.unwrap(
 
 const rooted = (options: { readonly rootMarker?: RootMarker }) =>
   (options.rootMarker === undefined ? RootSearch.here : RootSearch.find(options.rootMarker)).pipe(
+    // The layer goes around `Command.run`, which prints only what fails inside it.
+    Effect.tapError(Formatter.printError),
     Effect.map((root) => Layer.merge(Layer.succeed(Root, root), Formatter.layer({ root }))),
     Layer.unwrap,
   );
@@ -184,6 +186,10 @@ const rooted = (options: { readonly rootMarker?: RootMarker }) =>
  * `Root` is the nearest directory holding the `rootMarker`, or without one
  * the directory the CLI was run in, and Effect's formatter shows error paths
  * relative to it.
+ *
+ * Run in a directory that has been deleted, every command fails with
+ * `CliKitError.CurrentFolderDeleted`, `--help` included. The layer prints it
+ * itself, as `Command.run` prints an error.
  *
  * **Example** (A CLI that works on files)
  *

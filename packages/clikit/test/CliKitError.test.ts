@@ -3,7 +3,7 @@ import * as CliKitError from "@camocado/clikit/CliKitError";
 
 /**
  * CliKit's own errors are part of its contract. What each says is checked where a run prints it:
- * `CliKit.test.ts`, `Check.test.ts` and `Subprocess.test.ts`.
+ * `CliKit.test.ts`, `Check.test.ts`, `Subprocess.test.ts` and `entryPoint.test.ts`.
  */
 
 const missingInput = CliKitError.MissingInput.make({
@@ -29,7 +29,14 @@ const checkFailed = CliKitError.CheckFailed.make({
   command: "tool check",
   fixCommand: "npx tool check --fix",
 });
-const errors = [missingInput, emptyChoices, processNotStarted, processExited, checkFailed];
+const errors = [
+  CliKitError.CurrentFolderDeleted.make({}),
+  missingInput,
+  emptyChoices,
+  processNotStarted,
+  processExited,
+  checkFailed,
+];
 
 describe("CliKit's own errors", () => {
   it.each(errors)("$_tag is recognised by isCliKitError", (error) => {

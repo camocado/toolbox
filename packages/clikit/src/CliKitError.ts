@@ -4,7 +4,8 @@
  * Each carries a type-id field that `isCliKitError` checks, a plain `message`
  * built from its fields, and that message as Effect's `userMessage`, so
  * `Command.run` prints it under its `ERROR` heading. They exit with Effect's
- * default code of 1. `Json.InvalidJson` is the exception: it lives in `Json`,
+ * default code of 1. `CurrentFolderDeleted` fails before `Command.run` starts,
+ * so `CliKit.layer` prints it, the same way. `Json.InvalidJson` lives in `Json`,
  * and `isCliKitError` doesn't recognise it.
  *
  * An application's own errors are `Schema.TaggedError`s of the same form,
@@ -29,7 +30,12 @@ const TypeId = "~@camocado/clikit/CliKitError";
  * @category models
  * @since 1.0.0
  */
-export type CliKitError = MissingInput | EmptyChoices | ProcessFailed | CheckFailed;
+export type CliKitError =
+  | CurrentFolderDeleted
+  | MissingInput
+  | EmptyChoices
+  | ProcessFailed
+  | CheckFailed;
 
 /**
  * The failures of running a tool that must exit successfully.
@@ -60,6 +66,39 @@ export type ProcessFailed = ProcessNotStarted | ProcessExited;
  * @since 1.0.0
  */
 export const isCliKitError = (u: unknown): u is CliKitError => Predicate.hasProperty(u, TypeId);
+
+/**
+ * The folder the CLI was run in has been deleted, so there is no `CliKit.Root`.
+ *
+ * **Details**
+ *
+ * `CliKit.layer` fails with it, whatever the command.
+ *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * CliKitError.CurrentFolderDeleted.make({}).message
+ * // => "The folder this was run in no longer exists. Run it again from one that does"
+ * ```
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class CurrentFolderDeleted extends Schema.TaggedError<CurrentFolderDeleted>(
+  `${TypeId}/CurrentFolderDeleted`,
+)("CurrentFolderDeleted", {}) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return "The folder this was run in no longer exists. Run it again from one that does";
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
 
 /**
  * A prompt was needed but nobody can answer it, so the input must come as an

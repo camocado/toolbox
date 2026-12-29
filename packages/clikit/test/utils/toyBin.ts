@@ -1,7 +1,9 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
@@ -9,7 +11,7 @@ import * as CliKit from "@camocado/clikit/CliKit";
 
 /**
  * A toy CLI's entry point, for a test to run as a process of its own: each
- * command ends one way.
+ * command ends one way. Its root marker, when it has one, is in `TOY_ROOT_MARKER`.
  */
 
 /** An error meant for people: Effect prints its `userMessage`. */
@@ -45,7 +47,18 @@ const toy = Command.make("toy").pipe(
   CliKit.withRunMode,
 );
 
+const kit = Config.String("TOY_ROOT_MARKER").pipe(
+  Config.option,
+  Effect.map(
+    Option.match({
+      onNone: () => CliKit.layer(),
+      onSome: (rootMarker) => CliKit.layer({ rootMarker }),
+    }),
+  ),
+  Layer.unwrap,
+);
+
 Command.run(toy, { version: "1.2.3" }).pipe(
-  Effect.provide(CliKit.layer().pipe(Layer.provideMerge(NodeServices.layer))),
+  Effect.provide(kit.pipe(Layer.provideMerge(NodeServices.layer))),
   NodeRuntime.runMain(CliKit.runMainOptions),
 );

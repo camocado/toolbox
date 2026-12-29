@@ -6,9 +6,11 @@
  * `MissingInput` and `CheckFailed` print the command they suggest with the
  * arguments as given.
  */
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as CliOutput from "effect/cli/CliOutput";
@@ -26,6 +28,19 @@ const withoutRoot = (error: CliError.UserError, prefix: string) => {
     ? strip(error.message)
     : error.message.split(command).map(strip).join(command);
 };
+
+/**
+ * Prints `error` as `Command.run` would, for one that fails outside it, and
+ * marks it printed as `Command.run` does, so `runMain` doesn't report it again.
+ *
+ * @internal
+ */
+export const printError = Effect.fnUntraced(function* (error: CliKitError.CliKitError) {
+  const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+  const shown = CliError.UserError.make({ cause: error, userMessage: error.message });
+  yield* Console.error(CliOutput.defaultFormatter({ colors: canColor }).formatError(shown));
+  Object.assign(error, { [Runtime.errorReported]: false });
+});
 
 /** @internal */
 export const layer = (options: { readonly root: string }) =>

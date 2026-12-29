@@ -17,6 +17,7 @@ In the form [EFFECT-PATTERNS.md](../EFFECT-PATTERNS.md) gives, with `CliKitError
 
 - **Paths**: an error keeps them absolute in its fields, and CliKit strips the root from the message Effect prints (`internal/formatter.ts`). A path outside the root stays absolute, and so does a command an error suggests.
 - **A command to suggest**: a command that suggests one of its own builds it when it raises the error, and stores it as a field.
+- **A failure of `CliKit.layer` itself**: the layer goes around `Command.run`, which prints only what fails inside it, so the layer prints its own error, in Effect's form (`printError` in `internal/formatter.ts`). There is one, `CurrentFolderDeleted`. A CLI's own services go on its commands instead, where Effect prints what they fail with.
 
 ## Output
 
