@@ -8,7 +8,7 @@ Effect keeps these, so leave them to it:
 
 - **Parsing**: it reports a command line that doesn't parse, with help.
 - **Help**, `--version` and shell completions. CliKit leaves out Effect's `--wizard` and `--log-level`.
-- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr. Any other failure, a defect included, prints with its stack trace, on stderr too once the entry point gives `runMain` CliKit's options.
+- **Printing errors**: one that has a `userMessage` prints under `ERROR`, on stderr.
 - **Exit codes**: 0, 130 when interrupted, and 1 for a failure, unless the error sets `Runtime.errorExitCode`. Set that only when a caller acts on the code.
 
 ## Which module to read

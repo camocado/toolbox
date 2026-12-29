@@ -49,6 +49,13 @@ layer(NodeServices.layer)((it) => {
       }),
     );
 
+    it.effect("a defect whose trace can't be printed still exits 1", () =>
+      Effect.gen(function* () {
+        const { status, stdout } = yield* node([TOY, "die-unprintable", ...extra]);
+        expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
+      }),
+    );
+
     it.effect("an error with a userMessage exits 1, printed once, with no trace", () =>
       Effect.gen(function* () {
         const { stderr, ...ended } = yield* node([TOY, "refuse", ...extra]);

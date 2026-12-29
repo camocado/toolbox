@@ -27,10 +27,18 @@ class Unnamed extends Schema.TaggedError<Unnamed>()("Unnamed", {
   message: Schema.String,
 }) {}
 
+/** A defect that can't be printed: the logger calls its `toJSON`, which throws. */
+const unprintable = {
+  toJSON: () => {
+    throw new Error("no JSON");
+  },
+};
+
 const toy = Command.make("toy").pipe(
   Command.withSubcommands([
     Command.make("die", {}, () => Effect.die(new Error("the toy broke"))),
     Command.make("fail", {}, () => Effect.fail(Unnamed.make({ message: "the toy broke" }))),
+    Command.make("die-unprintable", {}, () => Effect.die(unprintable)),
     Command.make("refuse", {}, () => Effect.fail(Refused.make({}))),
     Command.make("interrupt", {}, () => Effect.interrupt),
   ]),

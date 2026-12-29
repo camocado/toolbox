@@ -4,10 +4,12 @@ A CLI runs on Effect's own `Command.run`, with `CliKit.withRunMode` last on the 
 
 ## The entry point
 
-An entry point ends in `NodeRuntime.runMain(CliKit.runMainOptions)`: `rk`'s, the CLI Starter's, the `todo` example's and the one in CliKit's README. Keep the four alike.
+An entry point ends in `NodeRuntime.runMain(CliKit.runMainOptions)`: `rk`'s, the CLI Starter's, the `todo` example's and the one in CliKit's README. Keep the four alike. The doc comment on `runMainOptions` says what it prints where.
 
-- **Why**: a bare `runMain` logs a failure nobody named, a defect or an error with no `userMessage`, on stdout. It does so outside the program, so no layer in `CliKit.layer` can send that log to stderr.
-- **Why options, and not a runner**: CliKit imports no platform package, so it can't call `runMain`, and running stays Effect's. The two options only work together, so they are one value.
+This departs from the `typescript-effect` skill's `references/CLI.md`, which has a bare `runMain`, and extensions only as global flags and a layer:
+
+- **Why not a layer**: `runMain` logs outside the program, so nothing `CliKit.layer` provides reaches that log.
+- **Why not a runner**: CliKit imports no platform package, so it can't call `runMain`, and running stays Effect's.
 
 ## Errors
 

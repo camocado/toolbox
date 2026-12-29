@@ -208,7 +208,7 @@ export const layer = (
  * nor one `Command.run` has printed. Effect marks a printed error itself, not
  * the cause it is in, so the mark is read off the squashed cause.
  */
-const isUnreported = (cause: Cause.Cause<unknown>) =>
+const shouldReport = (cause: Cause.Cause<unknown>) =>
   !Cause.hasInterruptsOnly(cause) && cause.pipe(Cause.squash, Runtime.getErrorReported);
 
 /**
@@ -261,10 +261,12 @@ export const runMainOptions: {
 } = {
   disableErrorReporting: true,
   teardown: (exit, onExit) => {
-    if (Exit.isFailure(exit) && isUnreported(exit.cause)) {
+    if (Exit.isFailure(exit) && shouldReport(exit.cause)) {
       Effect.logError(exit.cause).pipe(
         Effect.provideService(Logger.LogToStderr, true),
-        Effect.runSync,
+        // An error can throw as it is printed, such as from its `message`. Thrown
+        // from here, that would skip the exit code, and the run would exit 0.
+        Effect.runSyncExit,
       );
     }
     Runtime.defaultTeardown(exit, onExit);
