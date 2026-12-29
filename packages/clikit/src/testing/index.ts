@@ -30,6 +30,14 @@ export * as TestFileSystem from "./TestFileSystem.ts";
 export * as TestGit from "./TestGit.ts";
 
 /**
+ * A `PackageManager` and a `Formatter` that spawn no process, for testing code
+ * that installs, formats, runs a tool or lists a Repo's packages.
+ *
+ * @since 1.0.0
+ */
+export * as TestToolchain from "./TestToolchain.ts";
+
+/**
  * Runs a CLI in-process, as its entry point does, on a terminal a test
  * scripts, and gives back its exit code and what it showed.
  *

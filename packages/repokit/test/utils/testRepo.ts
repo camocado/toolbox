@@ -11,13 +11,13 @@ import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
 import * as TestGit from "@camocado/clikit/testing/TestGit";
+import * as TestToolchain from "@camocado/clikit/testing/TestToolchain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Model from "#src/repo/Model";
 import * as Services from "#src/repo/Services";
 import * as SourceComments from "#src/repo/SourceComments";
-import * as TestToolchain from "./testToolchain.ts";
 
 export const ROOT = "/repo";
 
@@ -167,7 +167,7 @@ export const STARTER_FILES = {
 /**
  * A Repo in memory: its files, and how its Toolchain answers.
  */
-export interface Options extends Pick<TestToolchain.Options, "exec" | "patterns"> {
+export interface Options extends Pick<TestToolchain.Options, "exec"> {
   /**
    * Each file, absolute. Each `package.json` is a package's, and what a
    * `.gitignore` among them names is ignored.
@@ -175,7 +175,17 @@ export interface Options extends Pick<TestToolchain.Options, "exec" | "patterns"
   readonly files: Readonly<Record<string, string>>;
   /** Its root, absolute, as the `Path` it is given writes one; `/repo` unless given. */
   readonly root?: string;
+  /**
+   * The Workspace patterns in its `pnpm-workspace.yaml`, unless `files` has one;
+   * `apps/*` and `packages/*` unless given.
+   */
+  readonly patterns?: ReadonlyArray<string>;
 }
+
+/** A `pnpm-workspace.yaml` with `patterns`. */
+const workspaceFile = (patterns: ReadonlyArray<string>) =>
+  // JSON is YAML, and quotes what YAML would read as something else, such as `!`.
+  `packages: ${JSON.stringify(patterns)}\n`;
 
 /** Where an install puts the files repokit copies, in the Repo at `root`. */
 export const templatesIn = (root: string) =>
@@ -186,6 +196,13 @@ const parser = SourceComments.layer.pipe(
   Layer.provide(Layer.succeed(CliKit.Root, fileURLToPath(new URL("../../../..", import.meta.url)))),
 );
 
+/** The folder of each package but the root, given every file by its path from the root. */
+export const packagesIn = (path: Path.Path, files: ReadonlyArray<string>) =>
+  files
+    .filter((file) => path.basename(file) === "package.json")
+    .map((file) => path.dirname(file))
+    .filter((dir) => dir !== ".");
+
 /**
  * The Repo of `files`, on `rk`'s own layer over the Toolchain, and all it stands on: the
  * Draft and Effect's `FileSystem` over the same files, git, and the Toolchain
@@ -194,7 +211,12 @@ const parser = SourceComments.layer.pipe(
  * repokit's templates are where an install puts them, so git ignores them, as in
  * any Repo that has repokit as a dependency.
  */
-export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
+export const layer = ({
+  files,
+  root = ROOT,
+  patterns = ["apps/*", "packages/*"],
+  ...tools
+}: Options) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const templatesDir = yield* templatesIn(root);
@@ -202,16 +224,23 @@ export const layer = ({ files, root = ROOT, ...toolchain }: Options) =>
       path.join(templatesDir, file),
       text,
     ]);
-    const members = Object.keys(files)
-      .filter((file) => path.basename(file) === "package.json")
-      .map((file) => path.relative(root, path.dirname(file)) || ".");
+    const packages = packagesIn(
+      path,
+      Object.keys(files).map((file) => path.relative(root, file)),
+    );
     return Services.layerOnToolchain({ templatesDir }).pipe(
       Layer.provideMerge(
-        Layer.mergeAll(TestToolchain.layer({ ...toolchain, root, members }), TestGit.layer, parser),
+        Layer.mergeAll(TestToolchain.layer({ ...tools, packages }), TestGit.layer, parser),
       ),
       Layer.provideMerge(Draft.layerFileSystem),
       Layer.provideMerge(
-        TestFileSystem.layer({ files: { ...Object.fromEntries(templates), ...files } }),
+        TestFileSystem.layer({
+          files: {
+            ...Object.fromEntries(templates),
+            [path.join(root, "pnpm-workspace.yaml")]: workspaceFile(patterns),
+            ...files,
+          },
+        }),
       ),
       Layer.provide(Layer.succeed(CliKit.Root, root)),
     );

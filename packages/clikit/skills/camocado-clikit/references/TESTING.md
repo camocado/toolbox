@@ -6,10 +6,10 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 
 `TestCli.run(program, { args, cwd, terminal })` runs `program`, the one the entry point runs, short of the platform, and gives back the exit code, stdout, stderr, how the program ended and what each Question drew.
 
-- **Build the program as the entry point does**, from the same root command, `cli` in [Cli.ts](../examples/todo/src/Cli.ts). It then runs the commands the bin runs, with only the Draft and the platform its own.
+- **Build the program as the entry point does**, from the same root command, which `make` in [Cli.ts](../examples/todo/src/Cli.ts) gives. It then runs the commands the bin runs, with only the Draft, the Repo's tools and the platform its own.
 - **Import the CLI's modules as `#src/<path>`**, such as `#src/Cli`, never by a relative path into `src/`. A CLI exports nothing, so a test reaches it through its commands, never an `internal/` module.
 - **Give the platform to the tests, never to the program**, with `layer(NodeServices.layer)` around them: on the program, it takes the place of the scripted terminal and arguments.
-- **A run that fails doesn't fail the test**, so assert on `code`.
+- **A run that fails doesn't fail the test**, so assert on `code`. One that meets a defect, such as a tool the test gave no answer for, exits 1 and prints nothing: `exit` says what it was.
 - **`cwd` is the folder the run starts in**, and so the Root, the folder the CLI shows paths from, unless the CLI gives a `rootMarker`.
 
 ## Files
@@ -17,9 +17,17 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 - **`TestDraft.layer({ files })` is a Draft in memory**, holding `files` by absolute path. Provide it around the run, and leave it off the program, so the test reads what the run wrote from the same Draft. Its paths are those of the `Path` it is given, which the platform around the tests has. A test with no platform gives it Effect's `Path.layer`, whose paths are POSIX.
 - **Code that also reads the disk directly**, with Effect's `FileSystem`, gets `TestFileSystem.layer({ files })` in place of `TestDraft`, with `Layer.fresh(Draft.layerFileSystem)` on it. Both then see the same files, and the doc comment on `TestFileSystem.layer` has the layer to copy.
 - **`TestFileSystem.failNext({ path, reason })` makes the next use of a path fail**, such as with `"PermissionDenied"`, to test what the CLI says when the disk refuses it. A command that changes a file reads it first, so to fail the write, add `method: "writeFile"`. The error names the path: add `namesPath: false` for one that names none, or give the reason `"BadArgument"` for a rejected argument.
-- **`TestFileSystem` has no symlinks, file modes, open files or streams.** A method it doesn't support stops the test and names itself: test that code in a temporary folder on the disk.
+- **`TestFileSystem` has no symlinks, file modes, open files or streams.** A method it doesn't support is a defect that names it: test that code in a temporary folder on the disk.
 - **`TestGit.layer` stands in for `Git.layer`**, over the files of `TestFileSystem`: a test puts a `.gitignore` among them, in any folder, and what it names is left out. Its doc comment has the layer to copy. Only git shows what is tracked, or a folder that is no git repository: test those in a temporary folder on the disk.
 - **A dry run is tested by reading the files after it**, which hold what they did before.
+
+## A Repo's tools
+
+A command that lists the Repo's packages, installs, formats or runs a tool gets `TestToolchain.layer({ packages, exec })` where the entry point gives `Toolchain.layer`, which the root command takes as an argument ([REPO.md](REPO.md)). It spawns nothing. Its doc comment says what it reads from the Repo's files and what the test has to give, and has the layer to copy. The tests of `todo all`, at the end of [commands.test.ts](../examples/todo/test/commands.test.ts), run on it.
+
+- **Put it around the test to read what ran, or to make something fail**, and give the CLI a layer that passes on what is there, such as `Layer.effect(PackageManager.PackageManager, PackageManager.PackageManager)`.
+- **`ran`, on the `TestToolchain` service, is what ran, in order**: each `ToolCall` is an `Install`, a `Format` with its files, or an `Exec` with its tool. A dry run runs no After-commit action, so it leaves out the installs and formats a real run has.
+- **`TestToolchain.failNext(TestToolchain.Failure.Install({ error }))` makes the next install fail**, to test what the CLI says then. `Packages`, `Format` and `Exec` do the same for a listing, a format and a tool that can't start. A tool that runs and finds errors is an answer of `exec`, with its exit code.
 
 ## Questions
 
@@ -33,4 +41,4 @@ Test a CLI through its commands, as a person runs them: the output, the exit cod
 
 ## A Repo on the disk
 
-A command that runs the real pnpm or Vite+ needs a Repo on the disk, made in a temporary folder. Give its root `package.json` the `devEngines` that `TestPnpm.devEngines(root)`, from `@camocado/clikit/testing/TestPnpm`, reads from the root of your own Repo, so it runs on the pnpm already installed: without them, pnpm or `vp` looks one up on the registry, which can outlast a test's timeout.
+Only the real pnpm or Vite+ shows what they do with a Repo, such as the lockfile an install writes. A test that runs them needs a Repo on the disk, made in a temporary folder. Give its root `package.json` the `devEngines` that `TestPnpm.devEngines(root)`, from `@camocado/clikit/testing/TestPnpm`, reads from the root of your own Repo, so it runs on the pnpm already installed: without them, pnpm or `vp` looks one up on the registry, which can outlast a test's timeout.

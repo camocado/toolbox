@@ -1,29 +1,38 @@
 /**
  * The `todo` CLI run in-process with `TestCli.run`, as its entry point runs
- * it, over files in memory and a terminal the test scripts.
+ * it, over files in memory, tools that run nothing and a terminal the test
+ * scripts.
  */
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Command from "effect/cli/Command";
 import * as TestTerminal from "effect/testing/TestTerminal";
 import * as CliKit from "@camocado/clikit/CliKit";
+import * as CliKitError from "@camocado/clikit/CliKitError";
 import * as Draft from "@camocado/clikit/Draft";
+import * as PackageManager from "@camocado/clikit/repo/PackageManager";
 import * as TestCli from "@camocado/clikit/testing/TestCli";
 import * as TestDraft from "@camocado/clikit/testing/TestDraft";
+import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
+import * as TestToolchain from "@camocado/clikit/testing/TestToolchain";
 // The example has no package.json of its own, so no `#src/*` import: in a CLI of your own, import `#src/Cli`.
-import { cli } from "../src/Cli.ts";
+import * as Cli from "../src/Cli.ts";
 
 const cwd = "/repo";
 const file = "/repo/todo.json";
 
 /**
- * What `bin.ts` runs, short of the platform and the Draft: each test gives its
- * own Draft, and reads what the run wrote from it.
+ * What `bin.ts` runs, short of the platform and the Draft, on the tools
+ * `toolchain` gives: each test gives its own Draft, and reads what the run wrote
+ * from it.
  */
-const program = Command.run(cli, { version: "0.0.0" }).pipe(Effect.provide(CliKit.layer()));
+const programOn = <E, R>(toolchain: Layer.Layer<PackageManager.PackageManager, E, R>) =>
+  Cli.make(toolchain).pipe(Command.run({ version: "0.0.0" }), Effect.provide(CliKit.layer()));
 
-const run = (options: TestCli.Options) => TestCli.run(program, { cwd, ...options });
+const run = (options: TestCli.Options) =>
+  TestCli.run(programOn(TestToolchain.layer()), { cwd, ...options });
 
 /** A Draft whose `todo.json` holds `tasks`. */
 const holding = (tasks: ReadonlyArray<string>) =>
@@ -93,4 +102,56 @@ layer(NodeServices.layer)("todo", (it) => {
       expect(listed.stderr).toContain("todo add <task>");
     }).pipe(holding([])),
   );
+
+  // A command that works in the Repo reads the disk directly too, so the Draft
+  // goes over the same files, and its tools list the packages among them.
+  const repo = Layer.merge(
+    TestToolchain.layer({ packages: ["packages/web", "packages/idle"] }),
+    Layer.fresh(Draft.layerFileSystem),
+  ).pipe(
+    Layer.provideMerge(
+      TestFileSystem.layer({
+        files: {
+          "/repo/pnpm-workspace.yaml": "packages: [packages/*]",
+          "/repo/package.json": '{ "name": "acme" }',
+          "/repo/todo.json": '["Ship it"]',
+          "/repo/packages/web/package.json": '{ "name": "@acme/web" }',
+          "/repo/packages/web/todo.json": '["Rest"]',
+          "/repo/packages/idle/package.json": '{ "name": "@acme/idle" }',
+        },
+      }),
+    ),
+    Layer.provide(Layer.succeed(CliKit.Root, cwd)),
+  );
+
+  // Built for each test, since it holds what the run did.
+  it.layer(repo, { buildPerTest: true })("in a Repo", (it) => {
+    // The tools around the test, so the test can make them fail, and read from
+    // `TestToolchain` what they ran.
+    const tools = Layer.effect(PackageManager.PackageManager, PackageManager.PackageManager);
+    const program = programOn(tools);
+
+    it.effect("all lists the tasks of each package that has some, the root's first", () =>
+      Effect.gen(function* () {
+        const { code, stdout } = yield* TestCli.run(program, { cwd, args: ["all", "--json"] });
+        expect(code).toBe(0);
+        expect(JSON.parse(stdout)).toEqual({
+          packages: [
+            { name: "acme", tasks: ["Ship it"] },
+            { name: "@acme/web", tasks: ["Rest"] },
+          ],
+        });
+      }),
+    );
+
+    it.effect("all fails saying so when the packages can't be listed", () =>
+      Effect.gen(function* () {
+        const error = CliKitError.ProcessExited.make({ command: "vp pm ls", exitCode: 1 });
+        yield* TestToolchain.failNext(TestToolchain.Failure.Packages({ error }));
+        const { code, stderr } = yield* TestCli.run(program, { cwd, args: ["all"] });
+        expect(code).toBe(1);
+        expect(stderr).toContain("vp pm ls");
+      }),
+    );
+  });
 });
