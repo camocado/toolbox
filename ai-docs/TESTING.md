@@ -69,6 +69,8 @@ See `packages/clikit/test/CliKit.test.ts` and `packages/repokit/test/commands.te
 
 ## Running the checks
 
+- **`vpr test` is the run that counts**, as in CI. Under it, the first `vp` on the `PATH` is this Repo's own; under a plain `vp test`, quicker for one file, it is the global one, and the two don't have the same commands. So a test that finds a program on the `PATH` can pass one and fail the other.
+- **Never `vp exec vp test`**, which fails a test of `lint check` on unchanged code: pnpm's launcher in `node_modules/.bin` sets `NODE_PATH`, so `vite-plus` is found in a Repo that hasn't installed it.
 - **Run `vpr check` and `vpr test` one after the other.** Each builds first, so at the same time they write the same `dist/`, and one can fail with "Stale file handle". Side by side saves about two seconds.
 - **After changing CliKit, run `vpr build`** before you typecheck repokit or run a test file of either alone: repokit and CliKit's own tests import CliKit's `dist/`, types included, so until then they are held to the old one. `vpr check` and `vpr test` do it for you.
 
