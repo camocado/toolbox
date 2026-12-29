@@ -397,7 +397,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  * It has a root and what is put there, so there is no current folder, and a
  * path that isn't absolute is a defect. `/` and `\` both go between names. A
  * `.` or `..` steps from a directory that has to be there, as on a disk, though
- * here a recursive `makeDirectory` doesn't make it.
+ * here a recursive `makeDirectory` doesn't make it. As with Node, `realPath`
+ * steps from a file too, and `makeTempDirectory` from what isn't there.
  * `makeTempDirectory` makes its directories in `/tmp` unless told where. A path
  * with a NUL in it is refused, as Node refuses it, and is a defect in `files`.
  *

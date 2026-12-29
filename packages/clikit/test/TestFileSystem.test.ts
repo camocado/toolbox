@@ -210,7 +210,7 @@ for (const [name, disk] of disks) {
       }),
     );
 
-    // What comes before a `..`, a `.` or a last separator may be a file, as for no other method.
+    // What comes before a `..`, a `.` or a last separator has to be there, but may be a file.
     it.effect.each([
       { path: "src/../README.md", real: "README.md" },
       { path: "README.md/../src", real: "src" },
