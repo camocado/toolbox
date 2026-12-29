@@ -111,6 +111,72 @@ layer(NodeServices.layer)("Subprocess", (it) => {
     }),
   );
 
+  it.effect("says which program isn't on the PATH, with nothing on stdout", () =>
+    Effect.gen(function* () {
+      const command = ChildProcess.make("clikit-test-no-such-program", ["install"]);
+      const cli = yield* runCli({ tool: { command, label: "test tool" } });
+      const error = yield* cli.exit.pipe(Effect.flip);
+      expect(error).toMatchObject({
+        _tag: "ProcessNotStarted",
+        notOnPath: "clikit-test-no-such-program",
+      });
+      expect(cli.stderr).toBe(
+        "\nERROR\n  Failed to run test tool: clikit-test-no-such-program isn't on the PATH",
+      );
+      expect(cli.stdout).toBe("");
+    }),
+  );
+
+  it.effect.each([
+    { what: "a path", command: ChildProcess.make("/no/such/program") },
+    {
+      what: "run in a folder that isn't there",
+      command: ChildProcess.make("node", ["--version"], { cwd: "/no/such/folder" }),
+    },
+  ])("doesn't blame the PATH for a program that is $what", ({ command }) =>
+    Effect.gen(function* () {
+      const error = yield* Subprocess.output({ command }).pipe(
+        Effect.flip,
+        Effect.provide(Stdio.layerTest({})),
+      );
+      expect(error).toMatchObject({ _tag: "ProcessNotStarted" });
+      expect(error).not.toHaveProperty("notOnPath");
+    }),
+  );
+
+  /** A tool that prints on stderr, then is killed, as one that runs out of memory is. */
+  const killed = ChildProcess.make(process.execPath, [
+    "-e",
+    `require("node:fs").writeSync(2, "out of memory\\n");
+     process.kill(process.pid, "SIGKILL");
+     setInterval(() => {}, 1000);`,
+  ]);
+
+  it.effect("names a killed tool and the signal, after its output, with nothing on stdout", () =>
+    Effect.gen(function* () {
+      const cli = yield* runCli({ tool: { command: killed, label: "test tool" } });
+      expect(cli.code).toBe(1);
+      expect(cli.stderr).toBe("out of memory\n\nERROR\n  test tool was stopped by SIGKILL");
+      expect(cli.stdout).toBe("");
+    }),
+  );
+
+  it.effect.each([
+    { name: "run", start: Subprocess.run },
+    { name: "output", start: Subprocess.output },
+    { name: "outputAndExitCode", start: Subprocess.outputAndExitCode },
+  ])("$name fails with ProcessKilled when a signal stops the tool", ({ start }) =>
+    Effect.gen(function* () {
+      const tool = { command: killed, label: "test tool" };
+      const error = yield* Effect.flip(start(tool)).pipe(Effect.provide(Stdio.layerTest({})));
+      expect(error).toMatchObject({
+        _tag: "ProcessKilled",
+        command: "test tool",
+        signal: "SIGKILL",
+      });
+    }),
+  );
+
   it.effect("names a tool and its non-zero exit code", () =>
     Effect.gen(function* () {
       const command = ChildProcess.make(process.execPath, ["-e", "process.exit(7)"]);

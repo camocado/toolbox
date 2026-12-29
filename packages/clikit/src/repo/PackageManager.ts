@@ -110,7 +110,10 @@ export interface Service {
     ReadonlyArray<string>,
     CliKitError.ProcessFailed | UnexpectedOutput
   >;
-  /** Installs the Repo, showing its output on stderr as it runs. */
+  /**
+   * Installs the Repo, showing its output on stderr as it runs, and updates a
+   * lockfile that is out of date, in CI too.
+   */
   readonly install: Effect.Effect<void, CliKitError.ProcessFailed>;
   /**
    * Whether a tool is installed at the Repo's root, and not only on the `PATH`,
@@ -119,11 +122,12 @@ export interface Service {
   readonly isInstalled: (tool: string) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /**
    * Runs a tool the Repo has installed, such as `["tsc", "--noEmit"]`, and gives
-   * back its output whatever its exit code.
+   * back its output whatever its exit code, or fails with `ProcessKilled` when a
+   * signal stops it.
    */
   readonly exec: (
     tool: readonly [string, ...Array<string>],
-  ) => Effect.Effect<Ran, CliKitError.ProcessNotStarted>;
+  ) => Effect.Effect<Ran, CliKitError.ProcessNotStarted | CliKitError.ProcessKilled>;
 }
 
 /**

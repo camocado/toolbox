@@ -14,7 +14,7 @@
 | Node 26.14 or later | 26.15 | Running `rk` |
 | git, with the Repo a git repository | | `rk ai-doc check`, `rk md check` and `rk lint check`, which read the files git doesn't ignore, and `rk pkg make-public`, which renames only in those |
 | pnpm, with the folders of the Repo's packages listed in `pnpm-workspace.yaml`, such as `packages/*` | 12.18 | Finding and installing packages |
-| `vite-plus` in the root `package.json`, and its `vp` on the `PATH` when `rk` is installed globally | 1.11 | Listing packages, installing and formatting, the scripts `rk` writes, and the parser `rk lint check` reads source files with |
+| `vite-plus` in the root `package.json`, and its `vp` on the `PATH` when `rk` is installed globally | 1.11 | Listing packages, installing, formatting and running the compiler, the scripts `rk` writes, and the parser `rk lint check` reads source files with |
 | `tsrs` or `typescript` in the root `package.json` | `tsrs` 7.1 | `rk dts check`, `rk jsdoc check` and building public Libraries |
 | `@effect/tsgo` in the root `package.json`, optional | 0.79 | Adding Effect's diagnostics to `rk jsdoc check` |
 

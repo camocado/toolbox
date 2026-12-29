@@ -2593,6 +2593,30 @@ layer(NodeServices.layer)((it) => {
     );
 
     it.effect.each([
+      {
+        failed: "vp install",
+        failure: TestToolchain.Failure.Install,
+        left: ["vp install", "vp fmt"],
+      },
+      { failed: "vp fmt", failure: TestToolchain.Failure.Format, left: ["vp fmt"] },
+    ])("a $failed that fails names each file written, and what is left to run", (options) =>
+      Effect.gen(function* () {
+        const { failed, failure, left } = options;
+        const { failNext, repo } = yield* inMemory();
+        const error = CliKitError.ProcessExited.make({ command: failed, exitCode: 1 });
+        yield* failNext(failure({ error }));
+        const { stderr } = yield* run(repo, ["pkg", "make-public", "@repo/foo"]);
+        expect(stderr).toContain("packages/foo/package.json");
+        expect(
+          stderr
+            .split("\n")
+            .at(-1)
+            ?.match(/vp \w+/g),
+        ).toEqual(left);
+      }),
+    );
+
+    it.effect.each([
       { flags: ["--dry-run", "--no-install"], dryRun: true },
       { flags: ["--no-install"], dryRun: false },
     ])("with $flags --json, reports the rename and the tools it leaves", ({ flags, dryRun }) =>

@@ -4,7 +4,8 @@
  * Each carries a type-id field that `isCliKitError` checks, a plain `message`
  * built from its fields, and that message as Effect's `userMessage`, so
  * `Command.run` prints it under its `ERROR` heading. They exit with Effect's
- * default code of 1. `CurrentFolderDeleted` has no `userMessage`: `CliKit.layer`
+ * default code of 1, but for `AfterCommitFailed`, which keeps the code of the
+ * error it is for. `CurrentFolderDeleted` has no `userMessage`: `CliKit.layer`
  * prints it, the same way, before `Command.run` starts. `Json.InvalidJson` lives
  * in `Json`, and `isCliKitError` doesn't recognise it.
  *
@@ -15,9 +16,11 @@
  * @since 1.0.0
  */
 import * as Predicate from "effect/Predicate";
+import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import * as CliError from "effect/cli/CliError";
 import * as Param from "effect/cli/Param";
+import * as Change from "./Change.ts";
 import { labels } from "./internal/checkNames.ts";
 import * as CommandToRun from "./internal/commandToRun.ts";
 import * as FindingSchemas from "./internal/findingSchemas.ts";
@@ -35,6 +38,7 @@ export type CliKitError =
   | MissingInput
   | EmptyChoices
   | ProcessFailed
+  | AfterCommitFailed
   | CheckFailed;
 
 /**
@@ -43,7 +47,7 @@ export type CliKitError =
  * @category errors
  * @since 1.0.0
  */
-export type ProcessFailed = ProcessNotStarted | ProcessExited;
+export type ProcessFailed = ProcessNotStarted | ProcessExited | ProcessKilled;
 
 /**
  * Checks whether a value is one of CliKit's own errors.
@@ -200,6 +204,19 @@ export class EmptyChoices extends Schema.TaggedError<EmptyChoices>(`${TypeId}/Em
 /**
  * The tool could not be started, such as one that isn't installed.
  *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = CliKitError.ProcessNotStarted.make({
+ *   command: "vp install",
+ *   notOnPath: "vp",
+ *   cause: new Error("spawn vp ENOENT")
+ * })
+ * error.message // => "Failed to run vp install: vp isn't on the PATH"
+ * ```
+ *
  * @category errors
  * @since 1.0.0
  */
@@ -208,12 +225,17 @@ export class ProcessNotStarted extends Schema.TaggedError<ProcessNotStarted>(
 )("ProcessNotStarted", {
   /** How the tool is named in the message, such as `vp install`. */
   command: Schema.String,
+  /** The program, such as `vp`, when it failed to start because it isn't on the `PATH`. */
+  notOnPath: Schema.optionalKey(Schema.String),
   /** The platform error. */
   cause: Schema.Defect(),
 }) {
   readonly [TypeId] = TypeId;
 
   override get message() {
+    if (this.notOnPath !== undefined) {
+      return `Failed to run ${this.command}: ${this.notOnPath} isn't on the PATH`;
+    }
     const reason = Predicate.isError(this.cause) ? this.cause.message : String(this.cause);
     return `Failed to run ${this.command}: ${reason}`;
   }
@@ -241,6 +263,109 @@ export class ProcessExited extends Schema.TaggedError<ProcessExited>(`${TypeId}/
 
   override get message() {
     return `${this.command} exited with ${this.exitCode}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/**
+ * A signal stopped the tool, such as one the system killed for the memory it
+ * used.
+ *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = CliKitError.ProcessKilled.make({ command: "vp install", signal: "SIGKILL" })
+ * error.message // => "vp install was stopped by SIGKILL"
+ * ```
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class ProcessKilled extends Schema.TaggedError<ProcessKilled>(`${TypeId}/ProcessKilled`)(
+  "ProcessKilled",
+  {
+    /** How the tool is named in the message, such as `vp install`. */
+    command: Schema.String,
+    /** The signal's name, such as `SIGKILL`. */
+    signal: Schema.String,
+  },
+) {
+  readonly [TypeId] = TypeId;
+
+  override get message() {
+    return `${this.command} was stopped by ${this.signal}`;
+  }
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
+/** How a change that was made reads in a message, its path absolute as in every error's fields. */
+const changeLine = Change.Change.match({
+  Create: ({ path }) => `created ${path}`,
+  Update: ({ path }) => `updated ${path}`,
+  Remove: ({ path }) => `removed ${path}`,
+});
+
+/**
+ * An After-commit action failed, such as an install, once the Draft's changes
+ * were made.
+ *
+ * **Details**
+ *
+ * `Draft.commit` fails with it. The changes stay, and a run that fails prints no
+ * Result, so its message lists them, and then what is left to run: the action
+ * that failed, those after it, which don't run, and any left to the user.
+ *
+ * **Example** (The printed message)
+ *
+ * ```ts
+ * import * as CliKitError from "@camocado/clikit/CliKitError"
+ *
+ * const error = CliKitError.AfterCommitFailed.make({
+ *   problem: "vp install exited with 1",
+ *   changes: [{ _tag: "Create", path: "/repo/package.json" }],
+ *   userRuns: ["vp install", "vp fmt"],
+ *   cause: CliKitError.ProcessExited.make({ command: "vp install", exitCode: 1 })
+ * })
+ * error.message
+ * // => "vp install exited with 1\n  These changes were already made:\n    created /repo/package.json\n  Left to run: vp install, then vp fmt"
+ * ```
+ *
+ * @category errors
+ * @since 1.0.0
+ */
+export class AfterCommitFailed extends Schema.TaggedError<AfterCommitFailed>(
+  `${TypeId}/AfterCommitFailed`,
+)("AfterCommitFailed", {
+  /** What went wrong, as the action's own error says it to a person. */
+  problem: Schema.String,
+  /** The changes made, in the order they were. */
+  changes: Schema.Array(Change.Change),
+  /** The After-commit actions left for the user to run, in order. */
+  userRuns: Schema.Array(Schema.String),
+  /** The error the action failed with. */
+  cause: Schema.Defect(),
+}) {
+  readonly [TypeId] = TypeId;
+
+  override get [Runtime.errorExitCode]() {
+    return Runtime.getErrorExitCode(this.cause);
+  }
+
+  override get message() {
+    const made =
+      this.changes.length === 0
+        ? []
+        : [
+            "These changes were already made:",
+            ...this.changes.map((change) => `  ${changeLine(change)}`),
+          ];
+    return [this.problem, ...made, `Left to run: ${this.userRuns.join(", then ")}`].join("\n  ");
   }
   override get [CliError.userMessage]() {
     return this.message;

@@ -6,6 +6,9 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
+import * as Runtime from "effect/Runtime";
+import * as Schema from "effect/Schema";
+import * as CliError from "effect/cli/CliError";
 import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Draft from "@camocado/clikit/Draft";
@@ -28,12 +31,20 @@ const disk = {
   [Toy.at("templates/basic/src/index.ts")]: "export {}",
 };
 
+/** What an after-commit action that fails fails with, and the exit code it asks for. */
+class ToolBroke extends Schema.TaggedError<ToolBroke>()("ToolBroke", { tool: Schema.String }) {
+  override readonly [Runtime.errorExitCode] = 7;
+  override get [CliError.userMessage]() {
+    return `${this.tool} broke`;
+  }
+}
+
 /**
  * Makes each kind of change, some from what it read back, and queues two
- * after-commit actions, which record themselves in `ran`. `--no-install`
- * leaves the install to the person.
+ * after-commit actions, which record themselves in `ran`, and of which the one
+ * named `broken` fails. `--no-install` leaves the install to the person.
  */
-const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
+const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>, broken?: string) =>
   Command.make(
     "scaffold",
     {
@@ -52,7 +63,12 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
         const manifest = yield* draft.readFileString(Toy.at("widget/package.json"));
         yield* draft.writeFileString(Toy.at("widget/package.json"), `${manifest}\n`);
         yield* draft.remove(Toy.at("old.txt"));
-        const record = (label: string) => Ref.update(ran, (labels) => [...labels, label]);
+        const record = (label: string) =>
+          Ref.update(ran, (labels) => [...labels, label]).pipe(
+            Effect.andThen(
+              label === broken ? Effect.fail(ToolBroke.make({ tool: label })) : Effect.void,
+            ),
+          );
         yield* draft.afterCommitAction("vp install", record("vp install"), {
           leaveToUser: !install,
         });
@@ -71,9 +87,13 @@ const scaffold = (ran: Ref.Ref<ReadonlyArray<string>>) =>
  * Run `scaffold` on `args` over the Draft in context, as a CLI starts; how
  * it went, and what the after-commit actions recorded.
  */
-const runScaffold = Effect.fnUntraced(function* (args: ReadonlyArray<string>) {
+const runScaffold = Effect.fnUntraced(function* (args: ReadonlyArray<string>, broken?: string) {
   const ran = yield* Ref.make<ReadonlyArray<string>>([]);
-  const run = yield* Toy.run({ command: scaffold(ran), args, rootMarker: Toy.ROOT_MARKER });
+  const run = yield* Toy.run({
+    command: scaffold(ran, broken),
+    args,
+    rootMarker: Toy.ROOT_MARKER,
+  });
   return { ...run, ran: yield* Ref.get(ran) };
 });
 
@@ -338,6 +358,70 @@ layer(NodeServices.layer)((it) => {
       );
     },
   );
+
+  it.layer(draftLayer, { buildPerTest: true })("an after-commit action that fails", (it) => {
+    it.effect.each([{ extra: [] }, { extra: ["--json"] }])(
+      "with $extra, says on stderr alone what was written and what is left to run",
+      ({ extra }) =>
+        Effect.gen(function* () {
+          const { stderr, stdout } = yield* runScaffold(extra, "vp install");
+          expect(stderr.trimStart().split("\n")).toEqual([
+            "ERROR",
+            "  vp install broke",
+            "  These changes were already made:",
+            "    created widget/package.json",
+            "    created notes.md",
+            "    updated README.md",
+            "    removed old.txt",
+            "  Left to run: vp install, then vp fmt",
+          ]);
+          expect(stdout).toBe("");
+        }),
+    );
+
+    it.effect("keeps the changes, and stops the actions after it", () =>
+      Effect.gen(function* () {
+        const { ran } = yield* runScaffold([], "vp install");
+        expect(ran).toEqual(["vp install"]);
+        expect(yield* Toy.contentsAt("widget/package.json")).toBe("{}\n");
+      }),
+    );
+
+    it.effect.each([
+      { what: "itself, and none that ran", args: [], left: ["vp fmt"] },
+      {
+        what: "itself, after one left for the person",
+        args: ["--no-install"],
+        left: ["vp install", "vp fmt"],
+      },
+    ])("leaves to run $what", ({ args, left }) =>
+      Effect.gen(function* () {
+        const { exit } = yield* runScaffold(args, "vp fmt");
+        expect(yield* Effect.flip(exit)).toMatchObject({
+          _tag: "AfterCommitFailed",
+          changes: scaffoldChanges,
+          userRuns: left,
+          cause: { _tag: "ToolBroke", tool: "vp fmt" },
+        });
+      }),
+    );
+
+    it.effect("ends the run with the exit code its own error has", () =>
+      Effect.gen(function* () {
+        expect((yield* runScaffold([], "vp fmt")).code).toBe(7);
+      }),
+    );
+
+    it.effect("says nothing of changes when there were none", () =>
+      Effect.gen(function* () {
+        const draft = yield* Draft.Draft;
+        yield* draft.afterCommitAction("vp fmt", Effect.fail(ToolBroke.make({ tool: "vp fmt" })));
+        const error = yield* Effect.flip(draft.commit);
+        // What broke, and what is left to run.
+        expect(error.message.split("\n")).toHaveLength(2);
+      }).pipe(Effect.provideService(DryRun.DryRun, false)),
+    );
+  });
 
   it.layer(draftLayer, { buildPerTest: true })("a read", (it) => {
     /** Writes three files into `widget/`, then removes the folder that holds one of them. */

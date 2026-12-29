@@ -1,16 +1,24 @@
+import { fileURLToPath } from "node:url";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, layer } from "@effect/vitest";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
+import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Yaml from "effect/encoding/Yaml";
 import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKit from "@camocado/clikit/CliKit";
 import * as Draft from "@camocado/clikit/Draft";
 import * as TestFileSystem from "@camocado/clikit/testing/TestFileSystem";
@@ -78,6 +86,74 @@ const managerAt = (root: string, { layer }: PackageManager.Definition) =>
     Layer.build,
     Effect.map(Context.get(PackageManager.PackageManager)),
   );
+
+/** This Repo's root, whose Vite+ a fixture borrows. */
+const TOOLBOX = fileURLToPath(new URL("../../../..", import.meta.url));
+
+/** A Repo that has a tool installed, `hello`, which runs `script`, and Vite+ when `vitePlus`. */
+const repoWithTool = Effect.fnUntraced(function* (options: {
+  readonly script: string;
+  readonly vitePlus: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* fixture({
+    ...(yield* pnpmRepo),
+    // Without one, the global `vp` looks up the latest Node online.
+    ".node-version": process.versions.node,
+    "node_modules/.bin/hello": `#!/bin/sh\n${options.script}\n`,
+  });
+  yield* fs.chmod(`${root}/node_modules/.bin/hello`, 0o755);
+  if (options.vitePlus) {
+    yield* fs.symlink(`${TOOLBOX}/node_modules/vite-plus`, `${root}/node_modules/vite-plus`);
+  }
+  return root;
+});
+
+/** The folders of a `PATH` with this Repo's own `vp`, first as under `vpr`, and the Node it runs on. */
+const ownVp = Effect.map(Path.Path, (path) => [
+  path.join(TOOLBOX, "node_modules/.bin"),
+  path.dirname(process.execPath),
+]);
+
+/** The folder of a `PATH` with the global `vp` alone, which is installed with a `pnpm` beside it. */
+const globalVp = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const folders = (yield* Config.String("PATH")).split(":");
+  const installed = yield* Effect.findFirst(
+    folders.filter((folder) => !folder.includes("node_modules")),
+    (folder) => fs.exists(path.join(folder, "vp")),
+  ).pipe(Effect.flatMap(Effect.fromOption));
+  const alone = yield* fs.makeTempDirectoryScoped({ prefix: "clikit-vp-" });
+  yield* fs.symlink(yield* fs.realPath(path.join(installed, "vp")), path.join(alone, "vp"));
+  return [alone];
+});
+
+/** Starts every process with `variables` over the environment the tests run in. */
+const withEnv = (variables: Readonly<Record<string, string>>) => {
+  const env = { ...Record.filter(process.env, Predicate.isNotUndefined), ...variables };
+  return ChildProcessSpawner.ChildProcessSpawner.pipe(
+    Effect.map(({ spawn }) =>
+      ChildProcessSpawner.make((command) => spawn(ChildProcess.setEnv(command, env))),
+    ),
+    Layer.effect(ChildProcessSpawner.ChildProcessSpawner),
+  );
+};
+
+/** Starts every process with a `PATH` of `folders` and the system's own. */
+const onPath = (folders: ReadonlyArray<string>) =>
+  withEnv({ PATH: [...folders, "/usr/bin", "/bin"].join(":") });
+
+/** Gives a run a stderr that is kept in `text`. */
+const stderrTo = (text: Ref.Ref<string>) =>
+  Stdio.layerTest({
+    stderr: () =>
+      Sink.forEach((chunk) =>
+        Ref.update(text, (before) =>
+          before.concat(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk)),
+        ),
+      ),
+  });
 
 const inRepo = <A, E>(
   root: string,
@@ -315,28 +391,115 @@ layer(NodeServices.layer)("Toolchain", (it) => {
       }),
     );
 
-    it.effect("runs a tool without installing what a package.json has gained since", () =>
+    it.effect.each([
+      { where: "a Repo on Vite+, by its own vp", path: ownVp, vitePlus: true },
+      { where: "a Repo on Vite+, by the global vp", path: globalVp, vitePlus: true },
+      { where: "a Repo without Vite+, by the global vp", path: globalVp, vitePlus: false },
+    ])("names the signal that stopped a tool, in $where", ({ path, vitePlus }) =>
+      Effect.gen(function* () {
+        const root = yield* repoWithTool({ script: "kill -KILL $$", vitePlus });
+        const error = yield* managerAt(root, VitePlus.pnpm).pipe(
+          Effect.flatMap(({ exec }) => exec(["hello"])),
+          Effect.flip,
+          Effect.provide(onPath(yield* path)),
+        );
+        expect(error).toMatchObject({ _tag: "ProcessKilled", signal: "SIGKILL" });
+      }),
+    );
+
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name names the signal that stopped an install", ({ name, manager }) =>
+      Effect.gen(function* () {
+        const root = yield* fixture({
+          "package.json": JSON.stringify({
+            name: "root",
+            private: true,
+            devEngines: yield* devEngines,
+            // The parent of the shell a script runs in is pnpm.
+            scripts: { preinstall: "kill -KILL $PPID" },
+          }),
+          "pnpm-workspace.yaml": "packages: []\n",
+        });
+        const { install } = yield* managerAt(root, manager);
+        expect(yield* Effect.flip(install)).toMatchObject({
+          _tag: "ProcessKilled",
+          command: `${name} install`,
+          signal: "SIGKILL",
+        });
+      }),
+    );
+
+    /** A Repo installed with one dependency, `a`, whose package.json has gained another, `b`, since. */
+    const behindItsManifest = Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const manifest = { name: "root", private: true, devEngines: yield* devEngines };
+      const listing = (...names: ReadonlyArray<string>) =>
+        JSON.stringify({
+          ...manifest,
+          dependencies: Object.fromEntries(names.map((name) => [name, `link:./${name}`])),
+        });
+      const root = yield* fixture({
+        "package.json": listing("a"),
+        "pnpm-workspace.yaml": "packages: []\n",
+        "a/package.json": '{ "name": "a" }',
+        "b/package.json": '{ "name": "b" }',
+      });
+      const install = ChildProcess.make("pnpm", ["install", "--offline"], { cwd: root });
+      expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
+      yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
+      return root;
+    });
+
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name installs what a package.json has gained, in CI too", ({ manager }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const manifest = { name: "root", private: true, devEngines: yield* devEngines };
-        const listing = (...names: ReadonlyArray<string>) =>
-          JSON.stringify({
-            ...manifest,
-            dependencies: Object.fromEntries(names.map((name) => [name, `link:./${name}`])),
-          });
-        const root = yield* fixture({
-          "package.json": listing("a"),
-          "pnpm-workspace.yaml": "packages: []\n",
-          "a/package.json": '{ "name": "a" }',
-          "b/package.json": '{ "name": "b" }',
-        });
-        const install = ChildProcess.make("pnpm", ["install", "--offline"], { cwd: root });
-        expect(yield* Effect.flatMap(install, ({ exitCode }) => exitCode)).toBe(0);
-        yield* fs.writeFileString(`${root}/package.json`, listing("a", "b"));
-        const { exec } = yield* managerAt(root, Pnpm.packageManager);
+        const root = yield* behindItsManifest;
+        const { install } = yield* managerAt(root, manager).pipe(
+          Effect.provide(withEnv({ CI: "true" })),
+        );
+        yield* install;
+        expect(yield* fs.exists(`${root}/node_modules/b`)).toBe(true);
+        expect(yield* fs.readFileString(`${root}/pnpm-lock.yaml`)).toContain("link:b");
+      }),
+    );
+
+    it.effect.each([
+      { name: "pnpm", manager: Pnpm.packageManager },
+      { name: "vp", manager: VitePlus.pnpm },
+    ])("$name runs a tool without installing what a package.json has gained since", ({ manager }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const root = yield* behindItsManifest;
+        yield* fs.symlink(`${TOOLBOX}/node_modules/vite-plus`, `${root}/node_modules/vite-plus`);
+        const { exec } = yield* managerAt(root, manager);
         const tool = ["node", "--eval", "console.log('ran')"] as const;
         expect(yield* exec(tool)).toEqual({ output: "ran\n", exitCode: 0 });
         expect(yield* fs.exists(`${root}/node_modules/b`)).toBe(false);
+      }),
+    );
+
+    it.effect.each([
+      { where: "a Repo on Vite+, by its own vp", path: ownVp, vitePlus: true },
+      { where: "a Repo on Vite+, by the global vp", path: globalVp, vitePlus: true },
+      { where: "a Repo without Vite+, by the global vp", path: globalVp, vitePlus: false },
+    ])("runs a tool with no pnpm on the PATH, in $where", ({ path, vitePlus }) =>
+      Effect.gen(function* () {
+        const root = yield* repoWithTool({ script: 'echo "ran with $*"\nexit 3', vitePlus });
+        const stderr = yield* Ref.make("");
+        const exec = (manager: PackageManager.Definition) =>
+          Effect.flatMap(managerAt(root, manager), ({ exec }) => exec(["hello", "-p", "a b"]));
+        const { ran, withPnpm } = yield* Effect.all({
+          ran: exec(VitePlus.pnpm),
+          withPnpm: Effect.flip(exec(Pnpm.packageManager)),
+        }).pipe(Effect.provide([onPath(yield* path), stderrTo(stderr)]));
+        expect(ran).toEqual({ output: "ran with -p a b\n", exitCode: 3 });
+        expect(yield* Ref.get(stderr)).toBe("");
+        expect(withPnpm).toMatchObject({ _tag: "ProcessNotStarted", notOnPath: "pnpm" });
       }),
     );
 

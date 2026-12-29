@@ -4,9 +4,11 @@
  * @since 1.0.0
  */
 import * as Effect from "effect/Effect";
+import type * as PlatformError from "effect/PlatformError";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
+import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as CliKitError from "./CliKitError.ts";
 
 /**
@@ -29,6 +31,13 @@ export interface Run {
 
 const labelOf = ({ command, label }: Run) => label ?? command.command;
 
+/**
+ * Whether `program` didn't start because it isn't on the `PATH`. One given as a
+ * path is never looked for there, and a missing `cwd` is `FileSystem`'s error.
+ */
+const isNotOnPath = (program: string, { reason }: PlatformError.PlatformError) =>
+  reason._tag === "NotFound" && reason.module === "ChildProcess" && !/[/\\]/.test(program);
+
 // Spawning waits for the process to start, so only a tool that didn't start fails here.
 const start = (options: Run) =>
   ChildProcess.make(options.command.command, options.command.args, {
@@ -37,9 +46,27 @@ const start = (options: Run) =>
     stderr: "pipe",
   }).pipe(
     Effect.mapError((cause) =>
-      CliKitError.ProcessNotStarted.make({ command: labelOf(options), cause }),
+      CliKitError.ProcessNotStarted.make({
+        command: labelOf(options),
+        ...(isNotOnPath(options.command.command, cause)
+          ? { notOnPath: options.command.command }
+          : {}),
+        cause,
+      }),
     ),
   );
+
+/** The exit code of a tool that ended by itself. */
+const exitCodeOf = ({
+  command,
+  status,
+}: {
+  readonly command: string;
+  readonly status: ChildProcessSpawner.ExitStatus;
+}) =>
+  status._tag === "Exited"
+    ? Effect.succeed(status.code)
+    : Effect.fail(CliKitError.ProcessKilled.make({ command, signal: status.signal }));
 
 const checkExitCode = ({
   command,
@@ -60,7 +87,7 @@ const checkExitCode = ({
  * **Gotchas**
  *
  * Once the tool has started, a failure to read its output or to write it to
- * the CLI's stderr is a defect, not a `ProcessNotStarted`. The same holds for
+ * the CLI's stderr is a defect, not a `ProcessFailed`. The same holds for
  * `output` and `outputAndExitCode`.
  *
  * **Example** (Installing dependencies)
@@ -82,11 +109,11 @@ export const run = Effect.fn("Subprocess.run")(
   function* (options: Run) {
     const stdio = yield* Stdio.Stdio;
     const handle = yield* start(options);
-    const [, exitCode] = yield* Effect.all(
-      [Stream.run(handle.all, stdio.stderr({ endOnDone: false })), handle.exitCode],
+    const [, status] = yield* Effect.all(
+      [Stream.run(handle.all, stdio.stderr({ endOnDone: false })), handle.exitStatus],
       { concurrency: "unbounded" },
     ).pipe(Effect.orDie);
-    return exitCode;
+    return yield* exitCodeOf({ command: labelOf(options), status });
   },
   Effect.scoped,
   (effect, options) =>
@@ -102,6 +129,10 @@ export const run = Effect.fn("Subprocess.run")(
  * that reports type errors on stdout. The tool's stderr goes to the CLI's
  * stderr as it runs.
  *
+ * **Details**
+ *
+ * A tool a signal stops has no exit code, so it fails with `ProcessKilled`.
+ *
  * @category running
  * @since 1.0.0
  */
@@ -110,15 +141,15 @@ export const outputAndExitCode = Effect.fn("Subprocess.outputAndExitCode")(funct
 ) {
   const stdio = yield* Stdio.Stdio;
   const handle = yield* start(options);
-  const [output, exitCode] = yield* Effect.all(
+  const [output, status] = yield* Effect.all(
     [
       handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
-      handle.exitCode,
+      handle.exitStatus,
       Stream.run(handle.stderr, stdio.stderr({ endOnDone: false })),
     ],
     { concurrency: "unbounded" },
   ).pipe(Effect.orDie);
-  return { output, exitCode };
+  return { output, exitCode: yield* exitCodeOf({ command: labelOf(options), status }) };
 }, Effect.scoped);
 
 /**

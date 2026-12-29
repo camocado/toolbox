@@ -46,7 +46,7 @@ Each is a file in `node_modules/@camocado/clikit/src/`, such as `Draft.ts` or `t
 - **What to do next is Advice**: lines about the Result, given to `Output.command` as `advice`. They go to stderr, after the Result.
 - **Style the text by what each piece means**, with `Style`: a name, an addition, a warning. Colour is off in a pipe and under `--json`.
 - **Paths are absolute in the Result, and relative to the Root in its text.**
-- **Run other tools with `Subprocess`**: `run` shows their output on stderr, and `output` gives it to the handler. A process that inherits the CLI's stdout writes into the Result.
+- **Run other tools with `Subprocess`**: `run` shows their output on stderr, and `output` gives it to the handler. A process that inherits the CLI's stdout writes into the Result. A tool that isn't installed, is killed, or exits with a failure fails with one of `CliKitError.ProcessFailed`, which print as they are.
 
 ## Errors
 
