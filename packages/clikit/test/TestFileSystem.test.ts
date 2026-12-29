@@ -190,7 +190,7 @@ for (const [name, disk] of disks) {
     );
 
     it.effect(
-      "a `..` or `.` after what isn't a directory fails, though it leads to what is there",
+      "a read, `stat` or a write fails for a `..` or `.` after what isn't a directory, though it leads to what is there",
       () =>
         Effect.gen(function* () {
           const { fs, at } = yield* folder;
