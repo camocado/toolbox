@@ -93,12 +93,6 @@ const TEMPORARY: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
   "makeTempDirectoryScoped",
 ] as const);
 
-/** The methods Node works out a `.`, a `..` and a last separator for from the path's text alone. */
-const BY_TEXT: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
-  ...TEMPORARY,
-  "realPath",
-] as const);
-
 /** The methods for which Effect's Node `FileSystem` gives a rejected argument as a system error. */
 const LISTING: ReadonlySet<keyof FileSystem.FileSystem> = new Set([
   "readDirectory",
@@ -112,7 +106,7 @@ const isDrive = (name: string) => /^[A-Za-z]:$/.test(name);
 
 /**
  * The names from the root down to `path`, a Windows drive being the first of
- * them, and those down to each directory it takes a `.` or `..` from.
+ * them, and those down to each place it takes a `.` or `..` from.
  */
 const parse = (path: string) => {
   const names: Array<string> = [];
@@ -218,7 +212,10 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
       }
       if (hasNul(path) && !TEMPORARY.has(method))
         return yield* because(LISTING.has(method) ? "Unknown" : "BadArgument");
-      if (!BY_TEXT.has(method)) {
+      if (method === "realPath") {
+        // Node looks up what each `.` and `..` is taken from, and lets it be a file.
+        yield* Effect.forEach(stepsFrom, lookUp, { concurrency: 1, discard: true });
+      } else if (!TEMPORARY.has(method)) {
         yield* Effect.forEach(stepsFrom, directoryAt, { concurrency: 1, discard: true });
         if (Paths.endsInSeparator(path) && (yield* isFile(names)))
           return yield* because("BadResource");
@@ -400,7 +397,8 @@ const make = Effect.fnUntraced(function* (files: Readonly<Record<string, string>
  * It has a root and what is put there, so there is no current folder, and a
  * path that isn't absolute is a defect. `/` and `\` both go between names. A
  * `.` or `..` steps from a directory that has to be there, as on a disk, though
- * here a recursive `makeDirectory` doesn't make it.
+ * here a recursive `makeDirectory` doesn't make it. As with Node, `realPath`
+ * steps from a file too, and `makeTempDirectory` from what isn't there.
  * `makeTempDirectory` makes its directories in `/tmp` unless told where. A path
  * with a NUL in it is refused, as Node refuses it, and is a defect in `files`.
  *

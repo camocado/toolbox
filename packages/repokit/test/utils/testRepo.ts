@@ -59,7 +59,7 @@ export const publicCli = (folder: string, json: object = {}) => ({
     scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
     devDependencies: { "@camocado/clikit": "^0.0.0" },
     publishConfig: { access: "public" },
-    engines: { node: ">=26" },
+    engines: { node: ">=26.14" },
     ...json,
   }),
   [`${ROOT}/packages/${folder}/bin/bin.mjs`]: buildTemplate("bin.mjs"),
@@ -110,7 +110,7 @@ export const publicPackage = (
       dev: "tsrs -b tsconfig.build.json --watch",
     },
     publishConfig: { access: "public" },
-    engines: { node: ">=26" },
+    engines: { node: ">=26.14" },
     ...options.json,
   }),
   [`${ROOT}/packages/${folder}/tsconfig.build.json`]: JSON.stringify({

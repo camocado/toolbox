@@ -18,7 +18,7 @@ export const runtime = {
   /** The package of its ambient types, and the name a `tsconfig.json` lists them by. */
   types: { package: "@types/node", ambient: "node" },
   /** The `engines` of a package that is published. */
-  engines: { node: ">=26" },
+  engines: { node: ">=26.14" },
 } as const;
 
 /**

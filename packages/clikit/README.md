@@ -18,7 +18,7 @@ Use it for a CLI on Effect that changes files, or that people and agents both ru
 pnpm add @camocado/clikit effect @effect/platform-node
 ```
 
-It needs Node 26 or later, and runs on the minor version of `effect` its `peerDependencies` names.
+It needs Node 26.14 or later, and runs on the minor version of `effect` its `peerDependencies` names.
 
 ## A small CLI
 

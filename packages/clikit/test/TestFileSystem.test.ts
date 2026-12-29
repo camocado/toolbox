@@ -190,7 +190,7 @@ for (const [name, disk] of disks) {
     );
 
     it.effect(
-      "a `..` or `.` after what isn't a directory fails, though it leads to what is there",
+      "a read, `stat` or a write fails for a `..` or `.` after what isn't a directory, though it leads to what is there",
       () =>
         Effect.gen(function* () {
           const { fs, at } = yield* folder;
@@ -202,11 +202,24 @@ for (const [name, disk] of disks) {
         }),
     );
 
-    it.effect("realPath works out a `..` from the path alone", () =>
+    it.effect("realPath fails for a `..` after what isn't there", () =>
       Effect.gen(function* () {
         const { fs, at } = yield* folder;
-        const real = yield* fs.realPath(at("README.md"));
-        expect(yield* fs.realPath(at("gone/../README.md"))).toBe(real);
+        expect(yield* reasonOf(fs.realPath(at("gone/../README.md")))).toBe("NotFound");
+        expect(yield* reasonOf(fs.realPath(at("README.md/gone/../../src")))).toBe("BadResource");
+      }),
+    );
+
+    // What comes before a `..`, a `.` or a last separator has to be there, but may be a file.
+    it.effect.each([
+      { path: "src/../README.md", real: "README.md" },
+      { path: "README.md/../src", real: "src" },
+      { path: "README.md/.", real: "README.md" },
+      { path: "README.md/", real: "README.md" },
+    ])("realPath takes $path to $real", ({ path, real }) =>
+      Effect.gen(function* () {
+        const { fs, root, at } = yield* folder;
+        expect(yield* fs.realPath(at(path))).toBe(`${yield* fs.realPath(root)}/${real}`);
       }),
     );
 

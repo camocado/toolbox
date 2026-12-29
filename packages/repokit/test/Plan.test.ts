@@ -92,7 +92,7 @@ layer(Path.layer)((it) => {
         expect(manifest.name).toBe("@acme/foo");
         expect(manifest.private).toBeUndefined();
         expect(manifest.publishConfig.access).toBe("public");
-        expect(manifest.engines).toEqual({ node: ">=26" });
+        expect(manifest.engines).toEqual({ node: ">=26.14" });
         expect(written(plan, "packages/foo/tsconfig.build.json")).toBeDefined();
         expect(written(plan, "packages/foo/test/index.test.ts")).toContain('from "@acme/foo"');
         expect(Object.keys(writtenJson(plan, "packages/app/package.json").dependencies)).toEqual([

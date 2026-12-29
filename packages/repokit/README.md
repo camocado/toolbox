@@ -11,7 +11,7 @@
 
 | Needs | Tested with | For |
 | --- | --- | --- |
-| Node 26 or later | 26.13 | Running `rk` |
+| Node 26.14 or later | 26.15 | Running `rk` |
 | git, with the Repo a git repository | | `rk ai-doc check`, `rk md check` and `rk lint check`, which read the files git doesn't ignore, and `rk pkg make-public`, which renames only in those |
 | pnpm, with the folders of the Repo's packages listed in `pnpm-workspace.yaml`, such as `packages/*` | 12.18 | Finding and installing packages |
 | `vite-plus` in the root `package.json`, and its `vp` on the `PATH` when `rk` is installed globally | 1.11 | Listing packages, installing and formatting, the scripts `rk` writes, and the parser `rk lint check` reads source files with |
