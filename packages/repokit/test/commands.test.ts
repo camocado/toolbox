@@ -1592,7 +1592,7 @@ layer(NodeServices.layer)((it) => {
             dev: "tsrs -b tsconfig.build.json --watch",
           },
           publishConfig: { access: "public" },
-          engines: { node: ">=26" },
+          engines: { node: ">=26.14" },
           ...dependencies,
         },
       },
@@ -1909,7 +1909,7 @@ layer(NodeServices.layer)((it) => {
           ],
           scripts: { build: "vp pack", dev: "vp pack --watch --no-clean" },
           publishConfig: { access: "public" },
-          engines: { node: ">=26" },
+          engines: { node: ">=26.14" },
         },
       };
       const clis = [privateCli, publicCli];

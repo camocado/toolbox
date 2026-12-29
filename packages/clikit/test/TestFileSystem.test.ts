@@ -202,11 +202,24 @@ for (const [name, disk] of disks) {
         }),
     );
 
-    it.effect("realPath works out a `..` from the path alone", () =>
+    it.effect("realPath fails for a `..` after what isn't there", () =>
       Effect.gen(function* () {
         const { fs, at } = yield* folder;
-        const real = yield* fs.realPath(at("README.md"));
-        expect(yield* fs.realPath(at("gone/../README.md"))).toBe(real);
+        expect(yield* reasonOf(fs.realPath(at("gone/../README.md")))).toBe("NotFound");
+        expect(yield* reasonOf(fs.realPath(at("README.md/gone/../../src")))).toBe("BadResource");
+      }),
+    );
+
+    // What comes before a `..`, a `.` or a last separator may be a file, as for no other method.
+    it.effect.each([
+      { path: "src/../README.md", real: "README.md" },
+      { path: "README.md/../src", real: "src" },
+      { path: "README.md/.", real: "README.md" },
+      { path: "README.md/", real: "README.md" },
+    ])("realPath takes $path to $real", ({ path, real }) =>
+      Effect.gen(function* () {
+        const { fs, root, at } = yield* folder;
+        expect(yield* fs.realPath(at(path))).toBe(`${yield* fs.realPath(root)}/${real}`);
       }),
     );
 
